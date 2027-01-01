@@ -1,0 +1,25 @@
+{
+  "schema": "mech.polybench.component-retention-policy.v2",
+  "supersedes": "component-retention-policy-v1.json",
+  "status": "active",
+  "epochs": 4,
+  "blocks_per_epoch": 6,
+  "qualification": "Pin the components' legal source, type, geometry and effect proofs, exact implementations, accounting and outputs, physical evidence, shared runtime and compatible working foundation before timing.",
+  "local_actors": {
+    "A": "Immediate qualified integration compiler",
+    "B": "Common experimental host, component disabled",
+    "C": "Same exact host, component enabled"
+  },
+  "local_scope": "The fixed optimization cases reached by the source-defined component and explicitly justified shared-runtime controls. One fresh process per actor/block/case. All six actor permutations occur once in each epoch and case.",
+  "integrated_scope": "One separate all-15 campaign comparing the actual assembled driver in its default configuration to the immediate integration foundation. Both actor orders occur three times in each epoch and case.",
+  "uncertainty": {
+    "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+    "replicates": 10000,
+    "seed": 142225,
+    "confidence": 0.95,
+    "resampling": "Within each of four epochs resample six complete actor blocks. The same block indices are used across all cases in each draw."
+  },
+  "disposition": "Keep qualified implementations with unresolved local timing. Retain supported local improvements, including integration-limited components. Rework local regressions. Record all outcomes in the component ledger.",
+  "formal_handoff": "Only an assembled default driver with supported all-15 integration improvement can advance from this protocol to independent whole-compiler confirmation against the current accepted compiler.",
+  "invariants": "No holdout, optional stopping, result-based retries, or benchmark-name production predicates. A local comparison has no strict-C actor. A supported local result never changes the accepted compiler."
+}

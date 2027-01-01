@@ -3,6 +3,7 @@ use super::super::profile_inputs::SelectedProfiles;
 use super::{Output, Phase, function::Histogram};
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use crate::native_artifact::program::codegen::cfg_cleanup::bounded_byte_histogram::Admission;
+use crate::native_artifact::program::compact::object::ResourceModule;
 use crate::native_artifact::program::compact::{
     flow::Flow,
     layout::{ARRAY_OWNER, ARRAY_WORDS, Layout, LayoutKind},
@@ -18,7 +19,7 @@ use crate::native_artifact::{
     NativeCompileError,
     compiler::{backend, compiled_stack_bytes},
 };
-use cranelift_module::{FuncId, Linkage, Module};
+use cranelift_module::{FuncId, Linkage};
 use mech_core::ValueData;
 use mech_engine::native_artifact::{
     NativeAggregateWord, NativeCollectionPrimitive, NativeControlLoop, NativeIterationAction,
@@ -357,6 +358,16 @@ impl<'a> ByteHistogram<'a> {
             .iter()
             .position(|&(base, writable)| base == bins && writable)?;
         let numeric = region.numeric.as_ref()?;
+        // The histogram rewrite proves one linear coordinate. A cell effect
+        // must not disappear from its write inventory or alias barriers.
+        if numeric
+            .actions
+            .iter()
+            .any(|(_, a)| matches!(a, Operation::CellRead { .. } | Operation::CellWrite { .. }))
+        {
+            return None;
+        }
+
         let mut writes = numeric
             .actions
             .iter()
@@ -585,7 +596,7 @@ pub(in crate::native_artifact::program::compact) struct Route {
     pub summary: serde_json::Value,
 }
 
-pub(in crate::native_artifact::program::compact) fn define_seeded_histograms<M: Module>(
+pub(in crate::native_artifact::program::compact) fn define_seeded_histograms<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,

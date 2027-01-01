@@ -1,0 +1,984 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "component",
+  "id": "projection-triangular-seed/e8d82cf71433ab1debf586be73f6543cb3acc3e4f56802721509eb500ec9baa0",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "a0b77d16ea75a71dfc3d65ad425e4f448dbb0b9dad57c8492907f021f7554acb"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+      "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "f0ce758a76ae3f72fc57d29329fd2f1ce7a2fc7e03f5efb9527572c612af0e9e"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/full/arm/arm.json",
+      "sha256": "48dc296f250de38dcd8ce06eaf6d67e65bd6d6cea23fc158c12cde157f55d8e4"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed/qualified/arm/arm.json",
+      "sha256": "7d5cabfe4e3c36d63d8d077fbc1e72a358e64b4917ecf38bbffa144970f3e292"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/compiler",
+      "sha256": "13b61705237ce51289a512172bed8cbe416acbab24cd7c79d34633304ee09a60"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed/compiler",
+      "sha256": "c3870c9b729f7a3fa053520bf17dbf4561997da9f55d2f47ffbc61427888e120"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "gramschmidt"
+  ],
+  "actors": {
+    "whole": {
+      "gramschmidt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/full/arm/whole/arm/gramschmidt/original/worker",
+            "whole"
+          ],
+          "sha256": "a819e6a54097fd01048ec1e36abb1027fa4233dfcdc972aa11744e42cf949dc3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/projection-triangular-seed/qualified/arm/whole/arm/gramschmidt/original/worker",
+            "whole"
+          ],
+          "sha256": "5a20e397361353a50af7d7f64df81938ea303146ece31763003a9f5711211809",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gramschmidt/strict-complete",
+            "whole"
+          ],
+          "sha256": "85a02071e837cabf2f4509ff12f28ae64af49f97fb26ca9a944d7ac3473bdde6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "gramschmidt": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/full/entry/gramschmidt/original/worker",
+            "sample"
+          ],
+          "sha256": "b249d3bf3f02236af4829d4715a635cf5a6428f2976d9f33bdb8714813ba486e",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/projection-triangular-seed/qualified/entry/gramschmidt/original/worker",
+            "sample"
+          ],
+          "sha256": "373d455e261a1fbf858d2a6e39b3b38fc576b7b5b2a6d9fff65e469c89df8eee",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gramschmidt",
+            "1"
+          ],
+          "sha256": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                30,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 2100,
+            "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {}
+  },
+  "stages": {
+    "screen-whole": {
+      "scope": [
+        "gramschmidt"
+      ],
+      "population": [
+        "gramschmidt"
+      ],
+      "group": "screen",
+      "lane": "whole",
+      "seed": 8410015740264638508,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        }
+      ]
+    },
+    "screen-entry": {
+      "scope": [
+        "gramschmidt"
+      ],
+      "population": [
+        "gramschmidt"
+      ],
+      "group": "screen",
+      "lane": "entry",
+      "seed": 3266385532418350213,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        }
+      ]
+    },
+    "confirm-whole": {
+      "scope": [
+        "gramschmidt"
+      ],
+      "population": [
+        "gramschmidt"
+      ],
+      "group": "confirm",
+      "lane": "whole",
+      "seed": 1754195256613669137,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        }
+      ]
+    },
+    "confirm-entry": {
+      "scope": [
+        "gramschmidt"
+      ],
+      "population": [
+        "gramschmidt"
+      ],
+      "group": "confirm",
+      "lane": "entry",
+      "seed": 14269266426396545030,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ACB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BAC",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CAB",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CBA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BCA",
+          "cases": [
+            "gramschmidt"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "ABC",
+          "cases": [
+            "gramschmidt"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed/studies/projection-triangular-seed/intent.json",
+    "sha256": "e8d82cf71433ab1debf586be73f6543cb3acc3e4f56802721509eb500ec9baa0"
+  }
+}

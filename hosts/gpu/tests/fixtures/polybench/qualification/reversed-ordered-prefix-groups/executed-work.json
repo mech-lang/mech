@@ -1,0 +1,48 @@
+{
+  "nonempty_trisolv_prefixes": 39,
+  "previous_paired_loop_iterations": 380,
+  "current_four_pair_groups": 80,
+  "current_remaining_pair_iterations": 60,
+  "ordered_terms": 780,
+  "scalar_tail_terms": 20,
+  "previous_prefix_admission_branches_per_nonempty_fold": 6,
+  "current_prefix_admission_branches_per_nonempty_fold": 1,
+  "trisolv": {
+    "previous": {
+      "header": 5,
+      "code_bytes": 568,
+      "stack_bytes": 112,
+      "contiguous_row_folds": [
+        23
+      ]
+    },
+    "current": {
+      "header": 5,
+      "code_bytes": 648,
+      "stack_bytes": 112,
+      "contiguous_row_folds": [
+        23
+      ]
+    }
+  },
+  "cholesky_qualification": {
+    "previous": {
+      "header": 5,
+      "code_bytes": 2108,
+      "stack_bytes": 128,
+      "contiguous_row_folds": [
+        35,
+        78
+      ]
+    },
+    "current": {
+      "header": 5,
+      "code_bytes": 2160,
+      "stack_bytes": 112,
+      "contiguous_row_folds": [
+        35,
+        78
+      ]
+    }
+  }
+}

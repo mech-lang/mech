@@ -1,0 +1,22 @@
+{
+  "directory": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds",
+  "arm": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/full-candidate/arm/arm.json",
+  "programs": [
+    "durbin"
+  ],
+  "qualification_scope": [
+    "durbin"
+  ],
+  "components": {
+    "durbin": [
+      "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/studies/entry-reflected-prefix-shared-bounds",
+      "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/studies/entry-reflected-prefix-shared-bounds-recheck",
+      "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/studies/entry-reflected-prefix-shared-bounds-confirm-three",
+      "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/studies/entry-reflected-prefix-shared-bounds-confirm-four"
+    ]
+  },
+  "description": "an inherited reflected cutoff and borrowed-input admission",
+  "work": "The ordinary caller checks borrowed input owners once before running the specialized source entry. The private reflected phase shares one checked cutoff with the subsequent captured read, same-bank update and increment. The source keeps its original ordered dot, term forwarding, exceptional values and cold continuation. Retain the checked reflected bounds and the borrowed-input route on their complete-call evidence. durbin complete call moved from 0.956\u00d7 to 0.902\u00d7 C (+5.91%, 95% interval +2.37% to +8.87%). Compiled entry moved from 1.037\u00d7 to 1.049\u00d7 C (-1.18%, 95% interval -3.53% to +1.55%).",
+  "decision": "Retain the checked reflected bounds and the borrowed-input route on their complete-call evidence. durbin complete call moved from 0.956\u00d7 to 0.902\u00d7 C (+5.91%, 95% interval +2.37% to +8.87%). Compiled entry moved from 1.037\u00d7 to 1.049\u00d7 C (-1.18%, 95% interval -3.53% to +1.55%).",
+  "source": "6a3e3077dcc4d5ed1e76a1746e8cb0d42b2b07b9"
+}

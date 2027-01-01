@@ -1,0 +1,2568 @@
+{
+  "audit": {
+    "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/verified-actors.json",
+    "sha256": "ae74b74f995d88a719325622ce618606dfb7fc3d2db846886dec4788e4ba5d23"
+  },
+  "script": {
+    "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases.py",
+    "sha256": "d152d0000023a8d8a02a1bc124ad09211f18ad1f3ebfc675580208c10b4248e0"
+  },
+  "helpers": {
+    "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/study.py",
+    "sha256": "1ecce1275f5ead2d5f33ac44573481a107119f38f5b5d83f4ef5d15e50661dab"
+  },
+  "cases": {
+    "2mm": {
+      "whole": {
+        "actors": {
+          "C": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/2mm/strict-complete",
+              "whole"
+            ],
+            "sha256": "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  24
+                ]
+              ],
+              "cells": 384,
+              "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+              "max_absolute_error": 0.0
+            }
+          },
+          "old": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/2mm/whole/old",
+              "whole"
+            ],
+            "sha256": "729169cf149cbf4b4dcb034ab408693b5c151e607a836275385f901b3411d466",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  24
+                ]
+              ],
+              "cells": 384,
+              "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+              "max_absolute_error": 1.4210854715202004e-14
+            }
+          },
+          "old_marked": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/2mm/whole/old_marked",
+              "whole"
+            ],
+            "sha256": "f72c86a13b2db1b755abdd4d1c1672f331cf1a539afe2837874ce2d75c605f58",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  24
+                ]
+              ],
+              "cells": 384,
+              "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+              "max_absolute_error": 1.4210854715202004e-14
+            }
+          },
+          "current": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/2mm/whole/current",
+              "whole"
+            ],
+            "sha256": "3d202814c64907c4f1565bcf38e894efc22482df159cd6afb7252ab67c2cf5cc",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  24
+                ]
+              ],
+              "cells": 384,
+              "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+              "max_absolute_error": 1.4210854715202004e-14
+            }
+          },
+          "current_marked": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/2mm/whole/current_marked",
+              "whole"
+            ],
+            "sha256": "14454aaaf03d5f1a2613e3e04ad7f6a867c7a0352fbb0b22f78954931cd20b13",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  24
+                ]
+              ],
+              "cells": 384,
+              "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+              "max_absolute_error": 1.4210854715202004e-14
+            }
+          }
+        },
+        "sites": {
+          "old": {
+            "entry": {
+              "pc": 4295217924,
+              "original_word": "0xa9bf7bfd",
+              "trampoline": 4295219840
+            },
+            "allocation_entry": {
+              "pc": 4295219484,
+              "original_word": "0xaa0303e2",
+              "trampoline": 4295219884
+            },
+            "allocation_exit": {
+              "pc": 4295219496,
+              "original_word": "0xf84303fc",
+              "trampoline": 4295219928
+            },
+            "arithmetic_entry": {
+              "pc": 4295219604,
+              "original_word": "0xaa1703e2",
+              "trampoline": 4295219972
+            },
+            "exit": {
+              "pc": 4295219700,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295220060
+            },
+            "arithmetic_exit": {
+              "pc": 4295217840,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295220016
+            }
+          },
+          "current": {
+            "entry": {
+              "pc": 4295217924,
+              "original_word": "0xa9bf7bfd",
+              "trampoline": 4295219840
+            },
+            "allocation_entry": {
+              "pc": 4295219484,
+              "original_word": "0xaa0303e2",
+              "trampoline": 4295219884
+            },
+            "allocation_exit": {
+              "pc": 4295219496,
+              "original_word": "0xf84303fc",
+              "trampoline": 4295219928
+            },
+            "arithmetic_entry": {
+              "pc": 4295219604,
+              "original_word": "0xaa1703e2",
+              "trampoline": 4295219972
+            },
+            "exit": {
+              "pc": 4295219700,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295220060
+            },
+            "arithmetic_exit": {
+              "pc": 4295217784,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295220016
+            }
+          }
+        },
+        "production": {
+          "old": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/rolling-full-product-row-pairs/qualified/arm/whole/arm/2mm/original/worker",
+              "whole"
+            ],
+            "sha256": "cad1a865d1812c75fd2c9505b8ea9b3b0fa9778358b1305f3a799fdfe7cde382",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  24
+                ]
+              ],
+              "cells": 384,
+              "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+              "max_absolute_error": 1.4210854715202004e-14
+            }
+          },
+          "current": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/full/arm/whole/arm/2mm/original/worker",
+              "whole"
+            ],
+            "sha256": "d16014e487917cab76f1ea625b416bfbc71b48f7a04eb44b90ad72d96154c886",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  24
+                ]
+              ],
+              "cells": 384,
+              "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+              "max_absolute_error": 1.4210854715202004e-14
+            }
+          }
+        },
+        "arithmetic_address": 4295204224,
+        "untimed_transcript_sha256": "4dd41e010a367f6a3147967d7d8a50cb9a59ba2a536e6f80c040f30041475593",
+        "linked_worker_layout": "One initial link per case and boundary; both unmarked bodies use the same symbol address.",
+        "schedule": [
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ]
+        ]
+      },
+      "entry": {
+        "actors": {
+          "C": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+              "1"
+            ],
+            "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  24
+                ]
+              ],
+              "cells": 384,
+              "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+              "max_absolute_error": 0.0
+            }
+          },
+          "old": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/2mm/entry/old",
+              "sample"
+            ],
+            "sha256": "e2c58b914f4b329033d0c460a603ddc91323dbdb230ea65c21fa1085fb3525ec",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  24
+                ]
+              ],
+              "cells": 384,
+              "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+              "max_absolute_error": 1.4210854715202004e-14
+            }
+          },
+          "old_marked": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/2mm/entry/old_marked",
+              "sample"
+            ],
+            "sha256": "6b5c67b434ab6ba1e220c98dc1b06bc64104e31084e4e6c8496f29547141e88a",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  24
+                ]
+              ],
+              "cells": 384,
+              "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+              "max_absolute_error": 1.4210854715202004e-14
+            }
+          },
+          "current": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/2mm/entry/current",
+              "sample"
+            ],
+            "sha256": "7cec1099d2c95e5681c4e0d86e97dfffbcac95810b06ab3fa665d77e7cf7264e",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  24
+                ]
+              ],
+              "cells": 384,
+              "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+              "max_absolute_error": 1.4210854715202004e-14
+            }
+          },
+          "current_marked": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/2mm/entry/current_marked",
+              "sample"
+            ],
+            "sha256": "de2d98d75f46a9e8f3650f24a7953c582dec581054691d600aa5f1db4553087d",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  24
+                ]
+              ],
+              "cells": 384,
+              "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+              "max_absolute_error": 1.4210854715202004e-14
+            }
+          }
+        },
+        "sites": {
+          "old": {
+            "entry": {
+              "pc": 4295214724,
+              "original_word": "0xa9bf7bfd",
+              "trampoline": 4295216640
+            },
+            "allocation_entry": {
+              "pc": 4295216284,
+              "original_word": "0xaa0303e2",
+              "trampoline": 4295216684
+            },
+            "allocation_exit": {
+              "pc": 4295216296,
+              "original_word": "0xf84303fc",
+              "trampoline": 4295216728
+            },
+            "arithmetic_entry": {
+              "pc": 4295216404,
+              "original_word": "0xaa1703e2",
+              "trampoline": 4295216772
+            },
+            "exit": {
+              "pc": 4295216500,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295216860
+            },
+            "arithmetic_exit": {
+              "pc": 4295214640,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295216816
+            }
+          },
+          "current": {
+            "entry": {
+              "pc": 4295214724,
+              "original_word": "0xa9bf7bfd",
+              "trampoline": 4295216640
+            },
+            "allocation_entry": {
+              "pc": 4295216284,
+              "original_word": "0xaa0303e2",
+              "trampoline": 4295216684
+            },
+            "allocation_exit": {
+              "pc": 4295216296,
+              "original_word": "0xf84303fc",
+              "trampoline": 4295216728
+            },
+            "arithmetic_entry": {
+              "pc": 4295216404,
+              "original_word": "0xaa1703e2",
+              "trampoline": 4295216772
+            },
+            "exit": {
+              "pc": 4295216500,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295216860
+            },
+            "arithmetic_exit": {
+              "pc": 4295214584,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295216816
+            }
+          }
+        },
+        "production": {
+          "old": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/rolling-full-product-row-pairs/qualified/entry/2mm/original/worker",
+              "sample"
+            ],
+            "sha256": "d8012ed95443309826d0221d7de2253f6c71ebaadf6ec404eedb340366b22b0a",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  24
+                ]
+              ],
+              "cells": 384,
+              "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+              "max_absolute_error": 1.4210854715202004e-14
+            }
+          },
+          "current": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/full/entry/2mm/original/worker",
+              "sample"
+            ],
+            "sha256": "82d3a07b90d0dd98f6de83d7d3de56fef828f90ba23d2e1263f2bd66feb82394",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  24
+                ]
+              ],
+              "cells": 384,
+              "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+              "max_absolute_error": 1.4210854715202004e-14
+            }
+          }
+        },
+        "arithmetic_address": 4295201024,
+        "untimed_transcript_sha256": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+        "linked_worker_layout": "One initial link per case and boundary; both unmarked bodies use the same symbol address.",
+        "schedule": [
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ]
+        ]
+      }
+    },
+    "3mm": {
+      "whole": {
+        "actors": {
+          "C": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/3mm/strict-complete",
+              "whole"
+            ],
+            "sha256": "f4014bdeb2760846b63ace449b6e611db8e32aaf73ba7ea82826323cf39b0364",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  22
+                ]
+              ],
+              "cells": 352,
+              "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+              "max_absolute_error": 0.0
+            }
+          },
+          "old": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/3mm/whole/old",
+              "whole"
+            ],
+            "sha256": "a3cfb95c44b8135ad574ab5642f88d86d576aed825df49e3ac1621d5814a792f",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  22
+                ]
+              ],
+              "cells": 352,
+              "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+              "max_absolute_error": 0.0
+            }
+          },
+          "old_marked": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/3mm/whole/old_marked",
+              "whole"
+            ],
+            "sha256": "a56d0b6fb3a3b3db05e127a95904075dd8bfa3a02b2387aaa1135f149d189e73",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  22
+                ]
+              ],
+              "cells": 352,
+              "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+              "max_absolute_error": 0.0
+            }
+          },
+          "current": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/3mm/whole/current",
+              "whole"
+            ],
+            "sha256": "b6837722bc87b8f7d009f2ef084e28e420f90a2c39c25a211850c9b5eb0b18ea",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  22
+                ]
+              ],
+              "cells": 352,
+              "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+              "max_absolute_error": 0.0
+            }
+          },
+          "current_marked": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/3mm/whole/current_marked",
+              "whole"
+            ],
+            "sha256": "e3a866978da7a821ae6e7a421fc94766167d97f1507774c650105f8cbf04686a",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  22
+                ]
+              ],
+              "cells": 352,
+              "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+              "max_absolute_error": 0.0
+            }
+          }
+        },
+        "sites": {
+          "old": {
+            "entry": {
+              "pc": 4295217284,
+              "original_word": "0xa9bf7bfd",
+              "trampoline": 4295218944
+            },
+            "allocation_entry": {
+              "pc": 4295218324,
+              "original_word": "0xaa0303e2",
+              "trampoline": 4295218988
+            },
+            "allocation_exit": {
+              "pc": 4295218336,
+              "original_word": "0xf84303f3",
+              "trampoline": 4295219032
+            },
+            "arithmetic_entry": {
+              "pc": 4295218604,
+              "original_word": "0xaa1c03e2",
+              "trampoline": 4295219076
+            },
+            "exit": {
+              "pc": 4295218700,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295219164
+            },
+            "arithmetic_exit": {
+              "pc": 4295211388,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295219120
+            }
+          },
+          "current": {
+            "entry": {
+              "pc": 4295217284,
+              "original_word": "0xa9bf7bfd",
+              "trampoline": 4295218944
+            },
+            "allocation_entry": {
+              "pc": 4295218324,
+              "original_word": "0xaa0303e2",
+              "trampoline": 4295218988
+            },
+            "allocation_exit": {
+              "pc": 4295218336,
+              "original_word": "0xf84303f3",
+              "trampoline": 4295219032
+            },
+            "arithmetic_entry": {
+              "pc": 4295218604,
+              "original_word": "0xaa1c03e2",
+              "trampoline": 4295219076
+            },
+            "exit": {
+              "pc": 4295218700,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295219164
+            },
+            "arithmetic_exit": {
+              "pc": 4295217256,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295219120
+            }
+          }
+        },
+        "production": {
+          "old": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/full/arm/whole/arm/3mm/original/worker",
+              "whole"
+            ],
+            "sha256": "fc27f3d221831c701334b7bb86fe42076a306388a5c137507b3757993026857d",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  22
+                ]
+              ],
+              "cells": 352,
+              "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+              "max_absolute_error": 0.0
+            }
+          },
+          "current": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/full/arm/whole/arm/3mm/original/worker",
+              "whole"
+            ],
+            "sha256": "f51282604f0abb2e58c510306073051f5f2dd84fab3af728b5fc874fddefd190",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  22
+                ]
+              ],
+              "cells": 352,
+              "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+              "max_absolute_error": 0.0
+            }
+          }
+        },
+        "arithmetic_address": 4295209856,
+        "untimed_transcript_sha256": "48b2194cb60b01cdacb1dd1d1a62a853746fa0f1293bf927480fcc56d7eb4d30",
+        "linked_worker_layout": "One initial link per case and boundary; both unmarked bodies use the same symbol address.",
+        "schedule": [
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ]
+        ]
+      },
+      "entry": {
+        "actors": {
+          "C": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/rebuilt-c/3mm",
+              "1"
+            ],
+            "sha256": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  22
+                ]
+              ],
+              "cells": 352,
+              "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+              "max_absolute_error": 0.0
+            }
+          },
+          "old": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/3mm/entry/old",
+              "sample"
+            ],
+            "sha256": "81b6511099299d27e9c564b4c2027c1b6ad16c718df68500aea2cba431ccd43b",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  22
+                ]
+              ],
+              "cells": 352,
+              "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+              "max_absolute_error": 0.0
+            }
+          },
+          "old_marked": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/3mm/entry/old_marked",
+              "sample"
+            ],
+            "sha256": "bc433ed52a276ee75ce328811aad4924b25c33100e767d76f18f2a63635f7c47",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  22
+                ]
+              ],
+              "cells": 352,
+              "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+              "max_absolute_error": 0.0
+            }
+          },
+          "current": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/3mm/entry/current",
+              "sample"
+            ],
+            "sha256": "8af4b4189d18b7cc83a8e82d349a45d0ac31993328d669a755bc57c1e65fae60",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  22
+                ]
+              ],
+              "cells": 352,
+              "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+              "max_absolute_error": 0.0
+            }
+          },
+          "current_marked": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/3mm/entry/current_marked",
+              "sample"
+            ],
+            "sha256": "506b6f50aa17885e45938897495097f91ba2eacd7156c91e85cc12661e8af7a0",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  22
+                ]
+              ],
+              "cells": 352,
+              "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+              "max_absolute_error": 0.0
+            }
+          }
+        },
+        "sites": {
+          "old": {
+            "entry": {
+              "pc": 4295214724,
+              "original_word": "0xa9bf7bfd",
+              "trampoline": 4295216384
+            },
+            "allocation_entry": {
+              "pc": 4295215764,
+              "original_word": "0xaa0303e2",
+              "trampoline": 4295216428
+            },
+            "allocation_exit": {
+              "pc": 4295215776,
+              "original_word": "0xf84303f3",
+              "trampoline": 4295216472
+            },
+            "arithmetic_entry": {
+              "pc": 4295216044,
+              "original_word": "0xaa1c03e2",
+              "trampoline": 4295216516
+            },
+            "exit": {
+              "pc": 4295216140,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295216604
+            },
+            "arithmetic_exit": {
+              "pc": 4295208828,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295216560
+            }
+          },
+          "current": {
+            "entry": {
+              "pc": 4295214724,
+              "original_word": "0xa9bf7bfd",
+              "trampoline": 4295216384
+            },
+            "allocation_entry": {
+              "pc": 4295215764,
+              "original_word": "0xaa0303e2",
+              "trampoline": 4295216428
+            },
+            "allocation_exit": {
+              "pc": 4295215776,
+              "original_word": "0xf84303f3",
+              "trampoline": 4295216472
+            },
+            "arithmetic_entry": {
+              "pc": 4295216044,
+              "original_word": "0xaa1c03e2",
+              "trampoline": 4295216516
+            },
+            "exit": {
+              "pc": 4295216140,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295216604
+            },
+            "arithmetic_exit": {
+              "pc": 4295214696,
+              "original_word": "0xd65f0fff",
+              "trampoline": 4295216560
+            }
+          }
+        },
+        "production": {
+          "old": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/full/entry/3mm/original/worker",
+              "sample"
+            ],
+            "sha256": "eed23cad637156cc2108c3c39feaae5edc11c8a29b35f0e40400c1c5d423485b",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  22
+                ]
+              ],
+              "cells": 352,
+              "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+              "max_absolute_error": 0.0
+            }
+          },
+          "current": {
+            "argv": [
+              "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/full/entry/3mm/original/worker",
+              "sample"
+            ],
+            "sha256": "0e4a6ed17cb92b24450e9bcf7afd667334d9bd8010d5a028183f8e733dbdd2e2",
+            "expected": {
+              "status": 0,
+              "origin": 0,
+              "shapes": [
+                [
+                  16,
+                  22
+                ]
+              ],
+              "cells": 352,
+              "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+              "max_absolute_error": 0.0
+            }
+          }
+        },
+        "arithmetic_address": 4295207296,
+        "untimed_transcript_sha256": "d8c97584cba1ca5d0c75f748e19bef7b241075653c5d63d06307db5aa7fc50f1",
+        "linked_worker_layout": "One initial link per case and boundary; both unmarked bodies use the same symbol address.",
+        "schedule": [
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "old_marked",
+            "current",
+            "old",
+            "C",
+            "current_marked"
+          ],
+          [
+            "current",
+            "old_marked",
+            "current_marked",
+            "C",
+            "old"
+          ],
+          [
+            "old",
+            "C",
+            "current_marked",
+            "old_marked",
+            "current"
+          ],
+          [
+            "C",
+            "old",
+            "current",
+            "old_marked",
+            "current_marked"
+          ],
+          [
+            "old_marked",
+            "current_marked",
+            "C",
+            "old",
+            "current"
+          ],
+          [
+            "current_marked",
+            "C",
+            "old",
+            "current",
+            "old_marked"
+          ],
+          [
+            "C",
+            "current_marked",
+            "old_marked",
+            "current",
+            "old"
+          ],
+          [
+            "old",
+            "current",
+            "old_marked",
+            "current_marked",
+            "C"
+          ],
+          [
+            "current",
+            "old",
+            "C",
+            "current_marked",
+            "old_marked"
+          ],
+          [
+            "current_marked",
+            "old_marked",
+            "current",
+            "old",
+            "C"
+          ]
+        ]
+      }
+    }
+  }
+}

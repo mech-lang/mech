@@ -1,0 +1,90 @@
+{
+  "optimization": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "atax": 0.9508148148148148,
+        "cholesky": 0.986965506278811,
+        "correlation": 0.8974358974358974,
+        "covariance": 0.7586336618764579,
+        "deriche": 0.9906448667367297,
+        "doitgen": 0.8773376527757324,
+        "gemm": 0.811201337473131,
+        "nussinov": 0.9389591825930435,
+        "seidel-2d": 0.9952483924201898
+      },
+      "current": {
+        "atax": 0.9137777777777777,
+        "bicg": 0.9197241379310346,
+        "cholesky": 0.986965506278811,
+        "correlation": 0.969948717948718,
+        "covariance": 0.7461440072229328,
+        "deriche": 0.9913512395982288,
+        "doitgen": 0.7792666764835812,
+        "gemm": 0.8310245999522329,
+        "nussinov": 0.9279298357068487,
+        "seidel-2d": 0.995053965363531
+      }
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "bicg": 0.9276545010068027,
+        "cholesky": 0.8353723830568032,
+        "correlation": 0.9353447183487545,
+        "deriche": 0.9875634745756455,
+        "doitgen": 0.7806939635695699,
+        "gemm": 0.9999128375878887,
+        "nussinov": 0.8630747887584914,
+        "seidel-2d": 0.9873473853619865
+      },
+      "current": {
+        "atax": 0.99994582231328,
+        "bicg": 0.7537410212529964,
+        "cholesky": 0.8476658799343033,
+        "correlation": 0.9353447183487545,
+        "deriche": 0.9780408108879799,
+        "doitgen": 0.7190602296035511,
+        "gemm": 0.9457676401871731,
+        "nussinov": 0.877359442213211,
+        "seidel-2d": 0.9901142474651485
+      }
+    },
+    "direct": {
+      "population": 15,
+      "measured": 5,
+      "previous": {
+        "atax": 0.8813630805333332,
+        "doitgen": 0.6531276301703163,
+        "gemm": 0.6226090760541281
+      },
+      "current": {
+        "atax": 0.8809563601454545,
+        "doitgen": 0.6394119499367397,
+        "gemm": 0.6814345745475264
+      }
+    }
+  },
+  "holdout": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "direct": {
+      "population": 15,
+      "measured": 0,
+      "previous": {},
+      "current": {}
+    }
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain compiler-selected inline backing for eligible borrowed fixed F64 vector updates. Complete calls move from 1.140\u00d7 to 0.956\u00d7 C (+19.32%, 95% interval +13.63% to +23.46%). Compiled entry move from 1.221\u00d7 to 1.070\u00d7 C (+14.12%, 95% interval +8.89% to +17.69%).",
+  "scope": [
+    "durbin"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-product-result/compiler",
+      "sha256": "13eaf41b69565492160af1c21ded45c120ebddac9c2b96b5f4421afadd5389b0"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/compiler",
+      "sha256": "e94a025ffd1285ac4796c03da106a47eefd6b5d86d0cb40b665dd1da3d78ca9c"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-confirm-four/intent.json",
+    "sha256": "b048a5e0479b299481e3c65f57f4c69175a5575e5a090cf40f6bc635e6f4e268"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-confirm-four/plan.json",
+    "sha256": "f4611e4abe08c9916af172d3483b155be78d545ec3a53687b76fc91c2f8d686b"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-confirm-four/screen-whole/result.json",
+        "sha256": "0c0429ac451436a2815fab09ecf8f2dcb7eb4df6035895dc83bcc0d9dbbd5318"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-confirm-four/screen-whole/observations.jsonl",
+        "sha256": "2bf5c50e1b23dac7a5f892f6f961932b4908d9f5c36924c6a427679b3e9a72e0"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-confirm-four/screen-entry/result.json",
+        "sha256": "1a3662fcda8d39c333db265d8e7c637f6d6a1a612021ae83f5eeb86b8df95c7c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-confirm-four/screen-entry/observations.jsonl",
+        "sha256": "b93301b019ab3f7b21df7ca975623b3a3a8fbacedd43df36c33018c046f8160c"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-confirm-four/confirm-whole/result.json",
+        "sha256": "8f3b617118d0fbd22eb2c665ca3d078d7a92f548b00db90189b75c50f265a683"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-confirm-four/confirm-whole/observations.jsonl",
+        "sha256": "ab3787a480389e6ba2defba98f5d800459de683c8100d112160eacf4d81b8301"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-confirm-four/confirm-entry/result.json",
+        "sha256": "e036195e86eea76f75dfb27bcbaa26d9c0da674155ca513bbd4d344b7bf59a8f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-confirm-four/confirm-entry/observations.jsonl",
+        "sha256": "4f111c6fc24844098edbf6ebf698f65a44bcd7b408291504a3b028674cfce61f"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/measured.patch",
+      "sha256": "c7e402cfdb1e2182434e66ad773df52e25972d7f0f26047b092b8a1fd20a4994"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/allocation-baseline.json",
+      "sha256": "82ca7d53c61cda5d6fc8c8a3cbaa3920ec4557fadd1424cc6bf0ffa718899a38"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/allocation-candidate.json",
+      "sha256": "e26688ef30033406c9ab81acf70c2c8c7ea93a557f39f64b570a7db32951f3a4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/focused-scope.json",
+      "sha256": "e9b8f54e8c2eb39c264a50c81768587178cd092025b3be89c6b0fd45951d1769"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/edge-baseline/receipt.json",
+      "sha256": "00bb0566cce22c9de73cc433cf4d19d0c77bcd2a1bdeb82bef2c1b7abd221881"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/edge-candidate/receipt.json",
+      "sha256": "71db235e9706af63778acda4992cd6c5673d4782a9a07b9e5b0b98c38a0dee85"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/runtime-tests.log",
+      "sha256": "3853eeb6ec75043cde87e4d77ccefdef0ac696e624302849382251c030b8fd7a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-audit.json",
+      "sha256": "77f7d9616335fbdfeea0a73039f91b106e539638284d560458a6d6af1f48fd5d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/inline-f64-cell-copy-four-confirmations.json",
+      "sha256": "b0d86ebc75a6c50a56cd649416d28c0b3b150ac237a811aad9eeb6d09bc67e5c"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

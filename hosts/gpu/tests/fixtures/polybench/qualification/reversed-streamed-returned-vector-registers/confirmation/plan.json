@@ -1,0 +1,570 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "trial",
+  "id": "streamed-returned-vector-registers/confirmation",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "7c0904c504e24febfb6fdf05b651163e6bb3e3cf7172be0b85d210fc66bb331c"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol-reversed.json",
+      "sha256": "f79f9936b0954a46879ae02caecc79c915191e0a502e4fc6f3e18c575dc033ad"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "c1f798dc8708f46b0b7dd5f9764110b348ea15242dd553ef12f0df106297593c"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/row-prefix-single-finite-check/arm-optimization/arm.json",
+      "sha256": "1eaafe095259518bc5cdaa97d577b2665cdf1b4a3f90bd5b33167eb682751e45"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/streamed-returned-vector-registers/arm-jacobi-1d/arm.json",
+      "sha256": "1cc7e06e16fcf118afe3bc6d34cf169736172deee55ca461dce509792bae4686"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/row-prefix-single-finite-check/compiler",
+      "sha256": "6c4cd31d89fef064d39d064ef89eee8b8cfb22576cbf99ca36a557eccdb19bd2"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/streamed-returned-vector-registers/compiler",
+      "sha256": "95c6b2bfdacab3daedcb425fe54b414534f15f78fffb1754cdc6959c04098223"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "jacobi-1d"
+  ],
+  "actors": {
+    "whole": {
+      "jacobi-1d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/row-prefix-single-finite-check/arm-optimization/whole/arm/jacobi-1d/original/worker",
+            "whole"
+          ],
+          "sha256": "f59e66f8934e37598c157370a24d54501a38dd02ac757ccec6d91ed95037796d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/streamed-returned-vector-registers/arm-jacobi-1d/whole/arm/jacobi-1d/original/worker",
+            "whole"
+          ],
+          "sha256": "4d5833433df05ccdc339edd217424f08f0989a4adfca5914dc3b50211b934dc6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-1d/strict-complete",
+            "whole"
+          ],
+          "sha256": "28a1a23b5f72a545961272c604bae8074cf783fd410186a15e67492b17f8bad3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "jacobi-1d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/row-prefix-single-finite-check/entry/jacobi-1d/original/worker",
+            "sample"
+          ],
+          "sha256": "7ab0125eaa40cdf61813c44962912de07362786c45cb76501becf3d16d9da02e",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/streamed-returned-vector-registers/entry-jacobi-1d/jacobi-1d/original/worker",
+            "sample"
+          ],
+          "sha256": "263239d758e27b627412f0cb83410f21a30982b67369c20c783df8f9363fb2b7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/jacobi-1d",
+            "1"
+          ],
+          "sha256": "37faea5e754f4d6cd39c60ab914df36c9ba00f46425084aa8ee4fa2c50192d63",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {}
+  },
+  "stages": {
+    "optimization-whole": {
+      "scope": [
+        "jacobi-1d"
+      ],
+      "population": [
+        "jacobi-1d"
+      ],
+      "group": "optimization",
+      "lane": "whole",
+      "seed": 13572207142001453494,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ACB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "BAC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CBA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ABC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CAB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CAB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BAC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ACB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CBA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BCA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ABC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ACB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "ABC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BAC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CAB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CBA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BCA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "CBA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BAC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CAB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "BCA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "ACB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "ABC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        }
+      ]
+    },
+    "optimization-entry": {
+      "scope": [
+        "jacobi-1d"
+      ],
+      "population": [
+        "jacobi-1d"
+      ],
+      "group": "optimization",
+      "lane": "entry",
+      "seed": 15430304172710406287,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ABC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CAB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CBA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BCA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ACB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CAB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CBA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "BAC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "ACB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BCA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ABC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CBA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "ACB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BAC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BCA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CAB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ABC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BAC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ABC",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CAB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "BCA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "ACB",
+          "cases": [
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CBA",
+          "cases": [
+            "jacobi-1d"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  }
+}

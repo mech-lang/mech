@@ -1,0 +1,112 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain both compiler changes after independent optimization-only comparisons. Gram\u2013Schmidt complete calls moved from 1.065\u00d7 to 0.99997\u00d7 C (+6.46%, 95% interval +2.86% to +9.23%). The Gram\u2013Schmidt compiled entry moved from 1.002\u00d7 to 0.971\u00d7 C (+3.18%, 95% interval +1.07% to +6.15%). MVT's compiled entry moved from 0.777\u00d7 to 0.736\u00d7 C (+5.57%, 95% interval +0.17% to +10.46%). The paired complete-call intervals for MVT and BiCG span zero.",
+  "scope": [
+    "gramschmidt",
+    "mvt",
+    "bicg"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/compiler",
+      "sha256": "2c08fbd52cf85887ba890240d75499f248878e2cde581bf7511d3c7d9589f9f6"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/compiler",
+      "sha256": "e6e3764016eb82ec2ffe1317f09bfb8f915736284e7e78924949352350f078ce"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-four/intent.json",
+    "sha256": "f773ce287130904ed0c877682c9078fd8725d4a6fbbf79f46dbd5daf929777f8"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-four/plan.json",
+    "sha256": "90a308dee2258d035b2e7d3c1e9d490fcbf59282e7f6ab17e65f0bce1d5b4fdb"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-four/screen-whole/result.json",
+        "sha256": "f36d6ae47b2807697e2f9229b0ebb04bb072628e443d0f138514af042e430037"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-four/screen-whole/observations.jsonl",
+        "sha256": "439c7a697232c15858e404c7b4ab887e0082181e5dda136cf1db3ed339043ad8"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-four/screen-entry/result.json",
+        "sha256": "bbe1f1b49e05004fa4f32a0d8fb5e9f521b3abfdf1686206c096f2f9d54000ee"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-four/screen-entry/observations.jsonl",
+        "sha256": "d0287ae9abfa964f592b93425c503c1976cd9d17bbdb470061fcac355843ac21"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-four/confirm-whole/result.json",
+        "sha256": "243742136085180ff656ddb9594f773fc1b0564f54fc61dc4ff6563bef8cfcd9"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-four/confirm-whole/observations.jsonl",
+        "sha256": "bd42d842097de14c78e77616b4db6f56e2127ed0243929315d8f314712a973c3"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-four/confirm-entry/result.json",
+        "sha256": "7da690359709cfc9095e9be4c5a9929442779c7c902a5b8ff61dcb19aa3f39e5"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/studies/deferred-triangle-and-shared-inputs-confirm-four/confirm-entry/observations.jsonl",
+        "sha256": "2b6215f1c23ac6da28a8649b895975a949113a5393b9a777e54e764c8e0e117d"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/measured.patch",
+      "sha256": "e2c94b8801854e4e512b766a3c3ea1a314c26db0eb9ceb86d1b3ffd2fc835bfe"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/focused-scope.json",
+      "sha256": "5dae68142f3168f5d845104eed3c6f646938154e5ed73f965551b4e3009708b1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/physical-work.json",
+      "sha256": "4855f07fa31abe2b27af601c5719e8898f99b2d1b53e63405d413937f9f89c00"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/shared-physical-work.json",
+      "sha256": "8a5b6403fadbf69a0f0c21d047c6b5c1c7a5f62f3913c39eb62c2c1361b300bb"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/gram-replay/receipt.json",
+      "sha256": "897a1d1e6b2e8ff74c430b59986a14fa16dd62bb6f054387ceb95bc3991b2e27"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/edge-candidate/qualification.json",
+      "sha256": "973e5c07e31a76e2944de72e3fe526329413e7e181b07a151d1f0338965357cf"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/projection-24x19/receipt.json",
+      "sha256": "6f646547b9fe01573adfd360783161ac71aad66fa9f67db1bd2c785b5090f551"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/projection-7x10-reordered/receipt.json",
+      "sha256": "57b122c250586cd487e18a85b74ccb7679afa9ac6f94ac8211465e9afaf7e839"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/projection-6x8-alias/receipt.json",
+      "sha256": "38757462ca287d9ec9f5c867b8f0115bb3986cddf9313a1c115085e6a41d3c70"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/deferred-triangle-and-shared-inputs-four-confirmations.json",
+      "sha256": "29536deb9c8e196ac65bb0a640b89be15b1f578e5d31b71cdd451dd92793422f"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

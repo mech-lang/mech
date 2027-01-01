@@ -12,6 +12,7 @@ mod array_growth;
 pub(in crate::native_artifact) mod arrays;
 mod backing_owners;
 mod body_relocations;
+mod caller_output;
 mod checked_byte_append;
 mod checked_region_discovery;
 mod checked_traversals;
@@ -31,8 +32,9 @@ mod histogram;
 mod immutable_arrays;
 mod indexed_stores;
 mod inlining;
-mod layout;
+pub(in crate::native_artifact) mod layout;
 mod le_scalar_stores;
+mod numeric_matrices;
 mod packed;
 mod parallel;
 #[cfg(feature = "early-region-planning")]
@@ -42,6 +44,8 @@ mod phase_layout;
 mod phase_storage;
 mod phases;
 pub(in crate::native_artifact) mod profile_inputs;
+mod projection_transition;
+mod rectangular_span;
 #[cfg(feature = "early-region-emission")]
 mod source_blocks;
 mod vector_guard_facts;
@@ -57,7 +61,7 @@ mod object;
 mod owner_counts;
 mod owner_retirement;
 mod private_chains;
-mod recipes;
+pub(in crate::native_artifact) mod recipes;
 mod release_stubs;
 mod strings;
 mod terminal_appends;
@@ -97,6 +101,7 @@ pub(in crate::native_artifact) fn inventory(
             recipes::Recipe::Read {
                 source,
                 index,
+                column,
                 output,
             } => {
                 let _ = (
@@ -104,9 +109,15 @@ pub(in crate::native_artifact) fn inventory(
                     layout.slot(index.get()),
                     layout.slot(output.get()),
                 );
-                "read".into()
+                if column.is_some() {
+                    "cell_read".into()
+                } else {
+                    "read".into()
+                }
             }
             recipes::Recipe::Buffer { operation, .. } => format!("native:{operation:?}"),
+            recipes::Recipe::Numeric { operation, .. } => format!("native:{operation:?}"),
+            recipes::Recipe::F64Math { operation, .. } => format!("native:F64{operation:?}"),
             recipes::Recipe::Pending(op) => format!("pending:{op:?}"),
             recipes::Recipe::None => "scalar/control".into(),
         };

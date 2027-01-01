@@ -1,0 +1,25 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "matvec-register-seed",
+  "optimization_cases": [
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/intent.md",
+      "sha256": "c574d5ee97e74234413ef9199c76c93d68e446594d219c29f9331a4d7e05c77d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-register-seed/physical.json",
+      "sha256": "959dab2106c706f0bc708af144494af066ff19853dfa46725732b7c7e1598c22"
+    }
+  ],
+  "hypothesis": "Seed the first tile with positive zero in registers. Count eliminated output zero-fill and reached forward accumulator loads.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

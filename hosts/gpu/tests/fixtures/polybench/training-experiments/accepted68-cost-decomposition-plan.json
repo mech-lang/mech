@@ -1,0 +1,140 @@
+{
+  "schema": "mech.polybench.accepted68-cost-decomposition-plan.v1",
+  "created_at": "2026-11-29T20:34:06.157419+00:00",
+  "source_parent": "cb9d6e5e6f7a4a01f77a41d2f657b11fd51e5455",
+  "compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
+  "accepted_history_index": 68,
+  "formal_history_entries": 69,
+  "cases": [
+    "durbin",
+    "gramschmidt"
+  ],
+  "partition": "optimization",
+  "target_policy": "optimization-target-policy-v7.json",
+  "accepted_scores_report_only": {
+    "optimization": 6.551108104336314,
+    "holdout": 20.14119163922744
+  },
+  "previous_goal_turn": "Progress:qualified SymmetricGram source,actual covariance FMUL terms25088to12992,sole210 O probe0.9955062197447518notselected. All831archives verified and exact accepted68 restored/pushedcb9d6e5e6f. No formal/H observations. New evidence rules out selecting arithmetic-count reduction alone as a large-cost explanation.",
+  "purpose": "Refresh exclusive checked-call cost mechanisms on the two highest O margins using actual accepted68 host/native code and original C kernels before choosing a materially new optimization. Separate generated/control/host preparation/ownership work. Read failed61unroll,93pointerinduction,94coordinates,106workspace,114banks,127frontier,130symmetry;do not retry observed fingerprints.",
+  "method": "Build exact accepted68 production source and bind its driver digest to frozen accepted68. Compile unchanged external residence wrapper against those actual Cargo dependencies;Cranelift remains sole Mech generator. Each O case:one30s residence,one3s1ms CPU sample,all same-PID named executable bytes bound to genuine accepted68 Object including resolved BL relocations;finite warm/final outputs and exact counters. One separate current C diagnostic each case as declared. No Rust edits while owned jobs live.",
+  "host_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+  "seconds_per_process": 30,
+  "sample_seconds": 3,
+  "C": {
+    "durbin": {
+      "schema": "mech.polybench.c-comparison-diagnostic.v1",
+      "created_at": "2026-11-29T20:34:06.155468+00:00",
+      "case": "durbin",
+      "target_policy": "optimization-target-policy-v2.json",
+      "workspace_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
+      "source_commit": "db8242f643577b5e6483d3cf38272707d6f4d89d",
+      "c_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/durbin",
+      "c_binary_sha256": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+      "c_compile_manifest": {
+        "arrays": {
+          "r": [
+            "n"
+          ],
+          "y": [
+            "n"
+          ]
+        },
+        "array_types": {
+          "r": "DATA_TYPE",
+          "y": "DATA_TYPE"
+        },
+        "outputs": [
+          "y"
+        ],
+        "source": "linear-algebra/solvers/durbin/durbin.c",
+        "source_sha256": "d9fc23c870a83e8dc1baf02cd22d1172df460636893a64604e5f229e774bfabc",
+        "compile_command": [
+          "clang",
+          "-DDATA_TYPE_IS_DOUBLE",
+          "-O3",
+          "-ffp-contract=off",
+          "-fno-fast-math",
+          "-DMINI_DATASET",
+          "-DPOLYBENCH_TIME",
+          "-I",
+          "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+          "-I",
+          "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/solvers/durbin",
+          "/private/tmp/mech-polybench-optimization/rebuilt-c/durbin.c",
+          "-lm",
+          "-o",
+          "/private/tmp/mech-polybench-optimization/rebuilt-c/durbin"
+        ],
+        "binary_sha256": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+        "validation_count": 40,
+        "status": "ok"
+      },
+      "c_residence_copy": "/private/tmp/mech-polybench-optimization/round-131/accepted68-cost-decomposition/c-durbin/durbin-c-residence",
+      "c_residence_sha256": "385c98607246d7c0c765608ab0920d1e74b404afd2c452fb13d2be4e9084ae9c",
+      "patch": {
+        "virtual_address": "0x1000034e0",
+        "bytes": 8,
+        "original_bytes": "002080520008a072",
+        "replacement_bytes": "f41f00f90e000014",
+        "purpose": "Replace the start of the inlined cache-flush code OUTSIDE the C timer with its required loop-index spill plus a branch to the original clock call. Every kernel instruction remains byte-exact; no recompile, arithmetic change or official benchmark binary mutation. Ad-hoc re-sign diagnostic copy only."
+      },
+      "byte_exact_kernel": {
+        "start": "0x100003590",
+        "end_exclusive": "0x100003738",
+        "bytes": 424,
+        "sha256": "efe8636795d367fc47fcd4f584ed3e60a106f42434c05e0e8efbb82326ca07fd"
+      },
+      "instruction_section_differences_confined_to_patch": true,
+      "code_signature_metadata_changed": true,
+      "method": "One owned C process,one3s1ms CPU sample,complete same-PID original kernel bytes and finite output validation. Reuse previously proved disposable wrapper patch only;production C byte-exact. All diagnostic clocks discarded;no timing score or retry.",
+      "mech_comparison": "Already frozen R100 same-PID R99 profile and R92 exactR62 profile; original scalar ordered-dot core is identical, R99 only independent-cell reverse SIMD differs. Compare source/actual machine code, checked-call overhead, loop and copy shapes. No H profiling or tuning.",
+      "official_performance_observations": 0,
+      "holdout_observations": 0,
+      "formal_history_entries": 65,
+      "accepted_round": 59,
+      "diagnostic_iterations": 4000000,
+      "source_plan": "/private/tmp/mech-polybench-optimization/round-101/c-versus-mech/plan.json"
+    },
+    "gramschmidt": {
+      "schema": "mech.polybench.c-comparison-diagnostic.v1",
+      "created_at": "2026-11-29T20:34:06.157330+00:00",
+      "case": "gramschmidt",
+      "workspace_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
+      "c_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/gramschmidt",
+      "c_binary_sha256": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+      "c_residence_copy": "/private/tmp/mech-polybench-optimization/round-131/accepted68-cost-decomposition/c-gramschmidt/gramschmidt-c-residence",
+      "c_residence_sha256": "cee21f20949f5f6dc86a1a9c29be5b12a24839e938ec0b9558a1d1b509fea119",
+      "diagnostic_iterations": 4000000,
+      "patch": {
+        "virtual_address": "0x1000035b4",
+        "branch_target": "0x1000035ec",
+        "bytes": 4,
+        "original_bytes": "00208052",
+        "replacement_bytes": "0e000014",
+        "purpose": "Skip only pre-timer cache allocation/traversal/free in disposable diagnostic;all clocks discarded. Production binary/flags/source/timer untouched."
+      },
+      "diagnostic_copy_resigned": true,
+      "byte_exact_kernel": {
+        "start": "0x1000025f4",
+        "end_exclusive": "0x10000305c",
+        "bytes": 2664,
+        "sha256": "0976a0ef7a5d78df1c36c984dbc35b1887fd8a0095adf14439268dfb399e3445",
+        "scope": "Complete original standalone kernel_gramschmidt function;every byte unchanged in diagnostic copy."
+      },
+      "instruction_section_differences_confined_to_patch": true,
+      "method": "One owned C process,one3s1ms CPU sample,complete same-PID original kernel bytes and finite output validation. Reuse previously proved disposable wrapper patch only;production C byte-exact. All diagnostic clocks discarded;no timing score or retry.",
+      "performance_observations": 0,
+      "holdout_observations": 0,
+      "source_plan": "/private/tmp/mech-polybench-optimization/round-126/gramschmidt-cost-profile/c-gramschmidt/plan.json"
+    }
+  },
+  "limits": [
+    "Warm CPU sample shares are not cache-flushed latency shares. Coalesced-PC groups do not give exclusive instruction latency.",
+    "Do not infer speedups or nanoseconds from instruction/copy counts,source size,residence throughput or diagnostic clocks.",
+    "No official performance samples or H profiles/diagnosis. H remains report-only. Source/input/C flags/binaries/caps/split/weights/cache/timer/acceptance unchanged."
+  ],
+  "candidate_selected": false,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

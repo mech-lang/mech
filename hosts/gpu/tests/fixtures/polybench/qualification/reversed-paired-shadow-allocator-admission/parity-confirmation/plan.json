@@ -1,0 +1,48 @@
+{
+  "purpose": "Confirm all 15 optimization programs on both clocks using frozen actors and schedules",
+  "pooling": "Equal weight geometric mean of the nine fresh ratios of medians per case and boundary",
+  "sample_resolution": "Timings read at the clocks' recorded nanosecond resolution",
+  "threshold": "Strictly below 1.0 per program at each boundary",
+  "driver": {
+    "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/confirm-parity.py",
+    "sha256": "0492620cd13a2661f0546fc5c0e6a63c2a86df650d83a0dc91bef36dc0b3d1ac"
+  },
+  "plans": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/parity-confirmation/sweep-01/plan.json",
+      "sha256": "42763736536334283063c0ec4b41c52383053e8c10cd5c726b1441e71da9e4ce"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/parity-confirmation/sweep-02/plan.json",
+      "sha256": "570810f85f8d7a4e266a590268f0ec39377dd01512216d46033d343111d3c3e2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/parity-confirmation/sweep-03/plan.json",
+      "sha256": "1211b2f7bb25e5c6782499200c907df4dc272a3782e5fb1421f30850510778e6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/parity-confirmation/sweep-04/plan.json",
+      "sha256": "af909c92669dc4acedf7d8123f61a50d5911a2c2d51217f8b70b97270be2df9b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/parity-confirmation/sweep-05/plan.json",
+      "sha256": "a98fa08f3f34aae8b31796fc16553a2b52604b970005230011895a0fc6cdb57e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/parity-confirmation/sweep-06/plan.json",
+      "sha256": "a63d1771139641c79d7439a408d6b65514c1539aa9ad693625fbbd9dc59c1c07"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/parity-confirmation/sweep-07/plan.json",
+      "sha256": "eb564694be3d5611c55cb1e8dee8107d0437074ad7717f72436e046ec8a6c40a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/parity-confirmation/sweep-08/plan.json",
+      "sha256": "f1c21dd3ead2fb2d24d87d30000acd426d7d5a11c1fc4b565f5626e7d6d0fd87"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/parity-confirmation/sweep-09/plan.json",
+      "sha256": "02c565876df2b58f4b03de900b9e7e3451734b99dbd9cc89e9df9e397f30bb71"
+    }
+  ]
+}

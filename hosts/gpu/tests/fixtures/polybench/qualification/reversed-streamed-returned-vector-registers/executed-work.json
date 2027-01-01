@@ -1,0 +1,78 @@
+{
+  "previous": {
+    "object_sha256": "ac3e8a09c7ba58ccceab08d43ac1545f4fe8c8939f61f89888f346464116f90c",
+    "symbol": "mech_compact_numeric_5",
+    "phase_bytes": 5512,
+    "frame_bytes": 240,
+    "vector_stack_instructions_in_phase": 12,
+    "profile": {
+      "101": {
+        "entry_samples": 1507,
+        "phase_samples": 1364,
+        "vector_stack_samples": 7
+      },
+      "173": {
+        "entry_samples": 709,
+        "phase_samples": 618,
+        "vector_stack_samples": 1
+      }
+    }
+  },
+  "current": {
+    "object_sha256": "3ba0507e61f974a1a90ad08be28e3b7f86b7a1562e5e7ff9fd08e910e053c16f",
+    "symbol": "mech_compact_numeric_5",
+    "phase_bytes": 5504,
+    "frame_bytes": 256,
+    "vector_stack_instructions_in_phase": 13,
+    "profile": {
+      "101": {
+        "entry_samples": 1390,
+        "phase_samples": 1198,
+        "vector_stack_samples": 1
+      },
+      "173": {
+        "entry_samples": 613,
+        "phase_samples": 538,
+        "vector_stack_samples": 0
+      }
+    }
+  },
+  "jacobi_stencil_payload": {
+    "basis": "Recorded 20-step input and the warm admitted instruction ranges. Counts include the stencil body and the register bind and final publish. Entry magnitude scans, stack accesses and the caller's staging copies are outside these counts.",
+    "steps": 20,
+    "previous": {
+      "load_instructions": 620,
+      "load_bytes": 9600,
+      "store_instructions": 280,
+      "store_bytes": 4480
+    },
+    "current": {
+      "load_instructions": 94,
+      "load_bytes": 864,
+      "store_instructions": 14,
+      "store_bytes": 224
+    },
+    "previous_body_instruction_ranges": [
+      [
+        "0x7d0",
+        "0x900"
+      ],
+      [
+        "0xf80",
+        "0x10c8"
+      ]
+    ],
+    "current_body_instruction_range": [
+      "0xec0",
+      "0x10bc"
+    ],
+    "current_bind_instruction_range": [
+      "0xa8",
+      "0xe0"
+    ],
+    "current_publish_instruction_range": [
+      "0x128",
+      "0x160"
+    ]
+  }
+}

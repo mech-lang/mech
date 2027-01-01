@@ -1,0 +1,27 @@
+{
+  "schema": "mech.polybench.frozen-compiler-diagnostic.v1",
+  "created_at": "2026-11-29T19:08:27.293853+00:00",
+  "workspace_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+  "workspace_source_commit": "ebcc4059304b1f435b1a582991015df0fac451fa",
+  "host_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+  "cases": [
+    "covariance",
+    "correlation"
+  ],
+  "seconds_per_process": 12,
+  "sample_seconds": 3,
+  "method": "One owned12s checked-call residence per O case,one3s/1ms sample each,same-PID complete executable-byte binding. No timing score,throughput inference,retry,H diagnosis or Rust edits.",
+  "census_actor": "candidate",
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "compiler_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+  "profiled_driver": "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-complete-driver",
+  "profiled_driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+  "object_census": "/private/tmp/mech-polybench-optimization/round-129/row-broadcast-kernels/baseline-profile/profile-census.json",
+  "counter_gate": "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/untimed-counter-gate.json",
+  "typed_ir_version": 465,
+  "reuse_driver": "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/execution-profile/residence-driver",
+  "reuse_driver_sha256": "81b3fc3bbcc9ab966f66fd9c4774def1b5ca64ebee832c91953d1e3d71f91b2e",
+  "actor": "accepted67-broadcast-diagnostic",
+  "purpose": "Locate current ordinary row/column broadcast computation and compare source/control work to the maintained direct C loops before selecting row-based compiler emission. Static source shows scalar_at rebuilding quotient/remainder and modes per cell;do not infer a large cost share or speedup from this alone."
+}

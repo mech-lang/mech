@@ -1,0 +1,12 @@
+{
+  "README.md": "d17c76dcb5f539c0a417b58f7f9b23e99d780bc910f6e17ce89bf47ea7901b24",
+  "confidence.json": "735501cd66f7e9e19696388b8e1bd7dd648c35a8e5dfa7efc7243983e1bce8cf",
+  "experiments.json": "8c8dde02f55217ecbc21a44b4a3c682d8872a3cf4b64f1fefc614358ec93baef",
+  "jacobi-2d-anchored.s": "ff6f50ea82b3673301e2c092e4a8b2b1e3bb067076915d9550716a14cb6cd43c",
+  "jacobi-2d-paired.s": "b7db747ad87e748c4dedbba4672b71aa78fc07bb6d1a28ef19f3d6663c325fc2",
+  "jacobi-2d-previous.s": "25dd00a22c34527e2d2a36d6d14a43653ebaead6a3cdce776aed4fbba9b8f3d6",
+  "jacobi-2d-signed.s": "ea02863c496639c3bc20fe250eeb059f892047a70ca5be7f4f1c885ab715abef",
+  "qualification.json": "3085b063fd924bd88a54143d09bf32e94fd2e4b332f0eaa99cf3db117520d9ca",
+  "row-loop-work.json": "9970887ef86b5ffa4b5da4b18480ae06c501f31d0a93a9862be06e33cce5b26f",
+  "timing-receipts.tar.gz": "1726c75a4097f0132db69d365d52ad5b5f767e8f5ca814a8f31cc1ae196a3690"
+}

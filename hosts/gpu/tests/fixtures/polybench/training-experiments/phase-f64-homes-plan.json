@@ -1,0 +1,106 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "source_parent": "c38c4b1dc561290409509b3f3c3ba9fc604f239f",
+  "foundation_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "accepted_round": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-69/closed-map-result-validation/closed-map-result-validation-complete-driver",
+  "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
+  "formal_history_index": 65,
+  "active_target": {
+    "case": "durbin",
+    "mech_over_c": 20.321357519826964,
+    "mech_median_seconds": 2.625e-05,
+    "c_median_seconds": 1.2917444109916687e-06
+  },
+  "target_policy": "optimization-target-policy-v2.json",
+  "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+  "training_probe": {
+    "actors": [
+      "accepted59",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "Exactly one fresh-process O15 probe per qualified materially changed FP. Select iff raw equal-weight GM accepted59/candidate median speedup>1 AND active Durbin raw speedup>1,all source counters exact andR62 native lowering preserved. H unused."
+  },
+  "reporting": "O/target raw speedups and every regression; formal O/H separately only if selected. Allocation counts/requested bytes are diagnostic not RSS or total peak memory. Native static instruction/code/stack does not claim hardware retired instructions. Accepted remains7.852513/23.989162 until strict formal promotion.",
+  "formal_acceptance": "After one selected O-only210-observation probe and frozen pushed source/driver,run exactly900 prospective formal observations at history65 with unchanged protocol/weights/C flags. Promote iff O geometric mean Mech/C <7.852513248471486. H independently report-only and cannot select,tune,veto,retry or trigger rollback.",
+  "name": "phase-f64-homes",
+  "created_at": "2026-11-29T12:15:22.094324+00:00",
+  "source_commit": "fa292009023d46f612675459d37961e2b865249f",
+  "versions": {
+    "ir": 459,
+    "work": 157,
+    "abi": 48
+  },
+  "status": "Prospective;no source change,build or performance observation",
+  "performance_observations": 0,
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/codegen/common/ssa_words.rs",
+    "hosts/gpu/src/native_artifact/codegen/common/ssa_words_tests.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_f64_homes.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/phase_f64_homes.rs",
+    "src/engine/src/resident/numeric/mod.rs"
+  ],
+  "foundation_source_sha256": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "e508e45403a9ad40d4ebfcf0f617fb5b9f1bd531b1effe9abfc7ae25488e9fc1",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "b1b7cb54bb6cd343dfa9a156d685af42ce243aeaad50304ea770df467d9a7bc2",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "aec43fa7bfcc14b85fba19325d3eeb8f171d40dc53d03cd01c13d1f84bd9a72f",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+    "hosts/gpu/src/native_artifact/codegen/common/ssa_words.rs": "6fa1eb7bc0c003100fa49ab62ce7daed2b0b9fdcb8561f37b5103047409bc675",
+    "hosts/gpu/src/native_artifact/codegen/common/ssa_words_tests.rs": "1300c33f376ce4ac0f07ba7bf8a586792b56268b47cd36cfb3a2639b6fb47099",
+    "hosts/gpu/src/native_artifact/program/prepare/readonly_numeric.rs": "c8628eadaa5e238a52a9e315df854ba36da10c1494fa324d3a4395b766138176",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_f64_homes.rs": null,
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/phase_f64_homes.rs": null,
+    "src/engine/src/resident/numeric/mod.rs": "cf665d7d1bcd628431ecc82046d805fda5e07810694c3b25326f48133233b43b"
+  },
+  "previous_goal_turn": {
+    "classification": "progress",
+    "experiment": "R114 forwarded-map-results",
+    "evidence": "948 broad+28 focused,four features,all30 source forms,17002 finite O C outputs/exact counters. Same-PID actual numeric bytes and real backing stores39->1. Single210 O probe O0.9904854260834924/Durbin0.9760765550239234 failed both gates.1121 archives verified;accepted59 then exactR62 restored,pushedfa292009. No H/formal observation."
+  },
+  "profiling_basis": [
+    "Active slowest accepted O target Durbin20.321357519826964x C. Bound R107 exactR62 numeric8688B executes and includes GP/FP transfers around outer arithmetic and affine cell captures. C R101 keeps floating arithmetic in FP registers;strict reduction order is retained. Static sites are not a dynamic cost attribution.",
+    "Audit confirms source predicate partitioning already emits;R99/R102 SIMD,R93 induction,R104 dispatch,R112/R114 copies all failed their gates. First-write resume already retains prepared views:do not claim repeated full initialization.",
+    "R109 actual SnapshotSlot was already64B;72B was an unmeasured flat alternative in R110. The initially proposed slot-packing diagnosis was corrected before source changes. R111 scoped claims also failed target gate.",
+    "Reuse R91 qualified shared Words F64 home implementation and bit/phi/boundary tests. R91 was unmeasured and deferred on user target change;do not re-enable its Deriche generator scope. Apply only source-proved complete numeric phases with Map/Reduce and no tree/packet,including active Durbin."
+  ],
+  "transformation": "Derive F64 scalar source slots from the exact current CodePlan kinds,and F64 shadow-frame leaves through the existing maintained scalar_bindings proof. Keep those homes as F64 SSA variables across copies and phis. Words read/write/spill/reload facade remains exact raw I64 bits through bitcasts,with original alias-region MemFlags. Keep pointers,extents,owners,tags,counters,integral and ambiguous lanes integral. Reuse existing inverse-bitcast cleanup and native scalar emitters;no FP operation/order/rounding/reassociation/FMA change.",
+  "new_physical_unit": "Remove GP-to-FP and FP-to-GP bridges across the complete source-derived scalar state and captured values in the active numeric phase. This changes the internal register-class representation,not a copy instruction or new arithmetic algorithm. No runtime helper/frame/ABI/cache/allocation/authority change.",
+  "invariants": [
+    "Cranelift sole Mech generator;reuse maintained shared Words and native_scalar vocabulary. No interpreter,generic per-operation dispatch/allocation or weaker accounting. Bool/U64/I64/F64 scalar and compression paths remain direct.",
+    "Only a phase with Map/Reduce,no numeric tree and no packet opts in. All other paths retain original emitter,including exactR62 Seidel. R91 enclosing-generator opt-in is not applied. No benchmark names,MINI dimensions/input-value rules or source rewrites.",
+    "Raw-word boundaries preserve every F64 bit,including signed zero,subnormal,infinity,sNaN/qNaN payloads. No numerical operation is introduced by storage-class changes. Current checked source errors,failure position,replay,simultaneous reads,aliases,fees/visits/resources/cleanup remain.",
+    "Source-derived frame paths must agree on kind. Ambiguity,untracked or non-scalar metadata leaves decline F64 representation. Pointer/geometry/owner/debit/tag lanes never gain floating homes. Proof rebuilt from current source and never serialized as authority.",
+    "All30 programs/inputs/C flags/binaries/caps/tolerances/split/timer/cache/weights unchanged. O-only target/selection/promotion;H independent report-only,never diagnosis/tuning/selection/veto/retry.",
+    "Retain known Engine geometry and five program-only module cfg corrections before four-feature builds. These had bit-identical full-program driver/all15 Objects across cfg fixes in R114. Preserve every source/build/test attempt. No Rust edits while any owned build/test/profile/timing is live."
+  ],
+  "qualification": [
+    "Reuse real Cranelift shared Words test for mixed F64/I64 phi,copy,spill/reload,raw-bit XOR,unaligned exact bits and canaries. Add actual phase source proof/metadata/ablation tests,original/decoded/restored with carried coefficients,private first-change,dense/selected maps,sNaN/Inf/zero/subnormal payloads,failed paths/caps/aliases/cleanup/retry.",
+    "All15 O genuine Objects;bind source-derived F64 homes to actual phase. Require meaningful GP/FP transfer removal in the active arithmetic/control loops through their latches,not moved to another point or merely a smaller static function. Report code/stack/spill sites and exact Seidel preservation. Stop before timing if intended physical removal does not occur.",
+    "Full broad scalar/matrix/compression/source/image/resources/protocol/all30 original-decoded-restored/four-feature qualification;untimed17002 finite O C values/exact accepted59 source counters.",
+    "One fully qualified210 O-only probe after source/evidence committed and pushed. Select iff O raw GM>1 AND active Durbin raw>1,all counters exact andSeidel preserved. Freeze/push before one900 formal65 if selected. H report-only,no retries/exclusions."
+  ]
+}

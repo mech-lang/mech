@@ -1,0 +1,50 @@
+{
+  "A/original": {
+    "counts": {
+      "stack loads": 61,
+      "reference increments": 6,
+      "reference decrements": 3,
+      "stack stores": 32,
+      "result packet stores": 18
+    },
+    "Object_sha256": "2502de08153ad4c653d893816d8f8155c71693d7f7714231a4b3825aaeebce9a",
+    "trace_sha256": "6f5f5dbf0fe0f1be00569e3ac00af158ac818a5711f7578975fe65bb782344b2",
+    "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+    "does_not_count_stack_frame_unwind": true
+  },
+  "A/decoded": {
+    "counts": {
+      "stack loads": 61,
+      "reference increments": 6,
+      "reference decrements": 3,
+      "stack stores": 32,
+      "result packet stores": 18
+    },
+    "Object_sha256": "2502de08153ad4c653d893816d8f8155c71693d7f7714231a4b3825aaeebce9a",
+    "trace_sha256": "a751fcb5a300061923fe41bd56ab57595cbc26b0b03d6e14ecdb5eb7717b3b13",
+    "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+    "does_not_count_stack_frame_unwind": true
+  },
+  "B/original": {
+    "counts": {
+      "stack loads": 4,
+      "set fresh count": 3,
+      "result packet stores": 18
+    },
+    "Object_sha256": "078ebc9b00a2ab062b124810147ce0bc45b3ff55808c0e8c7ae2a14d47a6aa14",
+    "trace_sha256": "942424610cc9186b235daa224c6aed40b8d7c001844331a694b3ff182852ce99",
+    "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+    "does_not_count_stack_frame_unwind": true
+  },
+  "B/decoded": {
+    "counts": {
+      "stack loads": 4,
+      "set fresh count": 3,
+      "result packet stores": 18
+    },
+    "Object_sha256": "078ebc9b00a2ab062b124810147ce0bc45b3ff55808c0e8c7ae2a14d47a6aa14",
+    "trace_sha256": "5981c52937201de883e06c3e1b9788601391ce82aca27cb5c2198f08c36004a8",
+    "output_sha256": "09ad1de7c53966b078e9d333c70e141b58f94f7de15395baa5f7fef718d312d5",
+    "does_not_count_stack_frame_unwind": true
+  }
+}

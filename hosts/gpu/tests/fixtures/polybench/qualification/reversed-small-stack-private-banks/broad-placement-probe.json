@@ -1,0 +1,134 @@
+{
+  "jacobi-1d": {
+    "previous": {
+      "storage": {
+        "requests": 2,
+        "requested_bytes": 480,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 480
+      },
+      "entry_frame_bytes": 608,
+      "phase_code_bytes": 3256,
+      "phase_code_sha256": "a64ff6a3df10d2850ceb81f7d36bfce9b20ecedb3ea0a11bdde4a7daab4e4f21"
+    },
+    "broad_stack_placement": {
+      "storage": {
+        "requests": 1,
+        "requested_bytes": 240,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 240
+      },
+      "entry_frame_bytes": 880,
+      "phase_code_bytes": 3256,
+      "phase_code_sha256": "a64ff6a3df10d2850ceb81f7d36bfce9b20ecedb3ea0a11bdde4a7daab4e4f21"
+    },
+    "optimization-whole": {
+      "previous_ratio": 4.44880174291939,
+      "new_ratio": 3.1775599128540306,
+      "speedup_percent": 40.006856359273215,
+      "speedup_interval95": [
+        1.1848341232227486,
+        1.529287226534933
+      ]
+    },
+    "optimization-entry": {
+      "previous_ratio": 3.6957810102857143,
+      "new_ratio": 2.596873362285714,
+      "speedup_percent": 42.31656668204893,
+      "speedup_interval95": [
+        1.3219031290184313,
+        1.5101176470588236
+      ]
+    }
+  },
+  "jacobi-2d": {
+    "previous": {
+      "storage": {
+        "requests": 2,
+        "requested_bytes": 14400,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 14400
+      },
+      "entry_frame_bytes": 3824,
+      "phase_code_bytes": 880,
+      "phase_code_sha256": "111ee4231bc0c1ff43924d765d626e76c5126f3c14a7de8f312345a21c78a83b"
+    },
+    "broad_stack_placement": {
+      "storage": {
+        "requests": 1,
+        "requested_bytes": 7200,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 7200
+      },
+      "entry_frame_bytes": 11024,
+      "phase_code_bytes": 880,
+      "phase_code_sha256": "111ee4231bc0c1ff43924d765d626e76c5126f3c14a7de8f312345a21c78a83b"
+    },
+    "optimization-whole": {
+      "previous_ratio": 2.15929203539823,
+      "new_ratio": 2.2766827567712524,
+      "speedup_percent": -5.1562177920433605,
+      "speedup_interval95": [
+        0.9271397849462365,
+        0.9656209458662579
+      ]
+    },
+    "optimization-entry": {
+      "previous_ratio": 2.059399716805606,
+      "new_ratio": 2.1080469542104625,
+      "speedup_percent": -2.3076923076922995,
+      "speedup_interval95": [
+        0.9521828268210323,
+        1.0026046511627906
+      ]
+    }
+  },
+  "heat-3d": {
+    "previous": {
+      "storage": {
+        "requests": 2,
+        "requested_bytes": 16000,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 16000
+      },
+      "entry_frame_bytes": 2144,
+      "phase_code_bytes": 9960,
+      "phase_code_sha256": "5059142bee0e5ffe726c78f7e33305df553ef7a6e2cc1f856d3d68dca61e48c3"
+    },
+    "broad_stack_placement": {
+      "storage": {
+        "requests": 1,
+        "requested_bytes": 8000,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 8000
+      },
+      "entry_frame_bytes": 10144,
+      "phase_code_bytes": 9960,
+      "phase_code_sha256": "5059142bee0e5ffe726c78f7e33305df553ef7a6e2cc1f856d3d68dca61e48c3"
+    },
+    "optimization-whole": {
+      "previous_ratio": 0.9310847562172315,
+      "new_ratio": 0.9228979168418985,
+      "speedup_percent": 0.8870796245101342,
+      "speedup_interval95": [
+        0.9658978102189781,
+        1.030534351145038
+      ]
+    },
+    "optimization-entry": {
+      "previous_ratio": 0.9216881841128434,
+      "new_ratio": 0.9655591182199599,
+      "speedup_percent": -4.5435782521523915,
+      "speedup_interval95": [
+        0.9314326241134752,
+        0.9706891998943753
+      ]
+    }
+  }
+}

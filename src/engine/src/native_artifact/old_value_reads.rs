@@ -217,7 +217,9 @@ impl NativeProgramFacts<'_> {
 
     /// Same old-owner query with loop reads placed at their actual visits.
     /// Unknown ownership frontiers remain conservative; no read is discarded.
-    pub(crate) fn old_value_has_future_reads(
+    /// This applies to scalar words as well as owners. It describes source
+    /// uses only and does not grant permission to mutate or skip a visit.
+    pub fn old_value_has_future_reads(
         &self,
         value: NativeMatchValue,
         frontier: u32,

@@ -1,0 +1,102 @@
+{
+  "schema": "mech.polybench.scalar-power-words-allocations.v1",
+  "created_at": "2026-11-30T21:33:43.893085+00:00",
+  "program": "deriche",
+  "compiler_fingerprint": "b734a95d60e94dc7d20caa517696fa41de217d709097ca04e8d13aba3ec774aa",
+  "driver_sha256": "3ea71f54549603172b8e7273fc827b793a29d5e9bc1e438b07de62cbc752d5bb",
+  "compiler_source_commit": "ef81883275a8d38ca9dc0ba5d327769766e1b73b",
+  "previous_trace": "training-experiments/retained-integration-costs.json",
+  "previous_trace_sha256": "bd600c51fbdbd1af31436307cf3222fbc145600459781e3a97e3049b67edfc49",
+  "scope": "One checked evaluation per compiler. The retained compiler trace was recorded in round 160. The scalar-power compiler trace was captured on its current production binary. Counts include allocation, zeroed allocation and reallocation requests.",
+  "previous": {
+    "whole_call_requests": 1084,
+    "requests_at_five_sites": 1001,
+    "requests_elsewhere": 83,
+    "whole_call_requested_bytes": 454591,
+    "requested_bytes_at_five_sites": 199359,
+    "requested_bytes_elsewhere": 255232
+  },
+  "new": {
+    "whole_call_requests": 103,
+    "requests_at_five_sites": 20,
+    "requests_elsewhere": 83,
+    "whole_call_requested_bytes": 257272,
+    "requested_bytes_at_five_sites": 2040,
+    "requested_bytes_elsewhere": 255232
+  },
+  "fewer_requests_at_five_sites": 981,
+  "requests_by_source_site": [
+    {
+      "source_site": 5,
+      "return_pc_offset": "0x318",
+      "previous": 201,
+      "new": 4
+    },
+    {
+      "source_site": 13,
+      "return_pc_offset": "0x5c0",
+      "previous": 200,
+      "new": 4
+    },
+    {
+      "source_site": 24,
+      "return_pc_offset": "0x964",
+      "previous": 200,
+      "new": 4
+    },
+    {
+      "source_site": 26,
+      "return_pc_offset": "0xa14",
+      "previous": 200,
+      "new": 4
+    },
+    {
+      "source_site": 28,
+      "return_pc_offset": "0xac4",
+      "previous": 200,
+      "new": 4
+    }
+  ],
+  "old_generic_lane_subset_requests": 961,
+  "five_site_scope": "All requests under the five generated return addresses, including scalar argument creation. The earlier generic-library-only count was a subset of these requests.",
+  "generic_frames_on_candidate_events": {},
+  "source_execution_report_matches": true,
+  "checked_native_bytes_match_object": true,
+  "finite_output": {
+    "count": 4096,
+    "finite": true,
+    "max_absolute_error": 4.85722573273506e-17
+  },
+  "evidence": {
+    "path": "qualification/round-163-scalar-power-words/allocation-trace.tar.gz",
+    "sha256": "a22a3a1edb9ad31d54df3eadb43de4ee2d2f2110f1af031b14b2bfee81119223",
+    "bytes": 98238,
+    "members_sha256": {
+      "allocations/allocation-census-exit.json": "6a04c8202357998408a64fb2b9962d9961e3144985ebfc60442f99092c1bda7d",
+      "allocations/allocation-census.json": "9e743f8f39c7dd895447f29de4cbc1493190b0960d3b300e82c5f56ac5793919",
+      "allocations/allocation-census.log": "40259770f06b32762ae899b3d2630b1e0938d09ad6e869f9bf5c514b2fe23d5d",
+      "allocations/plan.json": "057b5c64528a89f1ad7b883e9f4474cb385937b539e9877d0a914da369f3a56b",
+      "allocations/run-census.py": "9b21f91f706e13170b113aa9d45e767c9994fac88aa56330468e1f8b03ba3148",
+      "allocations/trace/deriche/candidate/driver.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "allocations/trace/deriche/candidate/driver.stdout": "244ad35fef5f6dc79d9049dd9e63bcd524dc6c8e643e33bb5e8c1b2800a4d5f1",
+      "allocations/trace/deriche/candidate/events.json": "0ee312f26199147578c35b5394433673537d1c3696fdc35d94dab64848e40c84",
+      "allocations/trace/deriche/candidate/jit-code.json": "df49892deb21adc6fd1e6d0875eb1a3e8c28a295a3a272b2b4ac5bfdb8b8199f",
+      "allocations/trace/deriche/candidate/jit.perf.map": "5783eaa6863b51d54a2b1a8bcfa648a08764b50c293cba8ced00589edad05efa",
+      "allocations/trace/deriche/candidate/mech_canonical_program_entry_v1.bin": "af8560b467c66e030ebd4e50ebedc0827d9fca3c20960a30fad587a4963a77cd",
+      "allocations/trace/deriche/candidate/mech_canonical_program_entry_v1_numeric_142.bin": "8a4752e73b288d4d489fdf01b6422e6e2c7884310f4272ee4f3d931c46449338",
+      "allocations/trace/deriche/candidate/mech_canonical_program_entry_v1_numeric_232.bin": "ce7bb556a7810bb7e10f40c6de99ee242ca877d3329f86f354f909d7ba5f3d3f",
+      "allocations/trace/deriche/candidate/mech_canonical_program_entry_v1_numeric_307.bin": "dd6694d27374ae70918d56a0e68cf34fda3d89de5530fffc3b757604a7ee8b02",
+      "allocations/trace/deriche/candidate/mech_canonical_program_entry_v1_numeric_67.bin": "9feda62cd4d6d42f4ac5d42742e5fd84b26a1fb1838779987139bccdce0ecd07",
+      "allocations/trace/deriche/candidate/object-relocations.txt": "2da4ca558ea5d508117f9417c22ffa94308a49422c13bba8d113d5a4caa8ea05",
+      "allocations/trace_allocations_owned.py": "b2b2df3c340f0ccfa24a9d0016c93cade85e992511a53b2ebe426f362302d221",
+      "build.json": "8f775407247797474cd3c86d48d2aee15e9d9736273433a93f3b5d4a387af475",
+      "focus.json": "0603ec368e73559f7027c44c033cda7b61988c1cf8c733991b8086fe0a562bdb",
+      "physical-gate.json": "2038d50e05dbff74e7d1a9d04e2acb5d992408c2bacb4cc6659bca4198c7726c",
+      "physical.py": "6f27133db92a814adc2e2f6c6ac703838906a44ddb1841f7e86315ddd164a921",
+      "report-allocations.py": "dae666d6c43859ae26f49794c978579004be3b7fda924e8d761c899dc202aa5e",
+      "source.json": "efe9168720bd38158403c7a36159275e8642d18fb7857ead84e5e03da72723c0"
+    }
+  },
+  "performance_observations": 0,
+  "holdout_performance_observations": 0
+}

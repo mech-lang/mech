@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the proved unit cutoff transfer. Eight matched comparisons put the compiled-entry point estimate below C, with the absolute interval spanning parity. durbin complete call moved from 0.941\u00d7 to 0.937\u00d7 C (+0.52%, 95% interval -2.26% to +3.48%). Compiled entry moved from 1.011\u00d7 to 0.994\u00d7 C (+1.77%, 95% interval -0.79% to +4.26%).",
+  "scope": [
+    "durbin"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-prefix-shared-bounds/compiler",
+      "sha256": "27311e940dab57b3cbe86861ef2548512165943d399d659e3495089827763eee"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/compiler",
+      "sha256": "623ea0c2bd9e12cfe2fcea51ea67cd8a010489650a42d352295d3c1793702b30"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-seven/intent.json",
+    "sha256": "f3437017f96c2a84c9e419adb770db8b390655107d93c3287da8791f15442fb5"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-seven/plan.json",
+    "sha256": "346a66e9d85177d9051008b3b1e1cc8302ed284900d6ffda010b4abab0691ba1"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-seven/screen-whole/result.json",
+        "sha256": "f3cb88e6948c51d37d50d55573bc6d055682eb5efd522c4b27e666b7e9f50dba"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-seven/screen-whole/observations.jsonl",
+        "sha256": "c089e1b8d4c74124de36985f9a8164b9f8c2f3ff503348fa26b2c81453023975"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-seven/screen-entry/result.json",
+        "sha256": "974e96cbc28586ac49109ced3835a7f6a0089b4b16c565409f3dddcfa0bba34c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-seven/screen-entry/observations.jsonl",
+        "sha256": "0bb3cfeaf76d761cfc6364413a82dab43ed22ca7138e5a3e58e313ab6537a9c5"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-seven/confirm-whole/result.json",
+        "sha256": "0cb09416eed479824b5cb9534dcc6440a9df13f80f27b1dc907c9a0276599bb1"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-seven/confirm-whole/observations.jsonl",
+        "sha256": "0f012a33df5d1719a3dca7e62c5040504e72651994b71a3df424925a594eeacb"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-seven/confirm-entry/result.json",
+        "sha256": "ff584bf4aa694c9dbc59e9d5d8bf8b4b208f07b0fb3b77b66abaf04703b37924"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/studies/entry-reflected-cutoff-transfer-confirm-seven/confirm-entry/observations.jsonl",
+        "sha256": "7f9df72d5147ab3b605cb44abb81a026927c7004473565e047c60adff50c6417"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/physical.json",
+      "sha256": "c219d41535e1abb15ffa3ccf8cebf94ab0c564c1f36451ecc6778ebb7550cf19"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/edge-durbin/receipt.json",
+      "sha256": "cdb0308be941f007eb80ae7fcbc4ad840310bdb25ab22c6d2574c4da4bf07b40"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/candidate.patch",
+      "sha256": "0f4be6d88a187dabcc91dcd7e79589f716f29d1fb3764274f4dded616422fc64"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/absolute-ratios-eight.json",
+      "sha256": "074ab7a7f7b14835badb38217c5abd48010c739e3512fb0a322f652409ef5a43"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/non-unit-transfer/candidate/receipt.json",
+      "sha256": "b67005c9fe2cc23f94349cae740d6e7e3c91f20b4dc127e7610cc07c488d25b0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/entry-reflected-cutoff-transfer-eight-confirmations.json",
+      "sha256": "124aeee7e3c51faa737ba081d3f543e725a1d0fa04d50b2240afef280d0ba072"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

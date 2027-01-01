@@ -148,7 +148,27 @@ fn write_application_manifest(
         &workspace_resolution_patches(&workspace, &fallbacks).map_err(|error| error.to_string())?,
     );
     manifest.push_str("[workspace]\n");
-    fs::write(directory.join("Cargo.toml"), manifest).map_err(|error| error.to_string())
+    fs::write(directory.join("Cargo.toml"), manifest).map_err(|error| error.to_string())?;
+    seed_application_lock(directory, &workspace).map_err(|error| error.to_string())
+}
+
+// The offline cache was populated from the source workspace's resolution.
+// Cargo can reconcile its pins with the generated root even when a cached
+// version has been yanked. Preserve an application's own lock on re-emission.
+fn seed_application_lock(directory: &Path, workspace: &Path) -> std::io::Result<()> {
+    use std::io::{ErrorKind, Write};
+
+    let seed = match fs::read(workspace.join("Cargo.lock")) {
+        Ok(seed) => seed,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    let path = directory.join("Cargo.lock");
+    match fs::File::create_new(&path) {
+        Ok(mut file) => file.write_all(&seed),
+        Err(error) if error.kind() == ErrorKind::AlreadyExists && path.is_file() => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 fn command(mut command: Command) -> Result<(), String> {

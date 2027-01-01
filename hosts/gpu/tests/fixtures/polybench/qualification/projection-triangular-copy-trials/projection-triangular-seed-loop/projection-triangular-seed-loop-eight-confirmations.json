@@ -1,0 +1,86 @@
+{
+  "whole": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.2446359655102313,
+        "new_ratio": 1.2369075072367566,
+        "speedup_percent": 0.6248210337683302,
+        "interval95_percent": [
+          -1.0377455707195837,
+          2.6606687507886306
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.2446359655102313,
+        "new_ratio": 1.2369075072367566,
+        "speedup_percent": 0.6248210337683302,
+        "interval95_percent": [
+          -1.0377455707195837,
+          2.6606687507886306
+        ]
+      }
+    },
+    "campaigns": [
+      "projection-triangular-seed-loop",
+      "projection-triangular-seed-loop-recheck",
+      "projection-triangular-seed-loop-confirm-three",
+      "projection-triangular-seed-loop-confirm-four",
+      "projection-triangular-seed-loop-confirm-five",
+      "projection-triangular-seed-loop-confirm-six",
+      "projection-triangular-seed-loop-confirm-seven",
+      "projection-triangular-seed-loop-confirm-eight"
+    ],
+    "observation_sha256": [
+      "f6c8fdff98ca3e924daa33bb644b7aa890b9dd8ed47b1a2e5aaff57696e6deb2",
+      "fb8805c5196c458a7dcf8ea3c780be99f15b77dd22cc255678bd164d5e98a35e",
+      "c1e157fff5e5bff84630fc5908422167c1cb5d5940a3efbd0457a2f525c6ac52",
+      "80fd67392222631c4fcb7419df894bda33fe15981fbca3a6d39f461c6da30582",
+      "e532e1e3a9a6b0298c85d205f84aa43e0ba9879ffca09cb0aa93e0ebe190440e",
+      "50e22b7f7885de2e0ec5a6501b6e225cde0a35b6b6f85acd20f36d54ec8ebb1c",
+      "03ab9dec35e595aade8563b5e27d864ae9b0ac0243f0e52c8a15cc7a7c1a0dc1",
+      "902507f52c8c46d4d7e05b3744934e90d8b93797893056341d02d241e2a740cf"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.1415723906403064,
+        "new_ratio": 1.1234464588295672,
+        "speedup_percent": 1.613421954226757,
+        "interval95_percent": [
+          0.13310349577175806,
+          4.000314014606476
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1415723906403064,
+        "new_ratio": 1.1234464588295672,
+        "speedup_percent": 1.613421954226757,
+        "interval95_percent": [
+          0.13310349577175806,
+          4.000314014606476
+        ]
+      }
+    },
+    "campaigns": [
+      "projection-triangular-seed-loop",
+      "projection-triangular-seed-loop-recheck",
+      "projection-triangular-seed-loop-confirm-three",
+      "projection-triangular-seed-loop-confirm-four",
+      "projection-triangular-seed-loop-confirm-five",
+      "projection-triangular-seed-loop-confirm-six",
+      "projection-triangular-seed-loop-confirm-seven",
+      "projection-triangular-seed-loop-confirm-eight"
+    ],
+    "observation_sha256": [
+      "1a159ac019f7974a975d9cb916cbdfd827f424fe95b36ee112100a85b23a1b4f",
+      "d6d1d526a345301b6019288c53e3f439150f7b19c39cbcbd458c9f60d3020d06",
+      "67eec8968029b2c29bff2c90ae36aa8c456a7e1795221695f077cedb5e500e2f",
+      "5c0f0c1ffa338fa9cf71bc1e70abfe525c4cbbc46582b13e332f036ab44b2a08",
+      "60136d66258f2193eafb9fe80c0877d244ceefc86ef0cce50836057e1570ec30",
+      "a6637a67b3763441194e3a084a933d16fa05c54b0aca56b54231d3639f206010",
+      "516fe691624096d1a1dad51cca1e8ccea8f73fe80605d566a09bf4a8f4f89319",
+      "9f1ecd015e16ad6004682cf45a019d72aa1ae4d293813952b8775e10747fa22b"
+    ]
+  }
+}

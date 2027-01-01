@@ -1,0 +1,172 @@
+{
+  "case": "fdtd-2d",
+  "previous": {
+    "object_sha256": "199f4e9ef4379b5833c3a9c6bf6d827c3425977a461c0141a82e14368a896bda",
+    "phase_code_bytes": 4656,
+    "phase_stack_bytes": 176,
+    "phase_samples": 2917
+  },
+  "current": {
+    "object_sha256": "f8148f11727a9690575a17c3036fc295e94148c370513f5c3d570dd0917e379f",
+    "phase_code_bytes": 4872,
+    "phase_stack_bytes": 208,
+    "phase_samples": 2571
+  },
+  "read_bytes_removed_per_call": 169920,
+  "reached_rows": {
+    "(30, 0, 15)": {
+      "rows_per_call": 380,
+      "read_bytes_removed_per_call": 86400,
+      "previous": {
+        "offsets": [
+          1496,
+          1828
+        ],
+        "samples": 744,
+        "source_read_bytes": 720,
+        "preheader_read_bytes": 0,
+        "stack_accesses": 0,
+        "instructions": {
+          "ldp": 21,
+          "fsub.2d": 30,
+          "fmul.2d": 15,
+          "stp": 7,
+          "ldr": 3,
+          "str": 1,
+          "sub": 1,
+          "add": 4,
+          "cbnz": 1
+        }
+      },
+      "current": {
+        "offsets": [
+          1584,
+          1944
+        ],
+        "samples": 593,
+        "source_read_bytes": 480,
+        "preheader_read_bytes": 240,
+        "stack_accesses": 0,
+        "instructions": {
+          "ldp": 14,
+          "fsub.2d": 30,
+          "fmul.2d": 15,
+          "stp": 7,
+          "ldr": 2,
+          "str": 1,
+          "sub": 1,
+          "add": 3,
+          "cbz": 1,
+          "mov.16b": 15,
+          "b": 1
+        }
+      }
+    },
+    "(28, 0, 14)": {
+      "rows_per_call": 400,
+      "read_bytes_removed_per_call": 0,
+      "previous": {
+        "offsets": [
+          2572,
+          2908
+        ],
+        "samples": 691,
+        "source_read_bytes": 696,
+        "preheader_read_bytes": 0,
+        "stack_accesses": 0,
+        "instructions": {
+          "add": 5,
+          "ldp": 21,
+          "fsub.2d": 28,
+          "fmul.2d": 14,
+          "stp": 7,
+          "ldr": 3,
+          "fsub": 2,
+          "fmul": 1,
+          "str": 1,
+          "sub": 1,
+          "cbnz": 1
+        }
+      },
+      "current": {
+        "offsets": [
+          2688,
+          3024
+        ],
+        "samples": 717,
+        "source_read_bytes": 696,
+        "preheader_read_bytes": 0,
+        "stack_accesses": 0,
+        "instructions": {
+          "add": 5,
+          "ldp": 21,
+          "fsub.2d": 28,
+          "fmul.2d": 14,
+          "stp": 7,
+          "ldr": 3,
+          "fsub": 2,
+          "fmul": 1,
+          "str": 1,
+          "sub": 1,
+          "cbnz": 1
+        }
+      }
+    },
+    "(42, 14, 14)": {
+      "rows_per_call": 380,
+      "read_bytes_removed_per_call": 83520,
+      "previous": {
+        "offsets": [
+          3896,
+          4420
+        ],
+        "samples": 1193,
+        "source_read_bytes": 1160,
+        "preheader_read_bytes": 0,
+        "stack_accesses": 0,
+        "instructions": {
+          "ldp": 35,
+          "add": 6,
+          "fsub.2d": 42,
+          "fadd.2d": 14,
+          "fmul.2d": 14,
+          "stp": 7,
+          "ldr": 5,
+          "fsub": 3,
+          "fadd": 1,
+          "fmul": 1,
+          "str": 1,
+          "sub": 1,
+          "cbnz": 1
+        }
+      },
+      "current": {
+        "offsets": [
+          4068,
+          4620
+        ],
+        "samples": 962,
+        "source_read_bytes": 928,
+        "preheader_read_bytes": 232,
+        "stack_accesses": 0,
+        "instructions": {
+          "ldp": 28,
+          "add": 5,
+          "fsub.2d": 42,
+          "fadd.2d": 14,
+          "fmul.2d": 14,
+          "stp": 7,
+          "ldr": 4,
+          "fsub": 3,
+          "fadd": 1,
+          "fmul": 1,
+          "str": 1,
+          "sub": 1,
+          "cbz": 1,
+          "mov.16b": 15,
+          "b": 1
+        }
+      }
+    }
+  }
+}

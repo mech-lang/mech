@@ -21,6 +21,8 @@ pub(in crate::native_artifact) struct Hooks {
     #[cfg(feature = "canonical-native-program")]
     argument_capacity: Value,
     #[cfg(feature = "canonical-native-program")]
+    library_capacity_slot: Option<cranelift_codegen::ir::StackSlot>,
+    #[cfg(feature = "canonical-native-program")]
     bound_shim: Option<(cranelift_codegen::ir::FuncRef, Value, Value, Value)>,
     #[cfg(feature = "canonical-native-program")]
     bound_shim_calls: std::cell::Cell<usize>,
@@ -28,7 +30,120 @@ pub(in crate::native_artifact) struct Hooks {
 
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod tests;
+
+#[cfg(feature = "canonical-native-program")]
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact) struct ScopedEntry {
+    address: Value,
+    frame: Value,
+    helper: Value,
+    context: Value,
+    result: Value,
+    signature: SigRef,
+}
+
+#[cfg(feature = "canonical-native-program")]
+impl ScopedEntry {
+    /// After CFG cleanup, require every use of the entry address to be
+    /// argument zero of this function's ParallelRun hook. A call through the
+    /// address, another reference to the same symbol or an escape fails closed.
+    pub(in crate::native_artifact) fn only_dispatches(
+        self,
+        f: &cranelift_codegen::ir::Function,
+        id: cranelift_module::FuncId,
+    ) -> bool {
+        use crate::native_artifact::program::footprint::module_callee;
+        use cranelift_codegen::ir::{InstructionData, Opcode, ValueDef};
+        let dfg = &f.dfg;
+        let resolve = |v| dfg.resolve_aliases(v);
+        let entry = resolve(self.address);
+        let mut defined = false;
+        let mut dispatched = false;
+        for inst in f
+            .layout
+            .blocks()
+            .flat_map(|block| f.layout.block_insts(block))
+        {
+            match dfg.insts[inst] {
+                InstructionData::FuncAddr { func_ref, .. }
+                    if module_callee(f, func_ref) == Some(id) =>
+                {
+                    if defined || dfg.inst_results(inst) != [entry] {
+                        return false;
+                    }
+                    defined = true;
+                }
+                InstructionData::Call { func_ref, .. }
+                | InstructionData::TryCall { func_ref, .. }
+                    if module_callee(f, func_ref) == Some(id) =>
+                {
+                    return false;
+                }
+                _ => {}
+            }
+            let uses = dfg
+                .inst_values(inst)
+                .filter(|v| resolve(*v) == entry)
+                .count();
+            if uses == 0 {
+                continue;
+            }
+            let InstructionData::CallIndirect {
+                opcode: Opcode::CallIndirect,
+                sig_ref,
+                ..
+            } = dfg.insts[inst]
+            else {
+                return false;
+            };
+            let &[helper, context, _, op, address, frame, _, result] = dfg.inst_args(inst) else {
+                return false;
+            };
+            let ValueDef::Result(op, 0) = dfg.value_def(resolve(op)) else {
+                return false;
+            };
+            let InstructionData::UnaryImm {
+                opcode: Opcode::Iconst,
+                imm,
+                ..
+            } = dfg.insts[op]
+            else {
+                return false;
+            };
+            if uses != 1
+                || sig_ref != self.signature
+                || resolve(address) != entry
+                || resolve(helper) != resolve(self.helper)
+                || resolve(context) != resolve(self.context)
+                || resolve(frame) != resolve(self.frame)
+                || resolve(result) != resolve(self.result)
+                || imm.bits() as u64 != GlobalHelper::ParallelRun.raw()
+            {
+                return false;
+            }
+            dispatched = true;
+        }
+        defined && dispatched
+    }
+}
+
 impl Hooks {
+    #[cfg(feature = "canonical-native-program")]
+    pub(in crate::native_artifact) fn scoped_entry(
+        &self,
+        address: Value,
+        frame: Value,
+    ) -> ScopedEntry {
+        ScopedEntry {
+            address,
+            frame,
+            helper: self.function,
+            context: self.context,
+            result: self.result,
+            signature: self.signature,
+        }
+    }
+
     #[cfg(feature = "canonical-native-program")]
     pub(in crate::native_artifact) fn numeric_outline_arguments(
         &self,
@@ -66,6 +181,7 @@ impl Hooks {
             result: args[4],
             arguments: args[5],
             argument_capacity: args[6],
+            library_capacity_slot: None,
             bound_shim: None,
             bound_shim_calls: std::cell::Cell::new(0),
         }
@@ -110,13 +226,34 @@ impl Hooks {
         self.bound_shim_calls()
             * crate::native_artifact::program::codegen::bound_shim::TEMPLATE_BOUND
     }
+    /// Keep the entry snapshot across long private kernels. Only a reached
+    /// library argument guard needs to reload the saved word.
+    #[cfg(feature = "canonical-native-program")]
+    pub(in crate::native_artifact) fn with_saved_library_capacity(
+        mut self,
+        b: &mut FunctionBuilder<'_>,
+    ) -> Self {
+        use cranelift_codegen::ir::{StackSlotData, StackSlotKind};
+        let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3));
+        b.ins().stack_store(self.argument_capacity, slot, 0);
+        self.library_capacity_slot = Some(slot);
+        self
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    fn library_capacity(&self, b: &mut FunctionBuilder<'_>) -> Value {
+        match self.library_capacity_slot {
+            Some(slot) => b.ins().stack_load(types::I64, slot, 0),
+            None => self.argument_capacity,
+        }
+    }
+
     #[cfg(feature = "canonical-native-program")]
     pub fn require_argument_words(&self, b: &mut FunctionBuilder<'_>, count: usize, error: Block) {
-        let enough = b.ins().icmp_imm(
-            IntCC::UnsignedGreaterThanOrEqual,
-            self.argument_capacity,
-            count as i64,
-        );
+        let capacity = self.library_capacity(b);
+        let enough = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, capacity, count as i64);
         guard(b, enough, error, crate::native_artifact::abi::STATUS_ABI);
     }
     #[cfg(feature = "canonical-native-program")]
@@ -511,6 +648,7 @@ impl Hooks {
                 result,
                 arguments,
                 argument_capacity,
+                library_capacity_slot: None,
                 bound_shim: None,
                 bound_shim_calls: std::cell::Cell::new(0),
             }))
@@ -541,31 +679,15 @@ impl Hooks {
         let operation = GlobalHelper::decode(operation);
         #[cfg(feature = "canonical-native-program")]
         {
-            let count = b.ins().iconst(types::I64, operands.len() as i64);
-            let valid = b.ins().icmp(
-                IntCC::UnsignedGreaterThanOrEqual,
-                self.argument_capacity,
-                count,
-            );
-            guard(b, valid, error, crate::native_artifact::abi::STATUS_ABI);
-            for (index, &operand) in operands.iter().enumerate() {
-                let value = if is_scalar(operand) {
-                    crate::native_artifact::control_compiler::load(b, locals, operand)?
+            self.library_words(b, site, operation, operands.len(), error, |b, index| {
+                let operand = operands[index];
+                if is_scalar(operand) {
+                    crate::native_artifact::control_compiler::load(b, locals, operand)
                 } else {
-                    // Managed operands are fetched from their exact generation
-                    // in the canonical Value arena, never from native pointers.
-                    b.ins().iconst(types::I64, 0)
-                };
-                b.ins().store(
-                    cranelift_codegen::ir::MemFlags::new(),
-                    value,
-                    self.arguments,
-                    crate::native_artifact::compiler::offset(index)?,
-                );
-            }
-            let zero = b.ins().iconst(types::I64, 0);
-            self.call(b, site, operation, [self.arguments, count, zero], error);
-            Ok(())
+                    // Managed operands come from the current canonical arena.
+                    Ok(b.ins().iconst(types::I64, 0))
+                }
+            })
         }
         #[cfg(not(feature = "canonical-native-program"))]
         {
@@ -574,6 +696,35 @@ impl Hooks {
                 "library operand ABI is not enabled",
             ))
         }
+    }
+    #[cfg(feature = "canonical-native-program")]
+    pub(in crate::native_artifact) fn library_words(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        site: usize,
+        operation: GlobalHelper,
+        length: usize,
+        error: Block,
+        mut word: impl FnMut(&mut FunctionBuilder<'_>, usize) -> Result<Value, NativeCompileError>,
+    ) -> Result<(), NativeCompileError> {
+        let count = b.ins().iconst(types::I64, length as i64);
+        let capacity = self.library_capacity(b);
+        let valid = b
+            .ins()
+            .icmp(IntCC::UnsignedGreaterThanOrEqual, capacity, count);
+        guard(b, valid, error, crate::native_artifact::abi::STATUS_ABI);
+        for index in 0..length {
+            let value = word(b, index)?;
+            b.ins().store(
+                MemFlags::new(),
+                value,
+                self.arguments,
+                crate::native_artifact::compiler::offset(index)?,
+            );
+        }
+        let zero = b.ins().iconst(types::I64, 0);
+        self.call(b, site, operation, [self.arguments, count, zero], error);
+        Ok(())
     }
     pub fn call(
         &self,

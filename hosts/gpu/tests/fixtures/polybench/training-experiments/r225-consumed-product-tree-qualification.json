@@ -1,0 +1,157 @@
+{
+  "schema": "mech.polybench.component-qualification.v2",
+  "campaign_id": "r225-consumed-product-tree",
+  "component_id": "consumed-product-tree-validation",
+  "stage": "local",
+  "passed": true,
+  "source_unchanged": true,
+  "exact_semantics_and_resources": true,
+  "mechanism_observed": true,
+  "foundation": "round-103-integration-foundation.json",
+  "domain": {
+    "source_proof": "Candidate::product_tree_roots proves two closed, independent producer products consumed solely by a final ordered product. Both producer buffers are private to the checked kernel.",
+    "types": "Dense F64 matrix products with the existing ordered numeric product emitter and private producer storage.",
+    "geometry": "derive_product_geometry rejects zero axes in any of the three products. Every producer cell contributes to at least one live final ordered reduction.",
+    "effects": "Final validation still checks NaNs. Any NaN in either private producer propagates into a final live cell. Checked fallback replays source order, signed NaN behavior and the original logical charges without early publication.",
+    "affected": [
+      "3mm"
+    ],
+    "controls": {
+      "2mm": "Earlier separate-executable slowdown with unchanged generated code; shares ordinary product lowering.",
+      "atax": "Earlier off-path change with unchanged generated code; exercises shared matrix-product callbacks and matrix-vector views.",
+      "doitgen": "Exercises the invocation-owned matrix loan retained in the integration foundation and detects loss of that path's gain."
+    }
+  },
+  "mechanism": "Remove both eliminated standalone producer validation loops in emitted code. Reached 3mm qualification counted 76,082 to 73,688 generated instructions, with host instructions and allocation requests unchanged.",
+  "shared_runtime": [
+    "Round 103 invocation-owned matrix-loan and matrix arena registries",
+    "Product tile callbacks and shared Cranelift host layout",
+    "Final ordered product validation, cancellation and replay"
+  ],
+  "implementations": {
+    "disabled": "Emit the existing checked kernel for each private producer and the final product.",
+    "enabled": "Emit ordinary ordered product kernels for the two proved private producers, validate the final product and replay on failure. The permanent implementation is preserved as consumed-tree-producers.patch in the listed qualification archive."
+  },
+  "selector": {
+    "stage": "compile",
+    "variable": "MECH_DIAGNOSTIC_TREE_VALIDATION"
+  },
+  "actors": {
+    "A": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-220/invocation-matrix-loan/invocation-loan-driver",
+      "driver_sha256": "71172a1b017550ddcf329b7e32898e64d1af876fc419854e66c59a7e51d0a5b3",
+      "compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
+      "source_commit": "5884703e2967b00e80fac77ef6d106f63a849c75",
+      "source_patch_sha256": "cde45f6f21e5cda2e744be7039e40bc6c8e40c6f02996d32fd944de4e920f29c",
+      "build_log_sha256": "f3ce1e49a4a86576bf9b8464420c8088a47e462efb5da4af50b9ac2fc97a0556",
+      "setting": null,
+      "runtime_libraries": {
+        "/usr/lib/libiconv.2.dylib": "/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)",
+        "/usr/lib/libSystem.B.dylib": "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1345.100.2)"
+      }
+    },
+    "B": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-224/tree-producer-linkage-control/shared-tree-driver",
+      "driver_sha256": "8b361f6d3dbfdde4c05d07f24a0e0c1dab04d7005bec91a663fe8f292ecd1f14",
+      "compiler_fingerprint": "26a936de057b5e73f84ef6f1987bbae60d011a1608fc1ad011450391644b23cb",
+      "source_commit": "1ff4ab504f9b243b0334bf689c60f70fd187e2b7",
+      "source_patch_sha256": "b02aa3252050059f0424a806959a3ac0b80207204ff55d38f568f1fdd691d8ba",
+      "build_log_sha256": "c1afcef7e620ce21d47f8c3b8e415d9c6b7fa0bcef21fab07c8093f96cc68b45",
+      "setting": "early",
+      "runtime_libraries": {
+        "/usr/lib/libiconv.2.dylib": "/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)",
+        "/usr/lib/libSystem.B.dylib": "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1345.100.2)"
+      }
+    },
+    "C": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-224/tree-producer-linkage-control/shared-tree-driver",
+      "driver_sha256": "8b361f6d3dbfdde4c05d07f24a0e0c1dab04d7005bec91a663fe8f292ecd1f14",
+      "compiler_fingerprint": "26a936de057b5e73f84ef6f1987bbae60d011a1608fc1ad011450391644b23cb",
+      "source_commit": "1ff4ab504f9b243b0334bf689c60f70fd187e2b7",
+      "source_patch_sha256": "b02aa3252050059f0424a806959a3ac0b80207204ff55d38f568f1fdd691d8ba",
+      "build_log_sha256": "c1afcef7e620ce21d47f8c3b8e415d9c6b7fa0bcef21fab07c8093f96cc68b45",
+      "setting": "final",
+      "runtime_libraries": {
+        "/usr/lib/libiconv.2.dylib": "/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)",
+        "/usr/lib/libSystem.B.dylib": "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1345.100.2)"
+      }
+    }
+  },
+  "local_results": [],
+  "case_evidence": {
+    "2mm": {
+      "A": {
+        "values_sha256": "aa9fc2eb3f099a456a10347d15fb437f88807e027f1fcb1aa41205a261e45d39",
+        "report": "NativeProgramExecutionReport { work: 18887754868, comparison_work: 791804433, visits: 5, transport_bytes: 1528, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "cff3e3d6978c7c015de4cafede13912ff24d3355897fbb62935a9455c10373f7"
+      },
+      "B": {
+        "values_sha256": "aa9fc2eb3f099a456a10347d15fb437f88807e027f1fcb1aa41205a261e45d39",
+        "report": "NativeProgramExecutionReport { work: 18887754868, comparison_work: 791804433, visits: 5, transport_bytes: 1528, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "cff3e3d6978c7c015de4cafede13912ff24d3355897fbb62935a9455c10373f7"
+      },
+      "C": {
+        "values_sha256": "aa9fc2eb3f099a456a10347d15fb437f88807e027f1fcb1aa41205a261e45d39",
+        "report": "NativeProgramExecutionReport { work: 18887754868, comparison_work: 791804433, visits: 5, transport_bytes: 1528, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "cff3e3d6978c7c015de4cafede13912ff24d3355897fbb62935a9455c10373f7"
+      }
+    },
+    "3mm": {
+      "A": {
+        "values_sha256": "13a5f9a61147c9036b0c16be31f6547ce16f0646cda650587d2f04e7ea3aa5e1",
+        "report": "NativeProgramExecutionReport { work: 11566785740, comparison_work: 485160103, visits: 4, transport_bytes: 1096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "4ef536cb8a9a7d599fad09f144fa4572946094f37ae828d4b9fc860ab0ebf752"
+      },
+      "B": {
+        "values_sha256": "13a5f9a61147c9036b0c16be31f6547ce16f0646cda650587d2f04e7ea3aa5e1",
+        "report": "NativeProgramExecutionReport { work: 11566785740, comparison_work: 485160103, visits: 4, transport_bytes: 1096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "4ef536cb8a9a7d599fad09f144fa4572946094f37ae828d4b9fc860ab0ebf752"
+      },
+      "C": {
+        "values_sha256": "13a5f9a61147c9036b0c16be31f6547ce16f0646cda650587d2f04e7ea3aa5e1",
+        "report": "NativeProgramExecutionReport { work: 11566785740, comparison_work: 485160103, visits: 4, transport_bytes: 1096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "ea736d5f14404cc51fa182442918f6bcc3c4b93d3f79441a87c2b25a74b6a53f"
+      }
+    },
+    "atax": {
+      "A": {
+        "values_sha256": "870b7f31c227d0e45a0828d1136f426045f4f4b6ee6ef3b545cb0025d6e57fa4",
+        "report": "NativeProgramExecutionReport { work: 11003226492, comparison_work: 463744407, visits: 4, transport_bytes: 920, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "2a7e134dd213cc2ac44cd4acb73baf8c25ba95ab651b23cad7704dac1aea88a9"
+      },
+      "B": {
+        "values_sha256": "870b7f31c227d0e45a0828d1136f426045f4f4b6ee6ef3b545cb0025d6e57fa4",
+        "report": "NativeProgramExecutionReport { work: 11003226492, comparison_work: 463744407, visits: 4, transport_bytes: 920, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "2a7e134dd213cc2ac44cd4acb73baf8c25ba95ab651b23cad7704dac1aea88a9"
+      },
+      "C": {
+        "values_sha256": "870b7f31c227d0e45a0828d1136f426045f4f4b6ee6ef3b545cb0025d6e57fa4",
+        "report": "NativeProgramExecutionReport { work: 11003226492, comparison_work: 463744407, visits: 4, transport_bytes: 920, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "2a7e134dd213cc2ac44cd4acb73baf8c25ba95ab651b23cad7704dac1aea88a9"
+      }
+    },
+    "doitgen": {
+      "A": {
+        "values_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+        "report": "NativeProgramExecutionReport { work: 3890892356, comparison_work: 164115741, visits: 4, transport_bytes: 664, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "3824089a05d8a35609b59e243b5e900fcdf0be1792de45606cf08ce7a3796a4b"
+      },
+      "B": {
+        "values_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+        "report": "NativeProgramExecutionReport { work: 3890892356, comparison_work: 164115741, visits: 4, transport_bytes: 664, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "3824089a05d8a35609b59e243b5e900fcdf0be1792de45606cf08ce7a3796a4b"
+      },
+      "C": {
+        "values_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+        "report": "NativeProgramExecutionReport { work: 3890892356, comparison_work: 164115741, visits: 4, transport_bytes: 664, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "3824089a05d8a35609b59e243b5e900fcdf0be1792de45606cf08ce7a3796a4b"
+      }
+    }
+  },
+  "evidence": {
+    "source_and_semantics": "qualification/round-223-consumed-tree-producers/preflight.tar.gz",
+    "qualification": "training-experiments/consumed-tree-producers-preflight.json",
+    "common_host": "qualification/round-224-tree-producer-shared-executable/diagnostic.tar.gz",
+    "common_host_census": "training-experiments/tree-producer-shared-executable.json"
+  }
+}

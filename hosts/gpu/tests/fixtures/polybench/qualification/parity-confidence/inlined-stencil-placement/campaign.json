@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.confidence-campaign.v1",
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-inlined-placement/matched-inlined-placement/sweep-01/plan.json",
+      "sha256": "3ebeacf57900d8bcc3a0a57d726fef197c2349f75d2a0e0965832d0c874474af"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-inlined-placement/matched-inlined-placement/sweep-02/plan.json",
+      "sha256": "988d38d1b4e93b95269b200e18ada91f002d07d5aa0ba68e779557b8775c37a8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-inlined-placement/matched-inlined-placement/sweep-03/plan.json",
+      "sha256": "1725d5b0971e3d514abbf17b034d9a0c2c5d87dc957e9f7d91e804737fca3cf8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-inlined-placement/matched-inlined-placement/sweep-04/plan.json",
+      "sha256": "ebb966f436dc8df186fbb4fe8bfb025307251563e000a5f839f5c7d1db640964"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-inlined-placement/matched-inlined-placement/sweep-05/plan.json",
+      "sha256": "564bf640092301a9c1f78908cce678548fc4f6aa70114f7c27f45800f7b7cd22"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-inlined-placement/matched-inlined-placement/sweep-06/plan.json",
+      "sha256": "777686b432ab55e4d858e1e1de26190e08da422940ec35727b38d933e6f5721a"
+    }
+  ],
+  "blocks_per_sweep": 24,
+  "confidence": "Two-sided 95% paired bootstrap over sweeps and matched blocks",
+  "gate": "Upper endpoint of each benchmark against C is below 1.0"
+}

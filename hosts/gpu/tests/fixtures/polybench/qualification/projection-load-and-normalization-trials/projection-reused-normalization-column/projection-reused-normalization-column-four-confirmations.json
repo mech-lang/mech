@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.261326314502714,
+        "new_ratio": 1.2055116078059573,
+        "speedup_percent": 4.629960121109078,
+        "interval95_percent": [
+          0.9022908765412341,
+          7.205858106681728
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.261326314502714,
+        "new_ratio": 1.2055116078059573,
+        "speedup_percent": 4.629960121109078,
+        "interval95_percent": [
+          0.9022908765412341,
+          7.205858106681728
+        ]
+      }
+    },
+    "campaigns": [
+      "projection-reused-normalization-column",
+      "projection-reused-normalization-column-recheck",
+      "projection-reused-normalization-column-confirm-three",
+      "projection-reused-normalization-column-confirm-four"
+    ],
+    "observation_sha256": [
+      "1940db84b8862dcc3ab23e47a47686261b8aa5daf97b45c5494d412d96ce6987",
+      "d7cd2ec947e9d157abc833855a8e74dc007edf0e1f14e90a070c9613b5dba197",
+      "ca4f4be3d989875a884161a919ae83611b31168593733d41a1c83a3a31c626a3",
+      "ff8a1c2f8ed1ef94470e00848166c760336bc735739eed6e3893912eb59d49e6"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.1396917762330079,
+        "new_ratio": 1.1129452925217518,
+        "speedup_percent": 2.4032163926631878,
+        "interval95_percent": [
+          0.11728682002623003,
+          4.484248176191041
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1396917762330079,
+        "new_ratio": 1.1129452925217518,
+        "speedup_percent": 2.4032163926631878,
+        "interval95_percent": [
+          0.11728682002623003,
+          4.484248176191041
+        ]
+      }
+    },
+    "campaigns": [
+      "projection-reused-normalization-column",
+      "projection-reused-normalization-column-recheck",
+      "projection-reused-normalization-column-confirm-three",
+      "projection-reused-normalization-column-confirm-four"
+    ],
+    "observation_sha256": [
+      "bcf09aaab1c13fda4dc4e55fe15031b8333772a7c70268c84e0690ef5cffe521",
+      "4dabbedcf30780fcb03fc1b9a9d500fafaa8b556d1e6dc1beb765f878c53fed8",
+      "7ea075e8f280ab00e55e0708e28c88efde117cead688a5e9ebda1146cc6c0f63",
+      "e404b642e8735893302535244bfd28bd98b023d248c684980e0627a29b0c270e"
+    ]
+  }
+}

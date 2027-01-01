@@ -1,0 +1,18 @@
+{
+  "schema": "mech.polybench.integration-foundation.v1",
+  "history_index": 103,
+  "disposition": "retain_qualified",
+  "freeze": {
+    "path": "round-103-frozen.json",
+    "sha256": "21dbbd64edcfcc2eb7cd71cf38a569e8a8fb12556cec2bcad835d75cb02c2d09"
+  },
+  "qualification": {
+    "path": "training-experiments/invocation-matrix-loan-qualification.json",
+    "sha256": "5d44670b33470c52c470aa4047eef16f30e387839c5c72040c9ea5d0f1592de0"
+  },
+  "formal_audit": {
+    "path": "round-103-audit.json",
+    "sha256": "29b5ae11ae52842964190b70d8530154d60ba5b6209670acefff5b21c828acca"
+  },
+  "reason": "The invocation-owned matrix-loan compiler qualified and its Doitgen benefit repeated. The independent all-15 result was inconclusive."
+}

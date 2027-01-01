@@ -1,0 +1,23 @@
+{
+  "object": "805f0aa22e518667db62ec3ac5149e98bc0acee0328810a21aea9c2c7eabb4ef",
+  "repeated_focus": {
+    "whole": {
+      "previous_ratio": 1.5370631839039888,
+      "new_ratio": 0.7867984468761031,
+      "speedup_percent": 95.35666218034993,
+      "speedup_interval95": [
+        1.5387740029542096,
+        2.2001920307249163
+      ]
+    },
+    "entry": {
+      "previous_ratio": 1.279730428979292,
+      "new_ratio": 1.8460942104905835,
+      "speedup_percent": -30.67902917916553,
+      "speedup_interval95": [
+        0.6399022517018678,
+        0.7813613350834427
+      ]
+    }
+  }
+}

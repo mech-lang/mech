@@ -1,0 +1,107 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "The combined plan improved MVT complete calls by 14.96% across two fresh confirmations. The shape guard keeps the previous BiCG traversal. The runtime-only crossover preserves the nine earlier wins in pooled complete-call measurements.",
+  "scope": [
+    "bicg",
+    "mvt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/row-quad-recurrence/compiler",
+      "sha256": "dbff144144686ec6212c199d90719ed4d451ec95d04061346d24a6f137e36c1b"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/compiler",
+      "sha256": "950fc33230e0fbcafc692711b55f5872e6d918a55bf99b406f51d2e7dc267436"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/studies/matvec-aligned-and-exact/intent.json",
+    "sha256": "5454da38ebabb80761339148e54736507e91e84b8ccd08042bdeecccc75d0023"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/studies/matvec-aligned-and-exact/plan.json",
+    "sha256": "c7910d7a4fe6f3bb6b02c1cb4dfa6d593649c94e976bf55409f420a6cde0c4dc"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/studies/matvec-aligned-and-exact/screen-whole/result.json",
+        "sha256": "a7132821a4bd466287a0475339966fa6c3457817b924e06e220184654f3fa0d0"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/studies/matvec-aligned-and-exact/screen-whole/observations.jsonl",
+        "sha256": "b5133c0c1c30d732dd2f687619746e52398e0e0ab75cae2b4680ae0b0d9d6b49"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/studies/matvec-aligned-and-exact/screen-entry/result.json",
+        "sha256": "d300d2e3dc0dd544e97427dfeee39fad472e910d0383446f080379d3c818db8f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/studies/matvec-aligned-and-exact/screen-entry/observations.jsonl",
+        "sha256": "81147ffe93bb7c1b9d84641086756694932b5fa8d765faef24eef55ff3fc13e7"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/studies/matvec-aligned-and-exact/confirm-whole/result.json",
+        "sha256": "ad43694ee9b87ba206f3a17a059c5e0deac2714dd9117a858c322854d88fac5b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/studies/matvec-aligned-and-exact/confirm-whole/observations.jsonl",
+        "sha256": "ec655e4105bf9026b908ebb16b59e7c1a27032800ea8ee419b38e48d684b1fae"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/studies/matvec-aligned-and-exact/confirm-entry/result.json",
+        "sha256": "e22e7a2e65f2634c434c38d7acecbd36909d9d922af6b07bd481d5da6d1fab1d"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/studies/matvec-aligned-and-exact/confirm-entry/observations.jsonl",
+        "sha256": "ef8c3db39352aa0e277372e76e8f9d13ebdae072f8c3cce52eb5c672e29247d4"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/measured-source.patch",
+      "sha256": "f656bc7f9e3fdb20e2902fddb8cd410098ee9c06b28af73e19112aa4f63000c3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/pooled-combined.json",
+      "sha256": "37626793825bb5d39e9b43fdcd69373efb307d6e4b80c51814bea87ebf7bd00e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/allocation.json",
+      "sha256": "c2985b5ea35e253206a14ebef42f839f2fe827d5b6f90211a52d47241eff8c7f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/reached.json",
+      "sha256": "0e1d5e5e4268b0b8bc515e2efaf687fca6203e5092639e22d59cce63e2c11fad"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/allocation-denial.json",
+      "sha256": "e0f7dbcfb474e034c6e739cafe78a545e79cc4cc1269543a07364f4b9a5ee357"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/edge-B/qualification.json",
+      "sha256": "dce28a732b69ffef7da2e227e41463062e3b42fedb35fc47e13e6981ed77a264"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/runtime-only-summary.json",
+      "sha256": "f6451a61b02f2e7e1a0aaa71bbb33b1e12e0c033d61ebf63858da4ad2f27899d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/scope.json",
+      "sha256": "8add524e01f5b95fc8fedaa8c0f2fb524c6a528f02e440ea8100ad633066719f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-exact-column-tiles/deflate-smoke.log",
+      "sha256": "1f5c8ddba9d87c5d220a9f94795b85eb8eb7b4c60eb78c9c1e6f5fd96ad902c0"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

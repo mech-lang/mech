@@ -1,0 +1,160 @@
+{
+  "baseline": {
+    "blocks": {
+      "328": {
+        "stage": "left producer",
+        "loop_head_offset": 328,
+        "block_end_offset": 424,
+        "hits": 240,
+        "products_per_visit": 8
+      },
+      "564": {
+        "stage": "left producer",
+        "loop_head_offset": 564,
+        "block_end_offset": 696,
+        "hits": 80,
+        "products_per_visit": 12
+      },
+      "968": {
+        "stage": "final consumer",
+        "loop_head_offset": 968,
+        "block_end_offset": 1064,
+        "hits": 288,
+        "products_per_visit": 8
+      },
+      "1228": {
+        "stage": "final consumer",
+        "loop_head_offset": 1228,
+        "block_end_offset": 1360,
+        "hits": 72,
+        "products_per_visit": 12
+      },
+      "1924": {
+        "stage": "right producer",
+        "loop_head_offset": 1884,
+        "block_end_offset": 1984,
+        "hits": 264,
+        "products_per_visit": 2
+      },
+      "2264": {
+        "stage": "right producer",
+        "loop_head_offset": 2200,
+        "block_end_offset": 2356,
+        "hits": 96,
+        "products_per_visit": 4
+      },
+      "2488": {
+        "stage": "right producer",
+        "loop_head_offset": 2392,
+        "block_end_offset": 2632,
+        "hits": 480,
+        "products_per_visit": 8
+      }
+    },
+    "stage_totals": {
+      "left producer": {
+        "multiplies": 2880,
+        "visits": 320,
+        "reduction body instructions": 8400,
+        "vectors loads": 1360
+      },
+      "final consumer": {
+        "multiplies": 3168,
+        "visits": 360,
+        "reduction body instructions": 9288,
+        "vectors loads": 1512
+      },
+      "right producer": {
+        "multiplies": 4752,
+        "visits": 840,
+        "reduction body instructions": 23448,
+        "vectors loads": 1320,
+        "ld1r.2d": 912,
+        "scalars loads": 1920,
+        "dup.2d": 1920
+      }
+    }
+  },
+  "packed": {
+    "blocks": {
+      "340": {
+        "stage": "left producer",
+        "loop_head_offset": 340,
+        "block_end_offset": 436,
+        "hits": 240,
+        "products_per_visit": 8
+      },
+      "576": {
+        "stage": "left producer",
+        "loop_head_offset": 576,
+        "block_end_offset": 708,
+        "hits": 80,
+        "products_per_visit": 12
+      },
+      "1032": {
+        "stage": "right producer",
+        "loop_head_offset": 1032,
+        "block_end_offset": 1232,
+        "hits": 192,
+        "products_per_visit": 16
+      },
+      "1988": {
+        "stage": "right producer",
+        "loop_head_offset": 1988,
+        "block_end_offset": 2152,
+        "hits": 96,
+        "products_per_visit": 12
+      },
+      "2376": {
+        "stage": "right producer",
+        "loop_head_offset": 2376,
+        "block_end_offset": 2488,
+        "hits": 48,
+        "products_per_visit": 8
+      },
+      "2940": {
+        "stage": "right producer",
+        "loop_head_offset": 2940,
+        "block_end_offset": 3032,
+        "hits": 24,
+        "products_per_visit": 6
+      },
+      "3184": {
+        "stage": "final consumer",
+        "loop_head_offset": 3184,
+        "block_end_offset": 3280,
+        "hits": 288,
+        "products_per_visit": 8
+      },
+      "3444": {
+        "stage": "final consumer",
+        "loop_head_offset": 3444,
+        "block_end_offset": 3576,
+        "hits": 72,
+        "products_per_visit": 12
+      }
+    },
+    "stage_totals": {
+      "left producer": {
+        "multiplies": 2880,
+        "visits": 320,
+        "reduction body instructions": 8400,
+        "vectors loads": 1360
+      },
+      "right producer": {
+        "multiplies": 4752,
+        "visits": 360,
+        "reduction body instructions": 15432,
+        "scalars loads": 1296,
+        "vectors loads": 1320,
+        "dup.2d": 1296
+      },
+      "final consumer": {
+        "multiplies": 3168,
+        "visits": 360,
+        "reduction body instructions": 9288,
+        "vectors loads": 1512
+      }
+    }
+  }
+}

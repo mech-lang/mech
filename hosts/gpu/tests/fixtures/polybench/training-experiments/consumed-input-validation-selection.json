@@ -1,0 +1,30 @@
+{
+  "schema": "mech.polybench.training-selection.v4",
+  "created_at": "2026-11-29T17:21:40.940650+00:00",
+  "compiler_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+  "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+  "selected": true,
+  "summary": {
+    "count": 15,
+    "geomean_raw_speedup_vs_accepted66": 1.0478940056786912,
+    "regressions_over_five_percent": 0,
+    "all_counters_match": true,
+    "all_work_not_reduced": true,
+    "all_other_counters_match": true,
+    "chosen_case_raw_speedups": {
+      "mvt": 1.0054050575896019
+    },
+    "selected": true
+  },
+  "observations": 210,
+  "gate_passed": true,
+  "formal_gate": {
+    "history_index": 67,
+    "observations": 900,
+    "freeze_before_measurement": true,
+    "criterion": "Strict O15 kernel Mech/C<6.980622927728522. H independently reported;cannot select/veto/tune/diagnose/rollback/retry. One run,all observations retained."
+  },
+  "decision": "Selected solely raw O15 aggregate>1;freeze before formal67.",
+  "accepted_round": 66,
+  "history_entries": 67
+}

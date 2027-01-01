@@ -1,0 +1,1 @@
+Reuse the low-side cells from the simultaneous reflected SIMD update as the first ordered terms of the next dot. The eligible recurrence retains both admitted spans and checks the matching next cutoff. Keep the source fold and map continuations.

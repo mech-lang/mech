@@ -1,0 +1,98 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the checked fixed product geometry and smaller scratch slot. 2mm compiled entry moved from 1.107\u00d7 to 1.018\u00d7 C (+8.67%, 95% interval +4.34% to +12.85%). Complete calls moved from 0.880\u00d7 to 0.811\u00d7 C (+8.44%, 95% interval +4.57% to +11.70%).",
+  "scope": [
+    "2mm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-reflected-cutoff-transfer/compiler",
+      "sha256": "623ea0c2bd9e12cfe2fcea51ea67cd8a010489650a42d352295d3c1793702b30"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/compiler",
+      "sha256": "498ed220935b23bab5e390600b4f37607dacd63b69c0e1eabbd3f4606ddc1a9a"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/studies/entry-checked-static-product-layout-recheck/intent.json",
+    "sha256": "d12be627876d7d9a2561aff57b4844215280f14941c513f11e5d5e1df673f9e3"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/studies/entry-checked-static-product-layout-recheck/plan.json",
+    "sha256": "1803d25db5b47f04c2620548e4b9df0161e4137e6a4a57043147b08c8c82506a"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/studies/entry-checked-static-product-layout-recheck/screen-whole/result.json",
+        "sha256": "9535836f54cccbcc5a0fd24ea588f7aace87e8d69dd24a5d98b09e7764f0a0f8"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/studies/entry-checked-static-product-layout-recheck/screen-whole/observations.jsonl",
+        "sha256": "fed9eb0af8ef7fc9932f8ba09cb693debb6f701254a49f82d767942aa8ffce9d"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/studies/entry-checked-static-product-layout-recheck/screen-entry/result.json",
+        "sha256": "7641fd4495e15274f8df57ab6eadeea547ee27cd9d98a0c5127e62fde12f1213"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/studies/entry-checked-static-product-layout-recheck/screen-entry/observations.jsonl",
+        "sha256": "cb0837f9b2ede6d0c2a8e8f1d68d75fcf28161c91a8d5105e9cd3d635ba11651"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/studies/entry-checked-static-product-layout-recheck/confirm-whole/result.json",
+        "sha256": "105e1473ccf13c6135be43d94711b6f11553d96ffbf245022b5fb39be010bff5"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/studies/entry-checked-static-product-layout-recheck/confirm-whole/observations.jsonl",
+        "sha256": "3458d822e07accbc32ec7d75c94344914a75a5ea10a0b818fa51850271e72799"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/studies/entry-checked-static-product-layout-recheck/confirm-entry/result.json",
+        "sha256": "fb9b9cff8724b87a2cf6ecaa9eafc5a3cc198abe10bcbf3c4aa33302db4d4bac"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/studies/entry-checked-static-product-layout-recheck/confirm-entry/observations.jsonl",
+        "sha256": "7425dabfc16de6c132f239bddaf92100aa2711f1a2e946ed40ae765612bacef0"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/physical.json",
+      "sha256": "38b51d8fac889816c6f8b0538a8b7b5c0ebcec19a5cea495b22de9cedf0d2ac3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/edge-2mm/qualification.json",
+      "sha256": "8c1c83116ff942abf0fbe7d6a8df83ea75c90e6bba00d42270da7c08bcad29ad"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/edge-2mm-alternate/qualification.json",
+      "sha256": "fd72342b15702e7ed21d221a999b43576c19f0059a6f75170906a5315e646a5d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/unseen-input-shapes.json",
+      "sha256": "f7da8051f5f94eaec489cb71c4a7d06a55fd91fd68b6644e7ff29510735c59fb"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/candidate.patch",
+      "sha256": "64568c3ba4ba39eebb2f76ada939fff7a2303651f01509f290c45d606e2064a2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/absolute-ratios.json",
+      "sha256": "e86286807e2368f9d3e631a9eb7071feb879917487857df7d7c5b6a6210fce27"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-checked-static-product-layout/entry-checked-static-product-layout-four-confirmations.json",
+      "sha256": "f800513de6be5cd7793612da19ae8ba4c5ab340f9b50a0c1ec89550ef3f2ca86"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

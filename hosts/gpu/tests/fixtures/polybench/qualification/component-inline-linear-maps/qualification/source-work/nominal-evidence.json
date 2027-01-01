@@ -1,0 +1,214 @@
+{
+  "gramschmidt/original": {
+    "A": {
+      "objects": {
+        "observed": "8935c89bbb1a5b44e1a3a767a8cae92096229ebe0ffa0339dbbad840ea0b574a",
+        "scored": "d9e6a22a34d8b95ed81ff92efb8bf3587deb512b43f97d3f5d21a9544166b917"
+      },
+      "run": {
+        "call": [
+          "call warm 0 0",
+          "call actual 0 0"
+        ],
+        "verified": [
+          "verified 2100 0.00000000000000000e0",
+          "verified 2100 0.00000000000000000e0"
+        ],
+        "storage": [
+          "storage 4 17056 0 0 17056",
+          "storage 4 17056 0 0 17056"
+        ]
+      },
+      "full_liveout_transcript_matches": true,
+      "timing_observations": 0
+    },
+    "B": {
+      "objects": {
+        "observed": "baf406bfb2bc0cd734738a59b8342f35cb9fdb0db02eb5e6b33a7026c5c64443",
+        "scored": "4e678974b793cdb5af68ac9b1d486c7a32609991dcb29006adb65834bce7fcfd"
+      },
+      "run": {
+        "call": [
+          "call warm 0 0",
+          "call actual 0 0"
+        ],
+        "verified": [
+          "verified 2100 0.00000000000000000e0",
+          "verified 2100 0.00000000000000000e0"
+        ],
+        "storage": [
+          "storage 4 17040 0 0 17040",
+          "storage 4 17040 0 0 17040"
+        ]
+      },
+      "full_liveout_transcript_matches": true,
+      "timing_observations": 0
+    },
+    "new_cells": {
+      "53": {
+        "payload_requests": 1,
+        "requested_bytes": 240,
+        "heap_copy_bytes": 0,
+        "emitted_copy_bytes": 0,
+        "zeroed_bytes": 0,
+        "materialized_cells": 30,
+        "phase_calls": 0,
+        "live_on_last_exit": 240,
+        "peak_while_active": 240
+      }
+    }
+  },
+  "correlation/original": {
+    "A": {
+      "objects": {
+        "observed": "ca7a0ed935f44b06780cc03f333748b0fbc767e9955a906e971975de44a4f814",
+        "scored": "052b50f5341b8c46ac00fa9f1d25263457aec07c6ae632eabd6701e75a8f2151"
+      },
+      "run": {
+        "call": [
+          "call warm 0 0",
+          "call actual 0 0"
+        ],
+        "verified": [
+          "verified 784 0.00000000000000000e0",
+          "verified 784 0.00000000000000000e0"
+        ],
+        "storage": [
+          "storage 11 29376 0 0 14560",
+          "storage 11 29376 0 0 14560"
+        ]
+      },
+      "full_liveout_transcript_matches": true,
+      "timing_observations": 0
+    },
+    "B": {
+      "objects": {
+        "observed": "a621154509c7f984d0304af0261419a6bae44771e1a4f124bb2117587a4407eb",
+        "scored": "3412d701446e46a2e1ddbc8a7618b5a13c1a9f30e335b6520a939b43728e2077"
+      },
+      "run": {
+        "call": [
+          "call warm 0 0",
+          "call actual 0 0"
+        ],
+        "verified": [
+          "verified 784 0.00000000000000000e0",
+          "verified 784 0.00000000000000000e0"
+        ],
+        "storage": [
+          "storage 11 29344 0 0 14560",
+          "storage 11 29344 0 0 14560"
+        ]
+      },
+      "full_liveout_transcript_matches": true,
+      "timing_observations": 0
+    },
+    "new_cells": {
+      "13": {
+        "payload_requests": 1,
+        "requested_bytes": 224,
+        "heap_copy_bytes": 0,
+        "emitted_copy_bytes": 0,
+        "zeroed_bytes": 0,
+        "materialized_cells": 28,
+        "phase_calls": 0,
+        "live_on_last_exit": 7392,
+        "peak_while_active": 7616
+      }
+    }
+  },
+  "deriche/original": {
+    "A": {
+      "objects": {
+        "observed": "e2dd5cfaa185e1a2297bffcea1340d2d160d10550e862d408657131614dff1b0",
+        "scored": "640f6f2698cd6b944a0fd3111b88bf247edd9edf67df4532ea73bd1a63cd0060"
+      },
+      "run": {
+        "call": [
+          "call warm 0 0",
+          "call actual 0 0"
+        ],
+        "verified": [
+          "verified 4096 0.00000000000000000e0",
+          "verified 4096 0.00000000000000000e0"
+        ],
+        "storage": [
+          "storage 2 65536 0 0 65536",
+          "storage 2 65536 0 0 65536"
+        ]
+      },
+      "full_liveout_transcript_matches": true,
+      "timing_observations": 0
+    },
+    "B": {
+      "objects": {
+        "observed": "cfd35de36804baf1bdb72c5dec497a2f2b40f521306f00350aa042ec808b73f5",
+        "scored": "4de798976b2a6f6f9951909fa5cde15fc968c52bbe11c9473d9f01ec2342ef80"
+      },
+      "run": {
+        "call": [
+          "call warm 0 0",
+          "call actual 0 0"
+        ],
+        "verified": [
+          "verified 4096 0.00000000000000000e0",
+          "verified 4096 0.00000000000000000e0"
+        ],
+        "storage": [
+          "storage 2 65536 0 0 65536",
+          "storage 2 65536 0 0 65536"
+        ]
+      },
+      "full_liveout_transcript_matches": true,
+      "timing_observations": 0
+    },
+    "new_cells": {}
+  },
+  "durbin/original": {
+    "A": {
+      "objects": {
+        "observed": "0af5ded3c1eaea4dd8a8323c6e01648f42d8e666ac6ec537865c9cdc3e0d5a28",
+        "scored": "7d7068f9e4c45f3ba189de8e6a98ee67c8b6c4285c33ace99a831a6ee25d3ce7"
+      },
+      "run": {
+        "call": [
+          "call warm 0 0",
+          "call actual 0 0"
+        ],
+        "verified": [
+          "verified 40 0.00000000000000000e0",
+          "verified 40 0.00000000000000000e0"
+        ],
+        "storage": [
+          "storage 1 320 320 0 320",
+          "storage 1 320 320 0 320"
+        ]
+      },
+      "full_liveout_transcript_matches": true,
+      "timing_observations": 0
+    },
+    "B": {
+      "objects": {
+        "observed": "879a688224f6f5ae43c81b98e9f8c20bcd528b69e0955eefdf72a3b24bf1fe76",
+        "scored": "18cdf091736b49da679d2b1aed2b2a8483e09fea0b62d45e29ba371d743705fe"
+      },
+      "run": {
+        "call": [
+          "call warm 0 0",
+          "call actual 0 0"
+        ],
+        "verified": [
+          "verified 40 0.00000000000000000e0",
+          "verified 40 0.00000000000000000e0"
+        ],
+        "storage": [
+          "storage 1 320 320 0 320",
+          "storage 1 320 320 0 320"
+        ]
+      },
+      "full_liveout_transcript_matches": true,
+      "timing_observations": 0
+    },
+    "new_cells": {}
+  }
+}

@@ -26,8 +26,173 @@ mod boundary;
 mod child_fuel;
 #[path = "numeric_region_outlined.rs"]
 pub(in crate::native_artifact) mod outlined;
+#[path = "numeric_post_write_bank.rs"]
+mod post_write_bank;
+#[path = "numeric_post_write_calls.rs"]
+pub(super) mod post_write_calls;
 #[path = "numeric_snapshots.rs"]
 pub(super) mod snapshots;
+
+/// The shared scalar emitter returns an i64 transport word. Mark only the
+/// floating division that produced those bits, at its original source point.
+pub(super) fn preserve_captured_division(b: &mut FunctionBuilder<'_>, word: Value) {
+    use cranelift_codegen::ir::Opcode;
+    let dfg = &b.func.dfg;
+    if let Some(cast) = dfg.value_def(word).inst()
+        && dfg.insts[cast].opcode() == Opcode::Bitcast
+        && let [scalar] = dfg.inst_args(cast)
+        && dfg.value_type(*scalar) == types::F64
+        && let Some(producer) = dfg.value_def(*scalar).inst()
+        && dfg.insts[producer].opcode() == Opcode::Fdiv
+    {
+        b.func.preserve_value_placement(*scalar);
+    }
+}
+
+#[cfg(test)]
+#[path = "numeric_division_placement_tests.rs"]
+mod division_placement_tests;
+
+// A cold handoff is emitted by the original source continuation. Its helper
+// is the existing ClosedTailEnd call emitted by tail::leave_at, not a new loan.
+struct TransactionCold {
+    entry: Block,
+    ordinary: Block,
+    site: usize,
+    function: Value,
+    context: Value,
+    result: Value,
+    blocks: BTreeSet<Block>,
+}
+
+fn transaction_cold_work(
+    function: &cranelift_codegen::ir::Function,
+    cfg: &cranelift_codegen::flowgraph::ControlFlowGraph,
+    cold: &TransactionCold,
+    error: Block,
+) -> Result<u64, &'static str> {
+    use cranelift_codegen::ir::{InstructionData, Opcode, ValueDef};
+    let literal = |value: Value| {
+        let value = function.dfg.resolve_aliases(value);
+        let ValueDef::Result(inst, 0) = function.dfg.value_def(value) else {
+            return None;
+        };
+        match function.dfg.insts[inst] {
+            InstructionData::UnaryImm {
+                opcode: Opcode::Iconst,
+                imm,
+                ..
+            } => Some(imm.bits() as u64),
+            _ => None,
+        }
+    };
+    if !cold.blocks.contains(&cold.entry) {
+        return Err("cold boundary entry is absent");
+    }
+    let mut reachable = BTreeSet::new();
+    let mut pending = vec![cold.entry];
+    while let Some(block) = pending.pop() {
+        if !reachable.insert(block) {
+            continue;
+        }
+        for next in cfg.succ_iter(block) {
+            if cold.blocks.contains(&next) {
+                pending.push(next);
+            } else if next != cold.ordinary && next != error {
+                return Err("cold boundary reaches an unknown exit");
+            }
+        }
+    }
+    if reachable != cold.blocks {
+        return Err("cold boundary has unreachable emitted blocks");
+    }
+    let mut indegree = BTreeMap::<Block, usize>::new();
+    let mut work = 0u64;
+    let mut calls = 0usize;
+    for &block in &reachable {
+        let mut degree = 0usize;
+        for pred in cfg.pred_iter(block) {
+            if reachable.contains(&pred.block) {
+                degree += 1;
+            } else if block != cold.entry {
+                return Err("cold boundary has an unknown internal entry");
+            }
+        }
+        indegree.insert(block, degree);
+        for inst in function.layout.block_insts(block) {
+            let opcode = function.dfg.insts[inst].opcode();
+            if opcode.is_call() {
+                // Verify the sealed hook identity and exact source continuation,
+                // helper and mode, rather than relying on call count alone.
+                if opcode != Opcode::CallIndirect {
+                    return Err("cold boundary has an unknown call");
+                }
+                let args = function.dfg.inst_args(inst);
+                if args.len() != 8
+                    || function.dfg.resolve_aliases(args[0])
+                        != function.dfg.resolve_aliases(cold.function)
+                    || function.dfg.resolve_aliases(args[1])
+                        != function.dfg.resolve_aliases(cold.context)
+                    || literal(args[2]) != Some(cold.site as u64)
+                    || literal(args[3])
+                        != Some(
+                            crate::native_artifact::program::protocol::GlobalHelper::ClosedTailEnd
+                                .raw(),
+                        )
+                    || literal(args[6]) != Some(6)
+                    || function.dfg.resolve_aliases(args[7])
+                        != function.dfg.resolve_aliases(cold.result)
+                {
+                    return Err("cold boundary call is not its sealed source settlement");
+                }
+                calls += 1;
+            }
+            if opcode.is_return()
+                || opcode == Opcode::Debugtrap
+                || function.dfg.insts[inst].trap_code().is_some()
+            {
+                return Err("cold boundary has an unsupported trap or return");
+            }
+            work = work.checked_add(1).ok_or("cold boundary work overflows")?;
+        }
+    }
+    if calls != 1 {
+        return Err("cold boundary does not contain its single existing settlement call");
+    }
+    let mut ready = indegree
+        .iter()
+        .filter_map(|(&block, &n)| (n == 0).then_some(block))
+        .collect::<Vec<_>>();
+    let mut visited = 0usize;
+    while let Some(block) = ready.pop() {
+        visited += 1;
+        for next in cfg.succ_iter(block).filter(|next| reachable.contains(next)) {
+            let n = indegree.get_mut(&next).ok_or("cold successor is absent")?;
+            *n = n.checked_sub(1).ok_or("cold boundary edge count differs")?;
+            if *n == 0 {
+                ready.push(next);
+            }
+        }
+    }
+    if visited != reachable.len() {
+        return Err("cold boundary contains a cycle");
+    }
+    Ok(work)
+}
+
+#[derive(serde::Serialize)]
+pub(in crate::native_artifact) struct TransactionPartReport {
+    pub name: String,
+    pub static_instructions: u64,
+    pub speculative_compute: u64,
+    pub baseline_compute: u64,
+    pub auxiliary_compute: u64,
+    pub combined_compute: u64,
+    pub static_limit: u64,
+    pub compute_limit: u64,
+    pub comparison_work: u64,
+    pub comparison_limit: u64,
+}
 
 #[derive(serde::Serialize)]
 pub(in crate::native_artifact) struct Report {
@@ -39,6 +204,7 @@ pub(in crate::native_artifact) struct Report {
     pub ordinary_capture_reads: Vec<(usize, usize)>,
     #[serde(skip)]
     pub(super) capture_read_candidates: Vec<super::numeric_captured_reads::Candidate>,
+    pub cell_expression_prefixes: Vec<(usize, usize, usize, usize)>,
     pub read_pack_sites: Vec<(usize, usize, u8)>,
     pub source_guarded_read_packs: Vec<usize>,
     pub fully_lowered_read_packs: Vec<usize>,
@@ -58,6 +224,14 @@ pub(in crate::native_artifact) struct Report {
     pub owned_handoff_boundaries: Vec<usize>,
     pub cold_exits: Vec<(usize, usize)>,
     pub length_sites: Vec<usize>,
+    pub fused_reductions: Vec<(usize, u32, u64)>,
+    pub fused_matrix_maps: Vec<(usize, u32, u64)>,
+    /// Emitted source mask selectors and axes; diagnostic metadata only.
+    pub masked_matrix_maps: Vec<(usize, u32, u8)>,
+    /// Guarded full-scratch copies (site, source selector, bytes); not wire proof.
+    pub guarded_map_initializations: Vec<(usize, u32, u32)>,
+    /// Additional proved Cartesian domains (site, base, axis/bound/relation bits).
+    pub compound_matrix_maps: Vec<(usize, usize, Vec<(u8, u32, u8)>)>,
     pub static_array_extents: Vec<(usize, usize, u64)>,
     pub append_sites: Vec<(usize, u8)>,
     pub bulk_append_sites: Vec<usize>,
@@ -70,6 +244,25 @@ pub(in crate::native_artifact) struct Report {
     pub boundary_spill_words: Vec<(&'static str, usize, usize)>,
     pub successful_backedge_helpers: usize,
     pub maximum_source_instructions: usize,
+    /// True only when the complete optional transaction was certified and enabled.
+    pub transactional_phase_certified: bool,
+    /// Source debits whose availability the certified transaction entry covers.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub transaction_entry_funded_sites: Vec<usize>,
+    /// Source write and reflected map, populated only for a certified paid continuation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transactional_post_write_recurrence: Option<(usize, usize)>,
+    /// Compiler-only reason the optional route was declined or held closed.
+    pub transactional_phase_decline: Option<String>,
+    /// Child factory, private root and geometry emitted on a certified path.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub transactional_bank_views: Vec<(u32, usize, [u64; 3])>,
+    pub transactional_phase_prices: Vec<TransactionPartReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fused_projection_consumers: Option<(usize, usize, usize)>,
+    /// Source site, target, outer count, fixed axes and bank bytes. Diagnostic
+    /// only; ephemeral first-use evidence is never descriptor/image authority.
+    pub transactional_map_first_use_facts: Vec<(usize, usize, u64, [u64; 2], u32)>,
     pub fixed_template_instructions: usize,
     pub scalar_input_loads: usize,
     pub scalar_output_stores: usize,
@@ -337,6 +530,7 @@ pub(in crate::native_artifact) fn emit_entry(
         b.ins()
             .load(types::I64, MemFlags::new(), hooks.arguments, 16)
     };
+    let prefix_inputs = super::numeric_words::prefix_inputs(b, bank, proof, error)?;
     let packet = if matches!(outline, super::numeric_outlined::Entry::PacketBody { .. }) {
         Some(
             super::numeric_packet::Recipe::derive(code, region)?
@@ -358,6 +552,7 @@ pub(in crate::native_artifact) fn emit_entry(
             )
         }
     };
+    let mut entry_zero_words = BTreeSet::new();
     let mut words =
         if let (Some(packet), super::numeric_outlined::Entry::PacketBody { input, .. }) =
             (&packet, outline)
@@ -382,6 +577,9 @@ pub(in crate::native_artifact) fn emit_entry(
                             return Ok(Some(b.ins().iconst(types::I64, 1)));
                         }
                     }
+                    if let Some(&value) = prefix_inputs.get(&relative) {
+                        return Ok(Some(value));
+                    }
                     if let Some(binding) = proof
                         .scalar_inputs
                         .iter()
@@ -402,6 +600,7 @@ pub(in crate::native_artifact) fn emit_entry(
                     let metadata_input = proof.arrays.iter().enumerate().any(|(array, _)| {
                         (proof.view(array)..proof.view(array) + 4).contains(&relative)
                             || proof.capacity(array) == Some(relative)
+                            || proof.map_bank(array) == Some(relative)
                     });
                     if metadata_input {
                         Ok(Some(b.ins().load(
@@ -411,6 +610,7 @@ pub(in crate::native_artifact) fn emit_entry(
                             offset(2 + relative)?,
                         )))
                     } else {
+                        entry_zero_words.insert(relative);
                         Ok(Some(b.ins().iconst(types::I64, 0)))
                     }
                 },
@@ -565,6 +765,12 @@ pub(in crate::native_artifact) fn emit_entry(
         }
     };
     let read_packs = super::numeric_read_packs::derive(&program.metadata().plan.facts(), proof);
+    let cell_prefixes = if controls.enabled(OptimizationPass::CellExpressionPrefixes) {
+        super::numeric_cell_prefix::derive(&program.metadata().plan.facts(), proof)
+    } else {
+        Vec::new()
+    };
+
     let movable_captures = if outlined_body
         && controls.enabled(OptimizationPass::GuardedNumericLoads)
         && controls.enabled(OptimizationPass::MovableCaptureReads)
@@ -593,7 +799,220 @@ pub(in crate::native_artifact) fn emit_entry(
     } else {
         BTreeSet::new()
     };
-    b.ins().jump(target(region.tail.header()), &[]);
+    // The optional route starts only after the first ordinary root debit. Its
+    // gate remains closed unless all work is certified. The
+    // post-debit entry values stay in the existing synchronous loan.
+    let mut transaction_decline = None;
+    let mut prefix_recipe = None;
+    let transaction_recipe = if controls.enabled(OptimizationPass::TransactionalNumericPhases) {
+        let admitted = (|| -> Result<_, &'static str> {
+            if !controls.enabled(OptimizationPass::AffineMapCells) {
+                return Err("maintained affine cells are disabled");
+            }
+            if !controls.enabled(OptimizationPass::MaskedMatrixMaps) {
+                return Err("masked matrix maps are disabled");
+            }
+            if !controls.enabled(OptimizationPass::SelectiveScratchInitialization) {
+                return Err("selective scratch initialization is disabled");
+            }
+            if matches!(outline, super::numeric_outlined::Entry::PacketBody { .. }) {
+                return Err("packet-body stack ownership is unsupported");
+            }
+            if region.numeric_tree.is_some() || !versions.is_empty() {
+                return Err("numeric trees or window versions are unsupported");
+            }
+            if !proof
+                .phase
+                .as_ref()
+                .is_some_and(|phase| !phase.checked_children && phase.loops.len() == 1)
+            {
+                return Err("a single unchecked source phase was not proved");
+            }
+            if proof.arrays.iter().any(|array| array.appends) {
+                return Err("append-capable arrays are unsupported");
+            }
+            let prefix = crate::native_artifact::program::prepare::numeric_phase::post_write::PostWrite::derive(
+                &program.metadata().plan.facts(), &program.metadata().buffer_frames,
+                &program.metadata().scalar_aggregates, &region.tail, proof,
+            );
+            let paired = prefix.and_then(|prefix| {
+                let Operation::Map { replacement } = proof.action(prefix.map_site)? else { return None; };
+                let recipe = crate::native_artifact::program::prepare::numeric_phase::paired_maps::Recipe::derive(
+                    &program.metadata().plan, proof, replacement,
+                )?;
+                (slots.contains(&(shadow + proof.view(prefix.array)))
+                    && slots.contains(&(shadow + prefix.tag_word)))
+                    .then_some((prefix, recipe))
+            });
+            if paired.is_none()
+                && !proof.actions.iter().all(|(_, action)| {
+                    matches!(
+                        action,
+                        Operation::Frame
+                            | Operation::ArrayCopy
+                            | Operation::Reduce { .. }
+                            | Operation::Map { .. }
+                            | Operation::Fallback
+                    )
+                })
+            {
+                return Err("the phase contains an unsupported source action");
+            }
+            let mut targets = BTreeSet::new();
+            let mut direct = 0usize;
+            for (_, action) in &proof.actions {
+                let Operation::Map { replacement } = action else {
+                    continue;
+                };
+                let post_target = paired
+                    .as_ref()
+                    .is_some_and(|(p, _)| p.array == replacement.target);
+                if !targets.insert(replacement.target)
+                    || (!post_target && proof.map_bank(replacement.target).is_none())
+                {
+                    return Err("a map target lacks a unique private bank");
+                }
+                if super::numeric_phase_maps::transactional_cell(
+                    &program.metadata().plan,
+                    proof,
+                    replacement,
+                )
+                .is_some()
+                {
+                    direct += 1;
+                }
+            }
+            if !proof
+                .map_banks
+                .iter()
+                .all(|bank| targets.contains(&bank.array))
+            {
+                return Err("a private bank has no source map owner");
+            }
+            if direct == 0 && paired.is_none() {
+                return Err("no source-proved same-cell affine map was admitted");
+            }
+            let root = if let Some((post, _)) = &paired {
+                crate::native_artifact::program::prepare::numeric_transaction::derive_root_after_write(
+                    &program.metadata().plan.facts(), &program.metadata().buffer_frames,
+                    &program.metadata().scalar_aggregates, &region.tail, post,
+                )
+            } else {
+                crate::native_artifact::program::prepare::numeric_transaction::derive_root(
+                    &program.metadata().plan.facts(),
+                    &program.metadata().buffer_frames,
+                    &program.metadata().scalar_aggregates,
+                    &region.tail,
+                )
+            }?;
+            if let crate::native_artifact::program::prepare::numeric_transaction::RootLimit::Capture(value) = root.limit {
+                if !slots.contains(&(value as usize)) { return Err("immutable root bound has no entry word"); }
+            }
+            prefix_recipe = paired;
+            Ok(root)
+        })();
+        match admitted {
+            Ok(root) => Some(root),
+            Err(reason) => {
+                transaction_decline = Some(reason);
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let mut entry_covers_debits = false;
+    let transaction = if let Some(root) = transaction_recipe {
+        let phase = proof.phase.as_ref().unwrap();
+        let per_compute = phase.loops[0]
+            .compute
+            .checked_add(phase.replay_credit)
+            .and_then(|start| {
+                phase
+                    .summaries
+                    .iter()
+                    .try_fold(start, |n, debit| n.checked_add(debit.compute))
+            });
+        let per_comparison = phase.loops[0]
+            .comparison
+            .checked_add(phase.replay_comparison)
+            .and_then(|start| {
+                phase
+                    .summaries
+                    .iter()
+                    .try_fold(start, |n, debit| n.checked_add(debit.comparison))
+            });
+        if let (Some(per_compute), Some(per_comparison)) = (per_compute, per_comparison) {
+            entry_covers_debits = phase.transaction_covers_debits(
+                &root,
+                region.tail.header() as usize,
+                region.compute,
+                region.comparison,
+            );
+            let transaction_blocks = proof
+                .sites
+                .iter()
+                .map(|&at| (at as u32, b.create_block()))
+                .collect::<BTreeMap<_, _>>();
+            let rollback = b.create_block();
+            let entry = b.create_block();
+            let baseline_post = b.create_block();
+            let candidate_post = b.create_block();
+            let dirty = proof
+                .map_banks
+                .iter()
+                .map(|bank| {
+                    let var = b.declare_var(types::I64);
+                    (bank.array, var)
+                })
+                .collect::<BTreeMap<_, _>>();
+            b.ins().jump(target(region.tail.header()), &[]);
+            Some((
+                transaction_blocks,
+                rollback,
+                dirty,
+                entry,
+                baseline_post,
+                candidate_post,
+                root,
+                per_compute,
+                per_comparison,
+            ))
+        } else {
+            transaction_decline = Some("whole-phase funding envelope overflows");
+            b.ins().jump(target(region.tail.header()), &[]);
+            None
+        }
+    } else {
+        b.ins().jump(target(region.tail.header()), &[]);
+        None
+    };
+    let working_bank = transaction
+        .as_ref()
+        .and(prefix_recipe.as_ref())
+        .map(|(p, _)| post_write_bank::WorkingBank::new(b, *p));
+    let transaction_bank_views = (transaction.is_some()
+        && controls.enabled(OptimizationPass::TransactionalBankViews))
+    .then(|| {
+        super::numeric_phase_reductions::BankViews::derive(
+            proof,
+            prefix_recipe.as_ref().map(|(post, _)| post),
+        )
+    });
+    let projection_group = (transaction_bank_views.is_some()
+        && entry_covers_debits
+        && controls.enabled(OptimizationPass::PhaseProjectionConsumers))
+        .then(|| crate::native_artifact::program::prepare::numeric_phase::projection_consumers::ReductionGroup::derive(
+            &program.metadata().plan,
+            proof,
+        )).flatten().filter(|g| g.paired(proof).is_some());
+    let mut bank_controls = BTreeSet::new();
+    let mut scalar_failure_entries = BTreeMap::new();
+    let mut first_write_debits = None;
+    let mut bank_pointers = None;
+    let mut transaction_snapshot = None;
+    let mut transaction_gate_inst = None;
+    let mut transaction_candidate_paid_edge = None;
     let mut report = Report {
         header: site,
         parent: region.tail.parent(),
@@ -604,6 +1023,7 @@ pub(in crate::native_artifact) fn emit_entry(
         movable_capture_reads: Vec::new(),
         ordinary_capture_reads: Vec::new(),
         capture_read_candidates: Vec::new(),
+        cell_expression_prefixes: Vec::new(),
         read_pack_sites: Vec::new(),
         source_guarded_read_packs: Vec::new(),
         fully_lowered_read_packs: Vec::new(),
@@ -629,6 +1049,11 @@ pub(in crate::native_artifact) fn emit_entry(
             .map(|exit| (exit.from, exit.to))
             .collect(),
         length_sites: Vec::new(),
+        fused_reductions: Vec::new(),
+        fused_matrix_maps: Vec::new(),
+        masked_matrix_maps: Vec::new(),
+        guarded_map_initializations: Vec::new(),
+        compound_matrix_maps: Vec::new(),
         static_array_extents: Vec::new(),
         append_sites: Vec::new(),
         bulk_append_sites: Vec::new(),
@@ -641,6 +1066,14 @@ pub(in crate::native_artifact) fn emit_entry(
         boundary_spill_words: Vec::new(),
         successful_backedge_helpers: 0,
         maximum_source_instructions: 0,
+        transactional_phase_certified: false,
+        transaction_entry_funded_sites: Vec::new(),
+        transactional_post_write_recurrence: None,
+        transactional_phase_decline: transaction_decline.map(str::to_owned),
+        transactional_phase_prices: Vec::new(),
+        fused_projection_consumers: None,
+        transactional_bank_views: Vec::new(),
+        transactional_map_first_use_facts: Vec::new(),
         fixed_template_instructions: 0,
         scalar_input_loads: proof.scalar_inputs.len() + proof.scalar_captures.len(),
         scalar_output_stores: (proof.scalar_inputs.len() + proof.scalar_outputs.len()) * 2,
@@ -707,12 +1140,124 @@ pub(in crate::native_artifact) fn emit_entry(
     // Both bodies share the same admitted SSA homes and loan. A guard is
     // evaluated afresh only at the canonical initialize edge. Each version's
     // latch returns to its own header; exits rejoin the existing parent.
-    let emitted_sites = proof.sites.iter().map(|&site| (None, site)).chain(
-        versions
-            .iter()
-            .flat_map(|version| version.sites.iter().map(move |&site| (Some(version), site))),
-    );
-    for (version, site) in emitted_sites {
+    // The optional certificate assigns every actually emitted block to its
+    // originating source action and epoch; unknown ownership declines it.
+    let mut transaction_site_blocks = BTreeMap::<(bool, usize), BTreeSet<Block>>::new();
+    let mut transaction_loops = Vec::new();
+    let mut transaction_external = BTreeSet::<Block>::new();
+    let mut transaction_cold = Vec::<TransactionCold>::new();
+    let transaction_slots = super::numeric_phase_reductions::SlotInventory::default();
+    let mut transaction_preflight_done = false;
+    let mut transaction_inventory_ok = true;
+    let transaction_layout_before = b.func.layout.blocks().collect::<BTreeSet<_>>();
+    let emitted_sites = proof
+        .sites
+        .iter()
+        .map(|&site| (None, site, false))
+        .chain(versions.iter().flat_map(|version| {
+            version
+                .sites
+                .iter()
+                .map(move |&site| (Some(version), site, false))
+        }))
+        .chain(
+            transaction
+                .iter()
+                .flat_map(|_| proof.sites.iter().map(|&site| (None, site, true))),
+        );
+    for (version, site, transactional) in emitted_sites {
+        if transactional && !transaction_preflight_done {
+            transaction_preflight_done = true;
+            // The baseline has now emitted every source action. Before emitting
+            // any candidate slot, verify its exact source/region subset.
+            transaction_inventory_ok = proof.actions.iter().all(|(site, action)| match action {
+                Operation::Reduce { fold } => {
+                    transaction_slots.preflight(*site, &fold.source.region, false, None)
+                }
+                Operation::Map { replacement } => {
+                    let direct = super::numeric_phase_maps::transactional_cell(
+                        &program.metadata().plan,
+                        proof,
+                        replacement,
+                    )
+                    .is_some();
+                    let scratch = if direct {
+                        Some(None)
+                    } else {
+                        replacement
+                            .source
+                            .elements
+                            .checked_mul(u64::from(proof.arrays[replacement.target].width))
+                            .and_then(|bytes| u32::try_from(bytes).ok())
+                            .filter(|&bytes| bytes > 0 && bytes <= 65536)
+                            .map(Some)
+                    };
+                    scratch.is_some_and(|scratch| {
+                        transaction_slots.preflight(
+                            *site,
+                            &replacement.source.region,
+                            direct,
+                            scratch,
+                        )
+                    })
+                }
+                _ => true,
+            });
+            if !transaction_inventory_ok {
+                report.transactional_phase_decline =
+                    Some("candidate source stack inventory differs from baseline".into());
+                let (_, _, _, _, baseline_post, candidate_post, _, _, _) =
+                    transaction.as_ref().unwrap();
+                if let Some(bank) = &working_bank {
+                    b.switch_to_block(bank.entry);
+                    b.ins().jump(*baseline_post, &[]);
+                }
+                b.switch_to_block(*candidate_post);
+                b.ins().jump(*baseline_post, &[]);
+                break;
+            }
+            if let (Some(bank), Some((prefix, _))) = (&working_bank, &prefix_recipe) {
+                let (_, _, _, _, ordinary, ready, _, _, _) = transaction.as_ref().unwrap();
+                let before = b.func.layout.blocks().collect::<BTreeSet<_>>();
+                b.switch_to_block(bank.entry);
+                let bindings: &Vec<(usize, Value)> = transaction_snapshot
+                    .as_ref()
+                    .ok_or_else(|| backend("post-write entry lost its paid source words"))?;
+                let original = bindings
+                    .iter()
+                    .find(|(word, _)| *word == shadow + proof.view(prefix.array))
+                    .map(|(_, pointer)| *pointer)
+                    .ok_or_else(|| backend("post-write source pointer is absent"))?;
+                let scratch = transaction_slots
+                    .source(prefix.map_site, true)
+                    .scratch(b, bank.bytes())?;
+                bank.materialize(
+                    b,
+                    &words,
+                    proof,
+                    shadow,
+                    scratch,
+                    original,
+                    *ordinary,
+                    *ready,
+                    &mut transaction_loops,
+                )?;
+                bank_pointers = Some((scratch, original));
+                bank_controls.extend(
+                    b.func
+                        .layout
+                        .blocks()
+                        .filter(|block| !before.contains(block)),
+                );
+            }
+        }
+        let bank_views = if transactional {
+            transaction_bank_views.as_ref()
+        } else {
+            None
+        };
+        let source_slots = (transaction.is_some() && version.is_none())
+            .then(|| transaction_slots.source(site, transactional));
         let complete_pack = |pack: &super::numeric_read_packs::Pack| {
             pack.source_window
                 && version.is_some_and(|v| {
@@ -729,7 +1274,14 @@ pub(in crate::native_artifact) fn emit_entry(
             continue;
         }
         let target = |site| {
-            if let Some(block) = version.and_then(|v| v.blocks.get(&site)) {
+            if transactional
+                && site == region.tail.exit()
+                && let Some(bank) = &working_bank
+            {
+                bank.finish
+            } else if transactional && site != region.tail.exit() {
+                transaction.as_ref().unwrap().0[&site]
+            } else if let Some(block) = version.and_then(|v| v.blocks.get(&site)) {
                 *block
             } else if site == region.tail.exit() {
                 exit
@@ -739,8 +1291,48 @@ pub(in crate::native_artifact) fn emit_entry(
         };
         let traversal = version.map_or(&traversal, |v| &v.facts);
         b.switch_to_block(target(site as u32));
-        if matches!(proof.action(site), Some(Operation::Fallback)) {
-            boundaries.insert(target(site as u32));
+        // A cold action may hand off the loan or publish its private pointer.
+        // Rewind to the paid source continuation while the canonical owner is intact.
+        if transactional
+            && working_bank.is_some()
+            && matches!(
+                proof.action(site),
+                Some(Operation::Write { .. } | Operation::Fallback)
+            )
+        {
+            let here = target(site as u32);
+            b.ins().jump(transaction.as_ref().unwrap().1, &[]);
+            transaction_site_blocks.insert((true, site), BTreeSet::from([here]));
+            continue;
+        }
+        let reduction_miss = proof
+            .action(site)
+            .and_then(Operation::summary_after)
+            .is_some()
+            .then(|| {
+                if transactional {
+                    transaction.as_ref().unwrap().1
+                } else {
+                    b.create_block()
+                }
+            });
+        if matches!(proof.action(site), Some(Operation::Fallback))
+            || (reduction_miss.is_some() && !transactional)
+        {
+            let cold = reduction_miss.unwrap_or_else(|| target(site as u32));
+            let cold_layout_before = if transaction.is_some() && version.is_none() {
+                Some(b.func.layout.blocks().collect::<BTreeSet<_>>())
+            } else {
+                None
+            };
+            if transaction.is_some() && version.is_none() {
+                transaction_external.insert(cold);
+            }
+            if reduction_miss.is_some() {
+                b.switch_to_block(cold);
+            }
+            b.set_cold_block(cold);
+            boundaries.insert(cold);
             let continuation = proof
                 .exits
                 .iter()
@@ -783,8 +1375,38 @@ pub(in crate::native_artifact) fn emit_entry(
                     .ok_or_else(|| backend("cold numeric continuation is absent"))?,
                 &[],
             );
-            continue;
+            if let Some(before) = cold_layout_before {
+                let mut emitted = b
+                    .func
+                    .layout
+                    .blocks()
+                    .filter(|block| !before.contains(block))
+                    .collect::<BTreeSet<_>>();
+                emitted.insert(cold);
+                let [_, _, function, context, result, _, _] =
+                    hooks.numeric_outline_arguments(frame, locals);
+                transaction_cold.push(TransactionCold {
+                    entry: cold,
+                    ordinary: ordinary_blocks[site]
+                        .ok_or_else(|| backend("cold numeric continuation is absent"))?,
+                    site,
+                    function,
+                    context,
+                    result,
+                    blocks: emitted,
+                });
+            }
+            if reduction_miss.is_some() {
+                b.switch_to_block(target(site as u32));
+            } else {
+                continue;
+            }
         }
+        let layout_before = if transaction.is_some() && version.is_none() {
+            Some(b.func.layout.blocks().collect::<BTreeSet<_>>())
+        } else {
+            None
+        };
         let fail = b.create_block();
         b.append_block_param(fail, types::I64);
         b.set_cold_block(fail);
@@ -828,14 +1450,26 @@ pub(in crate::native_artifact) fn emit_entry(
                 .iter()
                 .position(|node| node.tail.header() as usize == site)
         });
-        if site == region.tail.header() as usize || tree_node.is_some() {
-            let (compute_cost, comparison_cost) =
-                tree_node.map_or((region.compute, region.comparison), |node| {
-                    let n = &region.numeric_tree.as_ref().unwrap().nodes[node];
-                    (n.compute, n.comparison)
-                });
-            let compute = words.read(b, region.words + 1);
-            let comparison = words.read(b, region.words + 2);
+        let funded_at_entry = transactional && entry_covers_debits;
+        let header_debit =
+            (site == region.tail.header() as usize || tree_node.is_some()).then(|| {
+                let (compute_cost, comparison_cost) =
+                    tree_node.map_or((region.compute, region.comparison), |node| {
+                        let n = &region.numeric_tree.as_ref().unwrap().nodes[node];
+                        (n.compute, n.comparison)
+                    });
+                let compute = words.read(b, region.words + 1);
+                let comparison = words.read(b, region.words + 2);
+                (compute, comparison, compute_cost, comparison_cost)
+            });
+        if let Some((compute, comparison, compute_cost, comparison_cost)) =
+            header_debit.filter(|_| !funded_at_entry)
+        {
+            let bailout = if transactional {
+                transaction.as_ref().unwrap().1
+            } else {
+                bailouts[&site]
+            };
             let (compute_bound, comparison_bound, valid) = if let Some(phase) = &proof.phase {
                 let (work, a) = super::numeric_fuel::envelope(
                     b,
@@ -935,7 +1569,7 @@ pub(in crate::native_artifact) fn emit_entry(
             }
             let funded = b.create_block();
             if capacity_refinements.is_empty() {
-                b.ins().brif(enough, funded, &[], bailouts[&site], &[]);
+                b.ins().brif(enough, funded, &[], bailout, &[]);
             } else {
                 // Keep the original single successful header branch. Only its
                 // cold capacity failure can enter the optional pure preview;
@@ -946,8 +1580,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 b.set_cold_block(preview);
                 b.ins().brif(enough, funded, &[], cold, &[]);
                 b.switch_to_block(cold);
-                b.ins()
-                    .brif(unrefined_enough, preview, &[], bailouts[&site], &[]);
+                b.ins().brif(unrefined_enough, preview, &[], bailout, &[]);
                 b.switch_to_block(preview);
                 let mut refined_enough = b.ins().iconst(types::I8, 1);
                 for (certificate, fits, valid, spare) in capacity_refinements {
@@ -964,10 +1597,11 @@ pub(in crate::native_artifact) fn emit_entry(
                     )?;
                     refined_enough = b.ins().band(refined_enough, fits);
                 }
-                b.ins()
-                    .brif(refined_enough, funded, &[], bailouts[&site], &[]);
+                b.ins().brif(refined_enough, funded, &[], bailout, &[]);
             }
             b.switch_to_block(funded);
+        }
+        if let Some((compute, comparison, compute_cost, comparison_cost)) = header_debit {
             let cost = b.ins().iconst(types::I64, compute_cost as i64);
             let compute = b.ins().isub(compute, cost);
             let comparison = b.ins().iadd_imm(comparison, -(comparison_cost as i64));
@@ -1004,6 +1638,139 @@ pub(in crate::native_artifact) fn emit_entry(
             let count = b.ins().iadd_imm(count, 1);
             words.write(b, shadow + debit.counter, count);
         }
+        if site == region.tail.header() as usize {
+            if let Some((
+                _,
+                _,
+                dirty,
+                entry,
+                baseline_post,
+                candidate_post,
+                root,
+                per_compute,
+                per_comparison,
+            )) = &transaction
+            {
+                if transactional {
+                    // A speculative backedge has already paid this header's
+                    // ordinary traversal debit. The first speculative visit
+                    // enters candidate_post directly from the gate instead.
+                    let paid_from = b
+                        .current_block()
+                        .ok_or_else(|| backend("transaction lost its paid candidate header"))?;
+                    b.ins().jump(*candidate_post, &[]);
+                    transaction_candidate_paid_edge = Some((paid_from, *candidate_post));
+                    b.switch_to_block(*candidate_post);
+                } else if version.is_none() {
+                    // The canonical root counter begins at zero and was just
+                    // incremented by the unchanged header above. Its first
+                    // visit is the sole entry to the transaction gate.
+                    let phase = proof.phase.as_ref().unwrap();
+                    let count = words.read(b, shadow + phase.loops[0].counter);
+                    let first = b.ins().icmp_imm(IntCC::Equal, count, 1);
+                    let first = if let Some((prefix, _)) = &prefix_recipe {
+                        // The canonical first-write hook settles the initial loan and
+                        // restarts its counters at zero. Admit the first paid visit of
+                        // that new loan only in the proved recurring source state.
+                        let tag = words.read(b, shadow + prefix.tag_word);
+                        let recurring =
+                            b.ins()
+                                .icmp_imm(IntCC::Equal, tag, i64::from(prefix.recurring_tag));
+                        b.ins().band(first, recurring)
+                    } else {
+                        first
+                    };
+                    b.ins().brif(first, *entry, &[], *baseline_post, &[]);
+                    b.switch_to_block(*entry);
+                    let snapshot = slots
+                        .iter()
+                        .map(|&slot| (slot, words.read(b, slot)))
+                        .collect::<Vec<_>>();
+                    for &var in dirty.values() {
+                        let zero = b.ins().iconst(types::I64, 0);
+                        b.def_var(var, zero);
+                    }
+                    let root_word = match root.limit {
+                        crate::native_artifact::program::prepare::numeric_transaction::RootLimit::Constant(value) => b.ins().iconst(types::I64, value as i64),
+                        crate::native_artifact::program::prepare::numeric_transaction::RootLimit::Capture(value) => words.read(b, value as usize),
+                    };
+                    let padding = b.ins().iconst(types::I64, root.padding as i64);
+                    let (trips, overflow) = b.ins().uadd_overflow(root_word, padding);
+                    let valid = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+                    let compute = b.ins().iconst(types::I64, *per_compute as i64);
+                    let comparison = b.ins().iconst(types::I64, *per_comparison as i64);
+                    let (compute, compute_overflow) = b.ins().umul_overflow(trips, compute);
+                    let (comparison, comparison_overflow) =
+                        b.ins().umul_overflow(trips, comparison);
+                    let work_remaining = words.read(b, region.words + 1);
+                    let comparisons_remaining = words.read(b, region.words + 2);
+                    let enough =
+                        b.ins()
+                            .icmp(IntCC::UnsignedGreaterThanOrEqual, work_remaining, compute);
+                    let enough_comparisons = b.ins().icmp(
+                        IntCC::UnsignedGreaterThanOrEqual,
+                        comparisons_remaining,
+                        comparison,
+                    );
+                    let enough = b.ins().band(enough, enough_comparisons);
+                    let overflow = b.ins().bor(compute_overflow, comparison_overflow);
+                    let clear = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+                    let valid = b.ins().band(valid, clear);
+                    let ready = b.ins().band(valid, enough);
+                    let flag = b.ins().iconst(types::I8, 0);
+                    transaction_gate_inst = Some(match b.func.dfg.value_def(flag) {
+                        cranelift_codegen::ir::ValueDef::Result(inst, _) => inst,
+                        _ => unreachable!(),
+                    });
+                    transaction_snapshot = Some(snapshot);
+                    let ready = b.ins().band(ready, flag);
+                    b.ins().brif(
+                        ready,
+                        working_bank
+                            .as_ref()
+                            .map_or(*candidate_post, |bank| bank.entry),
+                        &[],
+                        *baseline_post,
+                        &[],
+                    );
+                    b.switch_to_block(*baseline_post);
+                }
+            }
+        }
+        if let Some(prefix) = cell_prefixes.iter().find(|prefix| {
+            prefix.first == site
+                && version.is_none_or(|v| {
+                    prefix
+                        .sites
+                        .iter()
+                        .all(|at| v.blocks.contains_key(&(*at as u32)))
+                })
+        }) {
+            let slow = b.create_block();
+            b.set_cold_block(slow);
+            for &at in &prefix.sites {
+                if at != site {
+                    b.set_cold_block(target(at as u32));
+                }
+            }
+            super::numeric_cell_prefix::emit(
+                b,
+                controls.options(),
+                &words,
+                shadow,
+                proof,
+                prefix,
+                slow,
+                target(prefix.next),
+            );
+            report.cell_expression_prefixes.push((
+                site,
+                *prefix.sites.last().unwrap(),
+                prefix.read_sites.len(),
+                prefix.exports.len(),
+            ));
+            b.switch_to_block(slow);
+        }
         if let Some(pack) = read_packs.iter().find(|pack| pack.first == site) {
             let address = version
                 .and_then(|v| v.addresses.iter().find(|address| address.site == site))
@@ -1035,8 +1802,232 @@ pub(in crate::native_artifact) fn emit_entry(
                 continue;
             }
         }
+        if proof
+            .action(site)
+            .is_some_and(|action| action.summary_budget().is_some())
+        {
+            use super::numeric_phase_summary::Funding;
+            let miss =
+                reduction_miss.ok_or_else(|| backend("phase summary lacks its exact cold edge"))?;
+            super::numeric_phase_summary::debit(
+                b,
+                &words,
+                region.words,
+                shadow,
+                proof,
+                code,
+                region.tail.carrier().get(),
+                site,
+                if funded_at_entry {
+                    Funding::CoveredAtEntry
+                } else {
+                    Funding::CheckAtSite(miss)
+                },
+            )?;
+        }
         match proof.action(site) {
             Some(Operation::Fallback) => unreachable!("cold edge emitted above"),
+            Some(Operation::Reduce { fold }) => {
+                let miss = reduction_miss
+                    .ok_or_else(|| backend("phase fold lost its original cold edge"))?;
+                if transaction.is_some() && version.is_none() {
+                    let loops = super::numeric_phase_reductions::emit_recorded(
+                        b,
+                        &words,
+                        shadow,
+                        proof,
+                        fold,
+                        &program.metadata().plan,
+                        controls.enabled(OptimizationPass::TypedMapFolds),
+                        controls.enabled(OptimizationPass::OrderedMapDots),
+                        controls.enabled(OptimizationPass::AffineMapCells),
+                        miss,
+                        source_slots.as_ref(),
+                        working_bank.as_ref().map(|_| &movable_captures),
+                        bank_views,
+                    )?;
+                    transaction_loops.extend(loops);
+                } else {
+                    super::numeric_phase_reductions::emit(
+                        b,
+                        &words,
+                        shadow,
+                        proof,
+                        fold,
+                        &program.metadata().plan,
+                        controls.enabled(OptimizationPass::TypedMapFolds),
+                        controls.enabled(OptimizationPass::OrderedMapDots),
+                        controls.enabled(OptimizationPass::AffineMapCells),
+                        transaction.is_none().then_some(&movable_captures),
+                        miss,
+                    )?;
+                }
+                report.fused_reductions.push((
+                    site,
+                    fold.source.region.header,
+                    fold.source.maximum,
+                ));
+            }
+            Some(Operation::Map { replacement }) => {
+                let transactional_cell = transactional
+                    .then(|| {
+                        super::numeric_phase_maps::transactional_cell(
+                            &program.metadata().plan,
+                            proof,
+                            replacement,
+                        )
+                    })
+                    .flatten();
+                let paired = prefix_recipe
+                    .as_ref()
+                    .filter(|(prefix, _)| transactional && prefix.map_site == site);
+                let fused_projection = projection_group
+                    .as_ref()
+                    .filter(|group| transactional && group.sites.contains(&site));
+                let mask = if let Some(group) = fused_projection {
+                    if site == group.last {
+                        super::numeric_phase_maps::emit_projection_consumers(
+                            b,
+                            &words,
+                            shadow,
+                            proof,
+                            group,
+                            Some(&transaction.as_ref().unwrap().2),
+                            false,
+                            reduction_miss
+                                .ok_or_else(|| backend("shared projection lost rollback"))?,
+                        )?
+                    } else {
+                        // Retain the original source summary debit. The group
+                        // keeps the projection in registers at its last site.
+                        super::numeric_phase_maps::MapEmission {
+                            mask: None,
+                            source_selector: replacement.source.region.header,
+                            guarded_initialization_bytes: None,
+                            compound: None,
+                            loop_bounds: Vec::new(),
+                        }
+                    }
+                } else if let Some((_, recipe)) = paired {
+                    let (scratch, _) = bank_pointers
+                        .ok_or_else(|| backend("post-write map lacks its admitted working bank"))?;
+                    let loop_bounds = super::numeric_paired_maps::emit_private(
+                        b,
+                        &words,
+                        recipe,
+                        scratch,
+                        replacement.source.elements,
+                        false,
+                        reduction_miss.ok_or_else(|| backend("post-write map lost rollback"))?,
+                        None,
+                        |_, _| {},
+                    )?;
+                    super::numeric_phase_maps::MapEmission {
+                        mask: None,
+                        source_selector: replacement.source.region.header,
+                        guarded_initialization_bytes: None,
+                        compound: None,
+                        loop_bounds,
+                    }
+                } else if let Some((mask, same_cell)) = transactional_cell.as_ref() {
+                    let first_use = controls.enabled(OptimizationPass::TransactionalMapFacts).then(|| {
+                        crate::native_artifact::program::prepare::numeric_transaction::derive_map_first_use(
+                            &program.metadata().plan.facts(), proof, site, replacement, &entry_zero_words,
+                        )
+                    }).flatten();
+                    if let Some(fact) = &first_use {
+                        report.transactional_map_first_use_facts.push((
+                            site,
+                            fact.target,
+                            fact.count,
+                            fact.extents,
+                            fact.bytes,
+                        ));
+                    }
+                    super::numeric_phase_maps::emit_transactional(
+                        b,
+                        &words,
+                        shadow,
+                        proof,
+                        replacement,
+                        &program.metadata().plan,
+                        mask,
+                        same_cell,
+                        transaction.as_ref().unwrap().2[&replacement.target],
+                        first_use.as_ref(),
+                        controls.enabled(OptimizationPass::TypedMapFolds),
+                        controls.enabled(OptimizationPass::OrderedMapDots),
+                        controls.enabled(OptimizationPass::AffineMapCells),
+                        bank_views,
+                        reduction_miss.ok_or_else(|| backend("transactional map lost rollback"))?,
+                        source_slots.as_ref(),
+                    )?
+                } else {
+                    if transactional {
+                        super::numeric_phase_maps::mark_transaction_bank(
+                            b,
+                            &words,
+                            shadow,
+                            proof,
+                            replacement.target,
+                            transaction.as_ref().unwrap().2[&replacement.target],
+                            reduction_miss
+                                .ok_or_else(|| backend("transactional map lost rollback"))?,
+                        )?;
+                    }
+                    let mask = super::numeric_phase_maps::emit(
+                        b,
+                        &words,
+                        shadow,
+                        proof,
+                        replacement,
+                        &program.metadata().plan,
+                        controls.enabled(OptimizationPass::MaskedMatrixMaps),
+                        controls.enabled(OptimizationPass::SelectiveScratchInitialization),
+                        controls.enabled(OptimizationPass::CompoundMatrixMasks),
+                        controls.enabled(OptimizationPass::TypedMapFolds),
+                        controls.enabled(OptimizationPass::OrderedMapDots),
+                        controls.enabled(OptimizationPass::AffineMapCells),
+                        transaction.is_some() && version.is_none(),
+                        bank_views,
+                        reduction_miss
+                            .ok_or_else(|| backend("phase map lost its original cold edge"))?,
+                        source_slots.as_ref(),
+                        |_, _, _, _, _| {},
+                    )?;
+                    mask
+                };
+                if transaction.is_some() && version.is_none() {
+                    transaction_loops.extend(mask.loop_bounds.iter().cloned());
+                }
+                // These diagnostics describe the original source mask and
+                // scratch-copy optimizations. The transaction's alternative
+                // body has its own certificate and must not duplicate those
+                // source-site reports or describe its bank copy as scratch.
+                if !transactional {
+                    if let Some((selector, axis)) = mask.mask {
+                        report.masked_matrix_maps.push((site, selector, axis));
+                    }
+                    if let Some(bytes) = mask.guarded_initialization_bytes {
+                        report.guarded_map_initializations.push((
+                            site,
+                            mask.source_selector,
+                            bytes,
+                        ));
+                    }
+                    if let Some((base, constraints)) = mask.compound {
+                        report.compound_matrix_maps.push((site, base, constraints));
+                    }
+                }
+                report.fused_matrix_maps.push((
+                    site,
+                    replacement.source.region.header,
+                    replacement.source.count,
+                ));
+                report
+                    .typed_stores
+                    .push((site, replacement.source.region.output_width));
+            }
             Some(Operation::Aggregate) => {
                 let layout = &program.metadata().scalar_aggregates;
                 let action = layout
@@ -1056,7 +2047,15 @@ pub(in crate::native_artifact) fn emit_entry(
                 )?;
             }
             Some(Operation::Frame) => {
-                super::numeric_words::frame_words(b, &words, shadow, code, site, &proof.frames)?;
+                super::numeric_words::frame_words(
+                    b,
+                    &words,
+                    shadow,
+                    code,
+                    site,
+                    &proof.frames,
+                    proof.tagged.as_deref(),
+                )?;
             }
             Some(Operation::ArrayCopy) => {}
             Some(Operation::Length { array, output }) => {
@@ -1097,6 +2096,7 @@ pub(in crate::native_artifact) fn emit_entry(
                     frame,
                     locals,
                     index,
+                    None,
                     incoming,
                     hooks,
                     error,
@@ -1178,6 +2178,7 @@ pub(in crate::native_artifact) fn emit_entry(
                     frame,
                     locals,
                     count,
+                    None,
                     incoming,
                     hooks,
                     error,
@@ -1211,6 +2212,142 @@ pub(in crate::native_artifact) fn emit_entry(
                 if boundary::tree_owner_handoff(controls, region, proof) {
                     report.owned_handoff_boundaries.push(site);
                 }
+            }
+            Some(
+                operation @ (Operation::CellRead {
+                    array, row, column, ..
+                }
+                | Operation::CellWrite {
+                    array, row, column, ..
+                }),
+            ) => {
+                let view = shadow + proof.view(*array);
+                let row = words.read(b, *row as usize);
+                let column = words.read(b, *column as usize);
+                let rows = words.read(b, view + 2);
+                let columns = words.read(b, view + 3);
+                let base = words.read(b, view);
+                let width = proof.arrays[*array].width;
+                let bad = b.create_block();
+                let after = b.create_block();
+                b.set_cold_block(bad);
+                boundaries.insert(bad);
+                // These are independent source axes, never a linear access or
+                // a one-coordinate CSE/window certificate.
+                let (address, ty) = super::numeric_words::cell_address(
+                    b, row, column, rows, columns, width, base, bad,
+                )?;
+                match operation {
+                    Operation::CellRead { output, .. } => {
+                        let value = super::numeric_words::load_unsigned_word(
+                            b,
+                            ty,
+                            super::numeric_words::guarded_load_flags(controls.options()),
+                            address,
+                            0,
+                        );
+                        words.write(b, *output as usize, value);
+                        report.typed_loads.push((site, width));
+                    }
+                    Operation::CellWrite { incoming, .. } => {
+                        let incoming = words.read(b, *incoming as usize);
+                        super::numeric_words::guard_scalar_store(b, code, site, incoming, fail)?;
+                        let old = super::numeric_words::load_unsigned_word(
+                            b,
+                            ty,
+                            super::numeric_words::guarded_load_flags(controls.options()),
+                            address,
+                            0,
+                        );
+                        report.typed_loads.push((site, width));
+                        let changed = b.ins().icmp(IntCC::NotEqual, old, incoming);
+                        let update = b.create_block();
+                        let done = b.create_block();
+                        let store = b.create_block();
+                        let materialize = b.create_block();
+                        b.set_cold_block(materialize);
+                        boundaries.insert(materialize);
+                        b.ins().brif(changed, update, &[], done, &[]);
+                        b.switch_to_block(update);
+                        let private = words.read(b, shadow + proof.private_flag(*array));
+                        b.ins().brif(private, store, &[], materialize, &[]);
+                        b.switch_to_block(materialize);
+                        boundary::materialize(
+                            controls,
+                            b,
+                            &words,
+                            region,
+                            proof,
+                            *array,
+                            site,
+                            frame,
+                            locals,
+                            row,
+                            Some(column),
+                            incoming,
+                            hooks,
+                            error,
+                            fuel_debits.as_ref(),
+                            retirement.as_ref(),
+                        )?;
+                        b.ins().jump(done, &[]);
+                        b.switch_to_block(store);
+                        let value = if width < 8 {
+                            b.ins().ireduce(ty, incoming)
+                        } else {
+                            incoming
+                        };
+                        b.ins().store(MemFlags::new(), value, address, 0);
+                        b.ins().jump(done, &[]);
+                        b.switch_to_block(done);
+                        report.typed_stores.push((site, width));
+                        report.first_change_boundaries.push(site);
+                        if boundary::tree_owner_handoff(controls, region, proof) {
+                            report.owned_handoff_boundaries.push(site);
+                        }
+                    }
+                    _ => unreachable!("selected cell access"),
+                }
+                b.ins().jump(after, &[]);
+                b.switch_to_block(bad);
+                if region.numeric_tree.is_some() || proof.boundary_values.candidates.is_empty() {
+                    set_origin(b, frame, site as u64);
+                    super::numeric_fuel_debits::spill_live(
+                        fuel_debits.as_ref(),
+                        b,
+                        &words,
+                        locals,
+                        &live_at(site),
+                    )?;
+                    // Ordinary source sites retain their deepest independent leaf
+                    // proof for a declined outer tree. This generated path owns
+                    // the known root loan, so reconcile that exact region instead
+                    // of looking up the ordinary site's shadowed leaf region.
+                    let source_site = b.ins().iconst(types::I64, site as i64);
+                    tail::leave(
+                        controls.options(),
+                        b,
+                        locals,
+                        region,
+                        source_site,
+                        2,
+                        hooks,
+                        error,
+                    )?;
+                    let Action::LibraryCall { operands, .. } = code.blocks()[site].action() else {
+                        return Err(backend("numeric read lost selected call"));
+                    };
+                    hooks.library(b, site, operands, locals, |v| code.kind(v).is_some(), error)?;
+                    let status = b.ins().iconst(types::I64, STATUS_ABI as i64);
+                    b.ins().jump(error, &[status.into()]);
+                } else {
+                    let spilled = boundary::source_failure(
+                        b, controls, &words, frame, locals, code, closed, id, site, hooks, error,
+                    )?;
+                    report.bounds_error_spill_words.push((site, spilled));
+                }
+
+                b.switch_to_block(after);
             }
             Some(
                 operation @ (Operation::Read { array, index, .. }
@@ -1277,8 +2414,14 @@ pub(in crate::native_artifact) fn emit_entry(
                     b.set_cold_block(bad);
                     boundaries.insert(bad);
                     b.ins().brif(valid, good, &[], bad, &[]);
+                    if !transactional && working_bank.is_some() && version.is_none() {
+                        scalar_failure_entries.insert(site, bad);
+                    }
                     b.switch_to_block(bad);
-                    if region.numeric_tree.is_some() || proof.boundary_values.candidates.is_empty()
+                    if transactional && working_bank.is_some() {
+                        b.ins().jump(transaction.as_ref().unwrap().1, &[]);
+                    } else if region.numeric_tree.is_some()
+                        || proof.boundary_values.candidates.is_empty()
                     {
                         set_origin(b, frame, site as u64);
                         super::numeric_fuel_debits::spill_live(
@@ -1409,6 +2552,7 @@ pub(in crate::native_artifact) fn emit_entry(
                     ),
                     Operation::Write { incoming, .. } => {
                         let incoming = words.read(b, *incoming as usize);
+                        super::numeric_words::guard_scalar_store(b, code, site, incoming, fail)?;
                         let done = b.create_block();
                         let store = b.create_block();
                         let materialize = b.create_block();
@@ -1454,7 +2598,7 @@ pub(in crate::native_artifact) fn emit_entry(
                             b.ins().brif(private, store, &[], materialize, &[]);
                         }
                         b.switch_to_block(materialize);
-                        boundary::materialize(
+                        let paid_debits = boundary::materialize(
                             controls,
                             b,
                             &words,
@@ -1465,12 +2609,21 @@ pub(in crate::native_artifact) fn emit_entry(
                             frame,
                             locals,
                             index,
+                            None,
                             incoming,
                             hooks,
                             error,
                             fuel_debits.as_ref(),
                             retirement.as_ref(),
                         )?;
+                        if !transactional
+                            && version.is_none()
+                            && prefix_recipe
+                                .as_ref()
+                                .is_some_and(|(prefix, _)| prefix.write_site == site)
+                        {
+                            first_write_debits = Some(paid_debits);
+                        }
                         b.ins().jump(done, &[]);
                         b.switch_to_block(store);
                         let narrowed = if width < 8 {
@@ -1525,6 +2678,12 @@ pub(in crate::native_artifact) fn emit_entry(
                     } else {
                         primitive(b, *op, &args, fail)
                     };
+                    if *op == Op::F64Div
+                        && proof.actions.iter().any(|(_, action)| matches!(action,
+                            Operation::Map { replacement } if replacement.source.region.captures.contains(&output.get())))
+                    {
+                        preserve_captured_division(b, value);
+                    }
                     words.write(b, output.get() as usize, value);
                     report.scalar_operations += 1;
                 }
@@ -1562,6 +2721,8 @@ pub(in crate::native_artifact) fn emit_entry(
                 false,
                 false,
             );
+        } else if let Some(after) = proof.action(site).and_then(Operation::summary_after) {
+            b.ins().jump(target(after), &[]);
         } else {
             terminators::emit_source_terminator(
                 b,
@@ -1584,6 +2745,25 @@ pub(in crate::native_artifact) fn emit_entry(
         }
         b.switch_to_block(fail);
         let status = b.block_params(fail)[0];
+        if transactional {
+            b.ins().jump(transaction.as_ref().unwrap().1, &[]);
+            if let Some(before) = &layout_before {
+                let mut blocks = b
+                    .func
+                    .layout
+                    .blocks()
+                    .filter(|block| !before.contains(block))
+                    .collect::<BTreeSet<_>>();
+                blocks.insert(target(site as u32));
+                if let Some((_, _, _, entry, _, _, _, _, _)) = &transaction {
+                    blocks.remove(entry);
+                }
+                transaction_site_blocks.insert((true, site), blocks);
+            }
+            // Optional speculative code is priced by its complete CFG
+            // certificate. Failure to certify it must never reject baseline.
+            continue;
+        }
         set_origin(b, frame, site as u64);
         let mut live = live_at(site);
         let live_before = live.len();
@@ -1595,8 +2775,87 @@ pub(in crate::native_artifact) fn emit_entry(
             .max(live_before - live.len());
         super::numeric_fuel_debits::spill_live(fuel_debits.as_ref(), b, &words, locals, &live)?;
         b.ins().jump(failed, &[status.into()]);
-        report.source_instructions(b.func.dfg.num_insts() - before)?;
+        let instructions = b.func.dfg.num_insts() - before;
+        if let Some(budget) = proof.action(site).and_then(Operation::summary_budget) {
+            // The summary contains an independently priced native scalar DAG,
+            // rather than a single source action's 512-unit template.
+            let bound = budget
+                .native_step
+                .checked_add(OVERHEAD)
+                .and_then(|n| n.checked_add(report.register_words as u64 * 2))
+                .ok_or_else(|| backend("phase fold instruction bound overflows"))?;
+            if instructions as u64 > bound {
+                return Err(backend("phase fold exceeds its checked native envelope"));
+            }
+            report.maximum_source_instructions =
+                report.maximum_source_instructions.max(instructions);
+        } else {
+            report.source_instructions(instructions)?;
+        }
+        if let Some(before) = &layout_before {
+            let mut blocks = b
+                .func
+                .layout
+                .blocks()
+                .filter(|block| !before.contains(block))
+                .collect::<BTreeSet<_>>();
+            blocks.insert(target(site as u32));
+            if let Some((_, _, _, entry, _, _, _, _, _)) = &transaction {
+                blocks.remove(entry);
+            }
+            transaction_site_blocks.insert((false, site), blocks);
+        }
     }
+    let mut transaction_resets = Vec::new();
+    if let Some((_, rollback, dirty, _, baseline_post, _, _, _, _)) =
+        transaction.as_ref().filter(|_| transaction_inventory_ok)
+    {
+        let snapshot = transaction_snapshot
+            .as_ref()
+            .ok_or_else(|| backend("transaction lost its post-debit snapshot"))?;
+        b.switch_to_block(*rollback);
+        for bank in &proof.map_banks {
+            let pointer = words.read(b, shadow + proof.map_bank(bank.array).unwrap());
+            let (clear, header, latch, done) = super::numeric_phase_maps::reset_dirty_bank(
+                b,
+                pointer,
+                dirty[&bank.array],
+                bank.elements,
+                proof.arrays[bank.array].width,
+            )?;
+            transaction_resets.push((bank.array, bank.elements, clear, header, latch, done));
+        }
+        for &(slot, value) in snapshot {
+            words.write(b, slot, value);
+        }
+        b.ins().jump(*baseline_post, &[]);
+    }
+    if let (Some(bank), Some((scratch, original))) = (&working_bank, bank_pointers) {
+        let before = b.func.layout.blocks().collect::<BTreeSet<_>>();
+        b.switch_to_block(bank.finish);
+        bank.commit(
+            b,
+            &words,
+            proof,
+            shadow,
+            scratch,
+            original,
+            exit,
+            &mut transaction_loops,
+        )?;
+        bank_controls.extend(
+            b.func
+                .layout
+                .blocks()
+                .filter(|block| !before.contains(block)),
+        );
+    }
+    let transaction_body_layout = b
+        .func
+        .layout
+        .blocks()
+        .filter(|block| !transaction_layout_before.contains(block))
+        .collect::<BTreeSet<_>>();
     let boundary = b.func.dfg.num_insts();
     for (&site, &bailout) in &bailouts {
         b.switch_to_block(bailout);
@@ -1702,6 +2961,324 @@ pub(in crate::native_artifact) fn emit_entry(
     // Inspect the actual emitted graph, stopping at the admitted cold/exit
     // boundaries. This is a structural check, not a fabricated runtime counter.
     let cfg = cranelift_codegen::flowgraph::ControlFlowGraph::with_function(b.func);
+    // Optional certification never changes a source error into a compiler
+    // error. All unknown blocks, edges, loop bounds and price overflows leave
+    // the gate at its original false constant.
+    if let Some((_, rollback, _, entry, _, candidate_post, _, _, _)) =
+        transaction.as_ref().filter(|_| transaction_inventory_ok)
+    {
+        let gate_inst = transaction_gate_inst;
+        let mut unowned_detail = None;
+        let certificate =
+            (|| -> Result<super::numeric_transaction::CertificateReport, &'static str> {
+                use super::numeric_transaction::{Coverage, LoopBound, Part, certify_with_context};
+                let phase = proof
+                    .phase
+                    .as_ref()
+                    .ok_or("transaction lost its phase schedule")?;
+                let root = phase
+                    .loops
+                    .first()
+                    .ok_or("transaction lost its root debit")?;
+                let boundary_limit = proof.boundary_work.min(phase.boundary_work);
+                // A successful speculative handoff and a baseline/replay handoff
+                // are mutually exclusive. The existing boundary allowance pays for
+                // at most one original cold path; do not spend that work twice.
+                let mut cold_blocks = BTreeSet::new();
+                let mut cold_work = 0u64;
+                for cold in &transaction_cold {
+                    if !cold_blocks.is_disjoint(&cold.blocks) {
+                        return Err("cold boundaries overlap");
+                    }
+                    cold_work = cold_work.max(transaction_cold_work(b.func, &cfg, cold, error)?);
+                    cold_blocks.extend(&cold.blocks);
+                }
+                let boundary_slack = boundary_limit
+                    .checked_sub(report.fixed_template_instructions as u64)
+                    .and_then(|remaining| remaining.checked_sub(cold_work))
+                    .ok_or("existing cold handoff exhausts the entry allowance")?;
+                let root_price = root
+                    .compute
+                    .checked_sub(phase.boundary_work)
+                    .ok_or("root debit does not contain its boundary allowance")?;
+                let mut boundary_part = Part {
+                    name: "entry and rollback controls".into(),
+                    static_limit: boundary_slack,
+                    compute_limit: boundary_slack,
+                    comparison_limit: 0,
+                    ..Part::default()
+                };
+                boundary_part.auxiliary.insert(*entry);
+                boundary_part.auxiliary.insert(*rollback);
+                boundary_part.auxiliary.extend(&bank_controls);
+                let mut root_part = Part {
+                    name: "source root traversal".into(),
+                    static_limit: root_price,
+                    compute_limit: root_price,
+                    comparison_limit: root.comparison,
+                    ..Part::default()
+                };
+                let mut summaries = BTreeMap::<usize, Part>::new();
+                for (&(speculative, site), blocks) in &transaction_site_blocks {
+                    let part = if let Some(action) = proof
+                        .action(site)
+                        .filter(|action| action.summary_budget().is_some())
+                    {
+                        if !summaries.contains_key(&site) {
+                            let budget = action
+                                .summary_budget()
+                                .ok_or("summary lost its original debit")?;
+                            let maximum = match action {
+                                Operation::Map { replacement } => replacement.source.elements,
+                                Operation::Reduce { fold } => fold.source.maximum,
+                                _ => return Err("summary has no supported source maximum"),
+                            };
+                            // Both epochs and any reset must fit within portions of
+                            // this SAME already-debited summary's original price.
+                            let allowed = maximum
+                                .checked_add(1)
+                                .and_then(|n| n.checked_mul(budget.native_step))
+                                .and_then(|n| n.checked_add(budget.setup))
+                                .ok_or("summary physical allowance overflows")?;
+                            if allowed > budget.compute {
+                                return Err(
+                                    "summary physical allowance exceeds its original debit",
+                                );
+                            }
+                            let static_limit = u64::try_from(report.register_words)
+                                .ok()
+                                .and_then(|words| words.checked_mul(2))
+                                .and_then(|words| {
+                                    budget
+                                        .native_step
+                                        .checked_add(OVERHEAD)
+                                        .and_then(|n| n.checked_add(words))
+                                })
+                                .ok_or("summary static envelope overflows")?;
+                            summaries.insert(
+                                site,
+                                Part {
+                                    name: format!("source summary {site}"),
+                                    static_limit,
+                                    compute_limit: allowed,
+                                    comparison_limit: budget.comparison,
+                                    ..Part::default()
+                                },
+                            );
+                        }
+                        summaries.get_mut(&site).ok_or("summary owner is absent")?
+                    } else {
+                        &mut root_part
+                    };
+                    if speculative {
+                        part.speculative.extend(blocks);
+                    } else {
+                        part.baseline.extend(blocks);
+                    }
+                }
+                let mut loops = transaction_loops.clone();
+                for &(array, maximum, clear, header, latch, done) in &transaction_resets {
+                    boundary_part.auxiliary.insert(done);
+                    let mut sites =
+                        proof
+                            .actions
+                            .iter()
+                            .filter_map(|(site, action)| match action {
+                                Operation::Map { replacement } if replacement.target == array => {
+                                    Some(*site)
+                                }
+                                _ => None,
+                            });
+                    let site = sites.next().ok_or("reset bank has no owning summary")?;
+                    if sites.next().is_some() {
+                        return Err("reset bank has multiple owning summaries");
+                    }
+                    let part = summaries.get_mut(&site).ok_or("summary owner is absent")?;
+                    part.auxiliary.extend([clear, header, latch]);
+                    loops.push(LoopBound {
+                        header,
+                        latches: BTreeSet::from([latch]),
+                        maximum,
+                    });
+                }
+                let mut parts = vec![boundary_part, root_part];
+                parts.extend(summaries.into_values());
+                let covered = parts
+                    .iter()
+                    .flat_map(|part| {
+                        part.speculative
+                            .iter()
+                            .chain(&part.baseline)
+                            .chain(&part.auxiliary)
+                    })
+                    .copied()
+                    .collect::<BTreeSet<_>>();
+                // Inventory from the entire emitted-body layout, independently of
+                // source-price attribution. The only omissions allowed here are
+                // exact pre-existing source-cold continuations, never a same-loan
+                // bridge or an unpriced newly generated block.
+                let unowned = transaction_body_layout
+                    .iter()
+                    .filter(|block| !covered.contains(block) && !cold_blocks.contains(block))
+                    .copied()
+                    .collect::<Vec<_>>();
+                if !unowned.is_empty() {
+                    let details = unowned
+                        .iter()
+                        .take(16)
+                        .map(|&block| {
+                            let predecessors = cfg
+                                .pred_iter(block)
+                                .map(|pred| pred.block)
+                                .take(16)
+                                .collect::<Vec<_>>();
+                            let successors = cfg.succ_iter(block).take(16).collect::<Vec<_>>();
+                            format!("{block}:pred={predecessors:?}:succ={successors:?}")
+                        })
+                        .collect::<Vec<_>>();
+                    unowned_detail = Some(format!(
+                        "unpriced transaction blocks ({} total): {}",
+                        unowned.len(),
+                        details.join(", ")
+                    ));
+                    return Err(
+                        "an emitted transaction block has no source price or canonical exit",
+                    );
+                }
+                let source_calls = if let Some((prefix, _)) = &prefix_recipe {
+                    post_write_calls::SourceCalls::derive(
+                        b.func,
+                        &cfg,
+                        proof,
+                        *prefix,
+                        code,
+                        &transaction_site_blocks,
+                        &scalar_failure_entries,
+                        hooks.numeric_outline_arguments(frame, locals),
+                        first_write_debits.ok_or("canonical first-write debits are absent")?,
+                        region.words,
+                        error,
+                    )
+                    .map_err(|reason| {
+                        unowned_detail = Some(reason);
+                        "canonical scalar hook proof declined"
+                    })?
+                } else {
+                    post_write_calls::SourceCalls::default()
+                };
+                let mut exits = BTreeSet::new();
+                for &block in &covered {
+                    for next in cfg.succ_iter(block) {
+                        if !covered.contains(&next) {
+                            if !transaction_external.contains(&next)
+                                && !bailouts.values().any(|&bailout| bailout == next)
+                                && next != exit
+                                && next != failed
+                                && !(next == error && source_calls.exits_to_error(block))
+                            {
+                                return Err("transaction has an unproved outgoing edge");
+                            }
+                            exits.insert(next);
+                        }
+                    }
+                }
+                // Baseline root backedges originate in the original proved source
+                // latch. The first candidate visit enters candidate_post directly,
+                // so its natural cycle returns from the already-debited candidate
+                // header continuation to candidate_post instead.
+                let mut paid_backedges = BTreeSet::new();
+                let header = *blocks
+                    .get(&region.tail.header())
+                    .ok_or("baseline root header is absent")?;
+                let latch_blocks = transaction_site_blocks
+                    .get(&(false, root.latch))
+                    .ok_or("baseline source latch is absent")?;
+                for pred in cfg.pred_iter(header) {
+                    if latch_blocks.contains(&pred.block) {
+                        paid_backedges.insert((pred.block, header));
+                    }
+                }
+                let (paid_from, paid_to) =
+                    transaction_candidate_paid_edge.ok_or("candidate paid edge is absent")?;
+                let candidate_header_blocks = transaction_site_blocks
+                    .get(&(true, region.tail.header() as usize))
+                    .ok_or("candidate root header is absent")?;
+                if !candidate_header_blocks.contains(&paid_from) || paid_to != *candidate_post {
+                    return Err(
+                        "candidate paid edge does not match its proved post-debit continuation",
+                    );
+                }
+                paid_backedges.insert((paid_from, paid_to));
+                let coverage = Coverage {
+                    blocks: covered,
+                    entries: BTreeSet::from([*blocks
+                        .get(&region.tail.header())
+                        .ok_or("certificate entry is absent")?]),
+                    exits,
+                    paid_backedges,
+                };
+                certify_with_context(
+                    b.func,
+                    &coverage,
+                    &parts,
+                    &loops,
+                    &source_calls,
+                    &mut unowned_detail,
+                )
+            })();
+        // Only the complete source, two-epoch, boundary and emitted-CFG
+        // certificate can enable the paid-entry transaction.
+        report.transactional_phase_decline = match certificate {
+            Ok(certificate) => {
+                report.transactional_phase_prices = certificate
+                    .parts
+                    .into_iter()
+                    .map(|part| TransactionPartReport {
+                        name: part.name,
+                        static_instructions: part.static_instructions,
+                        speculative_compute: part.speculative_compute,
+                        baseline_compute: part.baseline_compute,
+                        auxiliary_compute: part.auxiliary_compute,
+                        combined_compute: part.combined_compute,
+                        static_limit: part.static_limit,
+                        compute_limit: part.compute_limit,
+                        comparison_work: part.comparison_work,
+                        comparison_limit: part.comparison_limit,
+                    })
+                    .collect();
+                if let Some(gate) = gate_inst {
+                    b.func.dfg.replace(gate).iconst(types::I8, 1);
+                    report.transactional_phase_certified = true;
+                    if let Some(group) = projection_group
+                        .as_ref()
+                        .and_then(|group| group.paired(proof))
+                    {
+                        report.fused_projection_consumers =
+                            Some((group.producer, group.row_store, group.column_update));
+                    }
+                    if let Some(banks) = &transaction_bank_views {
+                        report.transactional_bank_views = banks.selected();
+                    }
+                    if entry_covers_debits {
+                        let phase = proof.phase.as_ref().unwrap();
+                        report
+                            .transaction_entry_funded_sites
+                            .push(phase.loops[0].header);
+                        report
+                            .transaction_entry_funded_sites
+                            .extend(phase.summaries.iter().map(|s| s.site));
+                    }
+                    report.transactional_post_write_recurrence = prefix_recipe
+                        .as_ref()
+                        .map(|(prefix, _)| (prefix.write_site, prefix.map_site));
+                    None
+                } else {
+                    Some("certified transaction lost its entry gate".to_owned())
+                }
+            }
+            Err(reason) => Some(unowned_detail.unwrap_or_else(|| reason.to_owned())),
+        };
+    }
     let mut seen = BTreeSet::new();
     let mut pending = vec![target(region.tail.header())];
     while let Some(block) = pending.pop() {

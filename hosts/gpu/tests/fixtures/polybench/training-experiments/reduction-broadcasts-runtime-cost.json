@@ -1,0 +1,2557 @@
+{
+  "complete": true,
+  "created_at": "2026-12-01T10:59:18.165504+00:00",
+  "compiler_fingerprint": "3bafd31dcacd8de29ba14d3de38770f51e1d6be036aeec0db1f5a3ad329de4a5",
+  "driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+  "choices": [
+    [
+      "largest current optimization Mech/C ratio",
+      "durbin"
+    ],
+    [
+      "largest current ratio that reaches dynamic matrix geometry",
+      "bicg"
+    ],
+    [
+      "largest remaining observed optimization regression",
+      "gemm"
+    ]
+  ],
+  "ranking_receipt": "training-experiments/reduction-broadcasts-regressions.json",
+  "ranking_receipt_sha256": "2032bdba7cbd0a807a77679b553c75c85fb4e3c02582bd6fe71068090f00bc54",
+  "observations": 602,
+  "cases": {
+    "durbin": {
+      "ri_instructions": {
+        "original_C": {
+          "source_actor": "C",
+          "reached_calls": 1,
+          "median": 10767,
+          "seven_blocks": [
+            11224,
+            8641,
+            10767,
+            10630,
+            9154,
+            11213,
+            13530
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            10767
+          ],
+          "over_original_C": 1.0,
+          "fraction_of_current_checked": 0.08659390858861661
+        },
+        "before_first_jit": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 39287,
+          "seven_blocks": [
+            39672,
+            39334,
+            38727,
+            39287,
+            37393,
+            37970,
+            39369
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            39287
+          ],
+          "over_original_C": 3.648834401411721,
+          "fraction_of_current_checked": 0.3159668326108462,
+          "fraction_of_same_compiler_checked": 0.3159668326108462
+        },
+        "checked": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 124339,
+          "seven_blocks": [
+            122193,
+            124123,
+            123871,
+            124594,
+            124799,
+            127476,
+            124339
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            124339
+          ],
+          "over_original_C": 11.548156403826507,
+          "fraction_of_current_checked": 1.0,
+          "fraction_of_same_compiler_checked": 1.0
+        },
+        "dynamic_owner_inventory": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": -100,
+          "seven_blocks": [
+            297,
+            -100,
+            362,
+            -1593,
+            -4408,
+            -931,
+            74
+          ],
+          "nonpositive": 4,
+          "per_invocation_medians": [
+            -100
+          ],
+          "over_original_C": -0.009287638153617534,
+          "fraction_of_current_checked": -0.0008042528892785048,
+          "fraction_of_same_compiler_checked": -0.0008042528892785048
+        },
+        "jit_root": {
+          "source_actor": "candidate",
+          "reached_calls": 2,
+          "median": 80576,
+          "seven_blocks": [
+            81169,
+            82435,
+            80080,
+            80576,
+            74550,
+            82552,
+            80397
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            6658,
+            74511
+          ],
+          "over_original_C": 7.483607318658865,
+          "fraction_of_current_checked": 0.648034808065048,
+          "fraction_of_same_compiler_checked": 0.648034808065048
+        },
+        "private_owner_inventory": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 725,
+          "seven_blocks": [
+            1321,
+            95,
+            1238,
+            2142,
+            -3339,
+            725,
+            625
+          ],
+          "nonpositive": 1,
+          "per_invocation_medians": [
+            725
+          ],
+          "over_original_C": 0.06733537661372713,
+          "fraction_of_current_checked": 0.005830833447269159,
+          "fraction_of_same_compiler_checked": 0.005830833447269159
+        },
+        "session_layout": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 1357,
+          "seven_blocks": [
+            341,
+            1357,
+            138,
+            1553,
+            228,
+            2584,
+            1555
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            1357
+          ],
+          "over_original_C": 0.12603324974458996,
+          "fraction_of_current_checked": 0.01091371170750931,
+          "fraction_of_same_compiler_checked": 0.01091371170750931
+        },
+        "between_and_after_jit_estimate": {
+          "source_actor": "candidate",
+          "median": 4731,
+          "seven_blocks": [
+            1352,
+            2354,
+            5064,
+            4731,
+            12856,
+            6954,
+            4573
+          ],
+          "nonpositive": 0,
+          "scope": "A difference of independent calibrated intervals. Includes the host intervals between activations and after the last generated return.",
+          "over_original_C": 0.43939816104764556,
+          "fraction_of_current_checked": 0.03804920419176606,
+          "fraction_of_same_compiler_checked": 0.03804920419176606
+        }
+      },
+      "ri_cycles": {
+        "original_C": {
+          "source_actor": "C",
+          "reached_calls": 1,
+          "median": 5534,
+          "seven_blocks": [
+            -635,
+            5534,
+            4006,
+            13215,
+            15359,
+            4582,
+            14259
+          ],
+          "nonpositive": 1,
+          "per_invocation_medians": [
+            5534
+          ],
+          "over_original_C": 1.0,
+          "fraction_of_current_checked": 0.04437317082949124
+        },
+        "before_first_jit": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 45753,
+          "seven_blocks": [
+            40250,
+            45753,
+            64403,
+            45206,
+            42904,
+            46273,
+            47815
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            45753
+          ],
+          "over_original_C": 8.267618359233827,
+          "fraction_of_current_checked": 0.3668604418073207,
+          "fraction_of_same_compiler_checked": 0.3668604418073207
+        },
+        "checked": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 124715,
+          "seven_blocks": [
+            116771,
+            152701,
+            156762,
+            124715,
+            105033,
+            206239,
+            112503
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            124715
+          ],
+          "over_original_C": 22.53614022406939,
+          "fraction_of_current_checked": 1.0,
+          "fraction_of_same_compiler_checked": 1.0
+        },
+        "dynamic_owner_inventory": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 916,
+          "seven_blocks": [
+            15955,
+            -4899,
+            916,
+            102,
+            -10682,
+            13664,
+            2236
+          ],
+          "nonpositive": 2,
+          "per_invocation_medians": [
+            916
+          ],
+          "over_original_C": 0.16552222623780266,
+          "fraction_of_current_checked": 0.007344746020927715,
+          "fraction_of_same_compiler_checked": 0.007344746020927715
+        },
+        "jit_root": {
+          "source_actor": "candidate",
+          "reached_calls": 2,
+          "median": 86751,
+          "seven_blocks": [
+            88821,
+            81105,
+            106519,
+            77631,
+            50289,
+            92876,
+            86751
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            6696,
+            74997
+          ],
+          "over_original_C": 15.676002891217925,
+          "fraction_of_current_checked": 0.6955939542156115,
+          "fraction_of_same_compiler_checked": 0.6955939542156115
+        },
+        "private_owner_inventory": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 5546,
+          "seven_blocks": [
+            -1149,
+            5623,
+            5546,
+            16554,
+            -9542,
+            2099,
+            16009
+          ],
+          "nonpositive": 2,
+          "per_invocation_medians": [
+            5546
+          ],
+          "over_original_C": 1.0021684134441633,
+          "fraction_of_current_checked": 0.044469390209678064,
+          "fraction_of_same_compiler_checked": 0.044469390209678064
+        },
+        "session_layout": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 3367,
+          "seven_blocks": [
+            4401,
+            3803,
+            3391,
+            -484,
+            -2044,
+            -1042,
+            3367
+          ],
+          "nonpositive": 3,
+          "per_invocation_medians": [
+            3367
+          ],
+          "over_original_C": 0.6084206722081676,
+          "fraction_of_current_checked": 0.02699755442408692,
+          "fraction_of_same_compiler_checked": 0.02699755442408692
+        },
+        "between_and_after_jit_estimate": {
+          "source_actor": "candidate",
+          "median": 1878,
+          "seven_blocks": [
+            -12300,
+            25843,
+            -14160,
+            1878,
+            11840,
+            67090,
+            -22063
+          ],
+          "nonpositive": 3,
+          "scope": "A difference of independent calibrated intervals. Includes the host intervals between activations and after the last generated return.",
+          "over_original_C": 0.33935670401156487,
+          "fraction_of_current_checked": 0.015058332999238264,
+          "fraction_of_same_compiler_checked": 0.015058332999238264
+        }
+      }
+    },
+    "bicg": {
+      "ri_instructions": {
+        "original_C": {
+          "source_actor": "C",
+          "reached_calls": 1,
+          "median": 26652,
+          "seven_blocks": [
+            25813,
+            27217,
+            24710,
+            26687,
+            25780,
+            27364,
+            26652
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            26652
+          ],
+          "over_original_C": 1.0,
+          "fraction_of_current_checked": 0.4141081417029211
+        },
+        "before_first_jit": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 12299,
+          "seven_blocks": [
+            53389,
+            15573,
+            11427,
+            11137,
+            12299,
+            13991,
+            12042
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            12299
+          ],
+          "over_original_C": 0.4614663064685577,
+          "fraction_of_current_checked": 0.1910969546302051,
+          "fraction_of_same_compiler_checked": 0.1910969546302051
+        },
+        "checked": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 64360,
+          "seven_blocks": [
+            62990,
+            65838,
+            66389,
+            71627,
+            52380,
+            64329,
+            64360
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            64360
+          ],
+          "over_original_C": 2.414828155485517,
+          "fraction_of_current_checked": 1.0,
+          "fraction_of_same_compiler_checked": 1.0
+        },
+        "dynamic_matrix_geometry": {
+          "source_actor": "candidate",
+          "reached_calls": 2,
+          "median": 20252,
+          "seven_blocks": [
+            22193,
+            23062,
+            22033,
+            19450,
+            18949,
+            19328,
+            20252
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            12013,
+            8779
+          ],
+          "over_original_C": 0.759867927360048,
+          "fraction_of_current_checked": 0.3146674953387197,
+          "fraction_of_same_compiler_checked": 0.3146674953387197
+        },
+        "dynamic_owner_inventory": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": -572,
+          "seven_blocks": [
+            -1462,
+            -572,
+            -865,
+            -1357,
+            25,
+            977,
+            1933
+          ],
+          "nonpositive": 4,
+          "per_invocation_medians": [
+            -572
+          ],
+          "over_original_C": -0.02146180399219571,
+          "fraction_of_current_checked": -0.008887507768800497,
+          "fraction_of_same_compiler_checked": -0.008887507768800497
+        },
+        "jit_root": {
+          "source_actor": "candidate",
+          "reached_calls": 2,
+          "median": 57048,
+          "seven_blocks": [
+            57368,
+            56233,
+            56812,
+            60248,
+            57684,
+            57048,
+            54589
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            6935,
+            49943
+          ],
+          "over_original_C": 2.1404772624943718,
+          "fraction_of_current_checked": 0.8863890615289,
+          "fraction_of_same_compiler_checked": 0.8863890615289
+        },
+        "private_owner_inventory": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 243,
+          "seven_blocks": [
+            419,
+            -20,
+            243,
+            -704,
+            2074,
+            -655,
+            1097
+          ],
+          "nonpositive": 3,
+          "per_invocation_medians": [
+            243
+          ],
+          "over_original_C": 0.009117514633048177,
+          "fraction_of_current_checked": 0.0037756370416407708,
+          "fraction_of_same_compiler_checked": 0.0037756370416407708
+        },
+        "session_layout": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": -524,
+          "seven_blocks": [
+            -373,
+            -524,
+            1548,
+            2165,
+            -712,
+            -1130,
+            -868
+          ],
+          "nonpositive": 5,
+          "per_invocation_medians": [
+            -524
+          ],
+          "over_original_C": -0.019660813447396067,
+          "fraction_of_current_checked": -0.008141702921068987,
+          "fraction_of_same_compiler_checked": -0.008141702921068987
+        },
+        "between_and_after_jit_estimate": {
+          "source_actor": "candidate",
+          "median": -5968,
+          "seven_blocks": [
+            -47767,
+            -5968,
+            -1850,
+            242,
+            -17603,
+            -6710,
+            -2271
+          ],
+          "nonpositive": 6,
+          "scope": "A difference of independent calibrated intervals. Includes the host intervals between activations and after the last generated return.",
+          "over_original_C": -0.22392315773675522,
+          "fraction_of_current_checked": -0.09272840273461777,
+          "fraction_of_same_compiler_checked": -0.09272840273461777
+        }
+      },
+      "ri_cycles": {
+        "original_C": {
+          "source_actor": "C",
+          "reached_calls": 1,
+          "median": 8285,
+          "seven_blocks": [
+            8285,
+            5343,
+            -2115,
+            8280,
+            9396,
+            18264,
+            15467
+          ],
+          "nonpositive": 1,
+          "per_invocation_medians": [
+            8285
+          ],
+          "over_original_C": 1.0,
+          "fraction_of_current_checked": 0.09539655490051584
+        },
+        "before_first_jit": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 22382,
+          "seven_blocks": [
+            42437,
+            14278,
+            23423,
+            22382,
+            32604,
+            16471,
+            17779
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            22382
+          ],
+          "over_original_C": 2.7015087507543756,
+          "fraction_of_current_checked": 0.25771462785556376,
+          "fraction_of_same_compiler_checked": 0.25771462785556376
+        },
+        "checked": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 86848,
+          "seven_blocks": [
+            86848,
+            90352,
+            112259,
+            157485,
+            23161,
+            70330,
+            84988
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            86848
+          ],
+          "over_original_C": 10.48255884127942,
+          "fraction_of_current_checked": 1.0,
+          "fraction_of_same_compiler_checked": 1.0
+        },
+        "dynamic_matrix_geometry": {
+          "source_actor": "candidate",
+          "reached_calls": 2,
+          "median": 19987,
+          "seven_blocks": [
+            18446,
+            24874,
+            19987,
+            17502,
+            14648,
+            29874,
+            29816
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            15969,
+            5438
+          ],
+          "over_original_C": 2.412432106216053,
+          "fraction_of_current_checked": 0.2301377118644068,
+          "fraction_of_same_compiler_checked": 0.2301377118644068
+        },
+        "dynamic_owner_inventory": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 2187,
+          "seven_blocks": [
+            5252,
+            4978,
+            -208,
+            -10181,
+            -658,
+            2187,
+            4840
+          ],
+          "nonpositive": 3,
+          "per_invocation_medians": [
+            2187
+          ],
+          "over_original_C": 0.26397103198551597,
+          "fraction_of_current_checked": 0.0251819270449521,
+          "fraction_of_same_compiler_checked": 0.0251819270449521
+        },
+        "jit_root": {
+          "source_actor": "candidate",
+          "reached_calls": 2,
+          "median": 64065,
+          "seven_blocks": [
+            68498,
+            78974,
+            64065,
+            80299,
+            61220,
+            48787,
+            47920
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            6475,
+            53882
+          ],
+          "over_original_C": 7.732649366324683,
+          "fraction_of_current_checked": 0.7376681098010317,
+          "fraction_of_same_compiler_checked": 0.7376681098010317
+        },
+        "private_owner_inventory": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 425,
+          "seven_blocks": [
+            425,
+            4620,
+            -2339,
+            -11317,
+            -1082,
+            15340,
+            6499
+          ],
+          "nonpositive": 3,
+          "per_invocation_medians": [
+            425
+          ],
+          "over_original_C": 0.051297525648762825,
+          "fraction_of_current_checked": 0.004893607221812823,
+          "fraction_of_same_compiler_checked": 0.004893607221812823
+        },
+        "session_layout": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 458,
+          "seven_blocks": [
+            610,
+            7729,
+            6243,
+            -2494,
+            -4999,
+            458,
+            -2709
+          ],
+          "nonpositive": 3,
+          "per_invocation_medians": [
+            458
+          ],
+          "over_original_C": 0.05528062764031382,
+          "fraction_of_current_checked": 0.005273581429624171,
+          "fraction_of_same_compiler_checked": 0.005273581429624171
+        },
+        "between_and_after_jit_estimate": {
+          "source_actor": "candidate",
+          "median": 5072,
+          "seven_blocks": [
+            -24087,
+            -2900,
+            24771,
+            54804,
+            -70663,
+            5072,
+            19289
+          ],
+          "nonpositive": 3,
+          "scope": "A difference of independent calibrated intervals. Includes the host intervals between activations and after the last generated return.",
+          "over_original_C": 0.6121907060953531,
+          "fraction_of_current_checked": 0.05840088430361091,
+          "fraction_of_same_compiler_checked": 0.05840088430361091
+        }
+      }
+    },
+    "gemm": {
+      "ri_instructions": {
+        "original_C": {
+          "source_actor": "C",
+          "reached_calls": 1,
+          "median": 101829,
+          "seven_blocks": [
+            102090,
+            101612,
+            100211,
+            112853,
+            100839,
+            102945,
+            101829
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            101829
+          ],
+          "over_original_C": 1.0,
+          "fraction_of_current_checked": 0.9960287572749058
+        },
+        "before_first_jit": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 12286,
+          "seven_blocks": [
+            12965,
+            13717,
+            12286,
+            11492,
+            10696,
+            11587,
+            12565
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            12286
+          ],
+          "over_original_C": 0.12065325202054425,
+          "fraction_of_current_checked": 0.12017410867119871,
+          "fraction_of_same_compiler_checked": 0.12017410867119871
+        },
+        "checked": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 102235,
+          "seven_blocks": [
+            103892,
+            101740,
+            101923,
+            100383,
+            102235,
+            102855,
+            103525
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            102235
+          ],
+          "over_original_C": 1.0039870763731353,
+          "fraction_of_current_checked": 1.0,
+          "fraction_of_same_compiler_checked": 1.0
+        },
+        "dynamic_matrix_geometry": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 17080,
+          "seven_blocks": [
+            18235,
+            15920,
+            16671,
+            10838,
+            17520,
+            17370,
+            17080
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            17080
+          ],
+          "over_original_C": 0.16773217845603905,
+          "fraction_of_current_checked": 0.1670660732625813,
+          "fraction_of_same_compiler_checked": 0.1670660732625813
+        },
+        "dynamic_owner_inventory": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 350,
+          "seven_blocks": [
+            373,
+            -719,
+            575,
+            -921,
+            461,
+            350,
+            -771
+          ],
+          "nonpositive": 3,
+          "per_invocation_medians": [
+            350
+          ],
+          "over_original_C": 0.0034371348044270294,
+          "fraction_of_current_checked": 0.003423485107839781,
+          "fraction_of_same_compiler_checked": 0.003423485107839781
+        },
+        "jit_root": {
+          "source_actor": "candidate",
+          "reached_calls": 2,
+          "median": 95449,
+          "seven_blocks": [
+            92800,
+            92843,
+            96926,
+            95449,
+            97173,
+            92964,
+            98176
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            6552,
+            87496
+          ],
+          "over_original_C": 0.937345942707873,
+          "fraction_of_current_checked": 0.9336235144519979,
+          "fraction_of_same_compiler_checked": 0.9336235144519979
+        },
+        "matrix_publication": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 6521,
+          "seven_blocks": [
+            6403,
+            6150,
+            10302,
+            6521,
+            7944,
+            6213,
+            8216
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            6521
+          ],
+          "over_original_C": 0.06403873159905331,
+          "fraction_of_current_checked": 0.06378441825206632,
+          "fraction_of_same_compiler_checked": 0.06378441825206632
+        },
+        "private_owner_inventory": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 245,
+          "seven_blocks": [
+            286,
+            -702,
+            -1107,
+            1649,
+            15,
+            245,
+            492
+          ],
+          "nonpositive": 2,
+          "per_invocation_medians": [
+            245
+          ],
+          "over_original_C": 0.0024059943630989206,
+          "fraction_of_current_checked": 0.002396439575487847,
+          "fraction_of_same_compiler_checked": 0.002396439575487847
+        },
+        "session_layout": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 362,
+          "seven_blocks": [
+            -1693,
+            427,
+            1055,
+            -667,
+            -1819,
+            465,
+            362
+          ],
+          "nonpositive": 3,
+          "per_invocation_medians": [
+            362
+          ],
+          "over_original_C": 0.003554979426293099,
+          "fraction_of_current_checked": 0.0035408617401085736,
+          "fraction_of_same_compiler_checked": 0.0035408617401085736
+        },
+        "working183_before_first_jit": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 13893,
+          "seven_blocks": [
+            13602,
+            12712,
+            9830,
+            13893,
+            15505,
+            13905,
+            15031
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            13893
+          ],
+          "over_original_C": 0.13643461096544207,
+          "fraction_of_current_checked": 0.13589279600919452,
+          "fraction_of_same_compiler_checked": 0.13505657736127852
+        },
+        "working183_checked": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 102868,
+          "seven_blocks": [
+            101454,
+            102475,
+            103849,
+            102002,
+            103598,
+            102868,
+            108055
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            102868
+          ],
+          "over_original_C": 1.0102033801765706,
+          "fraction_of_current_checked": 1.0061916173521788,
+          "fraction_of_same_compiler_checked": 1.0
+        },
+        "working183_dynamic_matrix_geometry": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 10877,
+          "seven_blocks": [
+            10019,
+            10877,
+            12438,
+            14364,
+            10792,
+            10688,
+            12303
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            10877
+          ],
+          "over_original_C": 0.10681632933643657,
+          "fraction_of_current_checked": 0.106392135765638,
+          "fraction_of_same_compiler_checked": 0.10573744993584011
+        },
+        "working183_jit_root": {
+          "source_actor": "working183",
+          "reached_calls": 2,
+          "median": 94580,
+          "seven_blocks": [
+            96259,
+            93878,
+            94580,
+            93293,
+            96736,
+            98941,
+            92591
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            6923,
+            88431
+          ],
+          "over_original_C": 0.9288120280077384,
+          "fraction_of_current_checked": 0.9251234899985328,
+          "fraction_of_same_compiler_checked": 0.9194307267566202
+        },
+        "working183_matrix_publication": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 7293,
+          "seven_blocks": [
+            6998,
+            6755,
+            7739,
+            6256,
+            7892,
+            7496,
+            7293
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            7293
+          ],
+          "over_original_C": 0.07162006893910379,
+          "fraction_of_current_checked": 0.07133564826135863,
+          "fraction_of_same_compiler_checked": 0.07089668312789206
+        },
+        "working183_session_layout": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 182,
+          "seven_blocks": [
+            1562,
+            -421,
+            680,
+            1486,
+            -210,
+            182,
+            -627
+          ],
+          "nonpositive": 3,
+          "per_invocation_medians": [
+            182
+          ],
+          "over_original_C": 0.0017873100983020554,
+          "fraction_of_current_checked": 0.001780212256076686,
+          "fraction_of_same_compiler_checked": 0.001769257689466112
+        },
+        "between_and_after_jit_estimate": {
+          "source_actor": "candidate",
+          "median": -5634,
+          "seven_blocks": [
+            -1873,
+            -4820,
+            -7289,
+            -6558,
+            -5634,
+            -1696,
+            -7216
+          ],
+          "nonpositive": 7,
+          "scope": "A difference of independent calibrated intervals. Includes the host intervals between activations and after the last generated return.",
+          "over_original_C": -0.055328049966119675,
+          "fraction_of_current_checked": -0.05510832885019807,
+          "fraction_of_same_compiler_checked": -0.05510832885019807
+        }
+      },
+      "ri_cycles": {
+        "original_C": {
+          "source_actor": "C",
+          "reached_calls": 1,
+          "median": 25977,
+          "seven_blocks": [
+            25977,
+            27359,
+            14363,
+            40430,
+            6813,
+            27645,
+            17724
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            25977
+          ],
+          "over_original_C": 1.0,
+          "fraction_of_current_checked": 0.3120847699941132
+        },
+        "before_first_jit": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 17192,
+          "seven_blocks": [
+            15191,
+            27847,
+            17192,
+            7353,
+            18614,
+            36526,
+            14707
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            17192
+          ],
+          "over_original_C": 0.6618162220425762,
+          "fraction_of_current_checked": 0.20654276343453032,
+          "fraction_of_same_compiler_checked": 0.20654276343453032
+        },
+        "checked": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 83237,
+          "seven_blocks": [
+            93290,
+            66783,
+            81262,
+            74307,
+            83751,
+            83237,
+            96845
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            83237
+          ],
+          "over_original_C": 3.204257612503368,
+          "fraction_of_current_checked": 1.0,
+          "fraction_of_same_compiler_checked": 1.0
+        },
+        "dynamic_matrix_geometry": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 13663,
+          "seven_blocks": [
+            25775,
+            3022,
+            10801,
+            -25601,
+            26199,
+            13663,
+            17655
+          ],
+          "nonpositive": 1,
+          "per_invocation_medians": [
+            13663
+          ],
+          "over_original_C": 0.5259652769757863,
+          "fraction_of_current_checked": 0.1641457524898783,
+          "fraction_of_same_compiler_checked": 0.1641457524898783
+        },
+        "dynamic_owner_inventory": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 3158,
+          "seven_blocks": [
+            1497,
+            3158,
+            4672,
+            3247,
+            -8828,
+            -847,
+            4850
+          ],
+          "nonpositive": 2,
+          "per_invocation_medians": [
+            3158
+          ],
+          "over_original_C": 0.12156908034030103,
+          "fraction_of_current_checked": 0.03793985847639872,
+          "fraction_of_same_compiler_checked": 0.03793985847639872
+        },
+        "jit_root": {
+          "source_actor": "candidate",
+          "reached_calls": 2,
+          "median": 63140,
+          "seven_blocks": [
+            61025,
+            63140,
+            76818,
+            61898,
+            47646,
+            98126,
+            77620
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            3461,
+            64521
+          ],
+          "over_original_C": 2.430611694960927,
+          "fraction_of_current_checked": 0.7585568917668826,
+          "fraction_of_same_compiler_checked": 0.7585568917668826
+        },
+        "matrix_publication": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 8392,
+          "seven_blocks": [
+            9662,
+            -2080,
+            27317,
+            4057,
+            2024,
+            11177,
+            8392
+          ],
+          "nonpositive": 1,
+          "per_invocation_medians": [
+            8392
+          ],
+          "over_original_C": 0.3230550102013319,
+          "fraction_of_current_checked": 0.10082054855412857,
+          "fraction_of_same_compiler_checked": 0.10082054855412857
+        },
+        "private_owner_inventory": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 2979,
+          "seven_blocks": [
+            7901,
+            -5781,
+            2979,
+            2044,
+            4051,
+            1819,
+            17919
+          ],
+          "nonpositive": 1,
+          "per_invocation_medians": [
+            2979
+          ],
+          "over_original_C": 0.11467836932671209,
+          "fraction_of_current_checked": 0.03578937251462691,
+          "fraction_of_same_compiler_checked": 0.03578937251462691
+        },
+        "session_layout": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 5446,
+          "seven_blocks": [
+            -981,
+            861,
+            9686,
+            16805,
+            -2669,
+            7546,
+            5446
+          ],
+          "nonpositive": 2,
+          "per_invocation_medians": [
+            5446
+          ],
+          "over_original_C": 0.2096469954190245,
+          "fraction_of_current_checked": 0.06542763434530317,
+          "fraction_of_same_compiler_checked": 0.06542763434530317
+        },
+        "working183_before_first_jit": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 23514,
+          "seven_blocks": [
+            24141,
+            29101,
+            7813,
+            23514,
+            19882,
+            18510,
+            25270
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            23514
+          ],
+          "over_original_C": 0.9051853562767063,
+          "fraction_of_current_checked": 0.2824945637156553,
+          "fraction_of_same_compiler_checked": 0.32704664942001166
+        },
+        "working183_checked": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 71898,
+          "seven_blocks": [
+            69324,
+            67764,
+            80133,
+            80768,
+            71898,
+            70745,
+            149703
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            71898
+          ],
+          "over_original_C": 2.7677560919274744,
+          "fraction_of_current_checked": 0.8637745233489914,
+          "fraction_of_same_compiler_checked": 1.0
+        },
+        "working183_dynamic_matrix_geometry": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 17270,
+          "seven_blocks": [
+            9848,
+            19187,
+            19330,
+            21492,
+            8503,
+            17270,
+            15719
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            17270
+          ],
+          "over_original_C": 0.6648188782384417,
+          "fraction_of_current_checked": 0.20747984670278843,
+          "fraction_of_same_compiler_checked": 0.24020139642270996
+        },
+        "working183_jit_root": {
+          "source_actor": "working183",
+          "reached_calls": 2,
+          "median": 65885,
+          "seven_blocks": [
+            83016,
+            59278,
+            82433,
+            41792,
+            83619,
+            65885,
+            65326
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            10798,
+            59963
+          ],
+          "over_original_C": 2.5362820957000425,
+          "fraction_of_current_checked": 0.7915350144767351,
+          "fraction_of_same_compiler_checked": 0.9163676319230021
+        },
+        "working183_matrix_publication": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 6317,
+          "seven_blocks": [
+            6317,
+            8891,
+            8975,
+            -1936,
+            -6727,
+            3568,
+            6753
+          ],
+          "nonpositive": 2,
+          "per_invocation_medians": [
+            6317
+          ],
+          "over_original_C": 0.24317665627285676,
+          "fraction_of_current_checked": 0.07589173084085203,
+          "fraction_of_same_compiler_checked": 0.08786058026648863
+        },
+        "working183_session_layout": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": -17,
+          "seven_blocks": [
+            -17,
+            -7173,
+            5920,
+            -3018,
+            -1256,
+            980,
+            13943
+          ],
+          "nonpositive": 4,
+          "per_invocation_medians": [
+            -17
+          ],
+          "over_original_C": -0.0006544250683296763,
+          "fraction_of_current_checked": -0.0002042360969280488,
+          "fraction_of_same_compiler_checked": -0.00023644607638599127
+        },
+        "between_and_after_jit_estimate": {
+          "source_actor": "candidate",
+          "median": 4518,
+          "seven_blocks": [
+            17074,
+            -24204,
+            -12748,
+            5056,
+            17491,
+            -51415,
+            4518
+          ],
+          "nonpositive": 3,
+          "scope": "A difference of independent calibrated intervals. Includes the host intervals between activations and after the last generated return.",
+          "over_original_C": 0.17392308580667515,
+          "fraction_of_current_checked": 0.054278746230642626,
+          "fraction_of_same_compiler_checked": 0.054278746230642626
+        }
+      }
+    },
+    "3mm": {
+      "ri_instructions": {
+        "original_C": {
+          "source_actor": "C",
+          "reached_calls": 1,
+          "median": 40524,
+          "seven_blocks": [
+            40524,
+            40750,
+            40666,
+            39636,
+            38259,
+            40730,
+            39680
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            40524
+          ],
+          "over_original_C": 1.0,
+          "fraction_of_current_checked": 0.3416373706972862
+        },
+        "before_first_jit": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 12448,
+          "seven_blocks": [
+            14857,
+            12448,
+            12240,
+            12585,
+            11939,
+            12376,
+            12767
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            12448
+          ],
+          "over_original_C": 0.3071759944724114,
+          "fraction_of_current_checked": 0.10494279909287876,
+          "fraction_of_same_compiler_checked": 0.10494279909287876
+        },
+        "checked": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 118617,
+          "seven_blocks": [
+            118398,
+            118617,
+            117816,
+            121012,
+            116383,
+            119037,
+            120316
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            118617
+          ],
+          "over_original_C": 2.9270802487414866,
+          "fraction_of_current_checked": 1.0,
+          "fraction_of_same_compiler_checked": 1.0
+        },
+        "dynamic_matrix_geometry": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 13754,
+          "seven_blocks": [
+            13362,
+            12880,
+            14060,
+            15028,
+            13197,
+            13955,
+            13754
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            13754
+          ],
+          "over_original_C": 0.3394038100878492,
+          "fraction_of_current_checked": 0.11595302528305386,
+          "fraction_of_same_compiler_checked": 0.11595302528305386
+        },
+        "jit_root": {
+          "source_actor": "candidate",
+          "reached_calls": 2,
+          "median": 112077,
+          "seven_blocks": [
+            112450,
+            109235,
+            113853,
+            113109,
+            112077,
+            110969,
+            110838
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            6747,
+            105133
+          ],
+          "over_original_C": 2.7656944033165534,
+          "fraction_of_current_checked": 0.9448645641012671,
+          "fraction_of_same_compiler_checked": 0.9448645641012671
+        },
+        "matrix_publication": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 7382,
+          "seven_blocks": [
+            7382,
+            8987,
+            7439,
+            7030,
+            -22,
+            7157,
+            7645
+          ],
+          "nonpositive": 1,
+          "per_invocation_medians": [
+            7382
+          ],
+          "over_original_C": 0.1821636561050242,
+          "fraction_of_current_checked": 0.062233912508325114,
+          "fraction_of_same_compiler_checked": 0.062233912508325114
+        },
+        "session_layout": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 24,
+          "seven_blocks": [
+            24,
+            -479,
+            -770,
+            830,
+            -1139,
+            180,
+            699
+          ],
+          "nonpositive": 3,
+          "per_invocation_medians": [
+            24
+          ],
+          "over_original_C": 0.0005922416345869114,
+          "fraction_of_current_checked": 0.0002023318748577354,
+          "fraction_of_same_compiler_checked": 0.0002023318748577354
+        },
+        "working183_before_first_jit": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 12682,
+          "seven_blocks": [
+            11679,
+            12682,
+            12691,
+            11994,
+            13639,
+            12024,
+            13083
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            12682
+          ],
+          "over_original_C": 0.3129503504096338,
+          "fraction_of_current_checked": 0.10691553487274168,
+          "fraction_of_same_compiler_checked": 0.10615306062660607
+        },
+        "working183_checked": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 119469,
+          "seven_blocks": [
+            119268,
+            118863,
+            120400,
+            120015,
+            126704,
+            119469,
+            119225
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            119469
+          ],
+          "over_original_C": 2.9481048267693217,
+          "fraction_of_current_checked": 1.0071827815574497,
+          "fraction_of_same_compiler_checked": 1.0
+        },
+        "working183_dynamic_matrix_geometry": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 7135,
+          "seven_blocks": [
+            7664,
+            7135,
+            5565,
+            8825,
+            8219,
+            -12746,
+            6856
+          ],
+          "nonpositive": 1,
+          "per_invocation_medians": [
+            7135
+          ],
+          "over_original_C": 0.1760685026157339,
+          "fraction_of_current_checked": 0.060151580296247585,
+          "fraction_of_same_compiler_checked": 0.05972260586428278
+        },
+        "working183_jit_root": {
+          "source_actor": "working183",
+          "reached_calls": 2,
+          "median": 112671,
+          "seven_blocks": [
+            112694,
+            114498,
+            119739,
+            112671,
+            111409,
+            111998,
+            111819
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            6930,
+            105944
+          ],
+          "over_original_C": 2.780352383772579,
+          "fraction_of_current_checked": 0.9498722780039961,
+          "fraction_of_same_compiler_checked": 0.9430982095773799
+        },
+        "working183_matrix_publication": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 7199,
+          "seven_blocks": [
+            6045,
+            7199,
+            5988,
+            5510,
+            8466,
+            8527,
+            7327
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            7199
+          ],
+          "over_original_C": 0.17764781364129897,
+          "fraction_of_current_checked": 0.06069113196253488,
+          "fraction_of_same_compiler_checked": 0.06025830968703178
+        },
+        "working183_session_layout": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": -460,
+          "seven_blocks": [
+            -2001,
+            -1086,
+            1043,
+            -460,
+            -1181,
+            1015,
+            1215
+          ],
+          "nonpositive": 4,
+          "per_invocation_medians": [
+            -460
+          ],
+          "over_original_C": -0.011351297996249137,
+          "fraction_of_current_checked": -0.0038780276014399287,
+          "fraction_of_same_compiler_checked": -0.0038503712260084207
+        },
+        "between_and_after_jit_estimate": {
+          "source_actor": "candidate",
+          "median": -4682,
+          "seven_blocks": [
+            -8909,
+            -3066,
+            -8277,
+            -4682,
+            -7633,
+            -4308,
+            -3289
+          ],
+          "nonpositive": 7,
+          "scope": "A difference of independent calibrated intervals. Includes the host intervals between activations and after the last generated return.",
+          "over_original_C": -0.11553647221399664,
+          "fraction_of_current_checked": -0.03947157658682988,
+          "fraction_of_same_compiler_checked": -0.03947157658682988
+        }
+      },
+      "ri_cycles": {
+        "original_C": {
+          "source_actor": "C",
+          "reached_calls": 1,
+          "median": 15094,
+          "seven_blocks": [
+            9814,
+            6332,
+            20694,
+            16487,
+            9804,
+            19668,
+            15094
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            15094
+          ],
+          "over_original_C": 1.0,
+          "fraction_of_current_checked": 0.21345438603934214
+        },
+        "before_first_jit": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 18850,
+          "seven_blocks": [
+            35044,
+            18159,
+            18850,
+            8893,
+            23388,
+            17285,
+            20142
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            18850
+          ],
+          "over_original_C": 1.2488405989134757,
+          "fraction_of_current_checked": 0.26657050330208026,
+          "fraction_of_same_compiler_checked": 0.26657050330208026
+        },
+        "checked": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 70713,
+          "seven_blocks": [
+            53505,
+            70713,
+            68628,
+            88170,
+            81793,
+            69262,
+            76041
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            70713
+          ],
+          "over_original_C": 4.6848416589373265,
+          "fraction_of_current_checked": 1.0,
+          "fraction_of_same_compiler_checked": 1.0
+        },
+        "dynamic_matrix_geometry": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 14568,
+          "seven_blocks": [
+            16168,
+            7807,
+            14568,
+            17998,
+            7917,
+            14550,
+            20690
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            14568
+          ],
+          "over_original_C": 0.965151715913608,
+          "fraction_of_current_checked": 0.20601586695515675,
+          "fraction_of_same_compiler_checked": 0.20601586695515675
+        },
+        "jit_root": {
+          "source_actor": "candidate",
+          "reached_calls": 2,
+          "median": 78089,
+          "seven_blocks": [
+            78089,
+            78461,
+            73122,
+            66871,
+            78499,
+            78289,
+            61838
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            9208,
+            66086
+          ],
+          "over_original_C": 5.173512654034716,
+          "fraction_of_current_checked": 1.1043089672337476,
+          "fraction_of_same_compiler_checked": 1.1043089672337476
+        },
+        "matrix_publication": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 4254,
+          "seven_blocks": [
+            4054,
+            -258,
+            13830,
+            7256,
+            -19154,
+            5095,
+            4254
+          ],
+          "nonpositive": 2,
+          "per_invocation_medians": [
+            4254
+          ],
+          "over_original_C": 0.2818338412614284,
+          "fraction_of_current_checked": 0.0601586695515676,
+          "fraction_of_same_compiler_checked": 0.0601586695515676
+        },
+        "session_layout": {
+          "source_actor": "candidate",
+          "reached_calls": 1,
+          "median": 668,
+          "seven_blocks": [
+            2885,
+            668,
+            -273,
+            3837,
+            3715,
+            -955,
+            -5092
+          ],
+          "nonpositive": 3,
+          "per_invocation_medians": [
+            668
+          ],
+          "over_original_C": 0.0442559957599046,
+          "fraction_of_current_checked": 0.009446636403490164,
+          "fraction_of_same_compiler_checked": 0.009446636403490164
+        },
+        "working183_before_first_jit": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 15740,
+          "seven_blocks": [
+            13804,
+            15195,
+            22040,
+            12973,
+            23246,
+            15740,
+            30734
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            15740
+          ],
+          "over_original_C": 1.0427984629654168,
+          "fraction_of_current_checked": 0.22258990567505268,
+          "fraction_of_same_compiler_checked": 0.1865658373534676
+        },
+        "working183_checked": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 84367,
+          "seven_blocks": [
+            83880,
+            84367,
+            94624,
+            69201,
+            74492,
+            90397,
+            94592
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            84367
+          ],
+          "over_original_C": 5.589439512389029,
+          "fraction_of_current_checked": 1.19309037942104,
+          "fraction_of_same_compiler_checked": 1.0
+        },
+        "working183_dynamic_matrix_geometry": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 10613,
+          "seven_blocks": [
+            11998,
+            13737,
+            14822,
+            4713,
+            10613,
+            -37103,
+            9191
+          ],
+          "nonpositive": 1,
+          "per_invocation_medians": [
+            10613
+          ],
+          "over_original_C": 0.7031270703590831,
+          "fraction_of_current_checked": 0.15008555711113938,
+          "fraction_of_same_compiler_checked": 0.12579563099316082
+        },
+        "working183_jit_root": {
+          "source_actor": "working183",
+          "reached_calls": 2,
+          "median": 73841,
+          "seven_blocks": [
+            73940,
+            73307,
+            64335,
+            73956,
+            73841,
+            69283,
+            106157
+          ],
+          "nonpositive": 0,
+          "per_invocation_medians": [
+            10106,
+            63294
+          ],
+          "over_original_C": 4.892076321717239,
+          "fraction_of_current_checked": 1.0442351477097562,
+          "fraction_of_same_compiler_checked": 0.8752355778918297
+        },
+        "working183_matrix_publication": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 11712,
+          "seven_blocks": [
+            -1692,
+            19795,
+            7558,
+            -12076,
+            20978,
+            16901,
+            11712
+          ],
+          "nonpositive": 2,
+          "per_invocation_medians": [
+            11712
+          ],
+          "over_original_C": 0.7759374585928184,
+          "fraction_of_current_checked": 0.16562725382885748,
+          "fraction_of_same_compiler_checked": 0.13882205127597283
+        },
+        "working183_session_layout": {
+          "source_actor": "working183",
+          "reached_calls": 1,
+          "median": 482,
+          "seven_blocks": [
+            -1197,
+            -5975,
+            2093,
+            482,
+            -1444,
+            557,
+            6321
+          ],
+          "nonpositive": 3,
+          "per_invocation_medians": [
+            482
+          ],
+          "over_original_C": 0.03193321849741619,
+          "fraction_of_current_checked": 0.006816285548626137,
+          "fraction_of_same_compiler_checked": 0.005713134282361587
+        },
+        "between_and_after_jit_estimate": {
+          "source_actor": "candidate",
+          "median": -23344,
+          "seven_blocks": [
+            -59628,
+            -25907,
+            -23344,
+            12406,
+            -20094,
+            -26312,
+            -5939
+          ],
+          "nonpositive": 6,
+          "scope": "A difference of independent calibrated intervals. Includes the host intervals between activations and after the last generated return.",
+          "over_original_C": -1.5465747979329534,
+          "fraction_of_current_checked": -0.3301231739566982,
+          "fraction_of_same_compiler_checked": -0.3301231739566982
+        }
+      }
+    }
+  },
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "method": "Seven fresh call/single-instruction calibration pairs per case and segment. Per process, count every reached invocation of the selected native function during the second checked evaluation. Subtract the calibrated first instruction for each corresponding invocation and sum within a block. C is its complete original timed kernel, including its called functions. JIT entry spans include host calls made from generated code. Families can nest and are not additive. Small or negative calibrated components retain all seven results.",
+  "retained_comparators": {
+    "3mm": "working183",
+    "gemm": "working183"
+  },
+  "retained_comparison_basis": "Up to two optimization programs with the largest median paired loss among previous winners meeting the screen's family-adjusted sign test. Compare the actual retained executable, current executable, and original C.",
+  "matched_retained_winners": {
+    "3mm": {
+      "previous_actor": "working183",
+      "new_actor": "working186",
+      "previous_driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+      "new_driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "same_generated_machine_text": false,
+      "objects": {
+        "working183": {
+          "object_sha256": "72182511e27d37eb440745c4c061e73127c4deab3fdee2aea5668b9c5f7603d6",
+          "generated_text_sha256": "e62d8ab3adfa7535db2b7f3de0cf49b707d014da96e4580d970917382d9b6dba",
+          "code_bytes": 8660,
+          "stack_bytes": 160
+        },
+        "working186": {
+          "object_sha256": "4b9a240bc635ea907bc1c7eb5d707cd07289d4cb61c80a9724f2c180e1fac713",
+          "generated_text_sha256": "c9445a1302c5c55c307c03d3122c92264697675dfb5fa47296c6ba6046ecd6d6",
+          "code_bytes": 8756,
+          "stack_bytes": 160
+        }
+      },
+      "wall_clock_training_screen": {
+        "program": "3mm",
+        "previous_mech_over_c": 5.0507952790100425,
+        "new_mech_over_c": 5.616014088209912,
+        "speedup_percent": -10.064412238325271,
+        "candidate_faster_blocks": 4,
+        "tied_blocks": 0
+      },
+      "paired_screen_sign_test": {
+        "program": "3mm",
+        "previous_driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+        "previous": "working183",
+        "candidate": "candidate",
+        "faster_blocks": 4,
+        "slower_blocks": 20,
+        "tied_blocks": 0,
+        "median_block_speedup_percent": -7.513880374073334,
+        "central_block_median_interval_percent": [
+          -14.973195506841586,
+          -2.586339162086515
+        ],
+        "two_sided_sign_p": 0.001543879508972168,
+        "holm_adjusted_sign_p": 0.02315819263458252
+      },
+      "counter_differences": {
+        "ri_instructions": {
+          "before_first_jit": {
+            "previous": 12682,
+            "new": 12448,
+            "median_paired_new_minus_previous": -234,
+            "seven_paired_differences": [
+              3178,
+              -234,
+              -451,
+              591,
+              -1700,
+              352,
+              -316
+            ],
+            "blocks_new_greater": 3,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "checked": {
+            "previous": 119469,
+            "new": 118617,
+            "median_paired_new_minus_previous": -432,
+            "seven_paired_differences": [
+              -870,
+              -246,
+              -2584,
+              997,
+              -10321,
+              -432,
+              1091
+            ],
+            "blocks_new_greater": 2,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "dynamic_matrix_geometry": {
+            "previous": 7135,
+            "new": 13754,
+            "median_paired_new_minus_previous": 6203,
+            "seven_paired_differences": [
+              5698,
+              5745,
+              8495,
+              6203,
+              4978,
+              26701,
+              6898
+            ],
+            "blocks_new_greater": 7,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "jit_root": {
+            "previous": 112671,
+            "new": 112077,
+            "median_paired_new_minus_previous": -981,
+            "seven_paired_differences": [
+              -244,
+              -5263,
+              -5886,
+              438,
+              668,
+              -1029,
+              -981
+            ],
+            "blocks_new_greater": 2,
+            "blocks_new_equal": 0,
+            "previous_visits": 2,
+            "new_visits": 2
+          },
+          "matrix_publication": {
+            "previous": 7199,
+            "new": 7382,
+            "median_paired_new_minus_previous": 1337,
+            "seven_paired_differences": [
+              1337,
+              1788,
+              1451,
+              1520,
+              -8488,
+              -1370,
+              318
+            ],
+            "blocks_new_greater": 5,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "session_layout": {
+            "previous": -460,
+            "new": 24,
+            "median_paired_new_minus_previous": 42,
+            "seven_paired_differences": [
+              2025,
+              607,
+              -1813,
+              1290,
+              42,
+              -835,
+              -516
+            ],
+            "blocks_new_greater": 4,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          }
+        },
+        "ri_cycles": {
+          "before_first_jit": {
+            "previous": 15740,
+            "new": 18850,
+            "median_paired_new_minus_previous": 142,
+            "seven_paired_differences": [
+              21240,
+              2964,
+              -3190,
+              -4080,
+              142,
+              1545,
+              -10592
+            ],
+            "blocks_new_greater": 4,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "checked": {
+            "previous": 84367,
+            "new": 70713,
+            "median_paired_new_minus_previous": -18551,
+            "seven_paired_differences": [
+              -30375,
+              -13654,
+              -25996,
+              18969,
+              7301,
+              -21135,
+              -18551
+            ],
+            "blocks_new_greater": 2,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "dynamic_matrix_geometry": {
+            "previous": 10613,
+            "new": 14568,
+            "median_paired_new_minus_previous": 4170,
+            "seven_paired_differences": [
+              4170,
+              -5930,
+              -254,
+              13285,
+              -2696,
+              51653,
+              11499
+            ],
+            "blocks_new_greater": 4,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "jit_root": {
+            "previous": 73841,
+            "new": 78089,
+            "median_paired_new_minus_previous": 4658,
+            "seven_paired_differences": [
+              4149,
+              5154,
+              8787,
+              -7085,
+              4658,
+              9006,
+              -44319
+            ],
+            "blocks_new_greater": 5,
+            "blocks_new_equal": 0,
+            "previous_visits": 2,
+            "new_visits": 2
+          },
+          "matrix_publication": {
+            "previous": 11712,
+            "new": 4254,
+            "median_paired_new_minus_previous": -7458,
+            "seven_paired_differences": [
+              5746,
+              -20053,
+              6272,
+              19332,
+              -40132,
+              -11806,
+              -7458
+            ],
+            "blocks_new_greater": 3,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "session_layout": {
+            "previous": 482,
+            "new": 668,
+            "median_paired_new_minus_previous": 3355,
+            "seven_paired_differences": [
+              4082,
+              6643,
+              -2366,
+              3355,
+              5159,
+              -1512,
+              -11413
+            ],
+            "blocks_new_greater": 4,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          }
+        }
+      }
+    },
+    "gemm": {
+      "previous_actor": "working183",
+      "new_actor": "working186",
+      "previous_driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+      "new_driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+      "same_generated_machine_text": true,
+      "objects": {
+        "working183": {
+          "object_sha256": "c58252d5e3a408699548f0592fbb05458f3adcb685a3669c8961995afe130000",
+          "generated_text_sha256": "d730e8b9ea4ffd0d0cf8480cf24d0536682f7da97fd4822c6549fd9e69992552",
+          "code_bytes": 9148,
+          "stack_bytes": 112
+        },
+        "working186": {
+          "object_sha256": "09bd65329dc141de65d9997871d368c5953a2a0b3a157648d8950c1932fedf08",
+          "generated_text_sha256": "d730e8b9ea4ffd0d0cf8480cf24d0536682f7da97fd4822c6549fd9e69992552",
+          "code_bytes": 9148,
+          "stack_bytes": 112
+        }
+      },
+      "wall_clock_training_screen": {
+        "program": "gemm",
+        "previous_mech_over_c": 2.752372722226486,
+        "new_mech_over_c": 3.008834645375532,
+        "speedup_percent": -8.52362968976107,
+        "candidate_faster_blocks": 3,
+        "tied_blocks": 0
+      },
+      "paired_screen_sign_test": {
+        "program": "gemm",
+        "previous_driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+        "previous": "working183",
+        "candidate": "candidate",
+        "faster_blocks": 3,
+        "slower_blocks": 21,
+        "tied_blocks": 0,
+        "median_block_speedup_percent": -7.0849773345055596,
+        "central_block_median_interval_percent": [
+          -10.856775592388757,
+          -3.823772898585398
+        ],
+        "two_sided_sign_p": 0.0002771615982055664,
+        "holm_adjusted_sign_p": 0.0044345855712890625
+      },
+      "counter_differences": {
+        "ri_instructions": {
+          "before_first_jit": {
+            "previous": 13893,
+            "new": 12286,
+            "median_paired_new_minus_previous": -2318,
+            "seven_paired_differences": [
+              -637,
+              1005,
+              2456,
+              -2401,
+              -4809,
+              -2318,
+              -2466
+            ],
+            "blocks_new_greater": 2,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "checked": {
+            "previous": 102868,
+            "new": 102235,
+            "median_paired_new_minus_previous": -1363,
+            "seven_paired_differences": [
+              2438,
+              -735,
+              -1926,
+              -1619,
+              -1363,
+              -13,
+              -4530
+            ],
+            "blocks_new_greater": 1,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "dynamic_matrix_geometry": {
+            "previous": 10877,
+            "new": 17080,
+            "median_paired_new_minus_previous": 5043,
+            "seven_paired_differences": [
+              8216,
+              5043,
+              4233,
+              -3526,
+              6728,
+              6682,
+              4777
+            ],
+            "blocks_new_greater": 6,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "jit_root": {
+            "previous": 94580,
+            "new": 95449,
+            "median_paired_new_minus_previous": 437,
+            "seven_paired_differences": [
+              -3459,
+              -1035,
+              2346,
+              2156,
+              437,
+              -5977,
+              5585
+            ],
+            "blocks_new_greater": 4,
+            "blocks_new_equal": 0,
+            "previous_visits": 2,
+            "new_visits": 2
+          },
+          "matrix_publication": {
+            "previous": 7293,
+            "new": 6521,
+            "median_paired_new_minus_previous": 52,
+            "seven_paired_differences": [
+              -595,
+              -605,
+              2563,
+              265,
+              52,
+              -1283,
+              923
+            ],
+            "blocks_new_greater": 4,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "session_layout": {
+            "previous": 182,
+            "new": 362,
+            "median_paired_new_minus_previous": 283,
+            "seven_paired_differences": [
+              -3255,
+              848,
+              375,
+              -2153,
+              -1609,
+              283,
+              989
+            ],
+            "blocks_new_greater": 4,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          }
+        },
+        "ri_cycles": {
+          "before_first_jit": {
+            "previous": 23514,
+            "new": 17192,
+            "median_paired_new_minus_previous": -1268,
+            "seven_paired_differences": [
+              -8950,
+              -1254,
+              9379,
+              -16161,
+              -1268,
+              18016,
+              -10563
+            ],
+            "blocks_new_greater": 2,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "checked": {
+            "previous": 71898,
+            "new": 83237,
+            "median_paired_new_minus_previous": 1129,
+            "seven_paired_differences": [
+              23966,
+              -981,
+              1129,
+              -6461,
+              11853,
+              12492,
+              -52858
+            ],
+            "blocks_new_greater": 4,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "dynamic_matrix_geometry": {
+            "previous": 17270,
+            "new": 13663,
+            "median_paired_new_minus_previous": -3607,
+            "seven_paired_differences": [
+              15927,
+              -16165,
+              -8529,
+              -47093,
+              17696,
+              -3607,
+              1936
+            ],
+            "blocks_new_greater": 3,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "jit_root": {
+            "previous": 65885,
+            "new": 63140,
+            "median_paired_new_minus_previous": 3862,
+            "seven_paired_differences": [
+              -21991,
+              3862,
+              -5615,
+              20106,
+              -35973,
+              32241,
+              12294
+            ],
+            "blocks_new_greater": 4,
+            "blocks_new_equal": 0,
+            "previous_visits": 2,
+            "new_visits": 2
+          },
+          "matrix_publication": {
+            "previous": 6317,
+            "new": 8392,
+            "median_paired_new_minus_previous": 5993,
+            "seven_paired_differences": [
+              3345,
+              -10971,
+              18342,
+              5993,
+              8751,
+              7609,
+              1639
+            ],
+            "blocks_new_greater": 6,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          },
+          "session_layout": {
+            "previous": -17,
+            "new": 5446,
+            "median_paired_new_minus_previous": 3766,
+            "seven_paired_differences": [
+              -964,
+              8034,
+              3766,
+              19823,
+              -1413,
+              6566,
+              -8497
+            ],
+            "blocks_new_greater": 4,
+            "blocks_new_equal": 0,
+            "previous_visits": 1,
+            "new_visits": 1
+          }
+        }
+      }
+    }
+  },
+  "schema": "mech.polybench.optimization-runtime-family-cost.v1",
+  "archive": {
+    "path": "qualification/round-186-reduction-broadcasts/runtime-family-cost.tar.gz",
+    "bytes": 717037,
+    "sha256": "448509692718e3d076b2856412ac8ccd8fd6b231806754dcfb57dfe86dde5dca",
+    "files": 3549
+  },
+  "family_census": "training-experiments/reduction-broadcasts-runtime-families.json"
+}

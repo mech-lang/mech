@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "carried-middle-product",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-middle-product/physical-work.json",
+      "sha256": "6495fc149d4499d1a01032eaaf8c2f231607f8715948f214ff1e420f4ca7e188"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-middle-product/edge-candidate/qualification.json",
+      "sha256": "3d4c86a703fafe5e04e5d0955126adbf82f85fc587c799ce8fd58586f623848d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-middle-product/paired-right-intent.md",
+      "sha256": "fceda0ba0151d46e9c22b0669c2d0f2348f7a8db16232677b0eb47bb5ec4c4df"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-middle-product/measured.patch",
+      "sha256": "bbb7b3d9472ddc49a4c4596636320c09d21bd1919c2e8dfd6b55c5c49231be4a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-middle-product/focused-scope.json",
+      "sha256": "a98b2148be286af5dbdd20feac13514959f6660ede11414655c55be00f19c1d9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-middle-product/strict-profile.json",
+      "sha256": "d5db107140413ae11474895559b449c5155bf5e792ce3c5b3b363d1582a3ea6c"
+    }
+  ],
+  "hypothesis": "Carry both source addresses through each dense middle-product tile. Materialize each left broadcast once after the right loads. The private right operand stays row-major.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

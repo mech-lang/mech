@@ -1,0 +1,2733 @@
+{
+  "schema": "mech.polybench.strict-c-complete-suite.v1",
+  "complete": true,
+  "calls_timed": 0,
+  "roles": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/scripts/polybench_compact/complete-c-roles.json",
+    "sha256": "c76b33b5424d68d524db676503c749611749db9f96f2e6993546616f09a3eee8"
+  },
+  "generator": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/scripts/prepare-polybench-complete-suite.py",
+    "sha256": "93f57e8855f93c477e85bf0958d78bdb8542d3ba08b585986b56e72bfcc2f06d"
+  },
+  "cases": {
+    "2mm": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/2mm/strict-complete",
+        "sha256": "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+        "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/2mm/suite-qualification.json",
+        "sha256": "d099a4c15ee31a8bb48d0cfa81e2e29b6cde12d7dddcc9c7900627fc26ec748d"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              16,
+              24
+            ]
+          ],
+          "cells": 384,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              16,
+              24
+            ]
+          ],
+          "cells": 384,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "A",
+          "B",
+          "C"
+        ],
+        "mutable": [
+          "D"
+        ],
+        "owned_returns": [],
+        "scratch": [
+          "tmp"
+        ],
+        "evidence": "D is scaled before accumulation. tmp is fully defined by the first product.",
+        "header_sha256": "1265ba7c461e5d4be896c34fdefab8e91b2b643136ee6426fda6597b2060c037"
+      },
+      "return_order": [
+        "D"
+      ],
+      "visible_shapes": [
+        [
+          16,
+          24
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 384
+      },
+      "timing_boundary": {
+        "compute": [
+          "allocate original declarations for tmp",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [
+          "free tmp"
+        ],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "3mm": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/3mm/strict-complete",
+        "sha256": "f4014bdeb2760846b63ace449b6e611db8e32aaf73ba7ea82826323cf39b0364"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/3mm",
+        "sha256": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/3mm/suite-qualification.json",
+        "sha256": "f5328cf9f50786e061053878572aa6e22a13e6de669833b641d0f37d77baef8b"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              16,
+              22
+            ]
+          ],
+          "cells": 352,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              16,
+              22
+            ]
+          ],
+          "cells": 352,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "mutable": [],
+        "owned_returns": [
+          "G"
+        ],
+        "scratch": [
+          "E",
+          "F"
+        ],
+        "evidence": "Each E, F and G element begins at zero in its own product loop.",
+        "header_sha256": "93158ef7ccd8f9558029303299d000548f888eb77bf52b8b42d618c12d669804"
+      },
+      "return_order": [
+        "G"
+      ],
+      "visible_shapes": [
+        [
+          16,
+          22
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 352
+      },
+      "timing_boundary": {
+        "compute": [
+          "allocate E, F, G using the published declarations; execute all three matrix products",
+          "free G, F and E"
+        ],
+        "outside": [
+          "A, B, C and D bound and initialized",
+          "warm-up and cache preparation",
+          "inspect the measured live output after computation and before timing final cleanup"
+        ]
+      }
+    },
+    "adi": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/adi/strict-complete",
+        "sha256": "72052cfdaddc724a063a6125201e10b1203bcf0bfa60137eb767f562e8b3b839"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/adi",
+        "sha256": "2cb99d1df6fc1a5875490651e63fc5eec8ff33b7a3acc3d6ebd90bdcd31dd004"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/adi/suite-qualification.json",
+        "sha256": "f63eb8f666d214fa87cbf56acc2b4a028c887815c9206f8f57dce69b40938adf"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              20
+            ]
+          ],
+          "cells": 400,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              20
+            ]
+          ],
+          "cells": 400,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd"
+        }
+      },
+      "roles": {
+        "read_only": [],
+        "mutable": [
+          "u"
+        ],
+        "owned_returns": [],
+        "scratch": [
+          "v",
+          "p",
+          "q"
+        ],
+        "evidence": "Both directional sweeps read incoming u; the four boundary assignments and forward/back substitution define all consumed v, p and q entries.",
+        "header_sha256": "9085eaed851def7b595dd8db254898643150486f676b68ae0b4087335d847658"
+      },
+      "return_order": [
+        "u"
+      ],
+      "visible_shapes": [
+        [
+          20,
+          20
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 400
+      },
+      "timing_boundary": {
+        "compute": [
+          "allocate original declarations for v, p, q",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [
+          "free q",
+          "free p",
+          "free v"
+        ],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "atax": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/atax/strict-complete",
+        "sha256": "d23493804ae57b77bc3bbbb3bd5ac79f956ee31c8dba2d85c701c6977592a0f2"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/atax",
+        "sha256": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/atax/suite-qualification.json",
+        "sha256": "40a5740cdc5b963590cf1f89f6a023d98e8983db69d109315a5770fe734a0709"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              42,
+              1
+            ]
+          ],
+          "cells": 42,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              42,
+              1
+            ]
+          ],
+          "cells": 42,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "A",
+          "x"
+        ],
+        "mutable": [],
+        "owned_returns": [
+          "y"
+        ],
+        "scratch": [
+          "tmp"
+        ],
+        "evidence": "The kernel clears y and fully defines each tmp reduction.",
+        "header_sha256": "b896f0a5fab49f4d52b1fb2ea7bcd7c4afabecb20bfee0deea271ec05b033761"
+      },
+      "return_order": [
+        "y"
+      ],
+      "visible_shapes": [
+        [
+          42,
+          1
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 42
+      },
+      "timing_boundary": {
+        "compute": [
+          "allocate original declarations for y, tmp",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [
+          "free tmp",
+          "free y"
+        ],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "bicg": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/bicg/strict-complete",
+        "sha256": "122736fc29cea956f3f3b06e5a95b34b0e2cabf0b22684787b8d7a3e85892e83"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/bicg",
+        "sha256": "bd4b0260113dae3f89ec5f3f9cd184afbb52116df96478f9f67f5feb25dbb8a0"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/bicg/suite-qualification.json",
+        "sha256": "91ad68b07ecc52ce35be6d2dbec8ff188ce3094594e5599c6508db21a41be1a0"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              38,
+              1
+            ],
+            [
+              42,
+              1
+            ]
+          ],
+          "cells": 80,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              38,
+              1
+            ],
+            [
+              42,
+              1
+            ]
+          ],
+          "cells": 80,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "A",
+          "p",
+          "r"
+        ],
+        "mutable": [],
+        "owned_returns": [
+          "s",
+          "q"
+        ],
+        "scratch": [],
+        "evidence": "The kernel clears s and initializes every q element before accumulating.",
+        "header_sha256": "489f6d8c2f28fa6d4ef68625a1dc272acb4eade671ba8dcd2ccd8b5457573ecb"
+      },
+      "return_order": [
+        "s",
+        "q"
+      ],
+      "visible_shapes": [
+        [
+          38,
+          1
+        ],
+        [
+          42,
+          1
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 80
+      },
+      "timing_boundary": {
+        "compute": [
+          "allocate original declarations for s, q",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [
+          "free q",
+          "free s"
+        ],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "cholesky": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/cholesky/strict-complete",
+        "sha256": "9f6b50b40132c7bbd1529f566b822daa55a44d9f599c0c5ddd73beb1299d6f1b"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/cholesky",
+        "sha256": "6710d27fc9e410fa389d06eabf53552a816cbd4c8db3e1ec36958c165039d75f"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/cholesky/suite-qualification.json",
+        "sha256": "5b7377c94b0937650ad6b64ca9550c946eb84638e2a9bcf390d90e5878502dbd"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              40
+            ]
+          ],
+          "cells": 1600,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "2a755b01a5e73bda138cdd3f24c044de82d7a99100828f87dd9749ff7d6f1def"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              40
+            ]
+          ],
+          "cells": 1600,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "2a755b01a5e73bda138cdd3f24c044de82d7a99100828f87dd9749ff7d6f1def"
+        }
+      },
+      "roles": {
+        "read_only": [],
+        "mutable": [
+          "A"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "The kernel factors the incoming matrix in place and preserves the upper triangle.",
+        "header_sha256": "ec01164617696ab24b97db51286ce56332b025396584ffd36e2cfc5cf68728c0"
+      },
+      "return_order": [
+        "A"
+      ],
+      "visible_shapes": [
+        [
+          40,
+          40
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "2a755b01a5e73bda138cdd3f24c044de82d7a99100828f87dd9749ff7d6f1def",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 1600
+      },
+      "timing_boundary": {
+        "compute": [
+          "all array backing is caller-owned",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "correlation": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/correlation/strict-complete",
+        "sha256": "60d4da0db0a53fcba820b3bb3eb0c33bf328ae58fce0967de490243e19926a79"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/correlation",
+        "sha256": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/correlation/suite-qualification.json",
+        "sha256": "fb75616a646ced764dda91839f91027575bde88b0d462a0b35a9a2232a9a32dd"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              28,
+              28
+            ]
+          ],
+          "cells": 784,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              28,
+              28
+            ]
+          ],
+          "cells": 784,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+        }
+      },
+      "roles": {
+        "read_only": [],
+        "mutable": [
+          "data"
+        ],
+        "owned_returns": [
+          "corr"
+        ],
+        "scratch": [
+          "mean",
+          "stddev"
+        ],
+        "evidence": "Per-column statistics are defined in the kernel. It normalizes incoming data in place and defines both triangles of corr.",
+        "header_sha256": "a01fbab134e2b8fcd9591f5349551dadc8f8c9814d6be03901d1977c156cca6f"
+      },
+      "return_order": [
+        "corr"
+      ],
+      "visible_shapes": [
+        [
+          28,
+          28
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 784
+      },
+      "timing_boundary": {
+        "compute": [
+          "allocate original declarations for corr, mean, stddev",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [
+          "free stddev",
+          "free mean",
+          "free corr"
+        ],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "covariance": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/covariance/strict-complete",
+        "sha256": "16c6a5aa7edc916fe376b9f4b949cdc80c7f9ffb94e860f7249bea1858ee92e2"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/covariance",
+        "sha256": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/covariance/suite-qualification.json",
+        "sha256": "e33f23ec6136f10478472679a9c8148a2b06e1f5652af72343340084c0bdb938"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              28,
+              28
+            ]
+          ],
+          "cells": 784,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              28,
+              28
+            ]
+          ],
+          "cells": 784,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8"
+        }
+      },
+      "roles": {
+        "read_only": [],
+        "mutable": [
+          "data"
+        ],
+        "owned_returns": [
+          "cov"
+        ],
+        "scratch": [
+          "mean"
+        ],
+        "evidence": "The kernel computes mean, centers incoming data in place, then defines both triangles of cov.",
+        "header_sha256": "dd330a7bfc8d88c85d56de14cad9854f9e59b28e1f1e8bcc16e173ab0f201b5f"
+      },
+      "return_order": [
+        "cov"
+      ],
+      "visible_shapes": [
+        [
+          28,
+          28
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 784
+      },
+      "timing_boundary": {
+        "compute": [
+          "allocate original declarations for cov, mean",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [
+          "free mean",
+          "free cov"
+        ],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "deriche": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/deriche/strict-complete",
+        "sha256": "4d8860f97b2e13948ac49570c280ed939f0a633e224c9d19877365c355d96561"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/deriche",
+        "sha256": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/deriche/suite-qualification.json",
+        "sha256": "834b70416e4ad1802d2dd5b2b1a3136e4e0834c3bf8b74dd782d424eda45b09c"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              64,
+              64
+            ]
+          ],
+          "cells": 4096,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              64,
+              64
+            ]
+          ],
+          "cells": 4096,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "imgIn"
+        ],
+        "mutable": [],
+        "owned_returns": [
+          "imgOut"
+        ],
+        "scratch": [
+          "y1",
+          "y2"
+        ],
+        "evidence": "The initializer accepts imgOut but does not write it. Each causal pass defines its image before use.",
+        "header_sha256": "8570ecf0f1db2dd23ee174861be7797cf636e1d6b87ca1604e34ab15536b3c91"
+      },
+      "return_order": [
+        "imgOut"
+      ],
+      "visible_shapes": [
+        [
+          64,
+          64
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 4096
+      },
+      "timing_boundary": {
+        "compute": [
+          "allocate imgOut, y1 and y2, run published kernel_deriche including coefficients, all four recursive filters and both image combines",
+          "free y2, y1 and imgOut"
+        ],
+        "outside": [
+          "only the 64 by 64 imgIn and alpha; none of the three output or scratch images are initialized by the published initializer",
+          "warm-up and cache preparation",
+          "inspect the measured live output after computation and before timing final cleanup"
+        ]
+      }
+    },
+    "doitgen": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/doitgen/strict-complete",
+        "sha256": "e91ab80f9687f45687bc186c22ec15879a05597acb47e195a489b22450a3919f"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+        "sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/doitgen/suite-qualification.json",
+        "sha256": "e9d0780aa3f049a352f2a39f75176a3b9565d1140521abddc4a4e40f9320846f"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              80,
+              12
+            ]
+          ],
+          "cells": 960,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              80,
+              12
+            ]
+          ],
+          "cells": 960,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "C4"
+        ],
+        "mutable": [
+          "A"
+        ],
+        "owned_returns": [],
+        "scratch": [
+          "sum"
+        ],
+        "evidence": "Every incoming A slice participates in its reduction. The kernel then writes the slice in place.",
+        "header_sha256": "8de32c7d685c028f6c7f2e1992f4013bd5e64cd1548c653a4eed5e93dd318d35"
+      },
+      "return_order": [
+        "A"
+      ],
+      "visible_shapes": [
+        [
+          80,
+          12
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 960
+      },
+      "timing_boundary": {
+        "compute": [
+          "allocate NP-cell sum; execute all ordered per-slice reductions and writes back to A",
+          "free sum"
+        ],
+        "outside": [
+          "A and C4 bound and initialized; restore the mutable A to its snapshot before cache preparation",
+          "warm-up and cache preparation",
+          "inspect the measured live output after computation and before timing final cleanup"
+        ]
+      }
+    },
+    "durbin": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/durbin/strict-complete",
+        "sha256": "7336bf81e1ade3eb0862abd9cc4a948f08da75d43f9c6b771ba9398a8f3a13c5"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/durbin",
+        "sha256": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/durbin/suite-qualification.json",
+        "sha256": "b5a06da53ce225f3c604cb9a5929fa01c1722b546115dbad1304b9120a633895"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              1
+            ]
+          ],
+          "cells": 40,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              1
+            ]
+          ],
+          "cells": 40,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "r"
+        ],
+        "mutable": [],
+        "owned_returns": [
+          "y"
+        ],
+        "scratch": [],
+        "evidence": "The kernel defines y incrementally. Its C-local z array lives on the kernel stack.",
+        "header_sha256": "fa4fb13ad8dbf44edf1136ecdc9356bcb4ee62c1486432ef40b7dc1397a7f99c"
+      },
+      "return_order": [
+        "y"
+      ],
+      "visible_shapes": [
+        [
+          40,
+          1
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 40
+      },
+      "timing_boundary": {
+        "compute": [
+          "allocate the published y array and call the original kernel_durbin, including its local prefix scratch",
+          "free y"
+        ],
+        "outside": [
+          "r bound and initialized by the published initializer",
+          "warm-up and cache preparation",
+          "inspect the measured live output after computation and before timing final cleanup"
+        ]
+      }
+    },
+    "fdtd-2d": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/fdtd-2d/strict-complete",
+        "sha256": "e7a03836a350a9b0c33597ee5fa1f7b13922c051eae8ea67fba12ac1764538b6"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/fdtd-2d",
+        "sha256": "3c55e67a42a3939c265dfa17ae9a1e9a0a2ddc9758d840b8ef335046cb528151"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/fdtd-2d/suite-qualification.json",
+        "sha256": "a81c8db3fae5f57087a3ddb857820463faeffc8dedff8f69caae3e1b644b7e2b"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              20,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 1800,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              20,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 1800,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "_fict_"
+        ],
+        "mutable": [
+          "ex",
+          "ey",
+          "hz"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "All three fields carry incoming state and are live-outs in published order.",
+        "header_sha256": "3b388b26adaab0b8fd1f1b3f70f69e05adbf36309cf931c25a7a5e74f881bf30"
+      },
+      "return_order": [
+        "ex",
+        "ey",
+        "hz"
+      ],
+      "visible_shapes": [
+        [
+          20,
+          30
+        ],
+        [
+          20,
+          30
+        ],
+        [
+          20,
+          30
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 1800
+      },
+      "timing_boundary": {
+        "compute": [
+          "all array backing is caller-owned",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "floyd-warshall": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/floyd-warshall/strict-complete",
+        "sha256": "7de71a777054dca036c5eccddc2e7859deadf547705959d2d54c799e65fe7f9c"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/floyd-warshall",
+        "sha256": "485f53dc282a4022595c61993d3de18a276a6f4b8ec319072cb94652191f8a20"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/floyd-warshall/suite-qualification.json",
+        "sha256": "796a93a28c18c42f16f7e3f3ea2864cb5f50a96095588c788f334e66ddb7fd42"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              60,
+              60
+            ]
+          ],
+          "cells": 3600,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              60,
+              60
+            ]
+          ],
+          "cells": 3600,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5"
+        }
+      },
+      "roles": {
+        "read_only": [],
+        "mutable": [
+          "path"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "Every update reads the incoming path or its predecessor in the in-place recurrence.",
+        "header_sha256": "af409f8e3e9fe878d9ecada09155dc01b198144c730007bbdce9b27e941f42f1"
+      },
+      "return_order": [
+        "path"
+      ],
+      "visible_shapes": [
+        [
+          60,
+          60
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 3600
+      },
+      "timing_boundary": {
+        "compute": [
+          "all array backing is caller-owned",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "gemm": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemm/strict-complete",
+        "sha256": "c9beabcb7a8cb71918919de790c6ef2722f433fe72636b7486141f2a885f757b"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/gemm",
+        "sha256": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemm/suite-qualification.json",
+        "sha256": "a123ee264ec674bb5af495f59e30a4ecb07e39fda39fd429416547425aca93db"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              25
+            ]
+          ],
+          "cells": 500,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              25
+            ]
+          ],
+          "cells": 500,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "A",
+          "B"
+        ],
+        "mutable": [
+          "C"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "The original kernel scales incoming C in place before multiplication and accumulation.",
+        "header_sha256": "69147d88e4d87e4e5e0be1fdfa0e766863072bc23aa73739a9d3fc378304ba52"
+      },
+      "return_order": [
+        "C"
+      ],
+      "visible_shapes": [
+        [
+          20,
+          25
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 500
+      },
+      "timing_boundary": {
+        "compute": [
+          "call the published kernel_gemm on caller-owned C; scale C by beta, then accumulate (alpha*A[i,k])*B[k,j] in source order"
+        ],
+        "outside": [
+          "A, B, C, alpha and beta initialized by the published initializer; restore C from its snapshot before cache preparation",
+          "warm-up and cache preparation",
+          "inspect the mutated C and release caller-owned inputs after the timer"
+        ]
+      }
+    },
+    "gemver": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemver/strict-complete",
+        "sha256": "5f2c820e28f07a5612c5d3a66ee8ece0ec9beeadd4cfe339064f1f2d89198b56"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/gemver",
+        "sha256": "37ff7d7b8f8e5b20a469e7f80483b6c7296f80a2e4e59e53a01868a598c582e7"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemver/suite-qualification.json",
+        "sha256": "47233f625892a8a33e14bf8ac526101e77e74babfe7e3c4289a33cdadccd30b0"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              1
+            ]
+          ],
+          "cells": 40,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "664e1174e3e38588946e4df3d2f18ed4b89883958d4b8aa7d137978dc5eb2fbe"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              1
+            ]
+          ],
+          "cells": 40,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "664e1174e3e38588946e4df3d2f18ed4b89883958d4b8aa7d137978dc5eb2fbe"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "u1",
+          "v1",
+          "u2",
+          "v2",
+          "y",
+          "z"
+        ],
+        "mutable": [
+          "A",
+          "x",
+          "w"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "A, x and w are accumulated in place. w is the published live-out.",
+        "header_sha256": "bd216c5ae35e62511e2a421c744996870eaf0250e32079131b73e98f25211cd5"
+      },
+      "return_order": [
+        "w"
+      ],
+      "visible_shapes": [
+        [
+          40,
+          1
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "664e1174e3e38588946e4df3d2f18ed4b89883958d4b8aa7d137978dc5eb2fbe",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 40
+      },
+      "timing_boundary": {
+        "compute": [
+          "all array backing is caller-owned",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "gesummv": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gesummv/strict-complete",
+        "sha256": "7978df364699e48680a419b87f7deb7ab64029f8ccb0816b8e1101b351ba1043"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/gesummv",
+        "sha256": "e151f433035736b57a34cda2ce28b7333d71aeb2cafaf282da31b27792dd4db3"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gesummv/suite-qualification.json",
+        "sha256": "075beba2e2b07e23ca801af2101988c74bb93c253b7a7e72aced2a1b261326d6"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              30,
+              1
+            ]
+          ],
+          "cells": 30,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              30,
+              1
+            ]
+          ],
+          "cells": 30,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "A",
+          "B",
+          "x"
+        ],
+        "mutable": [],
+        "owned_returns": [
+          "y"
+        ],
+        "scratch": [
+          "tmp"
+        ],
+        "evidence": "The kernel initializes each tmp and y element before its ordered reduction.",
+        "header_sha256": "b3482553e2e74e9ff6f1840d71e0c00b1e7ed40e5f3d39784848757fe2402ec3"
+      },
+      "return_order": [
+        "y"
+      ],
+      "visible_shapes": [
+        [
+          30,
+          1
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 30
+      },
+      "timing_boundary": {
+        "compute": [
+          "allocate original declarations for tmp, y",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [
+          "free y",
+          "free tmp"
+        ],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "gramschmidt": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gramschmidt/strict-complete",
+        "sha256": "85a02071e837cabf2f4509ff12f28ae64af49f97fb26ca9a944d7ac3473bdde6"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/gramschmidt",
+        "sha256": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gramschmidt/suite-qualification.json",
+        "sha256": "40b5fd9e1321445ad263a1cafde13a96cead981ff64feb6add43028f08f09cd2"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ],
+            [
+              30,
+              30
+            ],
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 2100,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+        }
+      },
+      "roles": {
+        "read_only": [],
+        "mutable": [
+          "A",
+          "R",
+          "Q"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "The established control takes the initialized A, R and Q from the caller and returns all three. The strict lower R triangle survives.",
+        "header_sha256": "cdd62972c51689f2c0408da9aa5fd331e8883453ab4b29b653630f94edbba0c5"
+      },
+      "return_order": [
+        "A",
+        "R",
+        "Q"
+      ],
+      "visible_shapes": [
+        [
+          20,
+          30
+        ],
+        [
+          30,
+          30
+        ],
+        [
+          20,
+          30
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 2100
+      },
+      "timing_boundary": {
+        "compute": [
+          "call published kernel_gramschmidt on all three current matrices, including its scalar locals and return"
+        ],
+        "outside": [
+          "A, R and Q are caller-owned initialized matrices. Restore all three snapshots before cache preparation",
+          "warm-up and cache preparation",
+          "inspect all three arrays and free caller backing after the timer"
+        ]
+      }
+    },
+    "heat-3d": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/heat-3d/strict-complete",
+        "sha256": "09a3676b50ac7ab3754fc385ecf187e68fdad32a776a72259372084f812fcad0"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/heat-3d",
+        "sha256": "b5a4fe7de657ccfd79a986db121e27094261a4a243beb35f9ac6f7c58ce60821"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/heat-3d/suite-qualification.json",
+        "sha256": "0938085bb99951d183de57a299d13a72ccd10c975ff69521eae166eb54708dcb"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              100,
+              10
+            ]
+          ],
+          "cells": 1000,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              100,
+              10
+            ]
+          ],
+          "cells": 1000,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b"
+        }
+      },
+      "roles": {
+        "read_only": [],
+        "mutable": [
+          "A",
+          "B"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "Interiors alternate in place; untouched initialized boundaries of both tensors feed the stencil. Only A is a published live-out.",
+        "header_sha256": "5d656fd597b04aef46d24606b7bbe5fe35986bcaac4179d111e316a964ace182"
+      },
+      "return_order": [
+        "A"
+      ],
+      "visible_shapes": [
+        [
+          100,
+          10
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 1000
+      },
+      "timing_boundary": {
+        "compute": [
+          "all array backing is caller-owned",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "jacobi-1d": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-1d/strict-complete",
+        "sha256": "28a1a23b5f72a545961272c604bae8074cf783fd410186a15e67492b17f8bad3"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/jacobi-1d",
+        "sha256": "37faea5e754f4d6cd39c60ab914df36c9ba00f46425084aa8ee4fa2c50192d63"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-1d/suite-qualification.json",
+        "sha256": "44355e020cc3962845537de42c95c6437dc7d683d3efdf649bc7bb118596fe10"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              30,
+              1
+            ]
+          ],
+          "cells": 30,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              30,
+              1
+            ]
+          ],
+          "cells": 30,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831"
+        }
+      },
+      "roles": {
+        "read_only": [],
+        "mutable": [
+          "A",
+          "B"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "Both initialized vector endpoints survive and feed interior cells in alternating sweeps.",
+        "header_sha256": "5a0e5ad77e99cbbe979edbb98b2d0feae641d4930660695b6d786105b10efb85"
+      },
+      "return_order": [
+        "A"
+      ],
+      "visible_shapes": [
+        [
+          30,
+          1
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 30
+      },
+      "timing_boundary": {
+        "compute": [
+          "all array backing is caller-owned",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "jacobi-2d": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-2d/strict-complete",
+        "sha256": "328744085c880b84e6e32305f74632500f60fd59687aa484bc557291ad12b28e"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/jacobi-2d",
+        "sha256": "9a7e086656a25f37b77a9b157f1a6a6f246395b7500d1cb208b0dec597c93ec7"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-2d/suite-qualification.json",
+        "sha256": "d0a6642dfb72f5a926e9da4409dad2a7979f41c4aaf2cc61f48e8a8ad8ac93a2"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              30,
+              30
+            ]
+          ],
+          "cells": 900,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              30,
+              30
+            ]
+          ],
+          "cells": 900,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc"
+        }
+      },
+      "roles": {
+        "read_only": [],
+        "mutable": [
+          "A",
+          "B"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "Both initialized matrix borders survive and feed interior cells in alternating sweeps.",
+        "header_sha256": "6ccf8928f16646cbf2f90a509c8d01a231063a08a76a670b7802b3b979f61770"
+      },
+      "return_order": [
+        "A"
+      ],
+      "visible_shapes": [
+        [
+          30,
+          30
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 900
+      },
+      "timing_boundary": {
+        "compute": [
+          "all array backing is caller-owned",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "lu": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/lu/strict-complete",
+        "sha256": "a33d6522895d198cd9b38dfc8b844c05a26001209874eec5f14de574037edc5c"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/lu",
+        "sha256": "6ff3dfb2337b60de20055820e3d8fd332d8fda64a56e3fc18d3aa32880fa33d7"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/lu/suite-qualification.json",
+        "sha256": "5f41b69f42c6ece6e6dfbe236f816b4a62a3fd16fd150d86f7a270f2c256f446"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              40
+            ]
+          ],
+          "cells": 1600,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "ba200c71712b1b190f90d61e183595d1b7ddd285a2a102bf159011f83a18253e"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              40
+            ]
+          ],
+          "cells": 1600,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "ba200c71712b1b190f90d61e183595d1b7ddd285a2a102bf159011f83a18253e"
+        }
+      },
+      "roles": {
+        "read_only": [],
+        "mutable": [
+          "A"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "The packed factors overwrite the incoming dense matrix.",
+        "header_sha256": "db525ac282f3abb84a0c9e022adff6c0087ddff3dd8acd1d858a685e8919867b"
+      },
+      "return_order": [
+        "A"
+      ],
+      "visible_shapes": [
+        [
+          40,
+          40
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "ba200c71712b1b190f90d61e183595d1b7ddd285a2a102bf159011f83a18253e",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 1600
+      },
+      "timing_boundary": {
+        "compute": [
+          "all array backing is caller-owned",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "ludcmp": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/ludcmp/strict-complete",
+        "sha256": "aaad6ca91c24bf47550096c87cb397ebca895f1bfa8c523d15b85ac6004523e5"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/ludcmp",
+        "sha256": "777200bf9eda48aba5c175cc890f81e62314bd0939216e49085c4fe84ca58034"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/ludcmp/suite-qualification.json",
+        "sha256": "d0d263e6a6af06aad124085b560fb9397ab2d707903c7e1ee5ff474683f610cd"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              1
+            ]
+          ],
+          "cells": 40,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "c6450565bd8b3991440e1f08cd7c4548fa324c11f64925ca3e937c039b148bf1"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              1
+            ]
+          ],
+          "cells": 40,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "c6450565bd8b3991440e1f08cd7c4548fa324c11f64925ca3e937c039b148bf1"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "b"
+        ],
+        "mutable": [
+          "A"
+        ],
+        "owned_returns": [
+          "x"
+        ],
+        "scratch": [
+          "y"
+        ],
+        "evidence": "The kernel factors incoming A in place, writes every y in increasing order and every x in decreasing order before reading them. Initializer writes to x and y have no users.",
+        "header_sha256": "42794ff65a92c637f74323c0dd745d8daa57e684ec2c35ab361c252479a5d0e8"
+      },
+      "return_order": [
+        "x"
+      ],
+      "visible_shapes": [
+        [
+          40,
+          1
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "c6450565bd8b3991440e1f08cd7c4548fa324c11f64925ca3e937c039b148bf1",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 40
+      },
+      "timing_boundary": {
+        "compute": [
+          "allocate original declarations for x, y",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [
+          "free y",
+          "free x"
+        ],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "mvt": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/mvt/strict-complete",
+        "sha256": "5ad0edd5ff30242c8b6a35fc80b1fa8fc6eb8628cbe4de439eef9573d535a4dd"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/mvt",
+        "sha256": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/mvt/suite-qualification.json",
+        "sha256": "fb82df5f93ffb651a3fc0c7f87038007a1649ab6ba73f360891f65f43172604d"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              1
+            ],
+            [
+              40,
+              1
+            ]
+          ],
+          "cells": 80,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "4a86c2eada28e3df4f814134b2ae9a1abce863ee512dc90af35e5dbe9b76b80f"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              1
+            ],
+            [
+              40,
+              1
+            ]
+          ],
+          "cells": 80,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "4a86c2eada28e3df4f814134b2ae9a1abce863ee512dc90af35e5dbe9b76b80f"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "A",
+          "y_1",
+          "y_2"
+        ],
+        "mutable": [
+          "x1",
+          "x2"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "Both published x vectors are initialized accumulators.",
+        "header_sha256": "d4fc8f75f08150eeab3b5f94083912f2b61cb6404660ffbb3116107355ad18cd"
+      },
+      "return_order": [
+        "x1",
+        "x2"
+      ],
+      "visible_shapes": [
+        [
+          40,
+          1
+        ],
+        [
+          40,
+          1
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "4a86c2eada28e3df4f814134b2ae9a1abce863ee512dc90af35e5dbe9b76b80f",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 80
+      },
+      "timing_boundary": {
+        "compute": [
+          "all array backing is caller-owned",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "nussinov": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/nussinov/strict-complete",
+        "sha256": "447b671d1be81c47f1082c43d98faa50c34d098dc94d253cfe56da67f3f48271"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/nussinov",
+        "sha256": "e19004cdcabef6646bf08f7ef74e67132b36824b393c673224cbe77c445a0dd6"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/nussinov/suite-qualification.json",
+        "sha256": "c5e284b897485b1d3ad276323a802857deded63e10c2ef1c12bf28d7d2dfbaa9"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              60,
+              60
+            ]
+          ],
+          "cells": 3600,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              60,
+              60
+            ]
+          ],
+          "cells": 3600,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "seq"
+        ],
+        "mutable": [
+          "table"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "The recurrence compares against incoming table cells. Lower triangle and diagonal survive.",
+        "header_sha256": "50a7e9304987abe020311c31676f3f00d9adf8dd4c11bb44b2388a7d215cd297"
+      },
+      "return_order": [
+        "table"
+      ],
+      "visible_shapes": [
+        [
+          60,
+          60
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 3600
+      },
+      "timing_boundary": {
+        "compute": [
+          "all array backing is caller-owned",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "seidel-2d": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/seidel-2d/strict-complete",
+        "sha256": "0f6317247d5c533047abb01a2f05ffa16caafbc082de946113b484883c166aa9"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/seidel-2d",
+        "sha256": "b3a0bc6646ebb2a6d75b45334f4349bee5cb385fccaaed979336eebc381419b4"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/seidel-2d/suite-qualification.json",
+        "sha256": "7ffec843bd2d62863b7acb79e1c5c151de2ce0faae7f81de86783f52d1b3ddea"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              40
+            ]
+          ],
+          "cells": 1600,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              40
+            ]
+          ],
+          "cells": 1600,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1"
+        }
+      },
+      "roles": {
+        "read_only": [],
+        "mutable": [
+          "A"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "The in-place ordered stencil requires incoming A including every edge.",
+        "header_sha256": "762333078b1c5041925203fbe9b06d423385b612ae5a0e0953cd0a55490a04a9"
+      },
+      "return_order": [
+        "A"
+      ],
+      "visible_shapes": [
+        [
+          40,
+          40
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 1600
+      },
+      "timing_boundary": {
+        "compute": [
+          "all array backing is caller-owned",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "symm": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/symm/strict-complete",
+        "sha256": "07fc6fb2ba23b436f445dcbe130e11f867ae7b4b73d0e5b2ce83c9b484de5adf"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/symm",
+        "sha256": "a69ae6185b42e898ed754a774ca5fe9208984ee1157b6ea02e1424e0a0f3c537"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/symm/suite-qualification.json",
+        "sha256": "63fc33a2cec7499abc2c6ef120cd5178ef0737efb6e47d54cbddac84c8e62813"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 600,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "6afcc1c46e332a9efe219756ad1cd75cd11fea48c18dc66733ebeef4e18137d0"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 600,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "6afcc1c46e332a9efe219756ad1cd75cd11fea48c18dc66733ebeef4e18137d0"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "A",
+          "B"
+        ],
+        "mutable": [
+          "C"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "The triangular product accumulates into incoming C.",
+        "header_sha256": "daf3694a58a9497b70cf178952e5a2c755ce3b84b0d76fa2c101e1ae067e1c80"
+      },
+      "return_order": [
+        "C"
+      ],
+      "visible_shapes": [
+        [
+          20,
+          30
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "6afcc1c46e332a9efe219756ad1cd75cd11fea48c18dc66733ebeef4e18137d0",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 600
+      },
+      "timing_boundary": {
+        "compute": [
+          "all array backing is caller-owned",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "syr2k": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syr2k/strict-complete",
+        "sha256": "a9e6cfbc784304d5adbdf6be6219d6c9db0f965303d2f4a094b843347e0ebdf4"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/syr2k",
+        "sha256": "acd1ecf30e61385124159b208405d27c3e4bcab42a094f9b7963d65ec0c71a87"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syr2k/suite-qualification.json",
+        "sha256": "4d7fdbd2c29f11eab9450538839e765f33ba72e7bf840e3dc1061ac9196c33a6"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              30,
+              30
+            ]
+          ],
+          "cells": 900,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "168d803373b17d720ed0d0a54ec18d1cee2ca835e47e8e2de8363c2bb6f3adc3"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              30,
+              30
+            ]
+          ],
+          "cells": 900,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "168d803373b17d720ed0d0a54ec18d1cee2ca835e47e8e2de8363c2bb6f3adc3"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "A",
+          "B"
+        ],
+        "mutable": [
+          "C"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "Only the lower triangle is scaled and updated; caller-provided upper entries survive.",
+        "header_sha256": "605bf60a6dc8649cc4af39b205762bf89e25ce66818d735ff0b896b07326508d"
+      },
+      "return_order": [
+        "C"
+      ],
+      "visible_shapes": [
+        [
+          30,
+          30
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "168d803373b17d720ed0d0a54ec18d1cee2ca835e47e8e2de8363c2bb6f3adc3",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 900
+      },
+      "timing_boundary": {
+        "compute": [
+          "all array backing is caller-owned",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "syrk": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syrk/strict-complete",
+        "sha256": "335645f58d6941ee3ba4afffc184ea1127d0bb2bc0d72206ac97ef24845c611a"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/syrk",
+        "sha256": "2559a74cac6957dcf7ffa9070a095130610b5e4453857874c527eaaeda2e242d"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syrk/suite-qualification.json",
+        "sha256": "7c438b01ba9eace5331f4e120898bf60d007592f898e8e75ac2c48af5ae92266"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              30,
+              30
+            ]
+          ],
+          "cells": 900,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "225cb42c12dc0746b32f0575b0d7977b23c4e9949de89b40ca0f6d6477958df0"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              30,
+              30
+            ]
+          ],
+          "cells": 900,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "225cb42c12dc0746b32f0575b0d7977b23c4e9949de89b40ca0f6d6477958df0"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "A"
+        ],
+        "mutable": [
+          "C"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "Only the lower triangle is scaled and updated; caller-provided upper entries survive.",
+        "header_sha256": "ba42fddf7484d3f75398f0a2cd95fb4ee8701b2c8fa04506a23ecc515b1a026c"
+      },
+      "return_order": [
+        "C"
+      ],
+      "visible_shapes": [
+        [
+          30,
+          30
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "225cb42c12dc0746b32f0575b0d7977b23c4e9949de89b40ca0f6d6477958df0",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 900
+      },
+      "timing_boundary": {
+        "compute": [
+          "all array backing is caller-owned",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "trisolv": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trisolv/strict-complete",
+        "sha256": "2a601beaf54686b5242effc052b03ef9703d681e48c0059af9e7c3e114dc9c11"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/trisolv",
+        "sha256": "8441d7845a4a986f17497f7f28f92b878634b9730e3ddde40fd3c0575e26d638"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trisolv/suite-qualification.json",
+        "sha256": "8b5a4291333ab3b9bd3ae6f9ced909bca9c02aa3566d91b8e044f35da53de34b"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              1
+            ]
+          ],
+          "cells": 40,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "030c3e16e0e5d18e76ac3a44031707059e869b08a06093f0e9664ffa1aeefa37"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              40,
+              1
+            ]
+          ],
+          "cells": 40,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "030c3e16e0e5d18e76ac3a44031707059e869b08a06093f0e9664ffa1aeefa37"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "L",
+          "b"
+        ],
+        "mutable": [],
+        "owned_returns": [
+          "x"
+        ],
+        "scratch": [],
+        "evidence": "The first operation in each row sets x[i] from b[i]. Only previously solved x[j] is read. Initializer sentinel values have no users.",
+        "header_sha256": "85480b302ede62139db11019f733f8942dd4df52ebcc64f89bf73aa038930804"
+      },
+      "return_order": [
+        "x"
+      ],
+      "visible_shapes": [
+        [
+          40,
+          1
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "030c3e16e0e5d18e76ac3a44031707059e869b08a06093f0e9664ffa1aeefa37",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 40
+      },
+      "timing_boundary": {
+        "compute": [
+          "allocate original declarations for x",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [
+          "free x"
+        ],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    },
+    "trmm": {
+      "control": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trmm/strict-complete",
+        "sha256": "ff8896036afcaea4706b35f0e387d362a9bc08e01359b1a7287082645ecb93e2"
+      },
+      "strict_kernel": {
+        "path": "/private/tmp/mech-polybench-optimization/rebuilt-c/trmm",
+        "sha256": "50dae4618452c8d83110ad406844f4b56f5f1e8fc65e5075ffb994aa6d30fae3"
+      },
+      "qualification": {
+        "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trmm/suite-qualification.json",
+        "sha256": "03c2a9fa864a96da3de66c944e631f653768fd68025f3ae5afaf7466affa6fd9"
+      },
+      "calls": {
+        "warm": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 600,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e"
+        },
+        "actual": {
+          "status": 0,
+          "origin": 0,
+          "shapes": [
+            [
+              20,
+              30
+            ]
+          ],
+          "cells": 600,
+          "max_absolute_error": 0.0,
+          "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e"
+        }
+      },
+      "roles": {
+        "read_only": [
+          "A"
+        ],
+        "mutable": [
+          "B"
+        ],
+        "owned_returns": [],
+        "scratch": [],
+        "evidence": "The triangular product reads and updates incoming B in place.",
+        "header_sha256": "a72505ee819713260fa79ffff65f0e0577dec85751958dfb6928dafe9806b665"
+      },
+      "return_order": [
+        "B"
+      ],
+      "visible_shapes": [
+        [
+          20,
+          30
+        ]
+      ],
+      "comparison": {
+        "strict_C_words": "bitwise equality with the original strict main adapter under identical flags and unclipped full output order; timing disabled and bits emitted in hexadecimal",
+        "reference_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+        "fixture_tolerance": {
+          "relative": 1e-10,
+          "absolute": 1e-09
+        },
+        "finite_all": true,
+        "case_fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+        "corpus_output_raw_words": 600
+      },
+      "timing_boundary": {
+        "compute": [
+          "all array backing is caller-owned",
+          "call the unmodified upstream kernel including local variables and stack arrays"
+        ],
+        "cleanup": [],
+        "outside": [
+          "prepare initialized caller backing and restore mutated inputs before cache preparation",
+          "validate live outputs between compute and reclamation",
+          "release snapshots and caller-owned backing after both calls"
+        ]
+      }
+    }
+  }
+}

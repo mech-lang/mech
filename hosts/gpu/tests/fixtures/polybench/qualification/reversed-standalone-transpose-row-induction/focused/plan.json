@@ -1,0 +1,924 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "trial",
+  "id": "standalone-transpose-row-induction/focused",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "7c0904c504e24febfb6fdf05b651163e6bb3e3cf7172be0b85d210fc66bb331c"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol-reversed.json",
+      "sha256": "f79f9936b0954a46879ae02caecc79c915191e0a502e4fc6f3e18c575dc033ad"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "c1f798dc8708f46b0b7dd5f9764110b348ea15242dd553ef12f0df106297593c"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/selected-gram-row-constraints/arm-optimization/arm.json",
+      "sha256": "2a33aebb615d235d86b9502591c73a176f2585ebe5ab63c9197e7ded7a0ed1b2"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/standalone-transpose-row-induction/arm-adi-gemver-syr2k/arm.json",
+      "sha256": "a4731870f5b8457c5b472c508ee65be6fba52baed7c7dc980c9d6511528dbe17"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/selected-gram-row-constraints/compiler",
+      "sha256": "57ca4be7dbedcbeb7edc92b36332fb649ba309d98a8e2a2181299143fda9cdf1"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/standalone-transpose-row-induction/compiler",
+      "sha256": "aedd8d7dca32b5803b542aac7f6262d62b2e0e70cebc7761ee650bd0b73d4394"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "adi",
+    "gemver",
+    "syr2k"
+  ],
+  "actors": {
+    "whole": {
+      "adi": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/selected-gram-row-constraints/arm-optimization/whole/arm/adi/original/worker",
+            "whole"
+          ],
+          "sha256": "e0a58f6bb827e1a5db3d6288b45464d17ab952bc40e15259436e77808c2f493a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/standalone-transpose-row-induction/arm-adi-gemver-syr2k/whole/arm/adi/original/worker",
+            "whole"
+          ],
+          "sha256": "f222a8f05838135333d4ba9496ea27068686c821f24ee062c8394b3c8a3d47f7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/adi/strict-complete",
+            "whole"
+          ],
+          "sha256": "72052cfdaddc724a063a6125201e10b1203bcf0bfa60137eb767f562e8b3b839",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemver": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/selected-gram-row-constraints/arm-optimization/whole/arm/gemver/original/worker",
+            "whole"
+          ],
+          "sha256": "1f1f2ea6642b38868a4cba3b814bd7f55790fbd86946239894c91ff239b0ae71",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/standalone-transpose-row-induction/arm-adi-gemver-syr2k/whole/arm/gemver/original/worker",
+            "whole"
+          ],
+          "sha256": "80ee78638ce10426e687387fd685078a9703b55a90a61e0e175ae5ac16726ba5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemver/strict-complete",
+            "whole"
+          ],
+          "sha256": "5f2c820e28f07a5612c5d3a66ee8ece0ec9beeadd4cfe339064f1f2d89198b56",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "664e1174e3e38588946e4df3d2f18ed4b89883958d4b8aa7d137978dc5eb2fbe",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syr2k": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/selected-gram-row-constraints/arm-optimization/whole/arm/syr2k/original/worker",
+            "whole"
+          ],
+          "sha256": "a1076a94c06e62648834aadaf4b35ba76d795d9077d39ef8da0a3904d486d5e4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/standalone-transpose-row-induction/arm-adi-gemver-syr2k/whole/arm/syr2k/original/worker",
+            "whole"
+          ],
+          "sha256": "6050b9b0cc284e8136f043d7c4cfb689a98f5fb034db1bb6a34e86d37d5eca44",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syr2k/strict-complete",
+            "whole"
+          ],
+          "sha256": "a9e6cfbc784304d5adbdf6be6219d6c9db0f965303d2f4a094b843347e0ebdf4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "168d803373b17d720ed0d0a54ec18d1cee2ca835e47e8e2de8363c2bb6f3adc3",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "adi": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/selected-gram-row-constraints/entry/adi/original/worker",
+            "sample"
+          ],
+          "sha256": "04a9c0993f5dc3e9770c7c80690eb8733ed3c2e6f1e5c828478a47de9d04056f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/standalone-transpose-row-induction/entry/adi/original/worker",
+            "sample"
+          ],
+          "sha256": "8847c062bad53218d267c1f067e8f1272fff6d2eabe8d6bbed391b22d6a2b644",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/adi",
+            "1"
+          ],
+          "sha256": "2cb99d1df6fc1a5875490651e63fc5eec8ff33b7a3acc3d6ebd90bdcd31dd004",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemver": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/selected-gram-row-constraints/entry/gemver/original/worker",
+            "sample"
+          ],
+          "sha256": "2ca1b820260fd3994bade6f5d19e0788ceddb10163245b25f591cacbce1a882d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/standalone-transpose-row-induction/entry/gemver/original/worker",
+            "sample"
+          ],
+          "sha256": "06307d48566c5c848138cd022ad321ba602b8031c3bf125d08f685fecea05f3b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gemver",
+            "1"
+          ],
+          "sha256": "37ff7d7b8f8e5b20a469e7f80483b6c7296f80a2e4e59e53a01868a598c582e7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "664e1174e3e38588946e4df3d2f18ed4b89883958d4b8aa7d137978dc5eb2fbe",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syr2k": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/selected-gram-row-constraints/entry/syr2k/original/worker",
+            "sample"
+          ],
+          "sha256": "901db42dbe4bd0a05bb5c1c19d6c1966f5405cf3d1f1f640c32e68240698a5d2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/standalone-transpose-row-induction/entry/syr2k/original/worker",
+            "sample"
+          ],
+          "sha256": "fcf2b07d82639d2fa911a1fb3976ac5e834fc7b343b6c2447dc9338acdde1441",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/syr2k",
+            "1"
+          ],
+          "sha256": "acd1ecf30e61385124159b208405d27c3e4bcab42a094f9b7963d65ec0c71a87",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "168d803373b17d720ed0d0a54ec18d1cee2ca835e47e8e2de8363c2bb6f3adc3",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {}
+  },
+  "stages": {
+    "optimization-whole": {
+      "scope": [
+        "adi",
+        "gemver",
+        "syr2k"
+      ],
+      "population": [
+        "adi",
+        "gemver",
+        "syr2k"
+      ],
+      "group": "optimization",
+      "lane": "whole",
+      "seed": 14861433731968078465,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ACB",
+          "cases": [
+            "syr2k",
+            "gemver",
+            "adi"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CBA",
+          "cases": [
+            "gemver",
+            "adi",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": [
+            "gemver",
+            "adi",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CAB",
+          "cases": [
+            "adi",
+            "syr2k",
+            "gemver"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "syr2k",
+            "adi",
+            "gemver"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ABC",
+          "cases": [
+            "syr2k",
+            "adi",
+            "gemver"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ACB",
+          "cases": [
+            "syr2k",
+            "adi",
+            "gemver"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ABC",
+          "cases": [
+            "syr2k",
+            "gemver",
+            "adi"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "BCA",
+          "cases": [
+            "gemver",
+            "syr2k",
+            "adi"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BAC",
+          "cases": [
+            "gemver",
+            "adi",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CBA",
+          "cases": [
+            "adi",
+            "gemver",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "CAB",
+          "cases": [
+            "adi",
+            "syr2k",
+            "gemver"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CBA",
+          "cases": [
+            "syr2k",
+            "gemver",
+            "adi"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "ACB",
+          "cases": [
+            "adi",
+            "syr2k",
+            "gemver"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BAC",
+          "cases": [
+            "syr2k",
+            "adi",
+            "gemver"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BCA",
+          "cases": [
+            "gemver",
+            "adi",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CAB",
+          "cases": [
+            "gemver",
+            "syr2k",
+            "adi"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ABC",
+          "cases": [
+            "syr2k",
+            "adi",
+            "gemver"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ACB",
+          "cases": [
+            "gemver",
+            "syr2k",
+            "adi"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BCA",
+          "cases": [
+            "adi",
+            "gemver",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BAC",
+          "cases": [
+            "gemver",
+            "adi",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CAB",
+          "cases": [
+            "adi",
+            "gemver",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "ABC",
+          "cases": [
+            "adi",
+            "gemver",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CBA",
+          "cases": [
+            "gemver",
+            "syr2k",
+            "adi"
+          ]
+        }
+      ]
+    },
+    "optimization-entry": {
+      "scope": [
+        "adi",
+        "gemver",
+        "syr2k"
+      ],
+      "population": [
+        "adi",
+        "gemver",
+        "syr2k"
+      ],
+      "group": "optimization",
+      "lane": "entry",
+      "seed": 7723790531121459551,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ABC",
+          "cases": [
+            "adi",
+            "gemver",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CAB",
+          "cases": [
+            "gemver",
+            "adi",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ACB",
+          "cases": [
+            "syr2k",
+            "adi",
+            "gemver"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BCA",
+          "cases": [
+            "syr2k",
+            "gemver",
+            "adi"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "adi",
+            "gemver",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CBA",
+          "cases": [
+            "adi",
+            "syr2k",
+            "gemver"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CBA",
+          "cases": [
+            "gemver",
+            "adi",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ACB",
+          "cases": [
+            "syr2k",
+            "adi",
+            "gemver"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "BCA",
+          "cases": [
+            "adi",
+            "gemver",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BAC",
+          "cases": [
+            "adi",
+            "gemver",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CAB",
+          "cases": [
+            "adi",
+            "gemver",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ABC",
+          "cases": [
+            "gemver",
+            "syr2k",
+            "adi"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "BCA",
+          "cases": [
+            "adi",
+            "syr2k",
+            "gemver"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CBA",
+          "cases": [
+            "gemver",
+            "syr2k",
+            "adi"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CAB",
+          "cases": [
+            "syr2k",
+            "adi",
+            "gemver"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ABC",
+          "cases": [
+            "adi",
+            "syr2k",
+            "gemver"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BAC",
+          "cases": [
+            "gemver",
+            "adi",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ACB",
+          "cases": [
+            "syr2k",
+            "adi",
+            "gemver"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ACB",
+          "cases": [
+            "adi",
+            "syr2k",
+            "gemver"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CBA",
+          "cases": [
+            "gemver",
+            "adi",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BCA",
+          "cases": [
+            "syr2k",
+            "adi",
+            "gemver"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ABC",
+          "cases": [
+            "syr2k",
+            "gemver",
+            "adi"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CAB",
+          "cases": [
+            "gemver",
+            "adi",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "gemver",
+            "syr2k",
+            "adi"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "integration": {
+    "optimization-whole": {
+      "fdtd-2d": "win",
+      "syrk": "win",
+      "floyd-warshall": "win",
+      "jacobi-2d": "win",
+      "syr2k": "win",
+      "trisolv": "win",
+      "symm": "win",
+      "gemver": "gap",
+      "heat-3d": "win",
+      "trmm": "win",
+      "ludcmp": "win",
+      "lu": "win",
+      "jacobi-1d": "gap",
+      "gesummv": "win",
+      "adi": "gap"
+    },
+    "optimization-entry": {
+      "jacobi-2d": "win",
+      "trmm": "win",
+      "floyd-warshall": "win",
+      "jacobi-1d": "win",
+      "trisolv": "win",
+      "symm": "win",
+      "gemver": "win",
+      "adi": "gap",
+      "syr2k": "win",
+      "lu": "win",
+      "fdtd-2d": "win",
+      "heat-3d": "win",
+      "syrk": "win",
+      "ludcmp": "gap",
+      "gesummv": "win"
+    }
+  },
+  "integration-repeat": {
+    "optimization-whole": {
+      "trmm": "win",
+      "adi": "gap",
+      "floyd-warshall": "win",
+      "trisolv": "win",
+      "ludcmp": "win",
+      "lu": "win",
+      "jacobi-1d": "gap",
+      "syrk": "win",
+      "jacobi-2d": "tie",
+      "fdtd-2d": "win",
+      "heat-3d": "win",
+      "gesummv": "win",
+      "symm": "win",
+      "syr2k": "win",
+      "gemver": "gap"
+    },
+    "optimization-entry": {
+      "gemver": "win",
+      "ludcmp": "win",
+      "trisolv": "win",
+      "lu": "win",
+      "syr2k": "win",
+      "heat-3d": "win",
+      "trmm": "win",
+      "jacobi-2d": "win",
+      "fdtd-2d": "win",
+      "symm": "win",
+      "jacobi-1d": "win",
+      "adi": "gap",
+      "gesummv": "win",
+      "syrk": "win",
+      "floyd-warshall": "win"
+    }
+  }
+}

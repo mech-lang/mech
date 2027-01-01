@@ -1,0 +1,397 @@
+{
+  "schema": "mech.polybench.scoped-scalar-claims-focused.v1",
+  "created_at": "2026-11-29T09:00:29.037728+00:00",
+  "compiler_fingerprint": "1e3340f4498a00cb6b3ca329ea624acf95968de70e9f4e236bab956d4b266151",
+  "qualification_status": "Focused163 passed;broad/all30/features/native bytes/counters/actual allocations and any performance selection remain pending. Not promoted.",
+  "focused": {
+    "compiler_fingerprint": "1e3340f4498a00cb6b3ca329ea624acf95968de70e9f4e236bab956d4b266151",
+    "checks": [
+      {
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "-p",
+          "mech-core",
+          "--no-default-features",
+          "--features",
+          "baselib,compiler,serde",
+          "--lib",
+          "--",
+          "snapshot::validation",
+          "memory_runtime::budget",
+          "--test-threads=1",
+          "--nocapture"
+        ],
+        "compiler_fingerprint": "1e3340f4498a00cb6b3ca329ea624acf95968de70e9f4e236bab956d4b266151",
+        "exit_code": 0,
+        "source_unchanged": true,
+        "wall_seconds": 18.461145791690797,
+        "passed_tests": [
+          107
+        ],
+        "complete": true
+      },
+      {
+        "name": "gpu-focused.log",
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--lib",
+          "--",
+          "scalar_constant_owners",
+          "dead_constant_owners",
+          "immutable_retirement",
+          "values::",
+          "native_runtime_consolidation_preserves_the_charged_layout_envelope",
+          "--test-threads=1",
+          "--nocapture"
+        ],
+        "exit_code": 0,
+        "source_unchanged": true,
+        "wall_seconds": 767.7545011672191,
+        "passed_tests": [
+          56
+        ]
+      }
+    ],
+    "exit_code": 0,
+    "source_unchanged": true,
+    "tests": 163,
+    "complete": true
+  },
+  "source_audit": {
+    "compiler_fingerprint": "1e3340f4498a00cb6b3ca329ea624acf95968de70e9f4e236bab956d4b266151",
+    "source_proof": "Root Immutable constants;every semantic read role independently checked against scalar destination/output and exact admitted library route. Core claim witness binds immutable source identities. Unknown canonical,structural,collection/effect roles decline.",
+    "runtime_paths": {
+      "scalar_copy_primitive_branch": "Words only;maintained direct shared scalar emission.",
+      "supported_library": "BufferFrame,NumericComposite,Unsigned/ScalarMatrixElement,Unsigned/ScalarMatrixReplace,UnsignedBuffer reconstruct scalar arguments from native words on both selected and ordinary/cold paths.",
+      "managed_read_queries": "current_retained_bytes only on outputs or nonnative selected collection owners;these readers are excluded by the scalar proof.",
+      "retirement": "prepare/retirement::each_range excludes all scalar slots;root constants have no lexical retirement.",
+      "output": "Native scalar result reconstructed from raw word;program outputs must have native scalar type. No constant canonical handle needed."
+    },
+    "storage_proof": "NativeValueArena declaration/constructor/read/write/drop remain exact Option<Value> foundation. Only private scalar settlement method added,preserving source schema/key/work/generation and leaving canonical slot empty. Claims persist in Prepared through all dependent execution.",
+    "source_control": {
+      "ordinary_value_arena_diff_added_lines": 41,
+      "ordinary_value_arena_diff_removed_lines": 0,
+      "core_planned_allocation_unchanged": true,
+      "native_typed_storage_unchanged": true,
+      "execution_state_unchanged": true
+    },
+    "physical_proof": "Original216B canonical claim metadata funds optional24B bank Box+initial4*48B tokens=216. Growth old/new allocations plus24B checked<= successful_claim_count*216 before reserve. Full original byte/node bill retained. Extra Prepared pointer is fixed host state,not a per-value arena tag. No bank if no successful claims. Unsupported layouts decline before claim.",
+    "limitations": "Proof is a source audit,not latency evidence. Slot-private retained-bytes observation intentionally absent for proved constants;whole-account resource obligations/generation/source bills retained. Qualification must prove real outputs/failures/counters and actual allocation event replay before timing.",
+    "performance_observations": 0
+  },
+  "source_sha256": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "ae368fb8b68593cf325ce512701b36d5f8837175c5404e3458f476e810e92972",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "b1b7cb54bb6cd343dfa9a156d685af42ce243aeaad50304ea770df467d9a7bc2",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "b6f416b381ccc6658bb962bd3d95c883388a9c77aa05f8edaa38922b2b8fe0bd",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+    "src/core/src/memory_runtime/budget.rs": "9e1ff97d1eb3d59a25ed5e7b3673c0b93b0fa59ea8bc2c9a69145c48dfabfc8e",
+    "src/core/src/memory_runtime/mod.rs": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+    "src/core/src/snapshot/mod.rs": "b57cc32617707ba0119ff256374681027aaefb80103313ee6eb07290c53cb613",
+    "src/core/src/snapshot/validation.rs": "70e92068daf1567dfe2e54147de2933e5daf4a67ebc3ebaa1ff23fa0b06e5778",
+    "src/core/src/snapshot/scalar_claims.rs": "f65a230077026bf78fce39502eca175e527aafd6bc273fc5a51443fbba3c4dd0",
+    "src/core/src/snapshot/scalar_claims_tests.rs": "3d56d670b9bef57be876e56826801c73de4d64a12124861c28c2681c2c2d86c2",
+    "hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs": "251ef771d0a166013a7ba0c51dc94f48ccb30bd6b10c4d74c4c589398ac1e4a8",
+    "hosts/gpu/src/native_artifact/program/prepare/mod.rs": "a6d38ed84c14c6f0b22aae977b8921ceac4808727689cfec705349e1de45151b",
+    "hosts/gpu/src/native_artifact/program/image/wire/mod.rs": "36d134b5d8c07f8a44f47e1a7901da5f13f1523ce7233bdb5cb79fc663ec316b",
+    "hosts/gpu/src/native_artifact/values/mod.rs": "297efb9efd51d1a4ed50730e3ba8bbbc8a9743a6537420f0a9ef53a8727dffa3",
+    "hosts/gpu/src/native_artifact/program/runtime/session/mod.rs": "fa09e190b4387a68b9724d9dc71cf31f316813346e603696f1d2c1fbd30757ac",
+    "hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs": "018f82f2706f2879ce89ff934db6c2743b9b8ff625e813f94c6efdd4aeb7b0ee",
+    "hosts/gpu/src/native_artifact/program/runtime/mod.rs": "73151fd6c253f65dcfb4ee14393a222d98d1124dd0bee9e8fadae893fc232b02",
+    "src/engine/src/resident/numeric/mod.rs": "c2069d4d39246fe9161c77c7395eedb7b9df747be70187a8837ebbb218018e62",
+    "hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs": "8e3d7a6b00ef2d1f7b061551954b1b45c87a58b3bfdae5a318a1d49eaae5ad1f"
+  },
+  "archives": {
+    "attempt-1/core-result.json": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/core-result.json.gz",
+      "sha256": "d7851de075c21bb238c746f5ddca00572ee4f98ad080a4983b90d5978827f135",
+      "compressed_sha256": "87a21ea6c1699edc0dd64861749aa0e9f1013e20e1834b494d35614d9ec567d1"
+    },
+    "attempt-1/core.log": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/core.log.gz",
+      "sha256": "f12f6d5ede72ef9ae9fee6703c826fbcb47dbed24491f42dabf7a0ba9ed64cdb",
+      "compressed_sha256": "a3e59158335788ff1126467c4ab32430e36a9da4417690feb25d203edbc57d85"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/codegen/options.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/codegen/options.rs.gz",
+      "sha256": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
+      "compressed_sha256": "6c1adfa08379ee534fd94a386049cab18115a4df3d26bcabca7ff68bd8f98ac8"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/mod.rs.gz",
+      "sha256": "ae368fb8b68593cf325ce512701b36d5f8837175c5404e3458f476e810e92972",
+      "compressed_sha256": "bff37103a8d1fbeaa63565ea73eb090ed831da65ab1de78eb1b6f7efdd0aed5b"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs.gz",
+      "sha256": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+      "compressed_sha256": "63b59090a0bdfd3f186f3a20ad69877d3d73651c786a98499349a39cc27ffebf"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs.gz",
+      "sha256": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+      "compressed_sha256": "390c3baee9c6bde2c43d9dba844edd18cafde6be3ce3df6892530f85fa129e47"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs.gz",
+      "sha256": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+      "compressed_sha256": "4fd64f1aa6c101f1d1a7b0728a7317b99cef0e708de2e8cdf24aa1e7ed0ec1ef"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs.gz",
+      "sha256": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+      "compressed_sha256": "000f6c27844c10008f2a01342b636316d711f40bb33a4b55ae21e12334e25502"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "b6f416b381ccc6658bb962bd3d95c883388a9c77aa05f8edaa38922b2b8fe0bd",
+      "compressed_sha256": "0d29ab2d8746f0deca97c31898846c8acd0bf4583dd219b93b5cceae67fe1d00"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs.gz",
+      "sha256": "36d134b5d8c07f8a44f47e1a7901da5f13f1523ce7233bdb5cb79fc663ec316b",
+      "compressed_sha256": "521f874d772a7bf85b65c3b5792178ec251bafbaa093860876382ea32cd5fb74"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs.gz",
+      "sha256": "251ef771d0a166013a7ba0c51dc94f48ccb30bd6b10c4d74c4c589398ac1e4a8",
+      "compressed_sha256": "cfeb89f996bb518c757d78b35d2dbc11569f48706ab79abad6174604888a3c35"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/prepare/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/prepare/mod.rs.gz",
+      "sha256": "a6d38ed84c14c6f0b22aae977b8921ceac4808727689cfec705349e1de45151b",
+      "compressed_sha256": "15e716e06536ff7878e0190ed377efe5ec6611671279587e256f9a71111ed85f"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs.gz",
+      "sha256": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+      "compressed_sha256": "9aed8a7c5fff3c0c63d787384b92317a24a6c50937ce5b5bf8cb7c1c284d84fb"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs.gz",
+      "sha256": "b1b7cb54bb6cd343dfa9a156d685af42ce243aeaad50304ea770df467d9a7bc2",
+      "compressed_sha256": "b7ba2e7ea3b2cf82fb979cb45e96738e6d8e6f21c9ff94fb153dbce8484ad37a"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs.gz",
+      "sha256": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+      "compressed_sha256": "054775687e3f220aaa448075482f512cd900a051ec5fa4771612359bfbdd9d63"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/mod.rs.gz",
+      "sha256": "73151fd6c253f65dcfb4ee14393a222d98d1124dd0bee9e8fadae893fc232b02",
+      "compressed_sha256": "d2c2714b9b8ca0396068e31848a8e40cfb0f2ab7ca11f49a1f3e45b71f1ee130"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs.gz",
+      "sha256": "8e3d7a6b00ef2d1f7b061551954b1b45c87a58b3bfdae5a318a1d49eaae5ad1f",
+      "compressed_sha256": "21c2827638a67192a448c08c42430e50d35f44f99a3ad2be4f14473e7c715a96"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/session/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/session/mod.rs.gz",
+      "sha256": "fa09e190b4387a68b9724d9dc71cf31f316813346e603696f1d2c1fbd30757ac",
+      "compressed_sha256": "81bb4aa89143255f6c0ed301916d98383189088da78a77c90409e32c8bd47682"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs.gz",
+      "sha256": "018f82f2706f2879ce89ff934db6c2743b9b8ff625e813f94c6efdd4aeb7b0ee",
+      "compressed_sha256": "014368cf6dd543b44acbe3b3b01775953e859c625e007f1da6fa66750fe67250"
+    },
+    "attempt-1/source/hosts/gpu/src/native_artifact/values/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/hosts/gpu/src/native_artifact/values/mod.rs.gz",
+      "sha256": "297efb9efd51d1a4ed50730e3ba8bbbc8a9743a6537420f0a9ef53a8727dffa3",
+      "compressed_sha256": "fb6d576f763e58b82447193426b46e8a14f3e126949b68e76f2d80a91ed27324"
+    },
+    "attempt-1/source/src/core/src/memory_runtime/budget.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/src/core/src/memory_runtime/budget.rs.gz",
+      "sha256": "9e1ff97d1eb3d59a25ed5e7b3673c0b93b0fa59ea8bc2c9a69145c48dfabfc8e",
+      "compressed_sha256": "834c1eaea53d757ebbebf209e9120e94a4d79abcf7a45dd388dbfc5278d3fa67"
+    },
+    "attempt-1/source/src/core/src/memory_runtime/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/src/core/src/memory_runtime/mod.rs.gz",
+      "sha256": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+      "compressed_sha256": "864e399835db2b430416409df9c3ebad998554f8d195ff3450e27ea7e9605d4b"
+    },
+    "attempt-1/source/src/core/src/snapshot/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/src/core/src/snapshot/mod.rs.gz",
+      "sha256": "b57cc32617707ba0119ff256374681027aaefb80103313ee6eb07290c53cb613",
+      "compressed_sha256": "2d72bc32e7466ee1c797a29d6e853da8d440b9b85c322a2c6dfb6290b60d7a0d"
+    },
+    "attempt-1/source/src/core/src/snapshot/scalar_claims.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/src/core/src/snapshot/scalar_claims.rs.gz",
+      "sha256": "f65a230077026bf78fce39502eca175e527aafd6bc273fc5a51443fbba3c4dd0",
+      "compressed_sha256": "a7a80ca9667e32eee31c4a19a927893cbdc5a5acabd45bda5a049e2a60891c2e"
+    },
+    "attempt-1/source/src/core/src/snapshot/scalar_claims_tests.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/src/core/src/snapshot/scalar_claims_tests.rs.gz",
+      "sha256": "3d56d670b9bef57be876e56826801c73de4d64a12124861c28c2681c2c2d86c2",
+      "compressed_sha256": "cb593777718b449cb9762e9abc7ffad2ee43104421d38d7b4ec557734b1f49f0"
+    },
+    "attempt-1/source/src/core/src/snapshot/validation.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/src/core/src/snapshot/validation.rs.gz",
+      "sha256": "70e92068daf1567dfe2e54147de2933e5daf4a67ebc3ebaa1ff23fa0b06e5778",
+      "compressed_sha256": "92d6ba94da4314a71f9bf5b5394ec37460149beb21bcbb06d80ec437237b018d"
+    },
+    "attempt-1/source/src/engine/src/resident/numeric/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/attempt-1/source/src/engine/src/resident/numeric/mod.rs.gz",
+      "sha256": "c2069d4d39246fe9161c77c7395eedb7b9df747be70187a8837ebbb218018e62",
+      "compressed_sha256": "d1bf3fffdec95ab14515bab4cfae0024035bed5bf348368faf14ed13741a7801"
+    },
+    "gpu-attempt-1/focused-result.json": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/focused-result.json.gz",
+      "sha256": "4a7ca5ee55757a8630a11baab7e4d1100b99128838421cdee0d84420a5dce3c8",
+      "compressed_sha256": "66d1ea5c1f19d4ca579acc206f4058b174ed87af96363a614e71bb688ea57bb0"
+    },
+    "gpu-attempt-1/gpu.log": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/gpu.log.gz",
+      "sha256": "b475794754c64c09a04cfb64715757e719fbfef30347035bf08f7abfdc50f6b2",
+      "compressed_sha256": "40be640e5cb5b9ad2e21739767c7d62156e8ed871a7746812a4081a9b733db8f"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/codegen/options.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/codegen/options.rs.gz",
+      "sha256": "70f6f73fdebf987efbb51f74406fb4244eca2d1bc70b498ca965d7f5b7eea447",
+      "compressed_sha256": "6c1adfa08379ee534fd94a386049cab18115a4df3d26bcabca7ff68bd8f98ac8"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/mod.rs.gz",
+      "sha256": "ae368fb8b68593cf325ce512701b36d5f8837175c5404e3458f476e810e92972",
+      "compressed_sha256": "bff37103a8d1fbeaa63565ea73eb090ed831da65ab1de78eb1b6f7efdd0aed5b"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs.gz",
+      "sha256": "3d8d203e34de86957525fc26057c1bf7bad55eaf126e23b3f354811f9f75e953",
+      "compressed_sha256": "63b59090a0bdfd3f186f3a20ad69877d3d73651c786a98499349a39cc27ffebf"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs.gz",
+      "sha256": "565c5beb398ac3dbc19c56b35897873d41aaf31b0d5939cb279d7ab2ace3ae1c",
+      "compressed_sha256": "390c3baee9c6bde2c43d9dba844edd18cafde6be3ce3df6892530f85fa129e47"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs.gz",
+      "sha256": "ccc792209117ccc0ea4843bbf9930085c043a83ef566b50293b2be2e7e4742bf",
+      "compressed_sha256": "4fd64f1aa6c101f1d1a7b0728a7317b99cef0e708de2e8cdf24aa1e7ed0ec1ef"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs.gz",
+      "sha256": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+      "compressed_sha256": "000f6c27844c10008f2a01342b636316d711f40bb33a4b55ae21e12334e25502"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "b6f416b381ccc6658bb962bd3d95c883388a9c77aa05f8edaa38922b2b8fe0bd",
+      "compressed_sha256": "0d29ab2d8746f0deca97c31898846c8acd0bf4583dd219b93b5cceae67fe1d00"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/image/wire/mod.rs.gz",
+      "sha256": "36d134b5d8c07f8a44f47e1a7901da5f13f1523ce7233bdb5cb79fc663ec316b",
+      "compressed_sha256": "521f874d772a7bf85b65c3b5792178ec251bafbaa093860876382ea32cd5fb74"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/prepare/constant_owners.rs.gz",
+      "sha256": "251ef771d0a166013a7ba0c51dc94f48ccb30bd6b10c4d74c4c589398ac1e4a8",
+      "compressed_sha256": "cfeb89f996bb518c757d78b35d2dbc11569f48706ab79abad6174604888a3c35"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/prepare/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/prepare/mod.rs.gz",
+      "sha256": "a6d38ed84c14c6f0b22aae977b8921ceac4808727689cfec705349e1de45151b",
+      "compressed_sha256": "15e716e06536ff7878e0190ed377efe5ec6611671279587e256f9a71111ed85f"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs.gz",
+      "sha256": "fcfcd2a0ddb6e3e415550dce3e0f04c273163bc07f43380c7d74a45833a2022f",
+      "compressed_sha256": "9aed8a7c5fff3c0c63d787384b92317a24a6c50937ce5b5bf8cb7c1c284d84fb"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs.gz",
+      "sha256": "b1b7cb54bb6cd343dfa9a156d685af42ce243aeaad50304ea770df467d9a7bc2",
+      "compressed_sha256": "b7ba2e7ea3b2cf82fb979cb45e96738e6d8e6f21c9ff94fb153dbce8484ad37a"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs.gz",
+      "sha256": "2cca365d2c9b2d03fe8eb55204ac0dff544bbb7ffd3d52ec53d0821cadb52d5a",
+      "compressed_sha256": "054775687e3f220aaa448075482f512cd900a051ec5fa4771612359bfbdd9d63"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/mod.rs.gz",
+      "sha256": "73151fd6c253f65dcfb4ee14393a222d98d1124dd0bee9e8fadae893fc232b02",
+      "compressed_sha256": "d2c2714b9b8ca0396068e31848a8e40cfb0f2ab7ca11f49a1f3e45b71f1ee130"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/session/constant_claims.rs.gz",
+      "sha256": "8e3d7a6b00ef2d1f7b061551954b1b45c87a58b3bfdae5a318a1d49eaae5ad1f",
+      "compressed_sha256": "21c2827638a67192a448c08c42430e50d35f44f99a3ad2be4f14473e7c715a96"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/session/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/session/mod.rs.gz",
+      "sha256": "fa09e190b4387a68b9724d9dc71cf31f316813346e603696f1d2c1fbd30757ac",
+      "compressed_sha256": "81bb4aa89143255f6c0ed301916d98383189088da78a77c90409e32c8bd47682"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/program/runtime/session/scalar_constant_owners.rs.gz",
+      "sha256": "018f82f2706f2879ce89ff934db6c2743b9b8ff625e813f94c6efdd4aeb7b0ee",
+      "compressed_sha256": "014368cf6dd543b44acbe3b3b01775953e859c625e007f1da6fa66750fe67250"
+    },
+    "gpu-attempt-1/source/hosts/gpu/src/native_artifact/values/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/hosts/gpu/src/native_artifact/values/mod.rs.gz",
+      "sha256": "297efb9efd51d1a4ed50730e3ba8bbbc8a9743a6537420f0a9ef53a8727dffa3",
+      "compressed_sha256": "fb6d576f763e58b82447193426b46e8a14f3e126949b68e76f2d80a91ed27324"
+    },
+    "gpu-attempt-1/source/src/core/src/memory_runtime/budget.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/src/core/src/memory_runtime/budget.rs.gz",
+      "sha256": "9e1ff97d1eb3d59a25ed5e7b3673c0b93b0fa59ea8bc2c9a69145c48dfabfc8e",
+      "compressed_sha256": "834c1eaea53d757ebbebf209e9120e94a4d79abcf7a45dd388dbfc5278d3fa67"
+    },
+    "gpu-attempt-1/source/src/core/src/memory_runtime/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/src/core/src/memory_runtime/mod.rs.gz",
+      "sha256": "f832791976a8fd4f80bf03b2eddde648b5c0dd68b8138d9f70204584a3af7f82",
+      "compressed_sha256": "864e399835db2b430416409df9c3ebad998554f8d195ff3450e27ea7e9605d4b"
+    },
+    "gpu-attempt-1/source/src/core/src/snapshot/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/src/core/src/snapshot/mod.rs.gz",
+      "sha256": "b57cc32617707ba0119ff256374681027aaefb80103313ee6eb07290c53cb613",
+      "compressed_sha256": "2d72bc32e7466ee1c797a29d6e853da8d440b9b85c322a2c6dfb6290b60d7a0d"
+    },
+    "gpu-attempt-1/source/src/core/src/snapshot/scalar_claims.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/src/core/src/snapshot/scalar_claims.rs.gz",
+      "sha256": "f65a230077026bf78fce39502eca175e527aafd6bc273fc5a51443fbba3c4dd0",
+      "compressed_sha256": "a7a80ca9667e32eee31c4a19a927893cbdc5a5acabd45bda5a049e2a60891c2e"
+    },
+    "gpu-attempt-1/source/src/core/src/snapshot/scalar_claims_tests.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/src/core/src/snapshot/scalar_claims_tests.rs.gz",
+      "sha256": "3d56d670b9bef57be876e56826801c73de4d64a12124861c28c2681c2c2d86c2",
+      "compressed_sha256": "cb593777718b449cb9762e9abc7ffad2ee43104421d38d7b4ec557734b1f49f0"
+    },
+    "gpu-attempt-1/source/src/core/src/snapshot/validation.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/src/core/src/snapshot/validation.rs.gz",
+      "sha256": "70e92068daf1567dfe2e54147de2933e5daf4a67ebc3ebaa1ff23fa0b06e5778",
+      "compressed_sha256": "92d6ba94da4314a71f9bf5b5394ec37460149beb21bcbb06d80ec437237b018d"
+    },
+    "gpu-attempt-1/source/src/engine/src/resident/numeric/mod.rs": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/gpu-attempt-1/source/src/engine/src/resident/numeric/mod.rs.gz",
+      "sha256": "c2069d4d39246fe9161c77c7395eedb7b9df747be70187a8837ebbb218018e62",
+      "compressed_sha256": "d1bf3fffdec95ab14515bab4cfae0024035bed5bf348368faf14ed13741a7801"
+    },
+    "source-consumer-audit.json": {
+      "path": "qualification/round-65-scoped-scalar-claims/development/focused/source-consumer-audit.json.gz",
+      "sha256": "98b8014c0fbc47757c6082222441772a7e01ef32b383b8771e6bf7c7466e0106",
+      "compressed_sha256": "bb46071b82c9e265d995dfe276f6d659a21ce8dd9685361ed32c36074ecf5a97"
+    }
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

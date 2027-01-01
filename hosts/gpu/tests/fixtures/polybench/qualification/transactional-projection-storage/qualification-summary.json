@@ -1,0 +1,68 @@
+{
+  "scope": "original+decoded, all 30; physical and numerical checks, zero timing observations",
+  "calls_timed": 0,
+  "source_bitwise_agreement": 30,
+  "changed_optimization_cases": [
+    "gramschmidt"
+  ],
+  "baseline": {
+    "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/all-previous/qualification.json",
+    "sha256": "508dfade538ff73e8d90d22aafbb3fab90f5824aa37a1688c125a371d48be957"
+  },
+  "candidate": {
+    "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/all-candidate/qualification.json",
+    "sha256": "a5ea1f35cfd1f3e52438aaa26e71fa4e755cfedff122bcf82ee0af36c46a316a"
+  },
+  "plans": {
+    "screen": {
+      "whole": {
+        "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/whole-screen/plan.json",
+        "sha256": "cc74d0bef8d5d5dbb66b60159fc835e6c7407c4659ec5720ea1ac946a9421379"
+      },
+      "prepared": {
+        "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/prepared-screen-frozen.json",
+        "sha256": "b542bda19ba62158c7fe12eb20d02a430a0208f1d8f900b5ba8239787f7592ce"
+      }
+    },
+    "confirm": {
+      "whole": {
+        "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/whole-confirm/plan.json",
+        "sha256": "c7bbcf9fb93cbea862cf9e84a435b7e4489e9975f94f896def1d29dd9ba9e5bb"
+      },
+      "prepared": {
+        "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/prepared-confirm-frozen.json",
+        "sha256": "66936b3666d9d53a425fa5bd3f81d82e121ce05002bbe3d1bb49194f652f59a5"
+      }
+    }
+  },
+  "guard_witness": {
+    "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/arithmetic-rollback/receipt.json",
+    "sha256": "28a7b97c56c929ec53793b60e992256ebd1b9004d5a22ace02e23559fb21da51"
+  },
+  "qualification": {
+    "bank_previous": {
+      "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/bank-previous/evidence.json",
+      "sha256": "77344c60833556af6013a5b0a2a7d82b722a184b2b97a472864236fe9294df67"
+    },
+    "bank_candidate": {
+      "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/bank-candidate/evidence.json",
+      "sha256": "d5c1dbd295f28363350dc26da31d552055d1d395f9dfae7ab9bad9752741faea"
+    },
+    "work_previous": {
+      "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/work-previous/report.json",
+      "sha256": "7f44a8eadfeafe440b28bc62fdc309b18062e54101c822a35498624c9dd87670"
+    },
+    "work_candidate": {
+      "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/work-candidate/report.json",
+      "sha256": "d2c7091aaac05ee4b93ad445cf4106d45c3a2f75f0ac4da4d8e19c9220cc9efc"
+    },
+    "whole_previous": {
+      "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/whole-previous/qualification.json",
+      "sha256": "e6ae0326365d6fb9e235340ae95353050293d3f6bbbd499036d91fbfb941a87a"
+    },
+    "whole_candidate": {
+      "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/whole-candidate/qualification.json",
+      "sha256": "15c54aab002bed99a7f0ecba1767b9b56d614c2dac6c5461b6d33bd21c1f2638"
+    }
+  }
+}

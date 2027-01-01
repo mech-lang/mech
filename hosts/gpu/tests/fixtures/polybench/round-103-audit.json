@@ -1,0 +1,63 @@
+{
+  "complete": true,
+  "reconciled_observations": 1050,
+  "source_frozen_for_both_sets": true,
+  "selection_partition": "optimization",
+  "holdout_used_for_selection": false,
+  "compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
+  "driver_sha256": "71172a1b017550ddcf329b7e32898e64d1af876fc419854e66c59a7e51d0a5b3",
+  "accepted_index": 102,
+  "classification": "inconclusive",
+  "confirmation": {
+    "schema": "mech.polybench.matched-confirmation.v1",
+    "partition": "optimization",
+    "count": 15,
+    "samples_per_actor_case": 5,
+    "optimization_observations": 525,
+    "geomean_incumbent_over_candidate_kernel": 1.0031217795699556,
+    "case_speedups": {
+      "2mm": 1.1377551020408163,
+      "3mm": 0.8799455012314626,
+      "atax": 0.9294790343074968,
+      "bicg": 0.9817064247036441,
+      "cholesky": 1.0844715663588147,
+      "correlation": 0.8926585618697579,
+      "covariance": 0.9484878048780487,
+      "deriche": 1.023621968928408,
+      "doitgen": 1.2525316960369985,
+      "durbin": 1.1123862446645727,
+      "gemm": 1.0726336633663367,
+      "gramschmidt": 0.9672207741110509,
+      "mvt": 0.8571428571428572,
+      "nussinov": 0.9912647379972868,
+      "seidel-2d": 0.9936649341434709
+    },
+    "interval": [
+      0.9565176311211063,
+      1.0355069000627823
+    ],
+    "classification": "inconclusive",
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142071,
+      "confidence": 0.95,
+      "resampling": "Resample five whole actor blocks with replacement independently within each fixed optimization case; retain all fifteen cases with equal weight.",
+      "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+    },
+    "holdout_used": false,
+    "incumbent": {
+      "history_index": 102,
+      "label": "round-102-product-registry-layout",
+      "compiler_fingerprint": "46d2603be0bc61545a1a06ebbd7a8a689e80a5617f10b1c837125b0a35c250d0",
+      "driver_sha256": "bc8efac7ed74105bcaadb5602acb31a1f690817512bfe7d389d3fa1436f53f99"
+    },
+    "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf"
+  },
+  "archive": {
+    "path": "qualification/round-220-invocation-matrix-loan/formal-raw-observations.tar.gz",
+    "sha256": "2dc7a7830e4519137bc3935b8167d4ca0d616e33c1d52d54f1ec1b711134873a"
+  },
+  "matched_comparisons": "round-103-progress.json"
+}

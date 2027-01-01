@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 0.7011548810303313,
+        "new_ratio": 0.6264462136483859,
+        "speedup_percent": 11.925791193923342,
+        "interval95_percent": [
+          4.690746610465091,
+          19.94266212411011
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.1937572048226626,
+        "new_ratio": 1.1375735221864103,
+        "speedup_percent": 4.93890562152568,
+        "interval95_percent": [
+          1.3761345133452174,
+          15.28591072685861
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.9148817906847501,
+        "new_ratio": 0.8441733386694553,
+        "speedup_percent": 8.376058420269693,
+        "interval95_percent": [
+          4.783952566946081,
+          14.985372740618486
+        ]
+      }
+    },
+    "campaigns": [
+      "inline-terminal-pair-runtime-scoped",
+      "inline-terminal-pair-runtime-scoped-recheck"
+    ],
+    "observation_sha256": [
+      "89ba5114979a427b34868a4ca086e3854f7d948ab747c75cf9d9b0f67873ff9b",
+      "c473f822020f7c5183ebfd15a002c1fc1794dc03574f5ec1632dbc46d474c84a"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 0.6139150896841123,
+        "new_ratio": 0.685951951038334,
+        "speedup_percent": -10.501735762275842,
+        "interval95_percent": [
+          -16.246102607298607,
+          -2.054604682697647
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 0.8249394999907739,
+        "new_ratio": 0.832975680748938,
+        "speedup_percent": -0.9647557478435265,
+        "interval95_percent": [
+          -4.923692434637738,
+          6.095160382795761
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.7116479516732994,
+        "new_ratio": 0.7558976738800156,
+        "speedup_percent": -5.853930199253399,
+        "interval95_percent": [
+          -9.057513322682398,
+          0.06275175815146916
+        ]
+      }
+    },
+    "campaigns": [
+      "inline-terminal-pair-runtime-scoped",
+      "inline-terminal-pair-runtime-scoped-recheck"
+    ],
+    "observation_sha256": [
+      "743103f3303f667409e6f7ae0144f2d3d094a3f1eb7b9539e2c8e0f3c5db93a7",
+      "4686978364dbe390586e00980b0eb43873b634a1f986e19231554645ac8451bc"
+    ]
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "forwarded-projection-square-recheck",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/forwarded-projection-square/physical-work.json",
+      "sha256": "8584d0d43f49fc03a73e2232fd2f42acfeb0e6b0c86ecd78866adb7a16c9df91"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/forwarded-projection-square/replay/receipt.json",
+      "sha256": "fcc23f25ee20edb92438f1ab29c249ee8fea57b37ad83669fdc269a162a90b93"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/forwarded-projection-square/intent.md",
+      "sha256": "fa368584b24e12498a2d714d95f3506e107cbcf9f5ada81002e5f75138144978"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/forwarded-projection-square/measured.patch",
+      "sha256": "99fc0af37220d9cce44faec472752f9898e9721d1a74e0f548e03e2184e1ae6c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/forwarded-projection-square/full-scope.json",
+      "sha256": "2e7ae149840411b1181f4e5f5e0d2be295c15615c718f2f4f8a1740eb150433b"
+    }
+  ],
+  "hypothesis": "Test forwarding the next ordered column square from the first updated tile of a complete private projection. For the unchanged MINI input, 29 later column norms should no longer read the 20 residual cells just written, saving 580 matrix loads. Apply the same positive-zero seed, separate multiplication and ordered additions, keep the fold's finite check and checked replay, and preserve every projection tile width. Compare against fresh measurements of the forwarded-reflection compiler and the existing strict C control.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -6,6 +6,7 @@ use crate::native_artifact::iteration_abi::{ENTRY, Entry, NativeIterationDescrip
 use crate::native_artifact::iteration_runtime::{
     NativeIterationExecutionError, NativeIterationExecutionReport,
 };
+use crate::native_artifact::program::footprint::ObjectText;
 use crate::native_artifact::{NativeCompileError, NativeCompileLimits, NativeExecutionLimits};
 use cranelift_module::{DataDescription, FuncId, Linkage, Module};
 use mech_core::ManagedMemoryBudget;
@@ -30,7 +31,7 @@ impl JitIterationArtifact {
         host_supported()?;
         let inputs = CompilationInputs::legacy();
         let mut module = codegen_backend::jit_with_inputs(codegen_backend::CONTROL_FLAGS, &inputs)?;
-        let (function, descriptor) = define(plan, &mut module, limits, &inputs)?;
+        let (function, descriptor, _) = define(plan, &mut module, limits, &inputs)?;
         module.finalize_definitions().map_err(backend)?;
         // SAFETY: the one checked definition emits the private repr(C) ABI;
         // this owner retains its module for every synchronous invocation.
@@ -118,7 +119,7 @@ pub fn emit_iteration_object_with_limits(
         codegen_backend::CONTROL_FLAGS,
         &inputs,
     )?;
-    let (_, descriptor) = define(plan, &mut module, limits, &inputs)?;
+    let (_, descriptor, text) = define(plan, &mut module, limits, &inputs)?;
     let identity =
         crate::native_artifact::iteration_identity::NativeIterationObjectIdentity::from_descriptor(
             &descriptor,
@@ -131,7 +132,9 @@ pub fn emit_iteration_object_with_limits(
     data.define(identity.bytes().to_vec().into_boxed_slice());
     data.set_align(8);
     module.define_data(id, &data).map_err(backend)?;
-    let bytes = module.finish().emit().map_err(backend)?;
+    let product = module.finish();
+    text.verify(&product)?;
+    let bytes = product.emit().map_err(backend)?;
     Ok(NativeIterationObject {
         bytes,
         descriptor,
@@ -192,8 +195,8 @@ fn define<M: Module>(
     module: &mut M,
     limits: NativeCompileLimits,
     inputs: &CompilationInputs,
-) -> Result<(FuncId, NativeIterationDescriptor), NativeCompileError> {
-    let (function, stack, code, _) = crate::native_artifact::codegen::control::define_cfg(
+) -> Result<(FuncId, NativeIterationDescriptor, ObjectText), NativeCompileError> {
+    let (function, measured, _) = crate::native_artifact::codegen::control::define_cfg(
         crate::native_artifact::codegen::control::plan::CodePlan::Scalar(plan),
         ENTRY,
         VERSION,
@@ -202,8 +205,9 @@ fn define<M: Module>(
         &crate::native_artifact::codegen::options::OptimizationOptions::default(),
         inputs,
     )?;
-    Ok((
-        function,
-        NativeIterationDescriptor::from_plan(plan, stack, code).map_err(backend)?,
-    ))
+    let usage = measured.footprint;
+    let descriptor =
+        NativeIterationDescriptor::from_plan(plan, usage.stack_bytes, usage.code_bytes)
+            .map_err(backend)?;
+    Ok((function, descriptor, measured.text))
 }

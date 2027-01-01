@@ -1,0 +1,64 @@
+{
+  "schema": "mech.polybench.product-banks-physical-stop.v1",
+  "source_commit": "89783640891900ec4d5dd4f775be3e59a60f6c22",
+  "compiler_fingerprint": "b09f38815ddaf12eaa75ffd9ff9b14e814025f2033ed118ef4ac25311d7f4ed0",
+  "driver_sha256": "a0d8f69ecb6ddf3eb2de660b0016d7f7dc0ad1bd0fd9a43425039d626fe5c092",
+  "correctness": {
+    "focused": 55,
+    "maintained": 1060,
+    "known_native_failures": {
+      "command": [
+        "/private/tmp/mech-polybench-optimization/round-184/private-product-bank-lifetimes/stage-bank-tests",
+        "--test-threads=1",
+        "--exact",
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "tested": 8,
+      "identical_inherited_failures": [
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "formerly_failing_now_pass": [],
+      "status": 101,
+      "log_sha256": "9ae28372eafdb58d5d8efcf9bf8733d04d687e0fc85f783273d7bab4e71218e3"
+    },
+    "all_30_original_decoded_and_restored": true,
+    "optimization_words_identical": 17002,
+    "fresh_control_checks": 240
+  },
+  "physical_receipt": "training-experiments/private-product-bank-lifetimes-physical.json",
+  "physical_sha256": "12457114e1bb36aa79f34db440416b8ed95594f921127eae7c441e1e7a03bcda",
+  "exact_instructions": {
+    "previous": 76996,
+    "candidate": 76994,
+    "ordinary": 75957
+  },
+  "stack_reloads": {
+    "previous": 1056,
+    "candidate": 1056
+  },
+  "predeclared_physical_target_met": false,
+  "screen_executed": false,
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "working_disposition": "The verified code and binary are retained for the next compiler experiment. Deferring two pointers saved two instructions across the complete three products. The argument-capacity spill remained on every previously affected iteration.",
+  "archive": {
+    "path": "qualification/round-184-product-bank-lifetimes/untimed-qualification.tar.gz",
+    "sha256": "ee648d957eb7d5a9a39c021d30ee7b9d63ee4664317abc71ce9c82e096b3e417",
+    "bytes": 539911,
+    "files": 163
+  }
+}

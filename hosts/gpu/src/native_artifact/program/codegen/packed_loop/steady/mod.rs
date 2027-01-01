@@ -3,8 +3,8 @@
 //! The original generated CFG executes refills, insertions and exact errors.
 use crate::native_artifact::NativeCompileLimits;
 use crate::native_artifact::codegen::options::{CompilationControls, OptimizationPass};
-use crate::native_artifact::compiler::{compiled_stack_bytes, limit};
 use crate::native_artifact::program::codegen::packed_loop::*;
+use crate::native_artifact::program::footprint::{Activation, MachineBodies};
 use cranelift_codegen::ir::{AbiParam, FuncRef, Opcode, StackSlot, StackSlotData, StackSlotKind};
 use cranelift_frontend::{FunctionBuilderContext, Switch, Variable};
 use cranelift_module::{FuncId, Linkage, Module};
@@ -26,8 +26,6 @@ pub(in crate::native_artifact::program::codegen::packed_loop) struct Definition 
     pub function: FuncId,
     pub cached_function: Option<FuncId>,
     cache_max_width: u64,
-    pub stack: u64,
-    pub code: u64,
     proof: Proof,
     continuations: Vec<usize>,
     pub extra_fixed_work: usize,
@@ -429,6 +427,7 @@ fn emit_snapshot(
 }
 
 pub(in crate::native_artifact::program::codegen::packed_loop) fn define<M: Module>(
+    bodies: &mut MachineBodies,
     controls: &CompilationControls,
     module: &mut M,
     symbol: &str,
@@ -443,6 +442,7 @@ pub(in crate::native_artifact::program::codegen::packed_loop) fn define<M: Modul
 ) -> Result<Option<Definition>, NativeCompileError> {
     if !controls.enabled(OptimizationPass::LookupSplit) {
         return define_version(
+            bodies,
             controls,
             module,
             symbol,
@@ -458,6 +458,7 @@ pub(in crate::native_artifact::program::codegen::packed_loop) fn define<M: Modul
         );
     }
     let Some(mut ordinary) = define_version(
+        bodies,
         controls,
         module,
         symbol,
@@ -476,6 +477,7 @@ pub(in crate::native_artifact::program::codegen::packed_loop) fn define<M: Modul
     };
     let index = report.steady_loops.len() - 1;
     if let Some(cached) = define_version(
+        bodies,
         controls,
         module,
         symbol,
@@ -507,11 +509,6 @@ pub(in crate::native_artifact::program::codegen::packed_loop) fn define<M: Modul
         }
         ordinary.cached_function = Some(cached.function);
         ordinary.cache_max_width = *cached_report.specialized_widths.last().unwrap();
-        ordinary.stack = ordinary.stack.max(cached.stack);
-        ordinary.code = ordinary
-            .code
-            .checked_add(cached.code)
-            .ok_or_else(|| backend("lookup function code overflow"))?;
         ordinary.extra_fixed_work = ordinary.extra_fixed_work.max(cached.extra_fixed_work);
         ordinary.source_work = ordinary.source_work.max(cached.source_work);
         let record = &mut report.steady_loops[index];
@@ -522,6 +519,7 @@ pub(in crate::native_artifact::program::codegen::packed_loop) fn define<M: Modul
 }
 
 fn define_version<M: Module>(
+    bodies: &mut MachineBodies,
     controls: &CompilationControls,
     module: &mut M,
     symbol: &str,
@@ -1150,16 +1148,10 @@ fn define_version<M: Module>(
             "steady source function contains a native helper call",
         ));
     }
-    module
-        .define_function(function, &mut context)
-        .map_err(backend)?;
-    let compiled = context
-        .compiled_code()
-        .ok_or_else(|| backend("steady function has no compiled code"))?;
-    let stack = compiled_stack_bytes(&compiled.buffer)?;
-    let bytes = u64::from(compiled.code_info().total_size);
-    limit("Steady function stack", stack, limits.max_stack_bytes)?;
-    limit("Steady function code", bytes, limits.max_code_bytes)?;
+    let usage = bodies.compile(module, function, &mut context, Activation::Ordinary)?;
+    let stack = usage.stack_bytes;
+    let bytes = usage.code_bytes;
+    usage.admit(limits, "Steady function stack", "Steady function code")?;
     report
         .steady_loops
         .push(crate::native_artifact::codegen::control::SteadyLoop {
@@ -1230,8 +1222,6 @@ fn define_version<M: Module>(
         function,
         cached_function: None,
         cache_max_width: 0,
-        stack,
-        code: bytes,
         proof,
         continuations,
         extra_fixed_work: entry_work + snapshot_work,

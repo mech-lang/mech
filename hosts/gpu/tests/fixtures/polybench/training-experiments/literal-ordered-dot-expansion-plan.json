@@ -1,0 +1,99 @@
+{
+  "schema": "mech.polybench.r155.literal-ordered-dot-expansion-prospective-plan.v1",
+  "status": "Prospective before Rust edits, builds, tests, physical qualification or latency; root pushes before implementation",
+  "base": "accepted70 compiler fingerprint ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "mechanism": "In admitted ordered map-dot Batch only, use the guarded child I64 SSA value when its actual definition is iconst. Emit original ordered dot as sequential F64 multiply then add from +0 for every literal ordinal, through existing Stream::load. Unknown, negative-as-unsigned, >32 or over-budget counts retain unmodified old loop; no dynamic-K specialization or benchmark/input-specific admission. Count zero performs no loads.",
+  "admission": "I64 Iconst <=32 and estimated emitted IR operation count <=384: each term constant plus right offset/add/load and optional splat, plus left offset/add/load, optional splat and FMUL/FADD per independent accumulator. All source range, shape, count, alias, finite-result and cold-replay checks stay unchanged. Explicit emission pass ablation is threaded through both ordinary and whole-phase map interfaces.",
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_reductions.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/batch.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/ordered_map_dots.rs",
+    "vendor/cranelift-codegen/src/ir/function.rs",
+    "vendor/cranelift-codegen/src/egraph/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_literal_dot_tests.rs"
+  ],
+  "evidence_and_limits": [
+    "Current R137 Gram-Schmidt metadata proves projection Batch constant_count=true, maximum=20; direct norm count is reloaded from a frame and is not an SSA iconst at the dot call.",
+    "R131 sampled numeric_5 span and R137 accepted70 numeric_5 span share exact SHA d1d457c01e4d9334c6af733ad2dc062831f0f8b5e583a31eb06e2d002c429271; projection scalar loop 0x1b4c..0x1b6c and vector loop 0x1ba8..0x1bcc have dynamic 20-term backedges. These loops are a subset of generated self, not its entire sampled share.",
+    "R61 two-term dynamic loop, R93 cursor induction, R148/149 short dynamic ladders, and R153 operand rematerialization are distinct and remain closed. R148 directly demonstrates egraph can retain many operands until late arithmetic, causing substantial register spills."
+  ],
+  "preimplementation_backend_issue": "The 20-term path may otherwise expose ~40 operand FP values before arithmetic; R148 demonstrated operand spill risk. The anchor mechanism is a separate compiler placement change within this candidate; test selected identities, original placement, input rewrites, removed/stale marks, branch/dominator/CSE behavior and general scalar/vector equivalence. Post-egraph and object evidence remain mandatory.",
+  "qualification": {
+    "requirements": [
+      "Exact saved before/candidate source bytes, source fingerprint and independent pass-disabled ablation.",
+      "SSA and real native original/decoded/restored tests for 0..32, just outside bounds, over-budget and dynamic fallback; scalar and packed independent outputs, signed/zero/nonunit streams, guards/canaries, IEEE/failure/caps/counters and scalar/Seidel regressions.",
+      "All 15 O function text and stack/frame census and byte binding; inspect the complete reached scalar/vector GS 20-term bodies, confirm no K backedge, strict order and no FMA, no hot FP operand spills/reloads introduced by expansion, and account for all GP spills, setup/callee-save/frame/code changes and any moved work. Exact Seidel 16392 bytes/288 stack and unaffected functions required. Neither IR anchors nor marked-op counts establish the machine schedule.",
+      "Stop before timing if the reached expanded GS bodies contain hot FP operand spill/reload, original reduction behavior changes, or the promised complete loop removal is absent; disclose any additional GP and cache/code work even when the gate passes.",
+      "If qualified, exactly one 210-observation optimization-only raw-GM selection and, only if selected, the current matched formal policy. No H diagnosis or performance choice."
+    ],
+    "selection": "At most one210-observation O15 probe,7samples per actor/case; raw equal-weight incumbent/candidate median GM>1 selects. No target/per-case veto or exclusion/retry. Selected source/driver is frozen+pushed for one independent975-observation formal72, O525 including75matchedincumbent controls and H450report-only. Promotion only unchangedv5 O paired-block lower95%>1, seed142071/10000resamples/five Williams blocks; H never chooses/vetoes/rollsback/retries.",
+    "focused": "Literal admission/decline and budget, original Stream arithmetic order and native scalar/vector exact IEEE words; mark lifecycle/aliases/removed/changed marks/scoped dominance/CSE/loops, ordinary/decoded/restored ablations and guards/caps/errors/replay/aliases/cleanup. Direct scalar regressions.",
+    "broad": "Maintained sixteen groups, four feature configurations and all30 original/decoded/restored finite C outputs. All O reports/counters exact accepted70.",
+    "witness": "After production Object review, exactly one untimed sample0 checked call per actor for O Gram-Schmidt, actual reviewed source/site/byte expectations fixed first. Bind complete same-PID native code and actual BR26 destinations, original reports and finite C outputs; distinguish paired and scalar projection routes. No profile, timed sample or H diagnosis.",
+    "physical": [
+      "All 15 O function text and stack/frame census and byte binding; inspect the complete reached scalar/vector GS 20-term bodies, confirm no K backedge, strict order and no FMA, no hot FP operand spills/reloads introduced by expansion, and account for all GP spills, setup/callee-save/frame/code changes and any moved work. Exact Seidel 16392 bytes/288 stack and unaffected functions required. Neither IR anchors nor marked-op counts establish the machine schedule.",
+      "Stop before timing if the reached expanded GS bodies contain hot FP operand spill/reload, original reduction behavior changes, or the promised complete loop removal is absent; disclose any additional GP and cache/code work even when the gate passes."
+    ]
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "versions": {
+    "typed_ir": 481,
+    "work_policy": 157,
+    "abi": 48
+  },
+  "ablation": "Two independent default-enabled Mech optimization passes: LiteralOrderedDots controls the SSA-literal expansion, and LiteralDotFpPlacement controls marks only for FMUL/FADD emitted inside such expansions. Disabling expansion leaves normal dot core, disabling placement yields the same expansion without anchor hints for diagnostic comparisons; unrelated operations have no marks.",
+  "placement": "The producer marks exact instructions for the newly emitted FMUL/FADD only. The function-level metadata defaults empty and supports clone/hash/serde-default/clear. During the normal egraph pass, after argument rewriting, a live marked single-result F64 or F64x2 FMUL/FADD is kept at its present instruction position with result identity mapping and defining block availability, bypassing pure egraph removal and skeleton optimization for that instruction only. Stale, removed or changed marks must be ignored safely; a surviving marked pure FP op has only conservative placement even if prior passes transformed it. Elaborator resolves operands immediately before that retained instruction. No other operation, load, memory flag, branch, effect, source work or normal Module path changes. Do not assert no spill or no late lowerer motion without genuine Object evidence.",
+  "created_at": "2026-11-30T12:39:21.010537+00:00",
+  "name": "literal-ordered-dot-expansion",
+  "source_parent": "d5da3dfb46aead15e4ba5c30f9ca538d8e22fdfa",
+  "reviewed_draft_sha256": "73e900608d82fb4194d877c87756fc96de5e696ad42af47466af13323f9dd005",
+  "accepted_history_index": 70,
+  "formal_history_entries": 72,
+  "next_formal_history_index": 72,
+  "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+  "accepted_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+  "accepted_before_sha256": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "edc722771bad31f81f60d2f9be2abbdc960e84bfede1d15e7e455e3e0af48b18",
+    "hosts/gpu/src/native_artifact/codegen/control/mod.rs": "3a6d8e3ad5b4259c2d0889c8c10b6bb67fe34baa321e43cdfeb822d4e426744c",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "d1a270668b6b0f4aadc26bfe73302e4b75719ccfc3be4142cfd7542865c6a35b",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "2acd275951c7454702e7c53690afcdd7684f7e20e0fbad0087295db9199909bb",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_reductions.rs": "1fab446f14e3aa17febbd5981f23550bad2698f8590036972d2392c2e5723a60",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map.rs": "50d59c7ac098bbc747b17649616263ae234eb0c9ce648fad9f98980a1840aad1",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/mod.rs": "3f2d3e0a6cee0dd6257179589cc0f50e5502438aa16fb9b9804f3d3ca0016696",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_map_dots/batch.rs": "49e07d25a842dc74698cd73862e1dbbab8468083cf6360624bd53eb1e22f9b7d",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs": "1b507cc8dfd88f786b0a1f9299e1efaad9bb6e90c61a56a279c1d1179e0fece9",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core_tests.rs": "a4cd22d8bb5f9d9996d887e78312293fba3b872e9dc6a71d6d7a6e7419fc3630",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/ordered_map_dots.rs": "61d1742f82a8c582f0cc0d4135056dc0da453b7ba61c0ad98372bd871fed94aa",
+    "vendor/cranelift-codegen/src/ir/function.rs": "a8ec92a8bd92140cab0403d490a84b555702b2c0243fc2c81f0831fcdb70b2fe",
+    "vendor/cranelift-codegen/src/egraph/mod.rs": "83baa2e8a3e5ea53d739b99da8f9471f53a909caf840076a7db401a18a39adb3",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_literal_dot_tests.rs": null
+  },
+  "accepted_before_snapshot": "/private/tmp/mech-polybench-optimization/round-155/literal-ordered-dot-expansion/accepted-before",
+  "target_policy": "optimization-target-policy-v9.json",
+  "selection_policy": "performance-selection-policy-v5.json",
+  "confirmation_protocol": "optimization-confirmation-v1.json",
+  "compile_budget_scope": "The <=384 estimate applies to each actual static scalar/vector dot expansion, counting all terms and streams. Each separately emitted scalar/vector path incurs its own bounded cost; inventory the total expansions and actual function/code/stack growth under unchanged normal Module instruction/code resource accounting. Do not claim a new whole-function scheduling or register budget.",
+  "closed_feasibility_reviews": {
+    "shared_matrix_products": "Distinct from R139 but not selected for implementation: MVT generated self20.96% in bound accepted70 profile; sharing loads adds column accumulator traffic and no additional host boundary removal. No Rust change, build or timing.",
+    "reduction_update_fusion": "Closed before implementation: source per-action cold replay cannot undo earlier A/R updates after a later checked reduction fails. A disjoint completed destination must initialize inactive cells, replacing much of the proposed removed traffic. No totality/whole-phase rollback assumed; no Rust change, build or timing."
+  },
+  "invariants": [
+    "Fixed original30 source/inputs/C flags/binaries/outputs/tolerances/resource limits/split/weights/cache/timing boundaries. O only profiles/diagnoses/tunes/selects/promotes; H report-only. No benchmark names, MINI/data special cases or runtime input caches.",
+    "Cranelift sole generator via normal Module define_function and JIT/Object accounting. Preserve direct scalar/compression paths, original +0 and every per-output term/operand/order and separate rounding; no FMA/reassociation/horizontal sum. No changed source fees/current ownership/geometry/errors/cancel/replay/publication/cleanup.",
+    "No Rust edits while owned builds/tests/profiles/timings live. Preserve every attempt and observation. Never retime an observed compiler fingerprint or relax a failed physical gate. Necessary additional source path is reported before touch. Only PR1001 branch commits/pushes.",
+    "R154 is closed unselected with all210 observations and exactaccepted70 restored. Other historical unselected candidates remain parked. R155 literal expansion plus selective arithmetic placement is the sole active implementation direction."
+  ],
+  "candidate_selected": false
+}

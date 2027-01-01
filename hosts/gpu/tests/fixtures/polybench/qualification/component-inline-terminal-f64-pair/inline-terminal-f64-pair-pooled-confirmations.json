@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 0.8116213635333841,
+        "new_ratio": 0.746136924478559,
+        "speedup_percent": 8.77646406530399,
+        "interval95_percent": [
+          4.188050762829265,
+          22.14139347493953
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.5864581983683872,
+        "new_ratio": 1.407466873176732,
+        "speedup_percent": 12.71726735476635,
+        "interval95_percent": [
+          6.79085340923542,
+          22.1416361043582
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1347261194440121,
+        "new_ratio": 1.0247746113451195,
+        "speedup_percent": 10.72933568822223,
+        "interval95_percent": [
+          7.359047806997654,
+          19.336710609415974
+        ]
+      }
+    },
+    "campaigns": [
+      "inline-terminal-f64-pair",
+      "inline-terminal-f64-pair-recheck"
+    ],
+    "observation_sha256": [
+      "7b86f2f3750c65211430a8c09d5ad398f823522f0d394a3f9337c9b6406cfec5",
+      "66de209c84c94b797209b20b30a4d7d1f7efdfc0f9f654ca64c476e5d18a9386"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 0.940916779515244,
+        "new_ratio": 0.7764570416946555,
+        "speedup_percent": 21.180790306395725,
+        "interval95_percent": [
+          6.270565606738709,
+          30.6316794738509
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.2042374524229895,
+        "new_ratio": 1.262266741081267,
+        "speedup_percent": -4.597228681520127,
+        "interval95_percent": [
+          -8.91623126264226,
+          3.0354011229472455
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.0644656995438986,
+        "new_ratio": 0.9899979290935482,
+        "speedup_percent": 7.522012749918949,
+        "interval95_percent": [
+          0.588030117643723,
+          13.360120857541414
+        ]
+      }
+    },
+    "campaigns": [
+      "inline-terminal-f64-pair",
+      "inline-terminal-f64-pair-recheck"
+    ],
+    "observation_sha256": [
+      "bb2f3f1cb79455a1273d72bbe6252dccd36934e6c6e8cdc4698cd018274ab95c",
+      "890d7c46570e8653b88a0ed723f931243debc96ee0614346129ba8d3d7325e68"
+    ]
+  }
+}

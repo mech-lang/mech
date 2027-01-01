@@ -1,0 +1,32 @@
+{
+  "short": {
+    "length": 7,
+    "capture_first": true,
+    "source_sha256": "c249650328ae1daf8bea151b5bfc4b652a4e12cb596b1ba17299a3ffc882068f",
+    "receipt_sha256": {
+      "previous": "44bae9fe6329998a0350ca907eec7d99edd9385cd626452774fc95ebb29a6bf7",
+      "candidate": "af2594e78ba6a9076c120b2e2a95405b93f019ab7a4f065b70bcb2242e12a01e"
+    },
+    "calls_per_actor": 78
+  },
+  "swapped": {
+    "length": 11,
+    "capture_first": false,
+    "source_sha256": "1ff37cb293ea1b7674b0db196b1a3b03cec5b76670882a689aa28f265c8b8bdf",
+    "receipt_sha256": {
+      "previous": "ec233e2e815cc07c8052593f2b8fcfcbc817f138e1c96dca64875921b7b7cb27",
+      "candidate": "79b73ccaa86df79a417a0897b1e14aefed1d723fa4fc1c91a8b7a06ffb212618"
+    },
+    "calls_per_actor": 102
+  },
+  "shifted": {
+    "length": 13,
+    "capture_first": null,
+    "source_sha256": "eaae98b383b59478f993fb1872912b008697d1eeb59477d2d01ffea9e6e2ec6e",
+    "receipt_sha256": {
+      "previous": "c51478ae45e15a41d7955929991ed0b13251fc2e54274f76a104c69ad937ed6f",
+      "candidate": "c51478ae45e15a41d7955929991ed0b13251fc2e54274f76a104c69ad937ed6f"
+    },
+    "calls_per_actor": 114
+  }
+}

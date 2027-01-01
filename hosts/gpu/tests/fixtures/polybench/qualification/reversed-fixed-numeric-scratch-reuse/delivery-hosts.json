@@ -1,0 +1,30 @@
+{
+  "A": {
+    "sha256": "b9b01651dfea849bfe4c6610650625c360c95db5e4f8f68a5069c88a3939a023",
+    "host": {
+      "files": {
+        "scripts/qualify-polybench-compact-call.py": "54482df76ed66f895fc1f6204efc312f9a06883d71914c01ef7a15bf8d16bb75",
+        "scripts/qualify-polybench-automatic-storage.py": "e764dd2b540c7d28cae78b32c45eb4940db7bcb5519e3bcf7f37d8e4317099d4",
+        "scripts/polybench_compact/worker.rs": "570efb84c63d01252360d644e8c3d21017f29ede966cd30372318467159f08c3",
+        "scripts/polybench_compact/automatic.rs": "39b2f77ed9682dc9863b37de0d3ba5ebe0085161a0032ed7178fa8368b991644",
+        "src/core/tests/support/allocation_probe.rs": "64b2897e42f5324ca5d3857a7c1f142797441b687fdde7bb9dc68e673c975730"
+      },
+      "runtime_tree": "0892f042bc625e342355b95663078e13c828100c0c7d24dffc4d442e243fc512",
+      "rustc": "rustc 1.96.0-nightly (ec818fda3 2026-03-02)\nbinary: rustc\ncommit-hash: ec818fda361ca216eb186f5cf45131bd9c776bb4\ncommit-date: 2026-03-02\nhost: aarch64-apple-darwin\nrelease: 1.96.0-nightly\nLLVM version: 22.1.0\n"
+    }
+  },
+  "B": {
+    "sha256": "95397821685ade13ccfeefa324f943684e8825c1b97d4e0ad7f2944f934dab87",
+    "host": {
+      "files": {
+        "scripts/qualify-polybench-compact-call.py": "54482df76ed66f895fc1f6204efc312f9a06883d71914c01ef7a15bf8d16bb75",
+        "scripts/qualify-polybench-automatic-storage.py": "e764dd2b540c7d28cae78b32c45eb4940db7bcb5519e3bcf7f37d8e4317099d4",
+        "scripts/polybench_compact/worker.rs": "570efb84c63d01252360d644e8c3d21017f29ede966cd30372318467159f08c3",
+        "scripts/polybench_compact/automatic.rs": "39b2f77ed9682dc9863b37de0d3ba5ebe0085161a0032ed7178fa8368b991644",
+        "src/core/tests/support/allocation_probe.rs": "64b2897e42f5324ca5d3857a7c1f142797441b687fdde7bb9dc68e673c975730"
+      },
+      "runtime_tree": "b1fa6d2f5e53ad2e107dbafd32c7202aaceade593cf8afbae216c0061d447745",
+      "rustc": "rustc 1.96.0-nightly (ec818fda3 2026-03-02)\nbinary: rustc\ncommit-hash: ec818fda361ca216eb186f5cf45131bd9c776bb4\ncommit-date: 2026-03-02\nhost: aarch64-apple-darwin\nrelease: 1.96.0-nightly\nLLVM version: 22.1.0\n"
+    }
+  }
+}

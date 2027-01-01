@@ -1,0 +1,95 @@
+{
+  "eligible_for_timing": true,
+  "reached_aarch64_instructions": {
+    "A": {
+      "original": {
+        "reached": {
+          "gpr_stack_store": 5,
+          "output_store": 420,
+          "shared_input_load": 420,
+          "producer_multiply": 798,
+          "gpr_stack_load": 5,
+          "output_load": 399,
+          "consumer_multiply": 798
+        },
+        "arithmetic_symbol": {
+          "offset": 5248,
+          "code_bytes": 1188,
+          "stack_bytes": 48,
+          "symbol": "mech_compact_f64_streamed_product_column"
+        },
+        "object_sha256": "b09b35d8983b6c7d854ed99faa38cf7e96649986e77a44600dcbbebea64050a1",
+        "liveout_sha256": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32",
+        "instruction_trace_sha256": "a6bd8d9b9c97e98bdf4358ce1cfa009f0611d7961f1a0f8737744cb74b991a4b"
+      },
+      "decoded": {
+        "reached": {
+          "gpr_stack_store": 5,
+          "output_store": 420,
+          "shared_input_load": 420,
+          "producer_multiply": 798,
+          "gpr_stack_load": 5,
+          "output_load": 399,
+          "consumer_multiply": 798
+        },
+        "arithmetic_symbol": {
+          "offset": 5248,
+          "code_bytes": 1188,
+          "stack_bytes": 48,
+          "symbol": "mech_compact_f64_streamed_product_column"
+        },
+        "object_sha256": "b09b35d8983b6c7d854ed99faa38cf7e96649986e77a44600dcbbebea64050a1",
+        "liveout_sha256": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32",
+        "instruction_trace_sha256": "2954add621592fb8c3c7566955e4eec36248aa697782c66d8a270cc3e7c4e933"
+      }
+    },
+    "B": {
+      "original": {
+        "reached": {
+          "gpr_stack_store": 9,
+          "output_store": 231,
+          "shared_input_load": 231,
+          "producer_multiply": 798,
+          "gpr_stack_load": 9,
+          "output_load": 210,
+          "consumer_multiply": 798
+        },
+        "arithmetic_symbol": {
+          "offset": 5248,
+          "code_bytes": 1932,
+          "stack_bytes": 80,
+          "symbol": "mech_compact_f64_streamed_product_column"
+        },
+        "object_sha256": "cbc653476d57af5e0bf6d0ab5c32ad22b555e76d27b924f40122d07991f9fd7f",
+        "liveout_sha256": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32",
+        "instruction_trace_sha256": "7888236e6fee740e5eba43951318a31e59a1322f28673902f2596b6c70b89ea3"
+      },
+      "decoded": {
+        "reached": {
+          "gpr_stack_store": 9,
+          "output_store": 231,
+          "shared_input_load": 231,
+          "producer_multiply": 798,
+          "gpr_stack_load": 9,
+          "output_load": 210,
+          "consumer_multiply": 798
+        },
+        "arithmetic_symbol": {
+          "offset": 5248,
+          "code_bytes": 1932,
+          "stack_bytes": 80,
+          "symbol": "mech_compact_f64_streamed_product_column"
+        },
+        "object_sha256": "cbc653476d57af5e0bf6d0ab5c32ad22b555e76d27b924f40122d07991f9fd7f",
+        "liveout_sha256": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32",
+        "instruction_trace_sha256": "322bf55955b53f77c26f14fb5d4f97fba976048fcc62063f6887a01a03b159a4"
+      }
+    }
+  },
+  "replay": "Exact traced instruction word is replayed in an untimed, private copy of the linked worker. Both live-out calls are byte-identical to the original worker.",
+  "stack": "GPR saves and restores are confined to the function prologue and epilogue. Code contains no floating-point or vector spill in the arithmetic helper.",
+  "fixture": "unchanged source, payload shape 38x42",
+  "timing_arms_are_unmodified": true,
+  "source_patch_sha256": "857d12f5cd1b026fd771d41a0977ba8b0b241196d83ffdb78387a3a1617e8f27",
+  "full_scope_sha256": "00b4dedf3b1a243445449f38ede83f88b95f33946e91e45d02c3db4174a20481"
+}

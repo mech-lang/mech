@@ -1,0 +1,58 @@
+diff --git a/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs b/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs
+index 7c219f97d5..1f0560c028 100644
+--- a/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs
++++ b/hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs
+@@ -646,15 +646,6 @@ fn emit_address_tile(
+         let identity = if vector { b.ins().splat(kind, zero) } else { zero };
+         vec![identity; height * packs]
+     }, |values| values.to_vec());
+-    let body = b.create_block();
+-    let done = b.create_block();
+-    for _ in 0..3 {
+-        b.append_block_param(body, types::I64);
+-    }
+-    for _ in 0..height * packs {
+-        b.append_block_param(body, kind);
+-        b.append_block_param(done, kind);
+-    }
+     let tile = RowTile {
+         left,
+         row_pitch,
+@@ -665,6 +656,37 @@ fn emit_address_tile(
+         adjacent_right_pairs,
+         layout,
+     };
++    // Exact row-lane tiles can use constant displacements for each term.
++    // Budget the replicated arithmetic, paired loads, and address work
++    // before eliminating the reduction backedge.
++    const MAX_UNROLLED_INSTRUCTIONS: i64 = 1024;
++    let sums_count = height * packs;
++    let term_instructions = (2 * sums_count + sums_count.div_ceil(4) + 4) as i64;
++    let row_lanes = matches!(layout, PairLanes::InterleavedRows | PairLanes::SeparateRows { .. });
++    if let Some(terms) = admitted_terms
++        && row_lanes
++        && terms > 0
++        && terms <= MAX_UNROLLED_INSTRUCTIONS / term_instructions
++    {
++        let mut sums = initial;
++        for term in 0..terms {
++            let left_offset = b.ins().imul_imm(left.step, term);
++            let right_offset = b.ins().imul_imm(right.step, term);
++            let lhs = b.ins().iadd(left.pointer, left_offset);
++            let rhs = b.ins().iadd(right.pointer, right_offset);
++            sums = tile.term(b, lhs, rhs, &sums, stream_rows);
++        }
++        return sums;
++    }
++    let body = b.create_block();
++    let done = b.create_block();
++    for _ in 0..3 {
++        b.append_block_param(body, types::I64);
++    }
++    for _ in 0..height * packs {
++        b.append_block_param(body, kind);
++        b.append_block_param(done, kind);
++    }
+     if let Some(terms) = admitted_terms {
+         debug_assert!(terms > 0);
+         let first = tile.term(b, left.pointer, right.pointer, &initial, stream_rows);

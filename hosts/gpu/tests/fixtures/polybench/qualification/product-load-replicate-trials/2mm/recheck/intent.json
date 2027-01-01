@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "ordered-product-blocks-retained-replicate-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/product-replicate-lowering/ordered-product-blocks-retained-replicate-intent.md",
+      "sha256": "bd4a008ad3d08bee87cae5f1ef0423eb5d4357d7b8d74d92f0add9d779252c66"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/product-replicate-lowering/physical-work.json",
+      "sha256": "abe9f5bded778176ee33ff38eb4ebba3c43b76eae50316ffabbbf9dfe0ccd211"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/product-replicate-lowering/diagnostic-source.patch",
+      "sha256": "07506e15532a8be1338a5f06567c0b79b6a7d3e170d5a179a260e6219f12deb6"
+    }
+  ],
+  "hypothesis": "Use four exact terms per loop in the private row-band product. Restore every reached load-and-replicate and check the surrounding frame.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

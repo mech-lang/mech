@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.frozen-compiler-diagnostic.v1",
+  "created_at": "2026-11-28T21:17:03.789259+00:00",
+  "compiler_fingerprint": "0f8899ebabfe44fa94920be500f3a9a08c41c1af40797bcfa1b580fb1ed4f59c",
+  "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "workspace_source_commit": "105a5637bcf223bcb306b94a55cc36e024b10211",
+  "profiled_driver": "/private/tmp/mech-polybench-optimization/round-88/counted-generator-children/counted-generator-children-complete-driver",
+  "profiled_driver_sha256": "67aefdcb9356d93ce1a89bd9a48d3a07164c370537f87e347554c8f682496c05",
+  "host_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+  "cases": [
+    "deriche"
+  ],
+  "seconds_per_process": 30,
+  "sample_seconds": 3,
+  "method": "Optimization-only owned30s residence, one3s/1ms CPU sample and same-PID executable-byte binding. No official performance observations, no retries or holdout diagnosis.",
+  "object_census": "/private/tmp/mech-polybench-optimization/round-88/counted-generator-children/emission-census.json",
+  "census_actor": "candidate",
+  "counter_gate": "/private/tmp/mech-polybench-optimization/round-88/counted-generator-children/untimed-counter-gate.json",
+  "purpose": "Explain remaining active costs after counted-loop probe failed O0.989976 and Deriche0.958603. No new compiler candidate chosen. Frozen R88 source/driver/runtime libraries, not current R62 filesystem source, supply compiler and native code. Validate all emitted bytes against the frozen Objects before collection.",
+  "runtime_library_method": "Reuse existing final R88 release rlibs without invoking Cargo or rebuilding repository source. Record every rlib hash and prove the host emits exactly the frozen IR442 Object. The filesystem remains exact R62 throughout.",
+  "accepted_round": 59,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

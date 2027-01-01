@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "durbin": {
+        "previous_ratio": 1.207826260424016,
+        "new_ratio": 1.1717835926830618,
+        "speedup_percent": 3.0758809020722255,
+        "interval95_percent": [
+          -1.3170304413557488,
+          8.37599325971512
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.207826260424016,
+        "new_ratio": 1.1717835926830618,
+        "speedup_percent": 3.0758809020722255,
+        "interval95_percent": [
+          -1.3170304413557488,
+          8.37599325971512
+        ]
+      }
+    },
+    "campaigns": [
+      "bounded-reflected-continuation",
+      "bounded-reflected-continuation-recheck",
+      "bounded-reflected-continuation-confirm-three",
+      "bounded-reflected-continuation-confirm-four"
+    ],
+    "observation_sha256": [
+      "db0fa910aa6e77f5925e5fb3c9707a1d5e00d6c66944a2928ed3afa186c38007",
+      "73614dd9f84b2104b17b39ef26f10e4cf4e323a93d0e53ba27c67cd0b690107b",
+      "5076337578c817aa35215c58f224c3757b4362369d351323f6dfcbae8797ff2c",
+      "d7aa9e6e359e0979128dbdd9d34d060a1eaa3c5878b94d9ec1a3004b50176247"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "durbin": {
+        "previous_ratio": 1.314675707295879,
+        "new_ratio": 1.2705118577986363,
+        "speedup_percent": 3.476067478328271,
+        "interval95_percent": [
+          -0.5934888953096573,
+          6.389978989371703
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.314675707295879,
+        "new_ratio": 1.2705118577986363,
+        "speedup_percent": 3.476067478328271,
+        "interval95_percent": [
+          -0.5934888953096573,
+          6.389978989371703
+        ]
+      }
+    },
+    "campaigns": [
+      "bounded-reflected-continuation",
+      "bounded-reflected-continuation-recheck",
+      "bounded-reflected-continuation-confirm-three",
+      "bounded-reflected-continuation-confirm-four"
+    ],
+    "observation_sha256": [
+      "e14c410401cffbacdf54acea4f41a9f59d1141fec689eecf4585c5f722d61ac9",
+      "b17d6c02459ea64a63e0929eb4609e1244848c824610619b3255f0f54f5f3675",
+      "becff80fc74221512f99c0cf0acbea8b724d049677cc22b91fde03d42cbadfa1",
+      "0b414363844a0a7f9df093ddd3cc96c2ace4242f24b4eb189cdf7416d398219e"
+    ]
+  }
+}

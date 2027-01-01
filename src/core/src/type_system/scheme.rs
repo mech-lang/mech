@@ -288,6 +288,46 @@ pub fn promoted_binary_elementwise() -> Result<Vec<KindScheme>, SemanticModelErr
             )?);
         }
     }
+    // A column and a row contribute different output axes. Neither input
+    // alone supplies the result shape, so the one-shaped-operand schemes
+    // above cannot describe this already-supported elementwise broadcast.
+    for reversed in [false, true] {
+        let column = matrix(
+            kind(if reversed { 1 } else { 0 }),
+            dim(0),
+            DimensionExpr::Constant(1),
+        );
+        let row = matrix(
+            kind(if reversed { 0 } else { 1 }),
+            DimensionExpr::Constant(1),
+            dim(1),
+        );
+        schemes.push(make(
+            3,
+            2,
+            if reversed {
+                vec![row, column]
+            } else {
+                vec![column, row]
+            },
+            vec![matrix(kind(2), dim(0), dim(1))],
+            vec![
+                KindConstraint::Satisfies {
+                    kind: kind(0),
+                    predicate: BuiltinKindPredicate::Number,
+                },
+                KindConstraint::Satisfies {
+                    kind: kind(1),
+                    predicate: BuiltinKindPredicate::Number,
+                },
+                KindConstraint::Promotes {
+                    left: kind(0),
+                    right: kind(1),
+                    output: kind(2),
+                },
+            ],
+        )?);
+    }
     schemes.extend(compatible_binary_matrices(
         3,
         kind(0),
@@ -1729,10 +1769,10 @@ pub fn maintained_math_operation(name: &str) -> Option<MaintainedMathOperation> 
         "math/acos" | "math/acosh" | "math/acot" | "math/acsc" | "math/asec" | "math/asin"
         | "math/asinh" | "math/atan" | "math/atanh" | "math/bessel/j0" | "math/bessel/j1"
         | "math/bessel/y0" | "math/bessel/y1" | "math/cbrt" | "math/ceil" | "math/cos"
-        | "math/cosh" | "math/cot" | "math/csc" | "math/erf" | "math/erfc" | "math/floor"
-        | "math/lgamma" | "math/log" | "math/log10" | "math/log1p" | "math/log2" | "math/rint"
-        | "math/round" | "math/roundeven" | "math/sec" | "math/sin" | "math/sinh" | "math/sqrt"
-        | "math/tan" | "math/tanh" | "math/tgamma" | "math/trunc" => FloatingUnary,
+        | "math/cosh" | "math/cot" | "math/csc" | "math/erf" | "math/erfc" | "math/exp"
+        | "math/floor" | "math/lgamma" | "math/log" | "math/log10" | "math/log1p" | "math/log2"
+        | "math/rint" | "math/round" | "math/roundeven" | "math/sec" | "math/sin" | "math/sinh"
+        | "math/sqrt" | "math/tan" | "math/tanh" | "math/tgamma" | "math/trunc" => FloatingUnary,
         _ => return None,
     })
 }

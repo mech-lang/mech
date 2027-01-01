@@ -551,6 +551,7 @@ impl InstructionData {
             &InstructionData::Load { offset, .. }
             | &InstructionData::StackLoad { offset, .. }
             | &InstructionData::Store { offset, .. }
+            | &InstructionData::StorePair { offset, .. }
             | &InstructionData::StackStore { offset, .. } => Some(offset.into()),
             _ => None,
         }
@@ -562,6 +563,7 @@ impl InstructionData {
             &InstructionData::Load { flags, .. }
             | &InstructionData::LoadNoOffset { flags, .. }
             | &InstructionData::Store { flags, .. }
+            | &InstructionData::StorePair { flags, .. }
             | &InstructionData::StoreNoOffset { flags, .. }
             | &InstructionData::AtomicCas { flags, .. }
             | &InstructionData::AtomicRmw { flags, .. } => Some(flags),

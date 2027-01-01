@@ -1,0 +1,48 @@
+{
+  "purpose": "Confirm all 15 optimization programs on both clocks using frozen actors and schedules",
+  "pooling": "Equal weight geometric mean of the nine fresh ratios of medians per case and boundary",
+  "sample_resolution": "Timings read at the clocks' recorded nanosecond resolution",
+  "threshold": "Strictly below 1.0 per program at each boundary",
+  "driver": {
+    "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/confirm-parity.py",
+    "sha256": "31e8e23a38eafa51a132d9515917813b2f2472e7b4b02c640d858a620e09c6f0"
+  },
+  "plans": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/parity-confirmation/sweep-01/plan.json",
+      "sha256": "d317649ce0866e666451732a107dcbc37be4b6e562884ddbbead1f227bf0ee92"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/parity-confirmation/sweep-02/plan.json",
+      "sha256": "0739034206beb188a862ba7e89062555ccd5cbd321c114f6aaf532b5e911760f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/parity-confirmation/sweep-03/plan.json",
+      "sha256": "081aa24d22bfe14ccf2aa7ed72cc6dd3309b547adb73a7c66326191a63684c71"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/parity-confirmation/sweep-04/plan.json",
+      "sha256": "d6d0cf57076ed43c9101fb1e369973340d52ea79be7dd9cac0de73181bfc0880"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/parity-confirmation/sweep-05/plan.json",
+      "sha256": "b06f82e2e8ae993d8ea41dc1825809a4f7ae6b88478892ce7a461c5065777f86"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/parity-confirmation/sweep-06/plan.json",
+      "sha256": "6e96363eb0d00e36f662d2d0f5084183d0c9fcee2af6d960ef260cc4c43d633e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/parity-confirmation/sweep-07/plan.json",
+      "sha256": "482e4cc084922abd04fd2d78bddde7ad6082e451308141193ea0d2fa775a3c9c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/parity-confirmation/sweep-08/plan.json",
+      "sha256": "5b844a7147bb9d4fb9fa068e73ab65058a9d0455b5ece8fede8f88d862597483"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/parity-confirmation/sweep-09/plan.json",
+      "sha256": "6f3f7e8e2fef88fd2ed030e37530954d7716aa44754f04894d1722a39c679018"
+    }
+  ]
+}

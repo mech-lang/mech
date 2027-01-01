@@ -1,0 +1,1618 @@
+{
+  "baseline_compiler": "9c6eb8063723f952a39182fec14feaabc9b93e36de6a52cf33098656280875de",
+  "candidate_compiler": "61fb06a2c73ef9b3e626823ae3e0b898dadcaa9350d92133570cce84e7e63b53",
+  "cases": {
+    "2mm": {
+      "original": {
+        "source": "7ba60323744d94a886cbf88a6925c4a7d298a451bf62c405eede86fcecd7b5b6",
+        "original_object": "96a5bdd5397e3487d5111cbedd43fa5c7d37e4f1dd986a42826ee7a9b4102c4d",
+        "candidate_object": "96a5bdd5397e3487d5111cbedd43fa5c7d37e4f1dd986a42826ee7a9b4102c4d",
+        "liveout": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf"
+      },
+      "decoded": {
+        "source": "7ba60323744d94a886cbf88a6925c4a7d298a451bf62c405eede86fcecd7b5b6",
+        "original_object": "96a5bdd5397e3487d5111cbedd43fa5c7d37e4f1dd986a42826ee7a9b4102c4d",
+        "candidate_object": "96a5bdd5397e3487d5111cbedd43fa5c7d37e4f1dd986a42826ee7a9b4102c4d",
+        "liveout": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf"
+      }
+    },
+    "3mm": {
+      "original": {
+        "source": "8b044fe251822fd8b585b1accfe084d4c322af5abd48601aa04b578994418646",
+        "original_object": "86d10772313eb2ca9413f010b7058b71c8afb76a4d1a3af67617c898b6b0c540",
+        "candidate_object": "86d10772313eb2ca9413f010b7058b71c8afb76a4d1a3af67617c898b6b0c540",
+        "liveout": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5"
+      },
+      "decoded": {
+        "source": "8b044fe251822fd8b585b1accfe084d4c322af5abd48601aa04b578994418646",
+        "original_object": "86d10772313eb2ca9413f010b7058b71c8afb76a4d1a3af67617c898b6b0c540",
+        "candidate_object": "86d10772313eb2ca9413f010b7058b71c8afb76a4d1a3af67617c898b6b0c540",
+        "liveout": "0d5a40a0e7e1d46fb5ff6c4a83f27eb08525805fcea4bdb325998e0d41315ca5"
+      }
+    },
+    "atax": {
+      "original": {
+        "source": "509a9938a750b830994e8d5f4846c247e6eead3471a395038fa435b012c7cfb9",
+        "original_object": "081f516380cf4d02e7806f09a370b4fd322eedb470378c2ced5f52ad3fe9d57f",
+        "candidate_object": "081f516380cf4d02e7806f09a370b4fd322eedb470378c2ced5f52ad3fe9d57f",
+        "liveout": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c"
+      },
+      "decoded": {
+        "source": "509a9938a750b830994e8d5f4846c247e6eead3471a395038fa435b012c7cfb9",
+        "original_object": "081f516380cf4d02e7806f09a370b4fd322eedb470378c2ced5f52ad3fe9d57f",
+        "candidate_object": "081f516380cf4d02e7806f09a370b4fd322eedb470378c2ced5f52ad3fe9d57f",
+        "liveout": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c"
+      }
+    },
+    "bicg": {
+      "original": {
+        "source": "ad80eb32865012a68fd64dc0a32cf16139b20c882b4d9a165aacda59666f2084",
+        "original_object": "5bda1c31c98f6bbe2a57ae219298d7a97662b946a9ab81a9e97978053ce4d40a",
+        "candidate_object": "5bda1c31c98f6bbe2a57ae219298d7a97662b946a9ab81a9e97978053ce4d40a",
+        "liveout": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa"
+      },
+      "decoded": {
+        "source": "ad80eb32865012a68fd64dc0a32cf16139b20c882b4d9a165aacda59666f2084",
+        "original_object": "5bda1c31c98f6bbe2a57ae219298d7a97662b946a9ab81a9e97978053ce4d40a",
+        "candidate_object": "5bda1c31c98f6bbe2a57ae219298d7a97662b946a9ab81a9e97978053ce4d40a",
+        "liveout": "73a42c6cb763a481a0d680fe43d3867f99a831dd32bdcfc18fac64c5ec11b0fa"
+      }
+    },
+    "cholesky": {
+      "original": {
+        "source": "5c11d488f791bfd3da69a37b9dfc3ff4eec4d7fd64b54d5f823adf9b9ac452fa",
+        "original_object": "889e595fd7042821f59750126a04d3868840cda405a1c43b848211fda2816519",
+        "candidate_object": "889e595fd7042821f59750126a04d3868840cda405a1c43b848211fda2816519",
+        "liveout": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+      },
+      "decoded": {
+        "source": "5c11d488f791bfd3da69a37b9dfc3ff4eec4d7fd64b54d5f823adf9b9ac452fa",
+        "original_object": "889e595fd7042821f59750126a04d3868840cda405a1c43b848211fda2816519",
+        "candidate_object": "889e595fd7042821f59750126a04d3868840cda405a1c43b848211fda2816519",
+        "liveout": "901eb46ca7581b0d4ab9ebdb50e267af6904c65a86b0b5d403bb27c32ad3579c"
+      }
+    },
+    "correlation": {
+      "original": {
+        "source": "17eab510250df6dc8ba959f8c83bb2bdd96d11dd1042aeb1100a960b85026515",
+        "original_object": "ce71cdfb78b3fd9bccf0cf2560371931ceea4d817a93b655ecf55c08f63375dd",
+        "candidate_object": "ce71cdfb78b3fd9bccf0cf2560371931ceea4d817a93b655ecf55c08f63375dd",
+        "liveout": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+      },
+      "decoded": {
+        "source": "17eab510250df6dc8ba959f8c83bb2bdd96d11dd1042aeb1100a960b85026515",
+        "original_object": "ce71cdfb78b3fd9bccf0cf2560371931ceea4d817a93b655ecf55c08f63375dd",
+        "candidate_object": "ce71cdfb78b3fd9bccf0cf2560371931ceea4d817a93b655ecf55c08f63375dd",
+        "liveout": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f"
+      }
+    },
+    "covariance": {
+      "original": {
+        "source": "354aeb3e176cd327c8660206ca163bbc6e87fcbfaae4ddbd195c5aa4455c3f87",
+        "original_object": "fa5a8ef1fcba8ad22fe1c3f4a8b7129d8ed69a34d67d28134a503b0cc7d5fb06",
+        "candidate_object": "fa5a8ef1fcba8ad22fe1c3f4a8b7129d8ed69a34d67d28134a503b0cc7d5fb06",
+        "liveout": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8"
+      },
+      "decoded": {
+        "source": "354aeb3e176cd327c8660206ca163bbc6e87fcbfaae4ddbd195c5aa4455c3f87",
+        "original_object": "fa5a8ef1fcba8ad22fe1c3f4a8b7129d8ed69a34d67d28134a503b0cc7d5fb06",
+        "candidate_object": "fa5a8ef1fcba8ad22fe1c3f4a8b7129d8ed69a34d67d28134a503b0cc7d5fb06",
+        "liveout": "24191188697e5f69ad9cfc8fb0a2b98c5b56a0db10e989c1834ae03bda6030d8"
+      }
+    },
+    "deriche": {
+      "original": {
+        "source": "73dd0bbdc2048cb3dea73a499f9e6557b4ab2b0eff988da2ad6cea344e7daf6c",
+        "original_object": "59399c773233fd44f92782b3176d029d0c98439feed7c3f502f937adcd2c7010",
+        "candidate_object": "59399c773233fd44f92782b3176d029d0c98439feed7c3f502f937adcd2c7010",
+        "liveout": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+      },
+      "decoded": {
+        "source": "73dd0bbdc2048cb3dea73a499f9e6557b4ab2b0eff988da2ad6cea344e7daf6c",
+        "original_object": "59399c773233fd44f92782b3176d029d0c98439feed7c3f502f937adcd2c7010",
+        "candidate_object": "59399c773233fd44f92782b3176d029d0c98439feed7c3f502f937adcd2c7010",
+        "liveout": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+      }
+    },
+    "doitgen": {
+      "original": {
+        "source": "fdcdb96925e013d913ed4ed88043636116c13e225d4124d0a0495dec97e81f37",
+        "original_object": "1626a42f58fdd30db02eb15766eb900694a2f9c722cb9b1b877f732f4c642ff8",
+        "candidate_object": "1626a42f58fdd30db02eb15766eb900694a2f9c722cb9b1b877f732f4c642ff8",
+        "liveout": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87"
+      },
+      "decoded": {
+        "source": "fdcdb96925e013d913ed4ed88043636116c13e225d4124d0a0495dec97e81f37",
+        "original_object": "1626a42f58fdd30db02eb15766eb900694a2f9c722cb9b1b877f732f4c642ff8",
+        "candidate_object": "1626a42f58fdd30db02eb15766eb900694a2f9c722cb9b1b877f732f4c642ff8",
+        "liveout": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87"
+      }
+    },
+    "durbin": {
+      "original": {
+        "source": "62da21e96d894e89a7f94f39d14795e70413a86053487aa7cb2e2c35fa4edf77",
+        "original_object": "9103e5ee484e261c73aa4a158a3059c4d95fbb56d0fa75395c8f9d17addb967d",
+        "candidate_object": "9103e5ee484e261c73aa4a158a3059c4d95fbb56d0fa75395c8f9d17addb967d",
+        "liveout": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75"
+      },
+      "decoded": {
+        "source": "62da21e96d894e89a7f94f39d14795e70413a86053487aa7cb2e2c35fa4edf77",
+        "original_object": "9103e5ee484e261c73aa4a158a3059c4d95fbb56d0fa75395c8f9d17addb967d",
+        "candidate_object": "9103e5ee484e261c73aa4a158a3059c4d95fbb56d0fa75395c8f9d17addb967d",
+        "liveout": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75"
+      }
+    },
+    "gemm": {
+      "original": {
+        "source": "3f738611433fdade00258c76485f6c63634268fc95bf4f9e74b9a685ad178111",
+        "original_object": "727d9257bdaf997013cc810a9986df247ce4fd68af65246e2c4b3e026e743899",
+        "candidate_object": "727d9257bdaf997013cc810a9986df247ce4fd68af65246e2c4b3e026e743899",
+        "liveout": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+      },
+      "decoded": {
+        "source": "3f738611433fdade00258c76485f6c63634268fc95bf4f9e74b9a685ad178111",
+        "original_object": "727d9257bdaf997013cc810a9986df247ce4fd68af65246e2c4b3e026e743899",
+        "candidate_object": "727d9257bdaf997013cc810a9986df247ce4fd68af65246e2c4b3e026e743899",
+        "liveout": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+      }
+    },
+    "gramschmidt": {
+      "original": {
+        "source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd",
+        "original_object": "1e888a46575fc3d2b988d9f021af7a66f395b6a56d25b46678eb73b7b6ec6cbd",
+        "candidate_object": "1e888a46575fc3d2b988d9f021af7a66f395b6a56d25b46678eb73b7b6ec6cbd",
+        "liveout": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+      },
+      "decoded": {
+        "source": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd",
+        "original_object": "1e888a46575fc3d2b988d9f021af7a66f395b6a56d25b46678eb73b7b6ec6cbd",
+        "candidate_object": "1e888a46575fc3d2b988d9f021af7a66f395b6a56d25b46678eb73b7b6ec6cbd",
+        "liveout": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b"
+      }
+    },
+    "mvt": {
+      "original": {
+        "source": "dcdbc81b044cf721648a6527ed9f6c6c5d99304f9d65fca4b7590e615a2f1f83",
+        "original_object": "bab015eca46081116287c25a698f84c109b016f482639a84b1cb3ed752cf2e0d",
+        "candidate_object": "bab015eca46081116287c25a698f84c109b016f482639a84b1cb3ed752cf2e0d",
+        "liveout": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335"
+      },
+      "decoded": {
+        "source": "dcdbc81b044cf721648a6527ed9f6c6c5d99304f9d65fca4b7590e615a2f1f83",
+        "original_object": "bab015eca46081116287c25a698f84c109b016f482639a84b1cb3ed752cf2e0d",
+        "candidate_object": "bab015eca46081116287c25a698f84c109b016f482639a84b1cb3ed752cf2e0d",
+        "liveout": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335"
+      }
+    },
+    "nussinov": {
+      "original": {
+        "source": "13e227bd65e4a450fe3a1ac48995911d214c9e070c6eccf3ffde41ac6cb0f6fd",
+        "original_object": "f67ea64f327c144a8b63e3141a89f2e763cc8498cc141ca2ead02a04cdd60578",
+        "candidate_object": "f67ea64f327c144a8b63e3141a89f2e763cc8498cc141ca2ead02a04cdd60578",
+        "liveout": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b"
+      },
+      "decoded": {
+        "source": "13e227bd65e4a450fe3a1ac48995911d214c9e070c6eccf3ffde41ac6cb0f6fd",
+        "original_object": "f67ea64f327c144a8b63e3141a89f2e763cc8498cc141ca2ead02a04cdd60578",
+        "candidate_object": "f67ea64f327c144a8b63e3141a89f2e763cc8498cc141ca2ead02a04cdd60578",
+        "liveout": "95391015f68d416e09d02e8c129f978d27546e7bf7e803f1cabbbd758cdc130b"
+      }
+    },
+    "seidel-2d": {
+      "original": {
+        "source": "16e7ea753a2825eec81f7068cc49d689ba2aa8db38189927286507fec8d2f93e",
+        "original_object": "ddb377b1edeeb4493b16537c9eee5bf2f8bf1826c695e82989040083e3d1567e",
+        "candidate_object": "ddb377b1edeeb4493b16537c9eee5bf2f8bf1826c695e82989040083e3d1567e",
+        "liveout": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1"
+      },
+      "decoded": {
+        "source": "16e7ea753a2825eec81f7068cc49d689ba2aa8db38189927286507fec8d2f93e",
+        "original_object": "ddb377b1edeeb4493b16537c9eee5bf2f8bf1826c695e82989040083e3d1567e",
+        "candidate_object": "ddb377b1edeeb4493b16537c9eee5bf2f8bf1826c695e82989040083e3d1567e",
+        "liveout": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1"
+      }
+    },
+    "adi": {
+      "original": {
+        "source": "4eef6deb3462a70ad1a4f04bec4ed4420670091b3f4846e978b1af19c950e621",
+        "original_object": "7987af4a0db826c8aa172f44bba0be6884eb98fa987ac0ef3cecfc8c3a9a83a5",
+        "candidate_object": "7987af4a0db826c8aa172f44bba0be6884eb98fa987ac0ef3cecfc8c3a9a83a5",
+        "liveout": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd"
+      },
+      "decoded": {
+        "source": "4eef6deb3462a70ad1a4f04bec4ed4420670091b3f4846e978b1af19c950e621",
+        "original_object": "7987af4a0db826c8aa172f44bba0be6884eb98fa987ac0ef3cecfc8c3a9a83a5",
+        "candidate_object": "7987af4a0db826c8aa172f44bba0be6884eb98fa987ac0ef3cecfc8c3a9a83a5",
+        "liveout": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd"
+      }
+    },
+    "fdtd-2d": {
+      "original": {
+        "source": "8e46cb2addaf56d522e75b690735ef39f066e7768b06322100697a4e0da26491",
+        "original_object": "757b67b3cf251929847a3a0d2ec91309bbffecb7308834b4974048a9f4329752",
+        "candidate_object": "757b67b3cf251929847a3a0d2ec91309bbffecb7308834b4974048a9f4329752",
+        "liveout": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618"
+      },
+      "decoded": {
+        "source": "8e46cb2addaf56d522e75b690735ef39f066e7768b06322100697a4e0da26491",
+        "original_object": "757b67b3cf251929847a3a0d2ec91309bbffecb7308834b4974048a9f4329752",
+        "candidate_object": "757b67b3cf251929847a3a0d2ec91309bbffecb7308834b4974048a9f4329752",
+        "liveout": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618"
+      }
+    },
+    "floyd-warshall": {
+      "original": {
+        "source": "d46ae4cfd3e5bb6d6afdb6967dc7be317e3d71443b1cfe7b0be5a2950b376ec6",
+        "original_object": "677d4be6c1f8a42feff4d7fbe3adc011f515aa8d47915dd616ba6f698cc7ff55",
+        "candidate_object": "677d4be6c1f8a42feff4d7fbe3adc011f515aa8d47915dd616ba6f698cc7ff55",
+        "liveout": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5"
+      },
+      "decoded": {
+        "source": "d46ae4cfd3e5bb6d6afdb6967dc7be317e3d71443b1cfe7b0be5a2950b376ec6",
+        "original_object": "677d4be6c1f8a42feff4d7fbe3adc011f515aa8d47915dd616ba6f698cc7ff55",
+        "candidate_object": "677d4be6c1f8a42feff4d7fbe3adc011f515aa8d47915dd616ba6f698cc7ff55",
+        "liveout": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5"
+      }
+    },
+    "gemver": {
+      "original": {
+        "source": "cadbb064acc0b2ba4399e64c12d518b5968e8ab010ce11bd1b48cfed346cebec",
+        "original_object": "2e46b1965e949255f7c3ca90182d40bee3800f46231e8cc06f8b6317f286ae67",
+        "candidate_object": "2e46b1965e949255f7c3ca90182d40bee3800f46231e8cc06f8b6317f286ae67",
+        "liveout": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb"
+      },
+      "decoded": {
+        "source": "cadbb064acc0b2ba4399e64c12d518b5968e8ab010ce11bd1b48cfed346cebec",
+        "original_object": "2e46b1965e949255f7c3ca90182d40bee3800f46231e8cc06f8b6317f286ae67",
+        "candidate_object": "2e46b1965e949255f7c3ca90182d40bee3800f46231e8cc06f8b6317f286ae67",
+        "liveout": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb"
+      }
+    },
+    "gesummv": {
+      "original": {
+        "source": "00221010bd148c6308132c0c20d85edc794ea445140a8509f062fce6403f8f41",
+        "original_object": "a4367829ca861892e3caf2a1796592734bb9ed18d724186e3bb49eabe0460993",
+        "candidate_object": "a4367829ca861892e3caf2a1796592734bb9ed18d724186e3bb49eabe0460993",
+        "liveout": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded"
+      },
+      "decoded": {
+        "source": "00221010bd148c6308132c0c20d85edc794ea445140a8509f062fce6403f8f41",
+        "original_object": "a4367829ca861892e3caf2a1796592734bb9ed18d724186e3bb49eabe0460993",
+        "candidate_object": "a4367829ca861892e3caf2a1796592734bb9ed18d724186e3bb49eabe0460993",
+        "liveout": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded"
+      }
+    },
+    "heat-3d": {
+      "original": {
+        "source": "5c1df9f38726634ed9b0407320c7c84cbd212e54805996c36ec0a969ea2553e8",
+        "original_object": "64c98be71062ae17f86bcfb0f3c54560b7a7105ab990d08c1522cdc673eb3f2c",
+        "candidate_object": "64c98be71062ae17f86bcfb0f3c54560b7a7105ab990d08c1522cdc673eb3f2c",
+        "liveout": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b"
+      },
+      "decoded": {
+        "source": "5c1df9f38726634ed9b0407320c7c84cbd212e54805996c36ec0a969ea2553e8",
+        "original_object": "64c98be71062ae17f86bcfb0f3c54560b7a7105ab990d08c1522cdc673eb3f2c",
+        "candidate_object": "64c98be71062ae17f86bcfb0f3c54560b7a7105ab990d08c1522cdc673eb3f2c",
+        "liveout": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b"
+      }
+    },
+    "jacobi-1d": {
+      "original": {
+        "source": "8323ac8a0b980045166aab68fda04fa74d3f800a366871bfc3f8d9e2423d71a9",
+        "original_object": "b36a47978b59948a583b3415143e6016d3f12f9ff2879e9661cc94625171d483",
+        "candidate_object": "b36a47978b59948a583b3415143e6016d3f12f9ff2879e9661cc94625171d483",
+        "liveout": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831"
+      },
+      "decoded": {
+        "source": "8323ac8a0b980045166aab68fda04fa74d3f800a366871bfc3f8d9e2423d71a9",
+        "original_object": "b36a47978b59948a583b3415143e6016d3f12f9ff2879e9661cc94625171d483",
+        "candidate_object": "b36a47978b59948a583b3415143e6016d3f12f9ff2879e9661cc94625171d483",
+        "liveout": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831"
+      }
+    },
+    "jacobi-2d": {
+      "original": {
+        "source": "07d9a1d89939fd28f7fb945b798de1b382108acdaeac368d121acb1a338050f2",
+        "original_object": "af0c3de3fb828734c4ede372c36532681d6e84a7314efea5a67eb575217eaf63",
+        "candidate_object": "e0fa5ffa5f34629def16977359a1848c3169b687cc3f72e24a6cbb0e0487b5cf",
+        "liveout": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc"
+      },
+      "decoded": {
+        "source": "07d9a1d89939fd28f7fb945b798de1b382108acdaeac368d121acb1a338050f2",
+        "original_object": "af0c3de3fb828734c4ede372c36532681d6e84a7314efea5a67eb575217eaf63",
+        "candidate_object": "e0fa5ffa5f34629def16977359a1848c3169b687cc3f72e24a6cbb0e0487b5cf",
+        "liveout": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc"
+      }
+    },
+    "lu": {
+      "original": {
+        "source": "7fb265c2d68670d34a1e6ff86f6e2440ae114b20768a19c78016e37e90a310d8",
+        "original_object": "69e61e681fdd6e31d27669955c39fc0543304fff0897c920249c8bd92ed1e569",
+        "candidate_object": "69e61e681fdd6e31d27669955c39fc0543304fff0897c920249c8bd92ed1e569",
+        "liveout": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057"
+      },
+      "decoded": {
+        "source": "7fb265c2d68670d34a1e6ff86f6e2440ae114b20768a19c78016e37e90a310d8",
+        "original_object": "69e61e681fdd6e31d27669955c39fc0543304fff0897c920249c8bd92ed1e569",
+        "candidate_object": "69e61e681fdd6e31d27669955c39fc0543304fff0897c920249c8bd92ed1e569",
+        "liveout": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057"
+      }
+    },
+    "ludcmp": {
+      "original": {
+        "source": "a652f9599cb42263da892b83aa1fbe9662e1b20df6cadfb058274a0abc0cfcf5",
+        "original_object": "067d79d6ec4893f41d5fbf044c44018d94de216239da681883319485299b09d5",
+        "candidate_object": "067d79d6ec4893f41d5fbf044c44018d94de216239da681883319485299b09d5",
+        "liveout": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210"
+      },
+      "decoded": {
+        "source": "a652f9599cb42263da892b83aa1fbe9662e1b20df6cadfb058274a0abc0cfcf5",
+        "original_object": "067d79d6ec4893f41d5fbf044c44018d94de216239da681883319485299b09d5",
+        "candidate_object": "067d79d6ec4893f41d5fbf044c44018d94de216239da681883319485299b09d5",
+        "liveout": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210"
+      }
+    },
+    "symm": {
+      "original": {
+        "source": "6d71a90011f9b57928b2184710f19e0491147d2d1eaddac79ee974e93a49fef7",
+        "original_object": "6ae6ddfbb65c5085e22d2e514b08a54689db3e3c33509d43908c636f5d075efd",
+        "candidate_object": "6ae6ddfbb65c5085e22d2e514b08a54689db3e3c33509d43908c636f5d075efd",
+        "liveout": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b"
+      },
+      "decoded": {
+        "source": "6d71a90011f9b57928b2184710f19e0491147d2d1eaddac79ee974e93a49fef7",
+        "original_object": "6ae6ddfbb65c5085e22d2e514b08a54689db3e3c33509d43908c636f5d075efd",
+        "candidate_object": "6ae6ddfbb65c5085e22d2e514b08a54689db3e3c33509d43908c636f5d075efd",
+        "liveout": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b"
+      }
+    },
+    "syr2k": {
+      "original": {
+        "source": "0aca0944ba571592754e6f8358b42d7a8fdb62147d37acf4f066a8debe3a6d14",
+        "original_object": "a60500a04a79559482b022cc84b4426ddc2a8fbc16cc77c7d5a93d6b230c8b85",
+        "candidate_object": "a60500a04a79559482b022cc84b4426ddc2a8fbc16cc77c7d5a93d6b230c8b85",
+        "liveout": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649"
+      },
+      "decoded": {
+        "source": "0aca0944ba571592754e6f8358b42d7a8fdb62147d37acf4f066a8debe3a6d14",
+        "original_object": "a60500a04a79559482b022cc84b4426ddc2a8fbc16cc77c7d5a93d6b230c8b85",
+        "candidate_object": "a60500a04a79559482b022cc84b4426ddc2a8fbc16cc77c7d5a93d6b230c8b85",
+        "liveout": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649"
+      }
+    },
+    "syrk": {
+      "original": {
+        "source": "8da7871082a91840b9fcc3cbee206cc86f2e85ae740fa9a38ca0f563569ab4b5",
+        "original_object": "a9c580836804126568dfb0bede0c1c6cc51b9823a0180f3a630d75360c6e4f5e",
+        "candidate_object": "a9c580836804126568dfb0bede0c1c6cc51b9823a0180f3a630d75360c6e4f5e",
+        "liveout": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757"
+      },
+      "decoded": {
+        "source": "8da7871082a91840b9fcc3cbee206cc86f2e85ae740fa9a38ca0f563569ab4b5",
+        "original_object": "a9c580836804126568dfb0bede0c1c6cc51b9823a0180f3a630d75360c6e4f5e",
+        "candidate_object": "a9c580836804126568dfb0bede0c1c6cc51b9823a0180f3a630d75360c6e4f5e",
+        "liveout": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757"
+      }
+    },
+    "trisolv": {
+      "original": {
+        "source": "be9fde0ca616e82d3a37a511a6a9cfba29026c42eae5d66d45956d8ca3aacb11",
+        "original_object": "6c5ff232afd8104767671210c35969a3a18cfd9b04278f8e9b8859ee7f1efc47",
+        "candidate_object": "6c5ff232afd8104767671210c35969a3a18cfd9b04278f8e9b8859ee7f1efc47",
+        "liveout": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b"
+      },
+      "decoded": {
+        "source": "be9fde0ca616e82d3a37a511a6a9cfba29026c42eae5d66d45956d8ca3aacb11",
+        "original_object": "6c5ff232afd8104767671210c35969a3a18cfd9b04278f8e9b8859ee7f1efc47",
+        "candidate_object": "6c5ff232afd8104767671210c35969a3a18cfd9b04278f8e9b8859ee7f1efc47",
+        "liveout": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b"
+      }
+    },
+    "trmm": {
+      "original": {
+        "source": "14c42b4a82f8ac4302fa90b3cf32cac2e96f2bc41cf4a55b8882883f1a5179b5",
+        "original_object": "f13f8f1381d497c41e1231aee3bd044aa6d138ec11e65347dfe442d8a1dd410e",
+        "candidate_object": "f13f8f1381d497c41e1231aee3bd044aa6d138ec11e65347dfe442d8a1dd410e",
+        "liveout": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e"
+      },
+      "decoded": {
+        "source": "14c42b4a82f8ac4302fa90b3cf32cac2e96f2bc41cf4a55b8882883f1a5179b5",
+        "original_object": "f13f8f1381d497c41e1231aee3bd044aa6d138ec11e65347dfe442d8a1dd410e",
+        "candidate_object": "f13f8f1381d497c41e1231aee3bd044aa6d138ec11e65347dfe442d8a1dd410e",
+        "liveout": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e"
+      }
+    }
+  },
+  "alternate_stencils": {
+    "10x14": {
+      "original": {
+        "previous": {
+          "object": "e001d0265e14263cbe9428fee6fc61a212b39f6e3ffbb5408e5f98ea5ba86d6d",
+          "loop_input_loads": [
+            [
+              6,
+              19
+            ],
+            [
+              6,
+              19
+            ],
+            [
+              12,
+              56
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "3e034de027cb0e3594a44de02c1b77c5ae92ae018bf202fefffe3281aa1f9f7c",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "fcf442156d505615d96a138535733b442a95fb2dc55713869a1e0031c8df63ce",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "4d0e12cd22b1c4ebd51ce0336810bf1940dac9cfe266622aa26216fc9ebb89b2",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "95b1fbd9e14869f8e2a833f4588b83e6c3b087d78440d8c848071cb1ec20dfff",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        },
+        "current": {
+          "object": "ae5bce2578e1b244f7f0eb1ce0c055f53ef50265584af47b204a700cd09d5f97",
+          "loop_input_loads": [
+            [
+              12,
+              38
+            ],
+            [
+              12,
+              38
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "3e034de027cb0e3594a44de02c1b77c5ae92ae018bf202fefffe3281aa1f9f7c",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "fcf442156d505615d96a138535733b442a95fb2dc55713869a1e0031c8df63ce",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "4d0e12cd22b1c4ebd51ce0336810bf1940dac9cfe266622aa26216fc9ebb89b2",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "95b1fbd9e14869f8e2a833f4588b83e6c3b087d78440d8c848071cb1ec20dfff",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        }
+      },
+      "decoded": {
+        "previous": {
+          "object": "e001d0265e14263cbe9428fee6fc61a212b39f6e3ffbb5408e5f98ea5ba86d6d",
+          "loop_input_loads": [
+            [
+              6,
+              19
+            ],
+            [
+              6,
+              19
+            ],
+            [
+              12,
+              56
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "3e034de027cb0e3594a44de02c1b77c5ae92ae018bf202fefffe3281aa1f9f7c",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "fcf442156d505615d96a138535733b442a95fb2dc55713869a1e0031c8df63ce",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "4d0e12cd22b1c4ebd51ce0336810bf1940dac9cfe266622aa26216fc9ebb89b2",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "95b1fbd9e14869f8e2a833f4588b83e6c3b087d78440d8c848071cb1ec20dfff",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        },
+        "current": {
+          "object": "ae5bce2578e1b244f7f0eb1ce0c055f53ef50265584af47b204a700cd09d5f97",
+          "loop_input_loads": [
+            [
+              12,
+              38
+            ],
+            [
+              12,
+              38
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "3e034de027cb0e3594a44de02c1b77c5ae92ae018bf202fefffe3281aa1f9f7c",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "fcf442156d505615d96a138535733b442a95fb2dc55713869a1e0031c8df63ce",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "4d0e12cd22b1c4ebd51ce0336810bf1940dac9cfe266622aa26216fc9ebb89b2",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "95b1fbd9e14869f8e2a833f4588b83e6c3b087d78440d8c848071cb1ec20dfff",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "11x15": {
+      "original": {
+        "previous": {
+          "object": "1066c1e279b99073c25c0b07da56a3a16a34365702551ab54f27d1d42e1c9429",
+          "loop_input_loads": [
+            [
+              6,
+              23
+            ],
+            [
+              6,
+              23
+            ],
+            [
+              12,
+              66
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "b84b332009b00b985e621477524be35dec99f3e11ed1727bb4b8f86179a31bf8",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "4a2fadc4025d7e35dedef5957cfd390ed6f8360ae6016eb7e94ed16195b5c9cd",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "f86c5c3031460fa462f0d3fea67784039cc21a154f639014c421d402d2eecd6c",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "db7be890bc7d34266e37c5db69b4379611db96ed5ca6632686a83d93f9f8c0f4",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        },
+        "current": {
+          "object": "1066c1e279b99073c25c0b07da56a3a16a34365702551ab54f27d1d42e1c9429",
+          "loop_input_loads": [
+            [
+              6,
+              23
+            ],
+            [
+              6,
+              23
+            ],
+            [
+              12,
+              66
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "b84b332009b00b985e621477524be35dec99f3e11ed1727bb4b8f86179a31bf8",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "4a2fadc4025d7e35dedef5957cfd390ed6f8360ae6016eb7e94ed16195b5c9cd",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "f86c5c3031460fa462f0d3fea67784039cc21a154f639014c421d402d2eecd6c",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "db7be890bc7d34266e37c5db69b4379611db96ed5ca6632686a83d93f9f8c0f4",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        }
+      },
+      "decoded": {
+        "previous": {
+          "object": "1066c1e279b99073c25c0b07da56a3a16a34365702551ab54f27d1d42e1c9429",
+          "loop_input_loads": [
+            [
+              6,
+              23
+            ],
+            [
+              6,
+              23
+            ],
+            [
+              12,
+              66
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "b84b332009b00b985e621477524be35dec99f3e11ed1727bb4b8f86179a31bf8",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "4a2fadc4025d7e35dedef5957cfd390ed6f8360ae6016eb7e94ed16195b5c9cd",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "f86c5c3031460fa462f0d3fea67784039cc21a154f639014c421d402d2eecd6c",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "db7be890bc7d34266e37c5db69b4379611db96ed5ca6632686a83d93f9f8c0f4",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        },
+        "current": {
+          "object": "1066c1e279b99073c25c0b07da56a3a16a34365702551ab54f27d1d42e1c9429",
+          "loop_input_loads": [
+            [
+              6,
+              23
+            ],
+            [
+              6,
+              23
+            ],
+            [
+              12,
+              66
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "b84b332009b00b985e621477524be35dec99f3e11ed1727bb4b8f86179a31bf8",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "4a2fadc4025d7e35dedef5957cfd390ed6f8360ae6016eb7e94ed16195b5c9cd",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "f86c5c3031460fa462f0d3fea67784039cc21a154f639014c421d402d2eecd6c",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "db7be890bc7d34266e37c5db69b4379611db96ed5ca6632686a83d93f9f8c0f4",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "12x17": {
+      "original": {
+        "previous": {
+          "object": "801e64d3cd23ff5036202c00694454c8d9ca2a5fa6bb2788e7d8f5cb3c37fec6",
+          "loop_input_loads": [
+            [
+              7,
+              26
+            ],
+            [
+              7,
+              26
+            ],
+            [
+              14,
+              74
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "4ebfdc499729c3a9901cda2d85453128bc5d32f7cd711023310019c2f9dc3d24",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "7269875e860fa636753e612fcf2a8280f778e9c0658eedcd8a90627b68a44039",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "10d83fe59bda9c6b37a1270dac65e8bc665bd18e665373860fff54864ca7f9ba",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "27ebd9081360f4cc8f3be2c5824818e69604cb62f36eed685e0b6b6706017e56",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        },
+        "current": {
+          "object": "d4acf4b89575c60e8fb80cb8f77c57fa91c8bf6fa84dcc16f5859cf5573c9d31",
+          "loop_input_loads": [
+            [
+              14,
+              52
+            ],
+            [
+              14,
+              52
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "4ebfdc499729c3a9901cda2d85453128bc5d32f7cd711023310019c2f9dc3d24",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "7269875e860fa636753e612fcf2a8280f778e9c0658eedcd8a90627b68a44039",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "10d83fe59bda9c6b37a1270dac65e8bc665bd18e665373860fff54864ca7f9ba",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "27ebd9081360f4cc8f3be2c5824818e69604cb62f36eed685e0b6b6706017e56",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        }
+      },
+      "decoded": {
+        "previous": {
+          "object": "801e64d3cd23ff5036202c00694454c8d9ca2a5fa6bb2788e7d8f5cb3c37fec6",
+          "loop_input_loads": [
+            [
+              7,
+              26
+            ],
+            [
+              7,
+              26
+            ],
+            [
+              14,
+              74
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "4ebfdc499729c3a9901cda2d85453128bc5d32f7cd711023310019c2f9dc3d24",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "7269875e860fa636753e612fcf2a8280f778e9c0658eedcd8a90627b68a44039",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "10d83fe59bda9c6b37a1270dac65e8bc665bd18e665373860fff54864ca7f9ba",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "27ebd9081360f4cc8f3be2c5824818e69604cb62f36eed685e0b6b6706017e56",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        },
+        "current": {
+          "object": "d4acf4b89575c60e8fb80cb8f77c57fa91c8bf6fa84dcc16f5859cf5573c9d31",
+          "loop_input_loads": [
+            [
+              14,
+              52
+            ],
+            [
+              14,
+              52
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "4ebfdc499729c3a9901cda2d85453128bc5d32f7cd711023310019c2f9dc3d24",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "7269875e860fa636753e612fcf2a8280f778e9c0658eedcd8a90627b68a44039",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "10d83fe59bda9c6b37a1270dac65e8bc665bd18e665373860fff54864ca7f9ba",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "27ebd9081360f4cc8f3be2c5824818e69604cb62f36eed685e0b6b6706017e56",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "14x12": {
+      "original": {
+        "previous": {
+          "object": "73773715603d508b6671ccdb56c0ff51c280327a0609ae61bdbbd72630cb58f9",
+          "loop_input_loads": [
+            [
+              5,
+              16
+            ],
+            [
+              5,
+              16
+            ],
+            [
+              10,
+              46
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "9c0dcb85eadf2dae38fdd93567fad910bb3d7144197ea0208cc403d0c4b2f0f3",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "cf107302c91233545efd12694172b0e139d70f218dbdf7a1df107cab456e4ad6",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "b199b6dc0cd14ba4fb9b8d4140eb565b6a5571b3b17f669eaaea4ed6c06bfd32",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "395baf1096ea7620b2958cc2cb9bb3c7aab91f29794763f3beaeb9ce21114369",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        },
+        "current": {
+          "object": "e07bb56badc978b9d3ab027270bfef3a59c8477e745f6e98ded62fb988822b11",
+          "loop_input_loads": [
+            [
+              10,
+              32
+            ],
+            [
+              10,
+              32
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "9c0dcb85eadf2dae38fdd93567fad910bb3d7144197ea0208cc403d0c4b2f0f3",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "cf107302c91233545efd12694172b0e139d70f218dbdf7a1df107cab456e4ad6",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "b199b6dc0cd14ba4fb9b8d4140eb565b6a5571b3b17f669eaaea4ed6c06bfd32",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "395baf1096ea7620b2958cc2cb9bb3c7aab91f29794763f3beaeb9ce21114369",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        }
+      },
+      "decoded": {
+        "previous": {
+          "object": "73773715603d508b6671ccdb56c0ff51c280327a0609ae61bdbbd72630cb58f9",
+          "loop_input_loads": [
+            [
+              5,
+              16
+            ],
+            [
+              5,
+              16
+            ],
+            [
+              10,
+              46
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "9c0dcb85eadf2dae38fdd93567fad910bb3d7144197ea0208cc403d0c4b2f0f3",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "cf107302c91233545efd12694172b0e139d70f218dbdf7a1df107cab456e4ad6",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "b199b6dc0cd14ba4fb9b8d4140eb565b6a5571b3b17f669eaaea4ed6c06bfd32",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "395baf1096ea7620b2958cc2cb9bb3c7aab91f29794763f3beaeb9ce21114369",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        },
+        "current": {
+          "object": "e07bb56badc978b9d3ab027270bfef3a59c8477e745f6e98ded62fb988822b11",
+          "loop_input_loads": [
+            [
+              10,
+              32
+            ],
+            [
+              10,
+              32
+            ]
+          ],
+          "checks": {
+            "system": {
+              "streams_sha256": "9c0dcb85eadf2dae38fdd93567fad910bb3d7144197ea0208cc403d0c4b2f0f3",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "bounded": {
+              "streams_sha256": "cf107302c91233545efd12694172b0e139d70f218dbdf7a1df107cab456e4ad6",
+              "statuses": [
+                "status empty 0 0",
+                "status first 0 0",
+                "status three 0 0",
+                "status different-shape 0 0",
+                "status nonfinite 0 0",
+                "status signed-zero 0 0",
+                "status overflow 0 0"
+              ]
+            },
+            "tight": {
+              "streams_sha256": "b199b6dc0cd14ba4fb9b8d4140eb565b6a5571b3b17f669eaaea4ed6c06bfd32",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 138",
+                "status three 103426 138",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 138",
+                "status signed-zero 103426 138",
+                "status overflow 103426 138"
+              ]
+            },
+            "denied": {
+              "streams_sha256": "395baf1096ea7620b2958cc2cb9bb3c7aab91f29794763f3beaeb9ce21114369",
+              "statuses": [
+                "status empty 0 0",
+                "status first 103426 64",
+                "status three 103426 64",
+                "status different-shape 103426 64",
+                "status nonfinite 103426 64",
+                "status signed-zero 103426 64",
+                "status overflow 103426 64"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "changed_objects": [
+    [
+      "jacobi-2d",
+      "decoded"
+    ],
+    [
+      "jacobi-2d",
+      "original"
+    ]
+  ],
+  "mixed_product_fixed": {
+    "2mm": {
+      "original": {
+        "object_sha256": "b024efd823d9e05288ce47f438e5ec8d1f3b745f5bc0631c781bafae59f0acd7",
+        "checks": {
+          "system": {
+            "stdout_sha256": "2c311c89389749c33f7e0f3ffb28ee1e07647e1715c9ee0241a6c74a1bc22c66",
+            "calls": 163,
+            "valid": 157
+          },
+          "occupied": {
+            "stdout_sha256": "e16d282c46b7690dc4fb2f749cc0bfca76e8c01072ee7a067859dfb9b1491c4d",
+            "calls": 163,
+            "valid": 157
+          },
+          "bounded": {
+            "stdout_sha256": "46e120bd7d47162f60a43cb5d98fad3bf654e519e1b413750e38fa4d8695c3d9",
+            "calls": 163,
+            "valid": 157
+          },
+          "deny": {
+            "stdout_sha256": "d58bd29c903e942ea8ee8794983f91734cd39017bd2ee3fbdde83f5d7632abf4",
+            "calls": 163,
+            "valid": 3
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "b024efd823d9e05288ce47f438e5ec8d1f3b745f5bc0631c781bafae59f0acd7",
+        "checks": {
+          "system": {
+            "stdout_sha256": "2c311c89389749c33f7e0f3ffb28ee1e07647e1715c9ee0241a6c74a1bc22c66",
+            "calls": 163,
+            "valid": 157
+          },
+          "occupied": {
+            "stdout_sha256": "e16d282c46b7690dc4fb2f749cc0bfca76e8c01072ee7a067859dfb9b1491c4d",
+            "calls": 163,
+            "valid": 157
+          },
+          "bounded": {
+            "stdout_sha256": "46e120bd7d47162f60a43cb5d98fad3bf654e519e1b413750e38fa4d8695c3d9",
+            "calls": 163,
+            "valid": 157
+          },
+          "deny": {
+            "stdout_sha256": "d58bd29c903e942ea8ee8794983f91734cd39017bd2ee3fbdde83f5d7632abf4",
+            "calls": 163,
+            "valid": 3
+          }
+        }
+      }
+    }
+  },
+  "mixed_product_alternate": {
+    "2mm": {
+      "original": {
+        "object_sha256": "116f1b372c5521cbbc124dab64949e43cc0315bd56761421e2dd442ab9a5e6df",
+        "checks": {
+          "system": {
+            "stdout_sha256": "78bc0019996660a5592ed4ee695f9a103223b96a2d4af0f5de4fa56e79e5de21",
+            "calls": 163,
+            "valid": 157
+          },
+          "occupied": {
+            "stdout_sha256": "38d4c0967bf312335537f183a112573fe89c4baaef69e50d186627985e7080b9",
+            "calls": 163,
+            "valid": 157
+          },
+          "bounded": {
+            "stdout_sha256": "b9e75e12e02b4d72cc72f3ed094350ac6bb255f8632866a3a9322aa148895468",
+            "calls": 163,
+            "valid": 157
+          },
+          "deny": {
+            "stdout_sha256": "d58bd29c903e942ea8ee8794983f91734cd39017bd2ee3fbdde83f5d7632abf4",
+            "calls": 163,
+            "valid": 3
+          }
+        }
+      },
+      "decoded": {
+        "object_sha256": "116f1b372c5521cbbc124dab64949e43cc0315bd56761421e2dd442ab9a5e6df",
+        "checks": {
+          "system": {
+            "stdout_sha256": "78bc0019996660a5592ed4ee695f9a103223b96a2d4af0f5de4fa56e79e5de21",
+            "calls": 163,
+            "valid": 157
+          },
+          "occupied": {
+            "stdout_sha256": "38d4c0967bf312335537f183a112573fe89c4baaef69e50d186627985e7080b9",
+            "calls": 163,
+            "valid": 157
+          },
+          "bounded": {
+            "stdout_sha256": "b9e75e12e02b4d72cc72f3ed094350ac6bb255f8632866a3a9322aa148895468",
+            "calls": 163,
+            "valid": 157
+          },
+          "deny": {
+            "stdout_sha256": "d58bd29c903e942ea8ee8794983f91734cd39017bd2ee3fbdde83f5d7632abf4",
+            "calls": 163,
+            "valid": 3
+          }
+        }
+      }
+    }
+  }
+}

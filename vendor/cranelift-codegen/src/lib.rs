@@ -51,6 +51,7 @@ include!(concat!(env!("ISLE_DIR"), "/isle_numerics.rs"));
 mod machinst;
 
 pub mod binemit;
+pub mod block_arguments;
 pub mod cfg_printer;
 #[cfg(feature = "construction-census")]
 pub mod construction_census;

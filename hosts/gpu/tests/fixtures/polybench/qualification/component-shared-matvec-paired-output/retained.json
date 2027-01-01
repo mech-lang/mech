@@ -1,0 +1,91 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain paired final output storage. Fresh matched confirmations improve BiCG complete calls by 10.87% and compiled entry by 16.17%, and MVT by 21.83% and 21.60%. Exact independent output ownership, bounded replay and all 30 programs qualify.",
+  "scope": [
+    "bicg",
+    "mvt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/final-compiler",
+      "sha256": "03e752a948242f5de4898acb0a889838539417ac0e892190b4534ed0ff124feb"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/compiler",
+      "sha256": "40e6eabb7392f801ab966730d83887d9b0b152508473a7760d3e09829bdffeb8"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/studies/shared-matvec-paired-output/intent.json",
+    "sha256": "8779360c817a1b042234d497558f386d3012449c428196b0a33a858a2d6308eb"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/studies/shared-matvec-paired-output/plan.json",
+    "sha256": "871a902bac41e5fb6dfd100ca697b3c7b5f6b087ebc83661b81c9cd39f7fa369"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/studies/shared-matvec-paired-output/screen-whole/result.json",
+        "sha256": "994776a192bfe8e92b2736283373e9474f2c6ab4705915e9666a2a7c7385f0dc"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/studies/shared-matvec-paired-output/screen-whole/observations.jsonl",
+        "sha256": "68e1b35743659c9d747f1cbf1151167f6669e1a986e845dec2891d77121e3488"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/studies/shared-matvec-paired-output/screen-entry/result.json",
+        "sha256": "13e2002f9993091360ed78ca77735c2acde6de78f262baf95bbb91d403a0f77f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/studies/shared-matvec-paired-output/screen-entry/observations.jsonl",
+        "sha256": "ac497d062f89a459bd23ceb6f61ddf5e06dc6b7ddc658cdd72e3c39582af7777"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/studies/shared-matvec-paired-output/confirm-whole/result.json",
+        "sha256": "9cb563c7fb8b7057cd41c651a96e02b5b3f619bf670663c51d09d54f3fea1d2e"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/studies/shared-matvec-paired-output/confirm-whole/observations.jsonl",
+        "sha256": "03987a314716b90460352d55fd3f3f6c1a1d306f93ec4b0f496116fad9404683"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/studies/shared-matvec-paired-output/confirm-entry/result.json",
+        "sha256": "93a98a7e40c3715f9cbdb6f3ad129628a56550641ae5170fb7e179d105ee0bf5"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/studies/shared-matvec-paired-output/confirm-entry/observations.jsonl",
+        "sha256": "d39912c8a2201d1b43c71173ce41873e3cf04744dd3643562ba8402dea7328d4"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/pooled-confirmations.json",
+      "sha256": "cce1aeac3db37e6f2439c6e3159b9032cb482a20afaa76db30d8be177e88cff4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/physical.json",
+      "sha256": "368bbe70e1a00cb415a3519e86b729991eac9f4c208d85130dab2e1a3d5b5a84"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/denial.json",
+      "sha256": "3c4b42f5e8c79b6013eab11283ec2b39826fb86c022261606a66d046fae975c1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/scope.json",
+      "sha256": "ed8b2c6d8b7ab733ec50e38f14a79459a863df76e310e38a642044d58ed09570"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-paired-output/edge-B/qualification.json",
+      "sha256": "6bb8a015b903452af51533b656d09a9a01f98214bb4dc1a15848991e395b90bd"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

@@ -1,0 +1,41 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "inline-terminal-f64-pair",
+  "optimization_cases": [
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/physical.json",
+      "sha256": "0649689c35774fd03e79ade4d9e24fe3673a27f481014017d70b4c01d0a8d9ad"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/scope.json",
+      "sha256": "e32f732ddb16bbf0de47925d3d882be80da145af22d7739c6dadbe5b8e7f8595"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/edge-candidate/qualification.json",
+      "sha256": "fa170bc546ab7da0d1d66491a954b84a247f0ba4494c0fb58c67f80f429271fd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/runtime-test.log",
+      "sha256": "87eb4b8fe617501ad795fdab1b95a2d8b36b52daec7463cdef9ab56d7961556b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/runtime-test-pair.log",
+      "sha256": "735c4bd0f2ba0d856910d6eebcf7a5df2b5664ad70616ffcffb6b11cc3c6c77d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/measured.patch",
+      "sha256": "ea894c63b71b7fec936aa98b36ee385aa63abbcd603b9815bda6f19a0e9cf48b"
+    }
+  ],
+  "hypothesis": "Allocate small terminal F64 result pairs in the existing stable owner storage. Both disjoint, independently registered outputs retain the same payload geometry. Larger and overlapping live reservations use the existing allocation path. The scope uses the two existing complete-call and compiled-entry clocks.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

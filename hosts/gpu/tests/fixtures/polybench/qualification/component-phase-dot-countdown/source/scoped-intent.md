@@ -1,0 +1,3 @@
+# Apply the countdown to ordered folds
+
+The carried SIMD count removes 1,064 reached native instructions in Durbin's paired dot bodies. Both independent component confirmations favor the Durbin compiled entry. In both screens and both confirmations, the changed ATAX complete-call median moved higher even though the individual intervals span zero. Keep the existing loop schedule for the streaming producer dot. Retain the direct countdown for ordered folds and verify that the scoped Durbin and Cholesky actors match the ones already profiled. Require ATAX and all seven other established complete-call wins to match the accepted Objects and workers.

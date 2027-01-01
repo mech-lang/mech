@@ -2,8 +2,8 @@
 use super::{Prepared, RegionKind, matching_relocations, prepare_bodies, region_literals};
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
+use crate::native_artifact::program::compact::object::ResourceModule;
 use cranelift_codegen::{dominator_tree::DominatorTree, ir::Function};
-use cranelift_module::Module;
 
 fn eligible(body: &Prepared) -> bool {
     body.traversals.len() > 1
@@ -32,7 +32,7 @@ fn worth_retrying(first: &Prepared, other: &Prepared) -> bool {
     (1..=32).contains(&changed)
 }
 
-pub(super) fn retry<M: Module>(
+pub(super) fn retry<M: ResourceModule>(
     compiler_inputs: &CompilationInputs,
     module: &mut M,
     function: &Function,

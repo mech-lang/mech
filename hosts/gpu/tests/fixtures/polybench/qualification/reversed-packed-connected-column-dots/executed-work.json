@@ -1,0 +1,101 @@
+{
+  "previous": {
+    "object_sha256": "7670d668c00c007894cbe3afce625ed1f314d179cd44fb1b2b85fda31a03b361",
+    "helper_code_bytes": 1024,
+    "samples": 570,
+    "shape": [
+      40,
+      40
+    ],
+    "loops": {
+      "rank_updates_and_transposed_dot": {
+        "offsets": [
+          164,
+          352
+        ],
+        "instructions": {
+          "ldr": 3,
+          "ldp": 2,
+          "dup.2d": 3,
+          "fmul.2d": 12,
+          "fadd.2d": 20,
+          "stp": 2,
+          "add": 3,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "samples": 368,
+        "instruction_count": 47
+      },
+      "forward_dot": {
+        "offsets": [
+          836,
+          904
+        ],
+        "instructions": {
+          "ldr": 5,
+          "sub": 1,
+          "add": 2,
+          "fmul": 4,
+          "fadd": 4,
+          "cbnz": 1
+        },
+        "samples": 172,
+        "instruction_count": 17,
+        "iterations_per_call": 400,
+        "instructions_per_call": 6800
+      }
+    }
+  },
+  "current": {
+    "object_sha256": "41dc234f0917036d535d88c09def97c72e5371e5947b2ddb6aba58ccdf792046",
+    "helper_code_bytes": 1152,
+    "samples": 542,
+    "shape": [
+      40,
+      40
+    ],
+    "loops": {
+      "rank_updates_and_transposed_dot": {
+        "offsets": [
+          164,
+          352
+        ],
+        "instructions": {
+          "ldr": 3,
+          "ldp": 2,
+          "dup.2d": 3,
+          "fmul.2d": 12,
+          "fadd.2d": 20,
+          "stp": 2,
+          "add": 3,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "samples": 365,
+        "instruction_count": 47
+      },
+      "forward_dot": {
+        "offsets": [
+          828,
+          912
+        ],
+        "instructions": {
+          "ldr": 5,
+          "sub": 1,
+          "add": 2,
+          "fmul.2d": 4,
+          "uzp1.2d": 2,
+          "fadd.2d": 4,
+          "uzp2.2d": 2,
+          "cbnz": 1
+        },
+        "samples": 133,
+        "instruction_count": 21,
+        "iterations_per_call": 200,
+        "instructions_per_call": 4200
+      }
+    }
+  },
+  "forward_dot_instructions_removed": 2600
+}

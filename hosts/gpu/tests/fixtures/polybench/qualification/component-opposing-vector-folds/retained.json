@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "The isolated complete-call and compiled-entry confirmations improved 17.48% and 27.45% with the actual paired schedule. A rejected SIMD attempt resumes the old checked fold inside the private phase. The six existing complete-call winners use identical actors.",
+  "scope": [
+    "durbin"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/compiler",
+      "sha256": "d0e8215c706c455fff8e7440bc7739f61692b892e6314b8f9f7cff9ca9d1e26f"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/durbin/compiler",
+      "sha256": "88b2e5052cd9305205bd6d30ef0d061eec51f89204b0ed3e0d29eee1519b826b"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/studies/opposing-vector-folds/intent.json",
+    "sha256": "6ce35e040db75046215bc5643915b9d269db5018488f245772672ff51d55a23f"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/studies/opposing-vector-folds/plan.json",
+    "sha256": "2eb1b21e8f0626c142d2bac26ad41d7f8aebd70997d3974a6274347b8f5125ac"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/studies/opposing-vector-folds/screen-whole/result.json",
+        "sha256": "8d537ad6e96bd24af7a66c765cc19269138489b4fb8c207a324bba17f5396420"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/studies/opposing-vector-folds/screen-whole/observations.jsonl",
+        "sha256": "2d9f4ed326006dc278f103c348d9362ca93d8a86a14c5f8a6a4e4f1931fb143d"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/studies/opposing-vector-folds/screen-entry/result.json",
+        "sha256": "82db5b16d68dba49fa80c9c719b57ca06c34a9ad78217d07a5e683f7592c7de8"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/studies/opposing-vector-folds/screen-entry/observations.jsonl",
+        "sha256": "2499961b1296a16cacbe49089ee0b1ee021171d65e3f339986c67a69e5475fb5"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/studies/opposing-vector-folds/confirm-whole/result.json",
+        "sha256": "623069aea971c2168e9abd96ff08f46397abe00aad18a8979d793c5174be2ba9"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/studies/opposing-vector-folds/confirm-whole/observations.jsonl",
+        "sha256": "ffead26112cb1646c498e722d2fd4f10875b3d622832fd788c2b93d7ba8c63e2"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/studies/opposing-vector-folds/confirm-entry/result.json",
+        "sha256": "fbfc6ac12c27dcc3bc78a9cc4cf30c30e1d918b4a6801c2239f784b5114d52ad"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/studies/opposing-vector-folds/confirm-entry/observations.jsonl",
+        "sha256": "8022c12657306ef5b77ad63e7060a150c37b587b5b3229a566d83ab92b45f86e"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/durbin/physical.json",
+      "sha256": "365ec75be740d14d94d0dd9465ca9b8d2059368ce38edf9083f9eada187f0be0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/durbin/edge-B/qualification.json",
+      "sha256": "8cb45db9dc00276d62e04bf37e1aeda450cbe8fe6e2de27170960c786853d295"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/durbin/strict-changed/qualification.json",
+      "sha256": "89a146405c15c64b686385707db4d0cf069667d79d47f658b3ed77b25272cfb5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inherited-row-fold-spans/scope.json",
+      "sha256": "8801a9b7874a3fb29a80cef24983f42d8a7db64a0b640f117c64b4c989a9b6aa"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

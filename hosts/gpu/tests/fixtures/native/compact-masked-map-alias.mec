@@ -1,0 +1,14 @@
+#Evolve(initial<[f64]:3,4>, selected<u64>, passes<u64>, failAt<u64>) => <[f64]:3,4>
+  | :Work(a<[f64]:3,4>, remaining<u64>)
+  | :Done(a<[f64]:3,4>).
+#Evolve(initial, selected, passes, failAt) -> :Work(initial, passes)
+  :Work(a, remaining)
+    | remaining > 0u64 -> {
+        next-a := [[((j <= selected)? | true => ((remaining == 1u64 && j == failAt)? | true => a[i,0u64] | false => a[i,j] + a[i,1u64]) | false => a[i,j]) | i <- 1u64..=3u64]' | j <- 1u64..=4u64]
+      } -> :Work(next-a, remaining - 1u64)
+    | * -> :Done(a)
+  :Done(a) => a.
+a := matrix<[f64]:3,4>
+seed := [[a[i,j] | i <- 1u64..=3u64]' | j <- 1u64..=4u64]
+updated := #Evolve(seed, selection<u64>, passes<u64>, failAt<u64>)
+(updated, seed)

@@ -1,0 +1,116 @@
+{
+  "A/original": {
+    "metadata": {
+      "code_bytes": 3168,
+      "stack_bytes": 720,
+      "left_looking_projection": null
+    },
+    "reached": {
+      "stack store instructions": 275,
+      "stack store words": 550,
+      "data load instructions": 10515,
+      "data load words": 19215,
+      "stack load instructions": 260,
+      "stack load words": 520,
+      "fmul": 1200,
+      "fadd": 900,
+      "fsqrt": 30,
+      "fdiv.2d": 300,
+      "data store instructions": 5355,
+      "data store words": 9765,
+      "fsub": 300,
+      "fmul.2d": 8400,
+      "fadd.2d": 4200,
+      "fsub.2d": 4200
+    },
+    "evidence_sha256": "edd602c7a62e32332549727a0e05bf2f255d529ccd5d59301a99acdb4ad81511"
+  },
+  "A/decoded": {
+    "metadata": {
+      "code_bytes": 3168,
+      "stack_bytes": 720,
+      "left_looking_projection": null
+    },
+    "reached": {
+      "stack store instructions": 275,
+      "stack store words": 550,
+      "data load instructions": 10515,
+      "data load words": 19215,
+      "stack load instructions": 260,
+      "stack load words": 520,
+      "fmul": 1200,
+      "fadd": 900,
+      "fsqrt": 30,
+      "fdiv.2d": 300,
+      "data store instructions": 5355,
+      "data store words": 9765,
+      "fsub": 300,
+      "fmul.2d": 8400,
+      "fadd.2d": 4200,
+      "fsub.2d": 4200
+    },
+    "evidence_sha256": "e4ed56ce549b49d84baa80520e8455506460318dd17d06d18cb71ceef36bf9a7"
+  },
+  "B/original": {
+    "metadata": {
+      "code_bytes": 7156,
+      "stack_bytes": 816,
+      "left_looking_projection": {
+        "entry": 17,
+        "maximum_column_group": 2,
+        "preserves_pivot_and_reduction_order": true,
+        "terminal": 233
+      }
+    },
+    "reached": {
+      "stack store instructions": 202,
+      "stack store words": 403,
+      "data load instructions": 9315,
+      "data load words": 18015,
+      "fmul": 1200,
+      "fadd": 900,
+      "fsqrt": 30,
+      "fdiv.2d": 300,
+      "data store instructions": 1455,
+      "data store words": 1965,
+      "stack load instructions": 441,
+      "stack load words": 881,
+      "fsub": 300,
+      "fmul.2d": 8400,
+      "fadd.2d": 4200,
+      "fsub.2d": 4200
+    },
+    "evidence_sha256": "5fd79b913539094d374d96658a9fafa2b6242096e71295acd8e33188c4563c79"
+  },
+  "B/decoded": {
+    "metadata": {
+      "code_bytes": 7156,
+      "stack_bytes": 816,
+      "left_looking_projection": {
+        "entry": 17,
+        "maximum_column_group": 2,
+        "preserves_pivot_and_reduction_order": true,
+        "terminal": 233
+      }
+    },
+    "reached": {
+      "stack store instructions": 202,
+      "stack store words": 403,
+      "data load instructions": 9315,
+      "data load words": 18015,
+      "fmul": 1200,
+      "fadd": 900,
+      "fsqrt": 30,
+      "fdiv.2d": 300,
+      "data store instructions": 1455,
+      "data store words": 1965,
+      "stack load instructions": 441,
+      "stack load words": 881,
+      "fsub": 300,
+      "fmul.2d": 8400,
+      "fadd.2d": 4200,
+      "fsub.2d": 4200
+    },
+    "evidence_sha256": "658ffabbb1cffae2d72544cf82ac4e7bb2c1a87636572b2ca8f2b2efffe431a5"
+  }
+}

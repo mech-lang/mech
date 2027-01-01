@@ -1,0 +1,63 @@
+{
+  "complete": true,
+  "reconciled_observations": 1050,
+  "source_frozen_for_both_sets": true,
+  "selection_partition": "optimization",
+  "holdout_used_for_selection": false,
+  "compiler_fingerprint": "21037735f252bb51fb480d21b6cda6aa25f41055caf39ca19afca2391afb0579",
+  "driver_sha256": "984b2ccaa1f7294bb6dfcdee304c9025193ba20412c5ca0e18b529199e08836c",
+  "accepted_index": 96,
+  "classification": "inconclusive",
+  "confirmation": {
+    "schema": "mech.polybench.matched-confirmation.v1",
+    "partition": "optimization",
+    "count": 15,
+    "samples_per_actor_case": 5,
+    "optimization_observations": 525,
+    "geomean_incumbent_over_candidate_kernel": 1.0146716241972353,
+    "case_speedups": {
+      "2mm": 1.018292236774713,
+      "3mm": 1.0656884256719694,
+      "atax": 1.0453161252900232,
+      "bicg": 1.003089968381719,
+      "cholesky": 1.0009473755441771,
+      "correlation": 1.0408008589654518,
+      "covariance": 0.9435074890906947,
+      "deriche": 1.0643965939308995,
+      "doitgen": 1.0575984380084607,
+      "durbin": 1.096532867504652,
+      "gemm": 0.9883151413378114,
+      "gramschmidt": 1.0400171790920345,
+      "mvt": 0.8722736888175651,
+      "nussinov": 1.009644051824379,
+      "seidel-2d": 0.9955551309859629
+    },
+    "interval": [
+      0.9532096516281559,
+      1.0553584596940266
+    ],
+    "classification": "inconclusive",
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142071,
+      "confidence": 0.95,
+      "resampling": "Resample five whole actor blocks with replacement independently within each fixed optimization case; retain all fifteen cases with equal weight.",
+      "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+    },
+    "holdout_used": false,
+    "incumbent": {
+      "history_index": 96,
+      "label": "round-96-standalone-matrix-publication",
+      "compiler_fingerprint": "cad5ea6aa143d5778603c8312db93c58292ab49f341a242772aaa9ce93b90c8f",
+      "driver_sha256": "54256b933ab1c53e8e93c2b17a1cd031822aaacf6bed8aec8663eafbdb69bfe7"
+    },
+    "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf"
+  },
+  "archive": {
+    "path": "qualification/round-216-adjacent-fixed-arena-owner/formal-raw-observations.tar.gz",
+    "sha256": "dba26b20e80b60307631be5ab37271454066091ad66c4c773e9800c03df235bf"
+  },
+  "matched_comparisons": "round-100-progress.json"
+}

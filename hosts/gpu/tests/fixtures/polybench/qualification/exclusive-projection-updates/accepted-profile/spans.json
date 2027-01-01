@@ -1,0 +1,138 @@
+{
+  "compact": {
+    "127": {
+      "entry_samples": 12860,
+      "sites": {
+        "Q selected publication": {
+          "range": [
+            11672,
+            11752
+          ],
+          "count": 471,
+          "percent": 3.663
+        },
+        "ordered SIMD dot, A loads and factor reloads": {
+          "range": [
+            12228,
+            12756
+          ],
+          "count": 1406,
+          "percent": 10.933
+        },
+        "SIMD dot finite check": {
+          "range": [
+            12756,
+            12784
+          ],
+          "count": 320,
+          "percent": 2.488
+        },
+        "SIMD residual update, data and rollback journal stores": {
+          "range": [
+            12792,
+            13568
+          ],
+          "count": 2205,
+          "percent": 17.146
+        },
+        "SIMD residual finite check and tile end": {
+          "range": [
+            13568,
+            13828
+          ],
+          "count": 1204,
+          "percent": 9.362
+        },
+        "exceptional A journal restoration loop": {
+          "range": [
+            13852,
+            13972
+          ],
+          "count": 0,
+          "percent": 0.0
+        }
+      }
+    },
+    "223": {
+      "entry_samples": 6936,
+      "sites": {
+        "Q selected publication": {
+          "range": [
+            11672,
+            11752
+          ],
+          "count": 241,
+          "percent": 3.475
+        },
+        "ordered SIMD dot, A loads and factor reloads": {
+          "range": [
+            12228,
+            12756
+          ],
+          "count": 695,
+          "percent": 10.02
+        },
+        "SIMD dot finite check": {
+          "range": [
+            12756,
+            12784
+          ],
+          "count": 184,
+          "percent": 2.653
+        },
+        "SIMD residual update, data and rollback journal stores": {
+          "range": [
+            12792,
+            13568
+          ],
+          "count": 1051,
+          "percent": 15.153
+        },
+        "SIMD residual finite check and tile end": {
+          "range": [
+            13568,
+            13828
+          ],
+          "count": 615,
+          "percent": 8.867
+        },
+        "exceptional A journal restoration loop": {
+          "range": [
+            13852,
+            13972
+          ],
+          "count": 0,
+          "percent": 0.0
+        }
+      }
+    }
+  },
+  "strict": {
+    "127": {
+      "entry_samples": 22977,
+      "sites": {
+        "ordered paired dot and residual update": {
+          "range": [
+            992,
+            1688
+          ],
+          "count": 17824,
+          "percent": 77.573
+        }
+      }
+    },
+    "223": {
+      "entry_samples": 12717,
+      "sites": {
+        "ordered paired dot and residual update": {
+          "range": [
+            992,
+            1688
+          ],
+          "count": 9907,
+          "percent": 77.904
+        }
+      }
+    }
+  }
+}

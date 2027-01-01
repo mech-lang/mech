@@ -1,0 +1,404 @@
+{
+  "schema": "mech.polybench.composable-host-costs-collection-preparation.v1",
+  "created_at": "2026-11-30T08:16:47.443730+00:00",
+  "complete": true,
+  "plan_sha256": "b75cc4f38a0edba92cf4a3be845662daad66122874efc40298394a603418a9ac",
+  "source_restored": {
+    "complete": true,
+    "success": true,
+    "failure": null,
+    "deferred_signals": [],
+    "accepted_source_restored": true,
+    "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+    "owned_children_terminal": true,
+    "performance_observations": 0,
+    "holdout_observations": 0
+  },
+  "reconstruction_binding": {
+    "compiler_fingerprint": "a977a03fd3bd7e42f4c65b7e5eb409492949e963315761ac00af46c00c2d1cfb",
+    "production_driver": "/private/tmp/mech-polybench-optimization/round-147/composable-host-costs/reconstruction-attempt-01/r143-production-driver",
+    "production_driver_sha256": "773b6df7521f777cf961da0fa45d377860a1c8a8da2e5ccb3269eb3edc5a8347",
+    "cargo_public_executable": "/private/tmp/mech-polybench-pr1000-target/release/examples/polybench_qualification",
+    "cargo_unit_executable": "/private/tmp/mech-polybench-pr1000-target/release/examples/polybench_qualification-d132ef3d729b0858",
+    "unit_files": {
+      "/private/tmp/mech-polybench-pr1000-target/release/.fingerprint/mech-gpu-d132ef3d729b0858/example-polybench_qualification.json": "c91464042738429e663b9ec0e25b59ec5d3dc84f73bf778bd78034a8ec8527fd",
+      "/private/tmp/mech-polybench-pr1000-target/release/.fingerprint/mech-gpu-d132ef3d729b0858/example-polybench_qualification": "c782994131abc1e3cb5740b8027611d5f879e5795de322d138d451638bbfd597",
+      "/private/tmp/mech-polybench-pr1000-target/release/.fingerprint/mech-gpu-d132ef3d729b0858/dep-example-polybench_qualification": "09625edf72cce47ac4836c8657059da72072f442e2b7df5eda81580e8644c944"
+    },
+    "frozen_library_manifest_sha256": "f714abb1317475b2eb1a609c9762f32563766fc65dde77d1c78be06ed8c3dd96",
+    "libraries": {
+      "serde_json": {
+        "path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libserde_json-d4cbf430bef4d513.rlib",
+        "sha256": "1902102d3e3cba3237004fe1a28ea47ad996854af8ee0236d18e920252b719cf",
+        "cargo_dependency_fingerprint": 10708935163989416037,
+        "fingerprint_sha256": "9768a72c5c9bfcc3832b7c32459dc4d53b6b8615a5109fecdef32df321a61abf",
+        "fingerprint_json_sha256": "4d345dcfec0c74f316029df6a0d0302da9308e181c427664052069fad276ac0b"
+      },
+      "mech_core": {
+        "path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_core-3f09556dc3716cd3.rlib",
+        "sha256": "447889a2c43f81ef58c9316401a57df4ba12090d7b1aeb48525384e243201d96",
+        "cargo_dependency_fingerprint": 8097219012770732940,
+        "fingerprint_sha256": "f499c004c7bf25c3cc7a7595adf2903116344f97fa364dc232d1db50e20680bf",
+        "fingerprint_json_sha256": "51e5281bd5ea2d3e17bd58a2cf7ae72a25d4387580ea2d8585ef9f2a027c615f"
+      },
+      "mech_syntax": {
+        "path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_syntax-235f3926eeaaf33c.rlib",
+        "sha256": "9796f4cdbbd814044074115fc716d4ee00bb236ab2759eca96703926b494e2bf",
+        "cargo_dependency_fingerprint": 17742782614422502061,
+        "fingerprint_sha256": "19b1313cd0249cb388feebc9bfa29a1cce7880fb83752dda447b20c14fb38626",
+        "fingerprint_json_sha256": "fe3f40bb77d99aab684293eafa8c63702848be4183a30de582a6012a1b2893cd"
+      },
+      "mech_engine": {
+        "path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_engine-aab75a1b7100ce56.rlib",
+        "sha256": "151131639eebff74ca5f0269cac91c1b9732a96291e81238897c5d228035c87e",
+        "cargo_dependency_fingerprint": 6386960802456719562,
+        "fingerprint_sha256": "fc0ae15785fe4709ef5afa24b9e333b04c0b40f76ac5d6e57370374dd207f8c8",
+        "fingerprint_json_sha256": "3b7149b291e58b1b6676ce065b2477e6e3b9d8d3868cc8764ba2ceb49ed90799"
+      },
+      "mech_stdlib": {
+        "path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_stdlib-ee892d22170132e4.rlib",
+        "sha256": "3aab5905850348fbecfc4a990e0c951538eff8ffc5f81aa9e5d5b2f5176cca16",
+        "cargo_dependency_fingerprint": 15474493849853569445,
+        "fingerprint_sha256": "446b6f20a6773030576add588e2c22a5769c0bf7af22b9328f62633ff373b68f",
+        "fingerprint_json_sha256": "2968644c6429c2cd97b2c4a5e6d5d9a8dcb05bd5b0b88f95cdbba675d2ee4f46"
+      },
+      "mech_gpu": {
+        "path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_gpu-c25b6658c3ed1a3f.rlib",
+        "sha256": "4fec488a175d8a44d761180b04406648a6311849a0d592711f8d432150a5711f",
+        "cargo_dependency_fingerprint": 8903600114032711488,
+        "fingerprint_sha256": "e55b299a4398d281427d6794803cc54819a7d43d26c4158f71d0e42647fad959",
+        "fingerprint_json_sha256": "f062737b5a0bed21011e7ab89aa86a0ce435f0faf2e7cca8b3d6fcc0749d0d1a"
+      }
+    },
+    "residence_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+    "residence_driver": "/private/tmp/mech-polybench-optimization/round-147/composable-host-costs/reconstruction-attempt-01/residence-driver",
+    "residence_driver_sha256": "fab8c7b7de9a62ceedfc3b78100d26d422a7ea7903d700141a85893d3d0fed53",
+    "performance_observations": 0
+  },
+  "actor_preparation": {
+    "complete": true,
+    "actors": [
+      "accepted70",
+      "r143"
+    ],
+    "cases": [
+      "2mm",
+      "3mm"
+    ],
+    "reconstruction_binding_sha256": "ea7a9266bcb937bbb723d870a8924d57d93929903949dff3bd7a3b2b612b9a86",
+    "profiling_started": false,
+    "performance_observations": 0,
+    "holdout_observations": 0
+  },
+  "effective_actor_preparation_script": "prepare-actors-v2.py",
+  "preparation_correction": "The accepted70 census predates its top-level driver hash. The exact production hash remains required from its counter gate and per-case records; exact compiler fingerprint and all genuine Object/metadata hashes remain required. Original failed preparation and empty folder preserved before any collection.",
+  "archives": {
+    "accepted70/2mm-inputs.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/2mm-inputs.json.gz",
+      "sha256": "5d214091e646773faa9e0ddfceb3ccfb55673e953166a92f4adbcb8a2c436579",
+      "compressed_sha256": "5602c071134a0ed5ade81f6c495a1e19ab755b1eacfae24a6232fff252a3b73b"
+    },
+    "accepted70/2mm-residence.disasm.txt": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/2mm-residence.disasm.txt.gz",
+      "sha256": "5a04ab34cbe560093f148ec3b5a954449463f45f4482866433bfe66aca5bd40c",
+      "compressed_sha256": "1977b6c6d71d0e1cda9f959757417907d76237daa3a0a63954ab459facd01c4c"
+    },
+    "accepted70/2mm-residence.metadata.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/2mm-residence.metadata.json.gz",
+      "sha256": "8a89b38d2ba9fe2b67cb262893f602a0957573aaec082173c970072393febf26",
+      "compressed_sha256": "e14e196e360fa2d798bb7a650c036286bcb1067f14e6494b72d15741a031c266"
+    },
+    "accepted70/2mm-residence.o": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/2mm-residence.o.gz",
+      "sha256": "08513ded05ba687f114843442b8c61d6c87e5fe27f846e4f7bc8c7c11918824a",
+      "compressed_sha256": "f950432daecae5ff529be027ea13f0112002e507bf70edcda0d0a66bd833b221"
+    },
+    "accepted70/3mm-inputs.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/3mm-inputs.json.gz",
+      "sha256": "fa14b5a3947688228fe2fe5a967d8f5be6434f1e055edd6a564d4a840453f32c",
+      "compressed_sha256": "fd745e698c7fc8ca9176d99b9b8e2af115ea65b4132c20314a14ba3ebec82f41"
+    },
+    "accepted70/3mm-residence.disasm.txt": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/3mm-residence.disasm.txt.gz",
+      "sha256": "a65ec69ede1ad8a21374d3c903cdf846ff0fe8944af9111003fe389a85c6860c",
+      "compressed_sha256": "bf754d3a90d18d3ac57d46e9381e70c80a8262d30265ad64c26bc0867071f60a"
+    },
+    "accepted70/3mm-residence.metadata.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/3mm-residence.metadata.json.gz",
+      "sha256": "97ad35d914e465cd1427e4a69b0592ff0e88f2e0895acab0f3cbc688aec30ca5",
+      "compressed_sha256": "8baf3bbb6659e0c32fdf5f2f465f8e47869c77e64fa4a1e427c69abf0bf99886"
+    },
+    "accepted70/3mm-residence.o": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/3mm-residence.o.gz",
+      "sha256": "cbc1341c37959c51cbf3b0494496f83a4c022c32a0f2518e6de6f43ae11f08b4",
+      "compressed_sha256": "3133acb00e99f66b8d6a4d642a1113c9a17098fb6e1ddb249b1fb13385753499"
+    },
+    "accepted70/bind-call-relocations.py": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/bind-call-relocations.py.gz",
+      "sha256": "62d900237570bf74cc2299ccd8fc2745d908c7180d85a7376d1040c8d1d9c09b",
+      "compressed_sha256": "fc1ddab31aecd9b3754e6d20186b1f4a4105c75e8265d920cb7ac66067907c61"
+    },
+    "accepted70/collect.py": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/collect.py.gz",
+      "sha256": "f73ee6bb800081d747195f90ddb5995f4aedd91638d2b984beb95bc8314766e1",
+      "compressed_sha256": "5cccd34622481df069de58a6e876dbd83d02b56ca665d3a4dae33055102f0cb9"
+    },
+    "accepted70/cpu-processes.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/cpu-processes.json.gz",
+      "sha256": "c952bb50b6b57054c64331fea80c70acebae6dee077cd39b196598869156a3e7",
+      "compressed_sha256": "9f397a148303ad78682b99834b303896558dd936a9b85a27f253e0ea736c6958"
+    },
+    "accepted70/plan.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/plan.json.gz",
+      "sha256": "ed19659a9e6a15fb982a75f67a5c0c10fe56767f24edaf93defe73474f246937",
+      "compressed_sha256": "13bfa7b1dbb9ab5fe73f906b5a66adc81184b182ae8766134052ce8412f05e69"
+    },
+    "accepted70/profile-census.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/profile-census.json.gz",
+      "sha256": "30bd7204cf1cba9f7f9d4af0d0ab171bb168f706e11432aed20f6d6a2f86aa97",
+      "compressed_sha256": "e5bca69f55dfa0cc47f6511c66336eb71429c246c3c3a6b80573b8372073f6a8"
+    },
+    "accepted70/profile_owned.py": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/profile_owned.py.gz",
+      "sha256": "8a866aacf021bc4f79e007f62091c7d6b9d978422ebc40f08eb8e208ea642804",
+      "compressed_sha256": "15531a38fa345644830c75bdcb6848add9f9e3f7cf0d118e94094604f6802b88"
+    },
+    "accepted70/residence-build.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/residence-build.json.gz",
+      "sha256": "215d031c7294c02ae65a2fd391260e1da5266877c461583b4c1996fb1efc3be7",
+      "compressed_sha256": "22b5900792bf913ba3bd0beb7cfb90e3feb4ce28eee52246f84d8b74940f3344"
+    },
+    "accepted70/verify-and-annotate.py": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/accepted70/verify-and-annotate.py.gz",
+      "sha256": "4c17b5c4f3980564c18b1678fa2addb735fc30a1be82b6160f6744ae44cf034e",
+      "compressed_sha256": "1583c3b501b34e75d2d38c1ab4e704c79af4664942b387cde238da307ccf0294"
+    },
+    "actor-preparation.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/actor-preparation.json.gz",
+      "sha256": "673753bdda4c9e9d588dcbd1b32c7dedc548b4cb64547a31cf6b91be8e596879",
+      "compressed_sha256": "5d5b1a9ba751fa6682f662ac59a557c15d27df7d8d6c77cf5d0516ecc2b5ed4f"
+    },
+    "analyze-product-host-costs-v1.py": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/analyze-product-host-costs-v1.py.gz",
+      "sha256": "ae279add6f6b5995de40fb1439b2dbfbdfbb5ed8f69f208fbd131e6e7cf0fe5c",
+      "compressed_sha256": "2698a58b6fdc2622359918547ca9e6ec20524c772806634242e2694598e48822"
+    },
+    "plan.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/plan.json.gz",
+      "sha256": "b75cc4f38a0edba92cf4a3be845662daad66122874efc40298394a603418a9ac",
+      "compressed_sha256": "877c8d39ccb49e2c9bb03cd9a7210f262646df63a187ea435b8fbeb9d1baa02b"
+    },
+    "preparation-attempt-01/failure.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/preparation-attempt-01/failure.json.gz",
+      "sha256": "bc209883e3f07fb0d3068c34b18d7117bfef4dd09108af2a826d9679f455f583",
+      "compressed_sha256": "cdbfd354d784afe1c5898ed9b38a07cb0f89f15c6e177db08dc9f29eab0b6d4e"
+    },
+    "preparation-attempt-01/prepare-actors.py": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/preparation-attempt-01/prepare-actors.py.gz",
+      "sha256": "730f6a6f3f3b97ec8f0f9f559dc8fea5ed8ac82790f3d3cef7ee6e8996d490e4",
+      "compressed_sha256": "9a4b570f3c6a9e9fb0b6ef238de188bf47d82fed3e84dd8bd6d9c3462bd1c4cc"
+    },
+    "prepare-actors-v2.py": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/prepare-actors-v2.py.gz",
+      "sha256": "581e4b534c19855ee567356131c9969aa145b2138cf171a0bfd28d9bfb992c2f",
+      "compressed_sha256": "f19193a690bf9a4a2495d43622b62c6a00522889f0d924eb9926afcb9f5c015d"
+    },
+    "prepare-actors.py": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/prepare-actors.py.gz",
+      "sha256": "730f6a6f3f3b97ec8f0f9f559dc8fea5ed8ac82790f3d3cef7ee6e8996d490e4",
+      "compressed_sha256": "9a4b570f3c6a9e9fb0b6ef238de188bf47d82fed3e84dd8bd6d9c3462bd1c4cc"
+    },
+    "preregistration-pushed.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/preregistration-pushed.json.gz",
+      "sha256": "77c1ba62713c0d352508d14ecb696a795976e729d8db820dbe87104e6f35b649",
+      "compressed_sha256": "054899626a25fcab6a362ba59eb702ef77c16dc64db812c314c2e01b9af59396"
+    },
+    "r143/2mm-inputs.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/2mm-inputs.json.gz",
+      "sha256": "5d214091e646773faa9e0ddfceb3ccfb55673e953166a92f4adbcb8a2c436579",
+      "compressed_sha256": "5602c071134a0ed5ade81f6c495a1e19ab755b1eacfae24a6232fff252a3b73b"
+    },
+    "r143/2mm-residence.disasm.txt": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/2mm-residence.disasm.txt.gz",
+      "sha256": "34623d3806ff1995be2f672bae89746a751b608dc8f0647a5a491c5b065fce8c",
+      "compressed_sha256": "3dd4370d7d9be43b81e6d10d13613b48d71d21142d558523b778ccdff7592e4c"
+    },
+    "r143/2mm-residence.metadata.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/2mm-residence.metadata.json.gz",
+      "sha256": "5c074e046de45d016fe584223bf1928dca86779b54853e6c23bd36d5a8191284",
+      "compressed_sha256": "13783f33246bd331fd328f07247a297e7ebc73c766b296bd63ee35ca0b20a82c"
+    },
+    "r143/2mm-residence.o": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/2mm-residence.o.gz",
+      "sha256": "69b202a40eb550e779b502b95ba977ac7f0511b3139a026a9296dfcd1bc6559f",
+      "compressed_sha256": "0926fdb8545daafc9477effc93dfb457b19f06b0dc36051880137f0657c15c7f"
+    },
+    "r143/3mm-inputs.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/3mm-inputs.json.gz",
+      "sha256": "fa14b5a3947688228fe2fe5a967d8f5be6434f1e055edd6a564d4a840453f32c",
+      "compressed_sha256": "fd745e698c7fc8ca9176d99b9b8e2af115ea65b4132c20314a14ba3ebec82f41"
+    },
+    "r143/3mm-residence.disasm.txt": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/3mm-residence.disasm.txt.gz",
+      "sha256": "672ebe770ed1dc1a6dc3ac516e88cdaa0ddf963caba25186346c1451da696f6b",
+      "compressed_sha256": "53a7b668e5bc6d8161af52e6c3073263935b17ea605077161e0d70d3413e13a6"
+    },
+    "r143/3mm-residence.metadata.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/3mm-residence.metadata.json.gz",
+      "sha256": "b4a44a928fa8cbf7c3191cbdd3a709824e2bf009675bb79a386c15d71098b487",
+      "compressed_sha256": "2229ba7cf389fff574a63fc6ea26c32f8aa6a11b80b834b999fd7dae6af3836c"
+    },
+    "r143/3mm-residence.o": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/3mm-residence.o.gz",
+      "sha256": "ebdc5c2db18ab1b2a3b8935fd5f4b75c14ba5e7be5210ae30b0968918afc68e5",
+      "compressed_sha256": "cbe2b1d4f61a5571a2bf50c27e7135c1d7524401411bfc95cc67fb71ca7c2107"
+    },
+    "r143/bind-call-relocations.py": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/bind-call-relocations.py.gz",
+      "sha256": "62d900237570bf74cc2299ccd8fc2745d908c7180d85a7376d1040c8d1d9c09b",
+      "compressed_sha256": "fc1ddab31aecd9b3754e6d20186b1f4a4105c75e8265d920cb7ac66067907c61"
+    },
+    "r143/collect.py": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/collect.py.gz",
+      "sha256": "f73ee6bb800081d747195f90ddb5995f4aedd91638d2b984beb95bc8314766e1",
+      "compressed_sha256": "5cccd34622481df069de58a6e876dbd83d02b56ca665d3a4dae33055102f0cb9"
+    },
+    "r143/cpu-processes.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/cpu-processes.json.gz",
+      "sha256": "1d89668fd398c7c5f065fd3251556166339545261e2e37c63bde7be85c48f282",
+      "compressed_sha256": "7bc9962abc4166e9e857a7615e4707d23ccf45dd44138c5dcc445a6226962910"
+    },
+    "r143/plan.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/plan.json.gz",
+      "sha256": "96162a55250b7ff63c106e31e4636714cb7b745cc146ed912f67d6429773549a",
+      "compressed_sha256": "ecd96d08b3c806dbf47f9df7a7ed5cefe0567bef673463bb0d31ea63395b5aac"
+    },
+    "r143/profile-census.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/profile-census.json.gz",
+      "sha256": "44246ee26c9065010228a378ee607908429d4ac7e2e91b0f00e36fb41e161d89",
+      "compressed_sha256": "c5a1419426667760632e5fae266d64329c1e80dbb499b6582b074ba4994ccc34"
+    },
+    "r143/profile_owned.py": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/profile_owned.py.gz",
+      "sha256": "8a866aacf021bc4f79e007f62091c7d6b9d978422ebc40f08eb8e208ea642804",
+      "compressed_sha256": "15531a38fa345644830c75bdcb6848add9f9e3f7cf0d118e94094604f6802b88"
+    },
+    "r143/residence-build.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/residence-build.json.gz",
+      "sha256": "8bfdd82807a1d1ee65c696846771b6887422388c94dc03c2e7a8fbac6ee66bab",
+      "compressed_sha256": "eea391a0b8a49b562a6d749d8395b638debd28124f7ef1e3007d8e7bd5e3f106"
+    },
+    "r143/verify-and-annotate.py": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/r143/verify-and-annotate.py.gz",
+      "sha256": "4c17b5c4f3980564c18b1678fa2addb735fc30a1be82b6160f6744ae44cf034e",
+      "compressed_sha256": "1583c3b501b34e75d2d38c1ab4e704c79af4664942b387cde238da307ccf0294"
+    },
+    "reconstruct-r143.py": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruct-r143.py.gz",
+      "sha256": "90c9861faf56dff32d7f045cfffc0bbb54ea88fa5d55970d330a2c33af635d61",
+      "compressed_sha256": "f6f4acad4f21ccabaead15877e564394360cc043ffc03a2db5fa072f46d6ec75"
+    },
+    "reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/codegen/control/mod.rs": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/codegen/control/mod.rs.gz",
+      "sha256": "3a6d8e3ad5b4259c2d0889c8c10b6bb67fe34baa321e43cdfeb822d4e426744c",
+      "compressed_sha256": "9365af40a097096457bc91ec0406df3b26a22a9e9519e9fd10baece4b90e1bf5"
+    },
+    "reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/codegen/options.rs": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/codegen/options.rs.gz",
+      "sha256": "edc722771bad31f81f60d2f9be2abbdc960e84bfede1d15e7e455e3e0af48b18",
+      "compressed_sha256": "983d459f295e5269cf6b3f1851e3da85d393624820474530b5ffc09cfad52768"
+    },
+    "reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs.gz",
+      "sha256": "52c55c884bc7daa3b6d47910b110031ea3eb18d531a06622a4cb4e21ccba8952",
+      "compressed_sha256": "25503b2a35345517883fe5cdf3112d0dd9cff1ebb85b1d5b0d53da09784eaa69"
+    },
+    "reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "d1a270668b6b0f4aadc26bfe73302e4b75719ccfc3be4142cfd7542865c6a35b",
+      "compressed_sha256": "5a66f3bc716f7ebfb5c346defc3de0e9a67fa5dd28bebf5a397fd08402ab3f7f"
+    },
+    "reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/program/prepare/numeric_binary.rs": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/program/prepare/numeric_binary.rs.gz",
+      "sha256": "a29ea8ec4fde5afb5dfaec4334ee09702e39bef29f29584a7ccee84c56879937",
+      "compressed_sha256": "528ef719be302465a88ba4b3bedddb6d05f40f89530942bd596bdf4afcf61dcc"
+    },
+    "reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/program/prepare/numeric_product_epilogues.rs": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/program/prepare/numeric_product_epilogues.rs.gz",
+      "sha256": "00203b5fe41ccb6d0b8997ac26ab73b93442ca24c38a06a903fffdf7e29c1338",
+      "compressed_sha256": "96a314b3a038148a41558eea2989d92b4033031824d9d09d0a6f773871f54068"
+    },
+    "reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs.gz",
+      "sha256": "04b60193826b97db43bfc5c68cdc0c4bcd4dddc7603535d22612801e7d69d1aa",
+      "compressed_sha256": "fd511a6dd5335d016372ad6be4a810ecfcbca9edbf5508f697abe861403b844c"
+    },
+    "reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_epilogues.rs": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_epilogues.rs.gz",
+      "sha256": "13d976b2ebaca7a70c33634cefe42d00eb4aa99da40aaacf78d0c12272ba7cc2",
+      "compressed_sha256": "fd7e1ffec14dff3d10fcfe087885a348f8ae51541a6cb3159d4c24582b4ac267"
+    },
+    "reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/accepted-before/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs.gz",
+      "sha256": "0df21ca9551dbac5d99677856791d5bff9dab5a5c696307356fc5c778cc525ee",
+      "compressed_sha256": "3fa752aff6d1ccc852a3ad472a2a53559f17c51d72869c9bfc2ad48c694c9f84"
+    },
+    "reconstruction-attempt-01/binding.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/binding.json.gz",
+      "sha256": "ea7a9266bcb937bbb723d870a8924d57d93929903949dff3bd7a3b2b612b9a86",
+      "compressed_sha256": "95b0c7345f8136a3f65b58d518a65b39b83a062bdf83fa20a3699c52c5402b31"
+    },
+    "reconstruction-attempt-01/cargo-build-result.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/cargo-build-result.json.gz",
+      "sha256": "20ae7463a6b5eaba5fceb7b9aaaea740fe137dc344dad04f5efc164038f5c6d5",
+      "compressed_sha256": "f26969d8e7654160ba397faf4b45b315dc9ef0839952fc95754bd4b91da8b7a1"
+    },
+    "reconstruction-attempt-01/cargo-build.log": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/cargo-build.log.gz",
+      "sha256": "5900cd68cb68248df8f067ce990d270c590b77903c9124e5d7e11df65dcf7176",
+      "compressed_sha256": "d837356f1b990c5d6cf1d4917c02df950c0ac00fa4d19c2988c8bbc766d61d76"
+    },
+    "reconstruction-attempt-01/residence-build-result.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/residence-build-result.json.gz",
+      "sha256": "32253d7209d02b596c9fd5de20f8a662cb523f6d3d1611a688e51fe2d99655e1",
+      "compressed_sha256": "93d9cbc3340f9aa0888d544aaaf610499b896c23343368e20ea7ee36dbec7d4a"
+    },
+    "reconstruction-attempt-01/residence-build.log": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/residence-build.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compressed_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64"
+    },
+    "reconstruction-attempt-01/source-manifest.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/source-manifest.json.gz",
+      "sha256": "007677ebf0decd10b0d80ec4d35b9aca5427fafc05fa2b08ae92d91578adfe03",
+      "compressed_sha256": "04944888d77bd02bc2a484f19c5115efaabac1804028dd2aaa74153a17178664"
+    },
+    "reconstruction-attempt-01/terminal.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/reconstruction-attempt-01/terminal.json.gz",
+      "sha256": "e4dd0bb6876dcc9b1648f9e26fffa1f367a3af681083500d02397a8d0605d981",
+      "compressed_sha256": "3344b83ee9399b64dd269f5ebde350ad93c03790e88a6de42d186929ef769953"
+    },
+    "run-diagnostics.py": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/run-diagnostics.py.gz",
+      "sha256": "666d28a1cdbcc00aeae95c161ddcb8b6ec7a3c4234a9e535b17775faee24a469",
+      "compressed_sha256": "08fb237f58db3449d0726a8b2e6b41821855cbeb4071c5003388959e1d962c5a"
+    },
+    "scripts-prepared.json": {
+      "path": "qualification/round-147-composable-host-costs/collection-preparation/scripts-prepared.json.gz",
+      "sha256": "af5f4026f93a72d4ed6133e9541f5810d7bcbbf88630598f9cd27c4de2a2e381",
+      "compressed_sha256": "f46415d468943cc2a191a7bf76e403b32c08bffec9a9a460b4c2a6b12495b6f6"
+    }
+  },
+  "executables": {
+    "reconstruction-attempt-01/r143-production-driver": {
+      "sha256": "773b6df7521f777cf961da0fa45d377860a1c8a8da2e5ccb3269eb3edc5a8347",
+      "bytes": 272421600
+    },
+    "reconstruction-attempt-01/residence-driver": {
+      "sha256": "fab8c7b7de9a62ceedfc3b78100d26d422a7ea7903d700141a85893d3d0fed53",
+      "bytes": 275106352
+    }
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

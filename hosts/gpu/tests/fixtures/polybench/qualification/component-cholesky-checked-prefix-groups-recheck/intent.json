@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "cholesky-checked-prefix-groups-recheck",
+  "optimization_cases": [
+    "cholesky"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/cholesky-checked-prefix-groups/intent.md",
+      "sha256": "5e47f0fc1cd9f41bb83553bded6a81899afe5128ab5da5d0007c164ce237eb52"
+    }
+  ],
+  "hypothesis": "Check every ordered correction with one group guard before any private store and preserve the original source continuation.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

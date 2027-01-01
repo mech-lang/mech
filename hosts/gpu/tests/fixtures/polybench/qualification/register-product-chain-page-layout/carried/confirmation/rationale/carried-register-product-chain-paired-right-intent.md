@@ -1,0 +1,1 @@
+Forward each pair of finished producer dots directly into a register-resident pair of result rows. The graph proof admits a sole-use intermediate, immutable inputs, and a scalar producer epilogue. The runtime picks complete narrow SIMD shapes after the existing source storage admission. Carried producer and consumer addresses avoid rebuilding the reduction stride on each term.

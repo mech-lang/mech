@@ -1,0 +1,114 @@
+{
+  "previous": {
+    "object_sha256": "41dc234f0917036d535d88c09def97c72e5371e5947b2ddb6aba58ccdf792046",
+    "helper_code_bytes": 1152,
+    "helper_samples": 542,
+    "rank_loop": {
+      "offsets": [
+        164,
+        352
+      ],
+      "instructions": {
+        "ldr": 3,
+        "ldp": 2,
+        "dup.2d": 3,
+        "fmul.2d": 12,
+        "fadd.2d": 20,
+        "stp": 2,
+        "add": 3,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "samples": 365,
+      "instruction_count": 47,
+      "indexed_multiplies": 0,
+      "iterations_per_call": 200
+    },
+    "other_rank_loops": [],
+    "guard_loops": [],
+    "guard_loop_instructions_per_call": 0
+  },
+  "current": {
+    "object_sha256": "dd8c02f11465b5f072f50bcbde2de65b50898ebe05ff6acef489c0e9dd5cd799",
+    "helper_code_bytes": 1664,
+    "helper_samples": 486,
+    "rank_loop": {
+      "offsets": [
+        296,
+        440
+      ],
+      "instructions": {
+        "ldr": 3,
+        "ldp": 2,
+        "fmul.2d": 12,
+        "fadd.2d": 12,
+        "stp": 2,
+        "add": 3,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "samples": 286,
+      "instruction_count": 36,
+      "indexed_multiplies": 12,
+      "iterations_per_call": 200
+    },
+    "other_rank_loops": [
+      {
+        "offsets": [
+          676,
+          864
+        ],
+        "instructions": {
+          "ldr": 3,
+          "ldp": 2,
+          "dup.2d": 3,
+          "fmul.2d": 12,
+          "fadd.2d": 20,
+          "stp": 2,
+          "add": 3,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "samples": 0,
+        "instruction_count": 47,
+        "indexed_multiplies": 0
+      }
+    ],
+    "guard_loops": [
+      {
+        "offsets": [
+          56,
+          100
+        ],
+        "instructions": {
+          "add": 3,
+          "ldp": 2,
+          "umax.4s": 4,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "samples": 3,
+        "instruction_count": 11,
+        "indexed_multiplies": 0
+      },
+      {
+        "offsets": [
+          104,
+          148
+        ],
+        "instructions": {
+          "add": 3,
+          "ldp": 2,
+          "umax.4s": 4,
+          "cmp": 1,
+          "b.lo": 1
+        },
+        "samples": 2,
+        "instruction_count": 11,
+        "indexed_multiplies": 0
+      }
+    ],
+    "guard_loop_instructions_per_call": 220
+  },
+  "rank_loop_instructions_removed_per_call": 2200
+}

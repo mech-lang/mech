@@ -1,0 +1,223 @@
+{
+  "schema": "mech.polybench.closed-scalar-setup-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "bfa8f29eeb85fc0da69629890d84f755aa3800e6954e9f3e460fa2c6a9049aa1",
+  "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a",
+  "tests": {
+    "compiler_fingerprint": "bfa8f29eeb85fc0da69629890d84f755aa3800e6954e9f3e460fa2c6a9049aa1",
+    "stages": {
+      "build": {
+        "command": [
+          "cargo",
+          "build",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--example",
+          "polybench_qualification"
+        ],
+        "tests": 0,
+        "log_sha256": "ef50cda0e52ab1fa81b995a5a164b8b0b7b19e4a57c7127efe23d03368999560"
+      },
+      "core": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-core",
+          "--lib",
+          "scalar_claim"
+        ],
+        "tests": 7,
+        "log_sha256": "1f8b80c376062f2929af199ad52e69ecb7cc715c233d4076e9b16f8657ca9d1d"
+      },
+      "focused": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--lib",
+          "--",
+          "scalar_constant_owners",
+          "constant_selector_claims",
+          "dead_constant_owners",
+          "worker_constant_owners",
+          "setup_geometry",
+          "--test-threads=1"
+        ],
+        "tests": 19,
+        "log_sha256": "08c65e4a359b961d4b05862e4b9ef1ae81b699b828e98e4d3d5dd032500b958f"
+      },
+      "polybench": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--test",
+          "canonical_artifact_polybench",
+          "--",
+          "--test-threads=1"
+        ],
+        "tests": 30,
+        "log_sha256": "33e41135ddbe4fe59a70f551b2a7da751f309e3a1b14794acaa9641e301b16c0"
+      },
+      "runtime-only": {
+        "command": [
+          "cargo",
+          "check",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program-runtime"
+        ],
+        "tests": 0,
+        "log_sha256": "cede467b1045ca6b8652a1d602276bee7ffbea1e52887452706fb6ef96ccf479"
+      }
+    }
+  },
+  "programs_bit_and_resource_verified": 30,
+  "optimization_objects_changed": [],
+  "live_setup": {
+    "complete": true,
+    "cases": {
+      "durbin": {
+        "working": {
+          "physical_checked_setup_host_text": 14249,
+          "constructor_host_text": 11833,
+          "word_claim_calls": 7,
+          "index_claim_calls": 3,
+          "run_claim_calls": 0,
+          "system_requests": {
+            "malloc": 20,
+            "bzero": 3,
+            "memcpy": 3,
+            "realloc": 2
+          },
+          "driver_sha256": "14a4f25985fc821a21df90181395ee8a637cd3deb4d68c2e035d7b8e75251c15",
+          "pid": 35895
+        },
+        "candidate": {
+          "physical_checked_setup_host_text": 11168,
+          "constructor_host_text": 8752,
+          "word_claim_calls": 0,
+          "index_claim_calls": 3,
+          "run_claim_calls": 2,
+          "system_requests": {
+            "malloc": 20,
+            "bzero": 3,
+            "memcpy": 3,
+            "realloc": 2
+          },
+          "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a",
+          "pid": 38048
+        },
+        "host_text_instructions_removed": 3081,
+        "constructor_text_instructions_removed": 3081,
+        "per_word_calls_removed": 7
+      },
+      "cholesky": {
+        "working": {
+          "physical_checked_setup_host_text": 11017,
+          "constructor_host_text": 9124,
+          "word_claim_calls": 4,
+          "index_claim_calls": 2,
+          "run_claim_calls": 0,
+          "system_requests": {
+            "malloc": 20,
+            "bzero": 3,
+            "memcpy": 3,
+            "realloc": 1
+          },
+          "driver_sha256": "14a4f25985fc821a21df90181395ee8a637cd3deb4d68c2e035d7b8e75251c15",
+          "pid": 36057
+        },
+        "candidate": {
+          "physical_checked_setup_host_text": 9930,
+          "constructor_host_text": 8037,
+          "word_claim_calls": 1,
+          "index_claim_calls": 2,
+          "run_claim_calls": 1,
+          "system_requests": {
+            "malloc": 20,
+            "bzero": 3,
+            "memcpy": 3,
+            "realloc": 1
+          },
+          "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a",
+          "pid": 38059
+        },
+        "host_text_instructions_removed": 1087,
+        "constructor_text_instructions_removed": 1087,
+        "per_word_calls_removed": 3
+      },
+      "correlation": {
+        "working": {
+          "physical_checked_setup_host_text": 9306,
+          "constructor_host_text": 6888,
+          "word_claim_calls": 5,
+          "index_claim_calls": 0,
+          "run_claim_calls": 0,
+          "system_requests": {
+            "malloc": 14,
+            "bzero": 2,
+            "memcpy": 2
+          },
+          "driver_sha256": "14a4f25985fc821a21df90181395ee8a637cd3deb4d68c2e035d7b8e75251c15",
+          "pid": 36060
+        },
+        "candidate": {
+          "physical_checked_setup_host_text": 6864,
+          "constructor_host_text": 4446,
+          "word_claim_calls": 0,
+          "index_claim_calls": 0,
+          "run_claim_calls": 1,
+          "system_requests": {
+            "malloc": 14,
+            "bzero": 2,
+            "memcpy": 2
+          },
+          "driver_sha256": "15023836f20da88b727b88b23fd31143c91ac07d81e1679184138597ba69db6a",
+          "pid": 38065
+        },
+        "host_text_instructions_removed": 2442,
+        "constructor_text_instructions_removed": 2442,
+        "per_word_calls_removed": 5
+      }
+    },
+    "holdout_observations": 0,
+    "elapsed_observations": 0,
+    "method": "One second checked call for each stock binary, stopped at the first generated instruction. Trace includes the executable's own text and excludes implementation in system libraries. The live generated sections are bound to the emitted Object. Counts are neither elapsed times nor whole-process retirements."
+  },
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-215-closed-scalar-setup/qualification.tar.gz",
+    "sha256": "9d38afa31f6502f20e45678285257f5ad7f090d9306fa581c7accf74a78b680e"
+  }
+}

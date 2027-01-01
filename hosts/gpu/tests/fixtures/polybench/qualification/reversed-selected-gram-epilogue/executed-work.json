@@ -1,0 +1,70 @@
+{
+  "benchmark": "syrk",
+  "order": 30,
+  "dot_terms_per_output": 20,
+  "selected_lower_cells": 465,
+  "unmodified_upper_cells": 435,
+  "previous": {
+    "object_sha256": "ea2536b12a787fefecb41d5811ff8cd4d51e3c065f3b7a767fbe3b356dacec60",
+    "entry_code_bytes": 12620,
+    "entry_stack_bytes": 1248,
+    "storage": {
+      "requests": 2,
+      "requested_bytes": 14400,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 14400
+    },
+    "selected_gram_epilogues": []
+  },
+  "current": {
+    "object_sha256": "a9c580836804126568dfb0bede0c1c6cc51b9823a0180f3a630d75360c6e4f5e",
+    "entry_code_bytes": 13956,
+    "entry_stack_bytes": 1264,
+    "storage": {
+      "requests": 1,
+      "requested_bytes": 7200,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 7200
+    },
+    "selected_gram_epilogues": [
+      {
+        "entry": 2,
+        "exit": 41,
+        "includes_diagonal": true,
+        "pointwise": 3
+      }
+    ]
+  },
+  "outlined_kernel_span_bytes": 2304,
+  "previous_mirrored_gram_stores": 435,
+  "current_mirrored_gram_stores": 0,
+  "pointwise_cell_evaluations_before": 2700,
+  "pointwise_cell_evaluations_after": 1395,
+  "kernel_symbol": "mech_compact_closed_v2_selected_gram_2",
+  "kernel_assembly_start": [
+    "_mech_compact_closed_v2_selected_gram_2:",
+    "0000000000000000\tpacibsp",
+    "0000000000000004\tstp\tx29, x30, [sp, #-0x10]!",
+    "0000000000000008\tmov\tx29, sp",
+    "000000000000000c\tstr\tx19, [sp, #-0x10]!",
+    "0000000000000010\tmov\tx8, #0x0",
+    "0000000000000014\tlsr\tx7, x4, #1",
+    "0000000000000018\tand\tx9, x4, #0x1",
+    "000000000000001c\tfmov\td7, x5",
+    "0000000000000020\tdup.2d\tv16, v7[0]",
+    "0000000000000024\tfmov\td17, x6",
+    "0000000000000028\tdup.2d\tv18, v17[0]",
+    "000000000000002c\tcbz\tx3, 0x248",
+    "0000000000000030\tmov\tx5, x8",
+    "0000000000000034\tmov\tx6, x0",
+    "0000000000000038\tadd\tx8, x8, #0x1",
+    "000000000000003c\tcmp\tx8, #0x2",
+    "0000000000000040\tb.lo\t0x54",
+    "0000000000000044\tmov\tx10, x5",
+    "0000000000000048\tmov\tx11, x0",
+    "000000000000004c\tmov\tx12, x8",
+    "0000000000000050\tb\t0x64"
+  ]
+}

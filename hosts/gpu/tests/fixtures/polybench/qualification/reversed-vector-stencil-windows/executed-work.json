@@ -1,0 +1,71 @@
+{
+  "recorded_vector_cells": 30,
+  "unchanged_boundary_cells": 2,
+  "active_cells_per_map": 28,
+  "previous": {
+    "storage": {
+      "requests": 2,
+      "requested_bytes": 480,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 480
+    },
+    "phase": {
+      "code_bytes": 2912,
+      "stack_bytes": 176,
+      "direct_private_maps": [
+        {
+          "bank": 1,
+          "cells": 30,
+          "placement": "same-cell",
+          "site": 16
+        },
+        {
+          "bank": 0,
+          "cells": 30,
+          "placement": "same-cell",
+          "site": 69
+        }
+      ]
+    }
+  },
+  "current": {
+    "storage": {
+      "requests": 2,
+      "requested_bytes": 480,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 480
+    },
+    "phase": {
+      "code_bytes": 3256,
+      "stack_bytes": 160,
+      "direct_private_maps": [
+        {
+          "bank": 1,
+          "cells": 30,
+          "placement": "guarded-fixed-windows",
+          "site": 16
+        },
+        {
+          "bank": 1,
+          "cells": 30,
+          "placement": "same-cell",
+          "site": 16
+        },
+        {
+          "bank": 0,
+          "cells": 30,
+          "placement": "guarded-fixed-windows",
+          "site": 69
+        },
+        {
+          "bank": 0,
+          "cells": 30,
+          "placement": "same-cell",
+          "site": 69
+        }
+      ]
+    }
+  }
+}

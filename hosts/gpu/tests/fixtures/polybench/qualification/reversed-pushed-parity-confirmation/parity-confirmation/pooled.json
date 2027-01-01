@@ -1,0 +1,544 @@
+{
+  "optimization-whole": {
+    "aggregate": {
+      "previous_ratio": 0.8358401489671207,
+      "new_ratio": 0.8374448014079453
+    },
+    "programs": {
+      "gemver": {
+        "previous_ratio": 0.9470428868056171,
+        "new_ratio": 0.9790062124384119
+      },
+      "syrk": {
+        "previous_ratio": 0.6854892641824386,
+        "new_ratio": 0.6947342062238666
+      },
+      "fdtd-2d": {
+        "previous_ratio": 0.9976476932730646,
+        "new_ratio": 0.9630510886710104
+      },
+      "floyd-warshall": {
+        "previous_ratio": 0.9448134310370558,
+        "new_ratio": 0.942014623302176
+      },
+      "trmm": {
+        "previous_ratio": 0.7350318608915175,
+        "new_ratio": 0.7442714209193081
+      },
+      "syr2k": {
+        "previous_ratio": 0.7176516091007881,
+        "new_ratio": 0.7119233263668815
+      },
+      "trisolv": {
+        "previous_ratio": 0.7732090627238899,
+        "new_ratio": 0.748093422697702
+      },
+      "gesummv": {
+        "previous_ratio": 0.7492832812575628,
+        "new_ratio": 0.7372994672079706
+      },
+      "jacobi-2d": {
+        "previous_ratio": 1.0025100582553519,
+        "new_ratio": 0.9964949342912385
+      },
+      "ludcmp": {
+        "previous_ratio": 0.847830623478685,
+        "new_ratio": 0.8505900492712017
+      },
+      "symm": {
+        "previous_ratio": 0.8804089593156481,
+        "new_ratio": 0.946866736309182
+      },
+      "lu": {
+        "previous_ratio": 0.6965949289161872,
+        "new_ratio": 0.6949279297982802
+      },
+      "jacobi-1d": {
+        "previous_ratio": 0.8499055091706674,
+        "new_ratio": 0.8552040193354868
+      },
+      "heat-3d": {
+        "previous_ratio": 0.8761468387181391,
+        "new_ratio": 0.8759657202690166
+      },
+      "adi": {
+        "previous_ratio": 0.9353667159020659,
+        "new_ratio": 0.9274416095579817
+      }
+    },
+    "snapshots": [
+      {
+        "sweep": "sweep-01",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trisolv",
+          "trmm"
+        ],
+        "ties": []
+      },
+      {
+        "sweep": "sweep-02",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "jacobi-2d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trisolv",
+          "trmm"
+        ],
+        "ties": []
+      },
+      {
+        "sweep": "sweep-03",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "jacobi-2d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trisolv",
+          "trmm"
+        ],
+        "ties": []
+      },
+      {
+        "sweep": "sweep-04",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "jacobi-2d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trisolv",
+          "trmm"
+        ],
+        "ties": []
+      },
+      {
+        "sweep": "sweep-05",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "lu",
+          "ludcmp",
+          "syr2k",
+          "syrk",
+          "trisolv",
+          "trmm"
+        ],
+        "ties": [
+          "jacobi-1d"
+        ]
+      },
+      {
+        "sweep": "sweep-06",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "jacobi-2d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trisolv",
+          "trmm"
+        ],
+        "ties": []
+      },
+      {
+        "sweep": "sweep-07",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trisolv",
+          "trmm"
+        ],
+        "ties": []
+      },
+      {
+        "sweep": "sweep-08",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "jacobi-2d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trisolv",
+          "trmm"
+        ],
+        "ties": [
+          "gemver"
+        ]
+      },
+      {
+        "sweep": "sweep-09",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trisolv",
+          "trmm"
+        ],
+        "ties": []
+      }
+    ],
+    "wins": [
+      "adi",
+      "fdtd-2d",
+      "floyd-warshall",
+      "gemver",
+      "gesummv",
+      "heat-3d",
+      "jacobi-1d",
+      "jacobi-2d",
+      "lu",
+      "ludcmp",
+      "symm",
+      "syr2k",
+      "syrk",
+      "trisolv",
+      "trmm"
+    ]
+  },
+  "optimization-entry": {
+    "aggregate": {
+      "previous_ratio": 0.8434187862751295,
+      "new_ratio": 0.8400122209618267
+    },
+    "programs": {
+      "syr2k": {
+        "previous_ratio": 0.8273120147267984,
+        "new_ratio": 0.8378886384156108
+      },
+      "lu": {
+        "previous_ratio": 0.6956165355134746,
+        "new_ratio": 0.6978964725186623
+      },
+      "syrk": {
+        "previous_ratio": 0.7554344396852954,
+        "new_ratio": 0.7514729785503128
+      },
+      "gemver": {
+        "previous_ratio": 0.7551570773759765,
+        "new_ratio": 0.7573961992580378
+      },
+      "jacobi-2d": {
+        "previous_ratio": 0.8891608700464759,
+        "new_ratio": 0.8925470417126163
+      },
+      "ludcmp": {
+        "previous_ratio": 0.9332693199279812,
+        "new_ratio": 0.9298783581578058
+      },
+      "symm": {
+        "previous_ratio": 0.8449415906776302,
+        "new_ratio": 0.8318915715356645
+      },
+      "floyd-warshall": {
+        "previous_ratio": 0.9483325329896736,
+        "new_ratio": 0.9511328033365479
+      },
+      "adi": {
+        "previous_ratio": 0.9290496444968074,
+        "new_ratio": 0.9287657508317673
+      },
+      "trisolv": {
+        "previous_ratio": 0.9653384222945246,
+        "new_ratio": 0.9839022502681735
+      },
+      "gesummv": {
+        "previous_ratio": 0.9218455778270261,
+        "new_ratio": 0.8790105641464485
+      },
+      "fdtd-2d": {
+        "previous_ratio": 0.9668757558970789,
+        "new_ratio": 0.9440931178104721
+      },
+      "trmm": {
+        "previous_ratio": 0.6037148351343474,
+        "new_ratio": 0.6206677289110301
+      },
+      "jacobi-1d": {
+        "previous_ratio": 0.870935066105433,
+        "new_ratio": 0.8347408990848869
+      },
+      "heat-3d": {
+        "previous_ratio": 0.8472978289395019,
+        "new_ratio": 0.8519756890686897
+      }
+    },
+    "snapshots": [
+      {
+        "sweep": "sweep-01",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "jacobi-2d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trisolv",
+          "trmm"
+        ],
+        "ties": []
+      },
+      {
+        "sweep": "sweep-02",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "jacobi-2d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trisolv",
+          "trmm"
+        ],
+        "ties": []
+      },
+      {
+        "sweep": "sweep-03",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "jacobi-2d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trmm"
+        ],
+        "ties": []
+      },
+      {
+        "sweep": "sweep-04",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "jacobi-2d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trmm"
+        ],
+        "ties": []
+      },
+      {
+        "sweep": "sweep-05",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "jacobi-2d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trmm"
+        ],
+        "ties": []
+      },
+      {
+        "sweep": "sweep-06",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "jacobi-2d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trisolv",
+          "trmm"
+        ],
+        "ties": []
+      },
+      {
+        "sweep": "sweep-07",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "jacobi-2d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trisolv",
+          "trmm"
+        ],
+        "ties": []
+      },
+      {
+        "sweep": "sweep-08",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "jacobi-2d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trmm"
+        ],
+        "ties": []
+      },
+      {
+        "sweep": "sweep-09",
+        "wins": [
+          "adi",
+          "fdtd-2d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "jacobi-1d",
+          "jacobi-2d",
+          "lu",
+          "ludcmp",
+          "symm",
+          "syr2k",
+          "syrk",
+          "trisolv",
+          "trmm"
+        ],
+        "ties": []
+      }
+    ],
+    "wins": [
+      "adi",
+      "fdtd-2d",
+      "floyd-warshall",
+      "gemver",
+      "gesummv",
+      "heat-3d",
+      "jacobi-1d",
+      "jacobi-2d",
+      "lu",
+      "ludcmp",
+      "symm",
+      "syr2k",
+      "syrk",
+      "trisolv",
+      "trmm"
+    ]
+  }
+}

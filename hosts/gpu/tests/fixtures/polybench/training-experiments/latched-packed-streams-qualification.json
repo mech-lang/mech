@@ -1,0 +1,47 @@
+{
+  "schema": "mech.polybench.latched-packed-streams-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "c432466662bcefeddd1478ce34d039e7cf5f79c3122266c9bd3ee92494219e65",
+  "driver_sha256": "d2ae0a1b9e3a1820fc5ccddc2470f4a71362d57c59f471c6b6481140ad0182f3",
+  "source_plan_basis": "Isolated order-preserving dot against strict C in six processes",
+  "source_experiment": "training-experiments/projection-consumers-screen.json",
+  "source_experiment_sha256": "5f0077a1bd570b9955943ac8db53ba2d8f68f2a4bcbd1a5f03c073bc4b3d06b7",
+  "output_bits_verified": 29482,
+  "source_resource_reports_verified": 30,
+  "emitted_pair_and_ordered_scalar_tail": {
+    "durbin": {
+      "object_sha256": "835b88b2fea0bbca031f543848a6f7b949909abd4faa5427bab7c5bd82585ebf",
+      "code_bytes": 25092,
+      "stack_bytes": 2176,
+      "packed_loop": [
+        "     79c: 3cdf80bd     \tldur\tq29, [x5, #-8]",
+        "     7a0: 3dc0005e     \tldr\tq30, [x2]",
+        "     7a4: d10040a5     \tsub\tx5, x5, #16",
+        "     7a8: 91004042     \tadd\tx2, x2, #16",
+        "     7ac: d10006c9     \tsub\tx9, x22, #1",
+        "     7b0: 6e1d43bd     \text.16b\tv29, v29, v29, #8",
+        "     7b4: 6e7edfbd     \tfmul.2d\tv29, v29, v30",
+        "     7b8: 1e7d281e     \tfadd\td30, d0, d29",
+        "     7bc: 5e1807bd     \tmov\td29, v29[1]",
+        "     7c0: 1e7d2bc0     \tfadd\td0, d30, d29",
+        "     7c4: f10006df     \tcmp\tx22, #1",
+        "     7c8: 54000060     \tb.eq\t0x7d4 <_mech_canonical_program_entry_v1_numeric_4+0x7d4>",
+        "     7cc: aa0903f6     \tmov\tx22, x9",
+        "     7d0: 17fffff3     \tb\t0x79c <_mech_canonical_program_entry_v1_numeric_4+0x79c>",
+        "     7d4: 360000a8     \ttbz\tw8, #0, 0x7e8 <_mech_canonical_program_entry_v1_numeric_4+0x7e8>",
+        "     7d8: fd4000a1     \tldr\td1, [x5]",
+        "     7dc: fd400042     \tldr\td2, [x2]"
+      ]
+    },
+    "gramschmidt": {
+      "object_sha256": "b3e67e72fcdfa9e60281491a46464ef9e518aaa37833c9c0f0ff24c1a034c0c4",
+      "code_bytes": 76216,
+      "stack_bytes": 23776
+    }
+  },
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-200-latched-packed-streams/qualification.tar.gz",
+    "sha256": "5326f77276695c3c33164d9a203765173cb261080301d7e4b0fae31d8a80eded"
+  }
+}

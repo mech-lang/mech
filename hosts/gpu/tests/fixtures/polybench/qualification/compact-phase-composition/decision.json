@@ -1,0 +1,25 @@
+{
+  "decision": "Retain guarded per-view composition and diagnostic-only source attribution. Begin enclosing checked ordered reductions.",
+  "selection_inputs": "generic positive and negative native witnesses; fixed optimization-set hashes; unscored correctness for both source forms of all 30 programs",
+  "optimization_objects_and_workers_unchanged": true,
+  "optimization_cases": 15,
+  "generic_linked_witness_objects": 10,
+  "timing_observations": 0,
+  "holdout_timing_observations": 0,
+  "counters_scope": "see source_work metadata and source-work.json for included materialization events",
+  "source_parent": "9a5eb440ed91507c46d7d9e103d3e9679ac1b849",
+  "compiler_sha256": "65cc8f89b80f497fe7fa63d831992b65a10452ccc7002d4a741c21500b3bf443",
+  "evidence": {
+    "path": "evidence.tar.gz",
+    "sha256": "fc707be0be8c06ebd971a92ab71c0ec538dd31979d7856aa40d33515a1ed0818",
+    "bytes": 4042375
+  },
+  "commands": [
+    "cargo build --offline --release -p mech-gpu --no-default-features --features canonical-native-program --example polybench_qualification",
+    "python3 scripts/qualify-polybench-compact-call.py --driver DRIVER --out OUT",
+    "python3 run-work.py REPO DRIVER OUT cholesky gramschmidt durbin deriche",
+    "python3 check-linked.py --repo REPO --driver DRIVER --out OUT",
+    "see tools/b0-focused-tests.log for native unit results"
+  ],
+  "additional_check": "Unrelated existing audit entry missing for hosts/gpu/src/native_artifact/codegen/common/ssa_words_tests.rs, unchanged since 1213766dd1. See tools/b0-unsafe.log."
+}

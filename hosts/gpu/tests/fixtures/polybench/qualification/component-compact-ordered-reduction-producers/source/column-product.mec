@@ -1,0 +1,4 @@
++> stats
+a := left<[f64]>
+b := right<[f64]>
+stats/sum/column((a - b) * gain<f64>)

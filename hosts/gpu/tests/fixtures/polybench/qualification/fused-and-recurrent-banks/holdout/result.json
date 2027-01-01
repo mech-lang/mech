@@ -1,0 +1,29 @@
+{
+  "aggregate": {
+    "previous_ratio": 6.7730134446002515,
+    "new_ratio": 6.7073132809412686,
+    "speedup_percent": 0.9795302665475569,
+    "speedup_interval95": [
+      0.9918200032377379,
+      1.0205184044153597
+    ]
+  },
+  "stage": "holdout",
+  "lane": "compact-system-entry",
+  "count": 15,
+  "observations": 1080,
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-fused-reflected-projection/holdout/plan.json",
+    "sha256": "88bdc0e27728e9e4851b33705a3ac530798fc23a4048254f26aa695b4c8342a8"
+  },
+  "raw": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-fused-reflected-projection/holdout/observations.jsonl",
+    "sha256": "15441a18fd713f9ee5f8a50b6ad4a6a4dcc5438c6eecaa2044bdbed216790a0e"
+  },
+  "finish_unix": 1796242716.776181,
+  "finish_load": [
+    2.7587890625,
+    5.4267578125,
+    7.3564453125
+  ]
+}

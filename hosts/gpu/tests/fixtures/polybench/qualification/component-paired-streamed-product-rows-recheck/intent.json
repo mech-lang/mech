@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "paired-streamed-product-rows-recheck",
+  "optimization_cases": [
+    "atax"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/intent.md",
+      "sha256": "cbde20faf2b61a5b44e58ae3c0a20af6922637f4ad2942e288df3a4e72c7e635"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/scope.json",
+      "sha256": "5ea0050668e9d7bc21dbaed789cc2b506184171960980e5b7ffa52dc87119f34"
+    }
+  ],
+  "hypothesis": "Measure two source-ordered completed producer rows in a single output pass under the exact existing timing boundaries.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

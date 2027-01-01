@@ -1,0 +1,120 @@
+{
+  "baseline": {
+    "object": "9687d215a6641561b8151ed892ec3d2369b95408e2c167d6bafa5a664bccda1c",
+    "trace": "5130017a5961a0214575f001f2fe1fba865e4b03ae91237dd529cd1072240d03",
+    "reached_instructions": {
+      "add": 709,
+      "cmp": 70,
+      "dup.2d": 0,
+      "fadd.2d": 1640,
+      "fmul.2d": 1600,
+      "ldp": 7,
+      "ldr": 1072,
+      "ldur": 1,
+      "madd": 3,
+      "mov": 68,
+      "mov.16b": 20,
+      "mul": 5,
+      "orr": 1,
+      "stp": 7,
+      "str": 152,
+      "stur": 1,
+      "sub": 127,
+      "uzp1.2d": 400,
+      "uzp2.2d": 400
+    },
+    "inner_loops": [
+      {
+        "start": "0x29d4",
+        "backedge": "0x2af0",
+        "executions": 20,
+        "static_instructions_including_backedge": 72,
+        "counted_operations_per_iteration": {
+          "add": 8,
+          "fadd.2d": 20,
+          "fmul.2d": 20,
+          "ldr": 11,
+          "str": 1,
+          "sub": 1,
+          "uzp1.2d": 5,
+          "uzp2.2d": 5
+        }
+      },
+      {
+        "start": "0x2c58",
+        "backedge": "0x2d78",
+        "executions": 60,
+        "static_instructions_including_backedge": 73,
+        "counted_operations_per_iteration": {
+          "add": 8,
+          "fadd.2d": 20,
+          "fmul.2d": 20,
+          "ldr": 12,
+          "str": 1,
+          "sub": 1,
+          "uzp1.2d": 5,
+          "uzp2.2d": 5
+        }
+      }
+    ]
+  },
+  "candidate": {
+    "object": "c44e4c4db69c1fdd38c91dcb03eb68a49b347e8fa2ab60b9fc12df29a6653005",
+    "trace": "bbc882cec31bfeb2124d2baca45dcd2e1e360ed92eddc2f6b5780f38d0259d49",
+    "reached_instructions": {
+      "add": 942,
+      "cmp": 69,
+      "dup.2d": 0,
+      "fadd.2d": 1640,
+      "fmul.2d": 1600,
+      "ldp": 8,
+      "ldr": 993,
+      "ldur": 1,
+      "madd": 0,
+      "mov": 63,
+      "mov.16b": 20,
+      "mul": 6,
+      "orr": 1,
+      "stp": 8,
+      "str": 113,
+      "stur": 1,
+      "sub": 85,
+      "uzp1.2d": 400,
+      "uzp2.2d": 400
+    },
+    "inner_loops": [
+      {
+        "start": "0x2d50",
+        "backedge": "0x2f94",
+        "executions": 20,
+        "static_instructions_including_backedge": 146,
+        "counted_operations_per_iteration": {
+          "add": 22,
+          "fadd.2d": 40,
+          "fmul.2d": 40,
+          "ldr": 21,
+          "str": 1,
+          "sub": 1,
+          "uzp1.2d": 10,
+          "uzp2.2d": 10
+        }
+      },
+      {
+        "start": "0x3160",
+        "backedge": "0x33a8",
+        "executions": 20,
+        "static_instructions_including_backedge": 147,
+        "counted_operations_per_iteration": {
+          "add": 22,
+          "fadd.2d": 40,
+          "fmul.2d": 40,
+          "ldr": 22,
+          "str": 1,
+          "sub": 1,
+          "uzp1.2d": 10,
+          "uzp2.2d": 10
+        }
+      }
+    ]
+  }
+}

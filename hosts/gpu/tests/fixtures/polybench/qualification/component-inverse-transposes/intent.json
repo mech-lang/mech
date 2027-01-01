@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "inverse-transposes",
+  "optimization_cases": [
+    "deriche"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/corrected-scope.json",
+      "sha256": "b0324b9d7e616179e9a0970e174f1861d66776509909f5277b698626c9f97e85"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/declarations/inverse-transposes/source.md",
+      "sha256": "b57ab1f311bf70fe36753a0b6b180668bdefe8da3f0ce52d1652baa1837c2458"
+    }
+  ],
+  "hypothesis": "Two consecutive checked transposes of a private matrix can retain its bank through both source sites. Deriche should avoid four physical transposes while preserving bounded paths.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

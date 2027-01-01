@@ -1,7 +1,8 @@
 //! Owned cold-call bridge. Only generated callers use PreserveAll; the
 //! installed Rust helper retains its original native C ABI and result word.
 use crate::native_artifact::codegen::options::{CompilationControls, OptimizationPass};
-use crate::native_artifact::compiler::{backend, compiled_stack_bytes, limit};
+use crate::native_artifact::compiler::backend;
+use crate::native_artifact::program::footprint::{Activation, MachineBodies};
 use crate::native_artifact::{NativeCompileError, NativeCompileLimits};
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, types};
 use cranelift_codegen::isa::CallConv;
@@ -23,11 +24,10 @@ pub(in crate::native_artifact) const CALL_BYTES: u32 = (ARGUMENT_WORDS as u32 + 
 #[derive(Clone, Copy)]
 pub(in crate::native_artifact) struct Definition {
     pub function: FuncId,
-    pub stack: u64,
-    pub code: u64,
 }
 
 pub(in crate::native_artifact) fn define<M: Module>(
+    bodies: &mut MachineBodies,
     controls: &CompilationControls,
     module: &mut M,
     entry: &str,
@@ -77,32 +77,22 @@ pub(in crate::native_artifact) fn define<M: Module>(
         b.seal_all_blocks();
         b.finalize();
     }
-    module
-        .define_function(function, &mut context)
-        .map_err(backend)?;
-    let compiled = context
-        .compiled_code()
-        .ok_or_else(|| backend("preserving bridge has no code"))?;
-    let stack = compiled_stack_bytes(&compiled.buffer)?;
-    let code = u64::from(compiled.code_info().total_size);
+    let usage = bodies.compile(module, function, &mut context, Activation::Ordinary)?;
+    let stack = usage.stack_bytes;
+    let code = usage.code_bytes;
     if code % 4 != 0 || code / 4 > TEMPLATE_BOUND as u64 {
         return Err(backend(
             "preserving bridge exceeds fixed native instruction envelope",
         ));
     }
-    limit("Preserving bridge stack", stack, limits.max_stack_bytes)?;
-    limit("Preserving bridge code", code, limits.max_code_bytes)?;
+    usage.admit(limits, "Preserving bridge stack", "Preserving bridge code")?;
     report.bound_call_shim = Some(crate::native_artifact::codegen::control::BoundCallShim {
         symbol,
         stack_bytes: stack,
         code_bytes: code,
         template_bound: TEMPLATE_BOUND,
     });
-    Ok(Some(Definition {
-        function,
-        stack,
-        code,
-    }))
+    Ok(Some(Definition { function }))
 }
 
 #[cfg(test)]

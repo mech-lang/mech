@@ -1,0 +1,29 @@
+{
+  "B-same_slot": {
+    "previous_ratio": 1.1471937875044123,
+    "new_ratio": 1.6397811507236144,
+    "speedup_percent": -30.0398234850931,
+    "interval95_percent": [
+      -34.0471756672874,
+      -24.44985071325887
+    ]
+  },
+  "same_slot-early_slot": {
+    "previous_ratio": 1.6397811507236144,
+    "new_ratio": 1.147193787504412,
+    "speedup_percent": 42.938461538461546,
+    "interval95_percent": [
+      34.54545454545455,
+      47.104366676989784
+    ]
+  },
+  "A-early_slot": {
+    "previous_ratio": 1.3310977762089657,
+    "new_ratio": 1.147193787504412,
+    "speedup_percent": 16.030769230769227,
+    "interval95_percent": [
+      4.074797655595885,
+      32.046153846153835
+    ]
+  }
+}

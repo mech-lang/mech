@@ -1,0 +1,17 @@
+{
+  "README.md": "f44e543b4fd5b213ded798054ba27b698bda30cdc77095c084b64b1d4a8b6e58",
+  "baseline-entry.s": "9d4e720190ea70329f7a595f3ff4621e45e1ebd3910b6695c57bacc3a7912caf",
+  "baseline-whole.s": "89c917d456005e63b2fcbef5bdbc165eccf3b035d386db144963b94834a228e0",
+  "campaign.json": "78c03e734b7c53b62d3cf896624f772cf956fd8124e6a34d52b45943c61df81e",
+  "candidate-entry.s": "14da319055cc79ffe690b7666dfdd6a32b8d104a5b83707ad6f6d9e0ac1fe43c",
+  "candidate-whole.s": "f6fb84f70e7220748dccb36268e0792e36e615daedffad3d2084e44baddbc5b4",
+  "candidate.patch.gz": "ebc5a8805fb905ecffab45c02cf82a60a2c2006e5e2938a635bad4a28f5a0702",
+  "check-direct.py": "6c8de9d7477be439827785d4ced54149719f3d9663e5dce16e5bbdb9043a3dfc",
+  "confidence.json": "0910aaf1eb30f1cbb5ec1c8dfc6c75ed3964a0064d52336c380396b82334d01c",
+  "direct-qualification.json": "ca996227bf87949f078d38d3a4eb647013d0ee2da2b29eff0817c46ea7ddb1ef",
+  "direct-witness.rs": "620bab155b869f8a8af03e454426ae77333ba6d3b67798e11e5337d54714a005",
+  "experiments.json": "b30920463f5ac7939f891410e957db59ca61d5cc949ee52933f50729b34bb0ce",
+  "inspect-stencil.py": "f0dda2137e4d2f0d5f4e6a31bfb211e16c24141786665631df43bd1e66eeaf8d",
+  "reached-work.json": "ba6daf0dce3e2d0efb621e1a2056437eaaa44c1453f5207d306e354b8f8e03c3",
+  "timing-receipts.tar.gz": "9c82ca7a82f368e4b2cac205d326c1400cc6a0dae58ec9940b8a9c4da563c45b"
+}

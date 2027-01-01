@@ -391,6 +391,12 @@ impl<'a> FunctionBuilder<'a> {
         self.position = PackedOption::from(block);
     }
 
+    /// Whether the predecessor set is closed, including edge blocks
+    /// created and sealed internally during SSA construction.
+    pub fn is_block_sealed(&self, block: Block) -> bool {
+        self.func_ctx.ssa.is_sealed(block)
+    }
+
     /// Declares that all the predecessors of this block are known.
     ///
     /// Function to call with `block` as soon as the last branch instruction to `block` has been

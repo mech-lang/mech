@@ -1,0 +1,41 @@
+{
+  "previous": {
+    "payload": {
+      "requests": 40,
+      "requested_bytes": 288000,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 21600
+    },
+    "code_bytes": 78360,
+    "stack_bytes": 3744,
+    "private_maps": []
+  },
+  "current": {
+    "payload": {
+      "requests": 2,
+      "requested_bytes": 14400,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 14400
+    },
+    "code_bytes": 77588,
+    "stack_bytes": 3824,
+    "private_maps": [
+      [
+        {
+          "bank": 1,
+          "cells": 900,
+          "placement": "same-cell",
+          "site": 16
+        },
+        {
+          "bank": 0,
+          "cells": 900,
+          "placement": "alternating",
+          "site": 90
+        }
+      ]
+    ]
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "schema": "mech.polybench.compiler-experiment-plan.v1",
+  "created_at": "2026-11-30T01:39:48.771409+00:00",
+  "name": "ordinary-product-input-coverage",
+  "source_parent": "4a7d65bc20512e6e60a1a67a645ae8e9b48411ef",
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_checked_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_binary.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_input_coverage.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs"
+  ],
+  "accepted_source_sha256": {
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_binary.rs": "850909f9ac2bba6c23e60ae351e01d973125044bbb3a7d251791931328fe9894",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs": "eaa4dabcf4f425200ef7c2e2004e1f4f142e7d020e52b258cd36b211898a9508",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_rows.rs": "3d3ab7f7dfddf1024b302de5937cbfb50541249c6dce05da51e1ca3dcf761524",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs": "d81f87ceeec201ce0bcd62212e1af3c32f6f918b20a7509b06e9f0d3f4a70e02",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_checked_tests.rs": null,
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_binary.rs": "84132c08bdc6067db25ecb775bd41a47fb08d1ffb154fe8aafc22a5a35b98f09",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "fc759a8e548c639ff7e21d1de5a5012f17633da878e697a24bfc16b4f710c378",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/observe.rs": "3e65b5e47e21b9698751fe30997ec7de83445c0d61722eb8c50ca783354f1945",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_input_coverage.rs": null,
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "29d39b00191d67a0e9d811ae44863ad2876c2b72125bb6daa61c2646f209d7be"
+  },
+  "accepted_history_index": 68,
+  "accepted_compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-129/row-broadcast-kernels/row-broadcast-kernels-complete-driver",
+  "accepted_driver_sha256": "c56883c123dffb6f5a0524c18f0ba6800ae5d71f01988748c24a936f428e87f1",
+  "accepted_scores": {
+    "optimization": 6.551108104336314,
+    "holdout": 20.14119163922744
+  },
+  "formal_history_entries": 70,
+  "formal_history_next_index": 70,
+  "target_policy": "optimization-target-policy-v7.json",
+  "versions": {
+    "ir": 471,
+    "work": 157,
+    "abi": 48
+  },
+  "diagnosis": {
+    "receipt": "training-experiments/matrix-vector-cost-profile.json",
+    "previous_receipt": "training-experiments/matrix-chain-cost-profile.json",
+    "cases": [
+      "bicg",
+      "atax"
+    ],
+    "actual_current_cost": "BiCG239/2241 checked-call self samples in the ordinary product input-NaN predicate(10.664881749219099percent);R134 ATAX228/1778(12.823397percent). Both use the exact same frozen accepted68 host whose actual scan disassembly is verified. Current MVT/BiCG generated-self17.41/18.74percent,checked helpers57.82/57.12percent. Shares are warm CPU attribution,not formal latency shares or speedup predictions."
+  },
+  "transformation": "For an independently source-selected ordinary strict ordered F64 matrix product,positive current M,N,K proves every cell of both immutable inputs contributes to a reached output. Retain all owner/type/shape/resource/source checks and full source fees. Omit the independent complete host input NaN traversal only for this covered geometry. Check every completed scalar/SIMD output accumulator for NaN before its private store/publication;on any NaN cancel the whole issued loan and execute unchanged ordinary source,which retains exact NaN payload/error behavior. Infinity remains allowed. Empty/uncovered geometry retains existing input validation. No transpose/elementwise/sum/unary coverage expansion.",
+  "implementation": [
+    "Reuse shared numeric_product and numeric_dot_core ordered emission plus existing epilogue not_nan emission vocabulary. Thread one compile-time optional cancel block through cell/row emission;ordinary product entry opts in,existing fused epilogue and direct unguarded test emission retain old behavior. No horizontal/split/reassociated sums,FMA or approximations.",
+    "Existing NumericBinaryFrame product-unused left_mode word records the admitted coverage marker;issued-frame equality seals it. No Pending/Invocation/Prepared/global carrier field,buffer,cache or helper ABI/layout growth. Third finish word0means success;1is cancellation only for a genuine source Product with the sealed coverage marker and positive geometry. Validate pointer,count,site,currentness,account and all frame words before accepting cancellation. IR471 pins this interpretation;ABI48/80B numeric prefix remain.",
+    "Cancellation discards all initialized private cells and input pins before ordinary source replay;no output or source owner is mutated. Existing complete source-bound demand and replay credit must be proved sufficient for output guards and ordinary retry;otherwise refine funding prospectively before any observation. Ordinary finite reports/counters must be exact accepted68.",
+    "Retain exact old source factories,shape error order through pure preflight decline,current immutable owners and canonical result construction. No benchmark name,MINI dimension/input-value cases,port rewrites,C flag/input/tolerance/cache/timer/cap/split/weight changes. No Rust edits while owned processes live."
+  ],
+  "resource_proof_to_verify": "Shared f64_matrix_source_bound retains full original input/output/planning/publication envelope:compute includes1024*(inputs+outputs)+16*terms and comparison includes full published+temporary byte envelopes. Per-output NaN guards are dominated by those nondecreasing obligations;complete ordinary replay credit is already checked before any native attempt. No new physical allocation or live node. Verify exact source and failure-cap tests before retaining unchanged fees.",
+  "prior_related_work": [
+    "Accepted67 consumed-input validation is limited to source-closed product epilogues. This new application covers ordinary standalone products that currently still scan their complete inputs;it does not retry an observed fingerprint.",
+    "R135 two-product regions removed real transpose/publications and sped up ATAX1.112494375281236 but failed sole O GM0.9821388624067989. It remains unselected;exact accepted68 restored,pushed and all895archives retained. No chain work included here.",
+    "R118 narrow virtual shape removal was not selected;R133 literal ownership failed formal69. Do not include or retry either. SIMD across independent transposed rows remains secondary and is excluded from this experiment."
+  ],
+  "qualification": [
+    "Independent exact ordered scalar/native oracles across runtime/fixed rectangular,odd,1-row/2-row/4-row,1-column/even/odd-column,zero/huge-empty dimensions,signed zeros,subnormals,alias immutability and canary banks. Actual scalar/SIMD native code must contain output NaN cancellation and noFMA.",
+    "NaN at first/middle/last cells in both inputs,distinct quiet/signaling payloads,Inf,Inf*0,overflow and cancellation;compare ordinary selected source exactly including error order and restored-helper retry. Empty outputs with nonempty NaN inputs must retain full validation;Infinity output must complete native.",
+    "Sealed marker/frame/finish argument tampering,resource zero/missing/spent/cap/shape denial,atomic prior output,all private owner cleanup and successful retry. Test-only observation may describe covered input cardinality and real cancelled finish,never production overhead.",
+    "Maintained full scalar/compression/type/image/memory/numeric/ABI/program checks,all30original/decoded/restored finite C and four feature configurations. All17002O values and counters exactlyaccepted68,exactSeidel16392B/288B. Genuine allO Objects/code/stack census and same-PID ordinary product input-scan removal before sole probe."
+  ],
+  "training_probe": {
+    "observations": 210,
+    "samples_per_actor_case": 7,
+    "comparator": "accepted68",
+    "chosen_cases": [
+      "bicg",
+      "atax"
+    ],
+    "selection": "One preregistered interleaved fresh-process O15 probe. Raw equal-weight GM accepted68/candidate medians>1;no case veto,exclusions,retry. Retain every210observation and regression. H never observed for selection."
+  },
+  "formal_acceptance": {
+    "history_index": 70,
+    "observations": 900,
+    "criterion": "Freeze/push exact qualified selected source/driver before sole formal70. Strict O15 kernel Mech/C<6.551108104336314. H independently report-only;never choose/profile/diagnose/tune/select/veto/rollback/retry. Restore exactaccepted68 if unselected/unpromoted."
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

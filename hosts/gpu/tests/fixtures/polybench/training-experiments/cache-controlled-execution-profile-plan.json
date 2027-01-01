@@ -1,0 +1,30 @@
+{
+  "schema": "mech.polybench.cache-controlled-execution-profile-plan.v1",
+  "created_at": "2026-11-29T20:48:29.685604+00:00",
+  "source_parent": "fbeb64fe7a1460ec79a57cf4b94db5609a3cc026",
+  "compiler_fingerprint": "dd6aee9e25e4c8ef36142029e74382401453b254df7608b17cd54b2ebc02942f",
+  "accepted_history_index": 68,
+  "formal_history_entries": 69,
+  "cases": [
+    "durbin",
+    "gramschmidt"
+  ],
+  "partition": "optimization",
+  "target_policy": "optimization-target-policy-v7.json",
+  "basis": "Fresh exact accepted68 warm profiles separate Durbin generated36.28/helpers27.62/setup20.79/teardown8.72percent and GS generated72.53/helpers18.25/setup4.15/teardown2.18percent. Production source performs32770*1024/8F64 zero allocation,traversal,black_box anddrop before EVERY timed checked call;the warm diagnostic did not. Hypothesis:the profiled cost distribution may differ under the actual formal eviction sequence. No claim this explains any prior regression or a speedup.",
+  "warm_evidence": "training-experiments/accepted68-cost-decomposition.json",
+  "method": "One separate90s residence per O case,one60s/1ms CPU sample,complete same-PID executable-byte binding to genuine accepted68 Objects,all warm/final finite C values and exact source counters. External wrapper executes the EXACT production cache allocation/traversal/drop before EACH evaluation but never records an evaluation clock. Analyzer filters executor-root samples and excludes eviction/caller work. Reuse actual frozen accepted68 Cargo dependencies verified by byte-exact production driver fromR131. No production Rust changes or simultaneous owned builds/profiles.",
+  "seconds_per_process": 90,
+  "sample_seconds": 60,
+  "eviction_bytes": 33556480,
+  "host_source_sha256": "91246286f3a29f4d24a32e391e685563b0951baea3391a1d4f179d68ee4a27aa",
+  "limits": [
+    "Only CPU attribution;no latency ratio,throughput inference,official sample,exclusion/retry,H diagnosis or candidate selection.",
+    "Longer window is declared before collection because eviction dominates residence;retain all root samples even if sparse. Small samples limit conclusions.",
+    "Compare disjoint root contexts to the declared warm profiles;never multiply warm/sample shares by formal medians or infer a source-only speedup.",
+    "Original C diagnostics remain the byte-boundR131 comparison;no additional C benchmark timing."
+  ],
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "candidate_selected": false
+}

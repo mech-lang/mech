@@ -1,0 +1,41 @@
+{
+  "compiler": "180b249e0c7f9f4d09a74881bfc6daaa2923c41249cb07138591a181cb6e8ef4",
+  "source": "3981ad7cefecf0ff0a9d3619f3674da34673741ad819674a572dc6fc62f7b467",
+  "assertions": "025062616b15d842f9cf8c5fb051b3b063e731d29c46de8a4c4fac5a5320abfa",
+  "forms": {
+    "original": {
+      "object": "4712013faa91125a5a629546ea5700a324d24e29d32cf0bab3fc7e85e2dc1b51",
+      "worker": "a693c86c856b0a9b818c5acbfc94efdb6b87287e05ddbcbe717b7864e04a0933",
+      "input_words": 25,
+      "trailing_scalar": 24,
+      "overlap_word_24": "INVALID",
+      "before_and_after_packet": "all 4 output cells are 4.0, packet unmodified",
+      "direct": [
+        "UNSUPPORTED",
+        3
+      ],
+      "normal": [
+        "INVALID",
+        4
+      ],
+      "untouched_on_refusal": true
+    },
+    "decoded": {
+      "object": "4712013faa91125a5a629546ea5700a324d24e29d32cf0bab3fc7e85e2dc1b51",
+      "worker": "a693c86c856b0a9b818c5acbfc94efdb6b87287e05ddbcbe717b7864e04a0933",
+      "input_words": 25,
+      "trailing_scalar": 24,
+      "overlap_word_24": "INVALID",
+      "before_and_after_packet": "all 4 output cells are 4.0, packet unmodified",
+      "direct": [
+        "UNSUPPORTED",
+        3
+      ],
+      "normal": [
+        "INVALID",
+        4
+      ],
+      "untouched_on_refusal": true
+    }
+  }
+}

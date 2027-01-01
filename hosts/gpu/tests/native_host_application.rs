@@ -34,6 +34,13 @@ fn assert_standalone_resolution(
         kind
     );
 
+    // A larger local cache can hide a fresh offline solve. Check the seed
+    // before Cargo reconciles the generated root and its workspace patches.
+    let workspace_lock = workspace.join("Cargo.lock");
+    let application_lock = application.join("Cargo.lock");
+    let seed = digest(&workspace_lock);
+    assert_eq!(digest(&application_lock), seed);
+
     // Run from the generated workspace so Cargo uses its root configuration.
     let host = cranelift_native::builder().unwrap().triple().to_string();
     let output = Command::new(env!("CARGO"))
@@ -54,6 +61,15 @@ fn assert_standalone_resolution(
         "{name}: Cargo metadata failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
+    let resolved = digest(&application_lock);
+    assert_ne!(resolved, seed, "Cargo must resolve the standalone root");
+    assert_eq!(
+        native_build::emit_application(&source, &application, &workspace, name, false, false)
+            .unwrap(),
+        kind
+    );
+    assert_eq!(digest(&application_lock), resolved);
+    assert_eq!(digest(&workspace_lock), seed);
     let metadata: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(
         Path::new(metadata["workspace_root"].as_str().unwrap())

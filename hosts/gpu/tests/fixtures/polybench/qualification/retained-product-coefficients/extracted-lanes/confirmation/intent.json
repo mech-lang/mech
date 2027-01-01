@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "retained-dense-prefix-recheck",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-dense-prefix/physical-work.json",
+      "sha256": "01a88b6da0d1dfd2d5559ca8e465f64b1b8879a92dcef295a86c6cc161442f07"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-dense-prefix/edge-candidate/qualification.json",
+      "sha256": "93700cf2ecf2425b53dad6bf7bdc7a2f7f80995eab7ecd3fe180c93e827ae056"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-dense-prefix/paired-right-intent.md",
+      "sha256": "c480b8f23aa0edcf357dbb4fe77e4fda9241c5b7b43542c9516464275efea34d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-dense-prefix/measured.patch",
+      "sha256": "015dd6df4c32b52180422d1973f3967a2150b4deeade8486480504632e49cc78"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-dense-prefix/focused-scope.json",
+      "sha256": "7f044372ae9ca0cfc7f0650111907132167b07f8c04a15da185febd3b4daeea4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/retained-dense-prefix/strict-profile.json",
+      "sha256": "d5db107140413ae11474895559b449c5155bf5e792ce3c5b3b363d1582a3ea6c"
+    }
+  ],
+  "hypothesis": "Retain the first ordered coefficient block of a complete four-row dense producer in SIMD registers across adjacent output-column tiles. Continue each sum through the remaining terms in order. The existing packed left producer, final consumer, private product shape admission and backing plan are unchanged.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

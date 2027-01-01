@@ -1,0 +1,716 @@
+{
+  "stage": "holdout",
+  "lane": "compact-system-entry",
+  "scope": [
+    "adi",
+    "fdtd-2d",
+    "floyd-warshall",
+    "gemver",
+    "gesummv",
+    "heat-3d",
+    "jacobi-1d",
+    "jacobi-2d",
+    "lu",
+    "ludcmp",
+    "symm",
+    "syr2k",
+    "syrk",
+    "trisolv",
+    "trmm"
+  ],
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/intent.json",
+    "sha256": "7b3b0ee569c5acca0ac3e13e6e1d9c3e234480af797fc4590df7b3d62cbbb716"
+  },
+  "binding": {
+    "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/binding.json",
+    "sha256": "bb569291e2f3fb60d28e711dda5aed7beb387d4d99106a512bd01f547a4ab08c"
+  },
+  "actor_hashes": {
+    "adi": {
+      "A": {
+        "worker": "0e5ae2380aac5ad28dc9eb214de98834a7c20ca030bbf20f71035a6e1b2187e2",
+        "object": "a7004d83c6b798c8240be6ed914bda4d94625e709fc3b8425eef9c455c9c1481"
+      },
+      "B": {
+        "worker": "0e5ae2380aac5ad28dc9eb214de98834a7c20ca030bbf20f71035a6e1b2187e2",
+        "object": "a7004d83c6b798c8240be6ed914bda4d94625e709fc3b8425eef9c455c9c1481"
+      },
+      "C": "2cb99d1df6fc1a5875490651e63fc5eec8ff33b7a3acc3d6ebd90bdcd31dd004"
+    },
+    "fdtd-2d": {
+      "A": {
+        "worker": "39d6e9da77c076539a21289d5d8e890d7b761f11f2102c6c0b436c76a8ab2fd6",
+        "object": "dee6280157c33fd9af9c35301dee6469b8df3947df3d669e2b95dcddd050d028"
+      },
+      "B": {
+        "worker": "39d6e9da77c076539a21289d5d8e890d7b761f11f2102c6c0b436c76a8ab2fd6",
+        "object": "dee6280157c33fd9af9c35301dee6469b8df3947df3d669e2b95dcddd050d028"
+      },
+      "C": "3c55e67a42a3939c265dfa17ae9a1e9a0a2ddc9758d840b8ef335046cb528151"
+    },
+    "floyd-warshall": {
+      "A": {
+        "worker": "5f825b3918e122909976f2546979ae97cb41143a446fe1bcfa59e7f5f8a74bbe",
+        "object": "533ada944cc90468e24c3ea271c49d7c3d6f51f5de108ff1257a6800efe1cbc7"
+      },
+      "B": {
+        "worker": "5f825b3918e122909976f2546979ae97cb41143a446fe1bcfa59e7f5f8a74bbe",
+        "object": "533ada944cc90468e24c3ea271c49d7c3d6f51f5de108ff1257a6800efe1cbc7"
+      },
+      "C": "485f53dc282a4022595c61993d3de18a276a6f4b8ec319072cb94652191f8a20"
+    },
+    "gemver": {
+      "A": {
+        "worker": "5be4bd6f41ba6ff8f7486b4a686b9d6139f3631cdf818f51b176ac25725e2a6a",
+        "object": "78f64ceb89985a2fab197be874a89e7cc676bc0459e39fb47460006d37d4de5b"
+      },
+      "B": {
+        "worker": "5be4bd6f41ba6ff8f7486b4a686b9d6139f3631cdf818f51b176ac25725e2a6a",
+        "object": "78f64ceb89985a2fab197be874a89e7cc676bc0459e39fb47460006d37d4de5b"
+      },
+      "C": "37ff7d7b8f8e5b20a469e7f80483b6c7296f80a2e4e59e53a01868a598c582e7"
+    },
+    "gesummv": {
+      "A": {
+        "worker": "264084d1799cc99cd099daa575d9e978f5a96b99fe477a69a66331cb3ce67418",
+        "object": "2326fc99d93d938399bb1fa6b7df8ce3b0e4b0339ee55ea43f99fc9c583c8997"
+      },
+      "B": {
+        "worker": "264084d1799cc99cd099daa575d9e978f5a96b99fe477a69a66331cb3ce67418",
+        "object": "2326fc99d93d938399bb1fa6b7df8ce3b0e4b0339ee55ea43f99fc9c583c8997"
+      },
+      "C": "e151f433035736b57a34cda2ce28b7333d71aeb2cafaf282da31b27792dd4db3"
+    },
+    "heat-3d": {
+      "A": {
+        "worker": "7b99a235763f547cded83fe5d00b22665e515a6e0c22c39b68a1281d4fe4d9b7",
+        "object": "b23552fad312b3268b07bf51dcfb64e5d169ffa9942f4a7a6b01081c53b71d8b"
+      },
+      "B": {
+        "worker": "7b99a235763f547cded83fe5d00b22665e515a6e0c22c39b68a1281d4fe4d9b7",
+        "object": "b23552fad312b3268b07bf51dcfb64e5d169ffa9942f4a7a6b01081c53b71d8b"
+      },
+      "C": "b5a4fe7de657ccfd79a986db121e27094261a4a243beb35f9ac6f7c58ce60821"
+    },
+    "jacobi-1d": {
+      "A": {
+        "worker": "4cf65673b79872f7720f688fdab1db6f27b8d5252b5c1543ae354f3b0f800b80",
+        "object": "014b834c1ffed92ca9ecace158f606b9814ee9e6c644a3331dc935f488ae8bc9"
+      },
+      "B": {
+        "worker": "4cf65673b79872f7720f688fdab1db6f27b8d5252b5c1543ae354f3b0f800b80",
+        "object": "014b834c1ffed92ca9ecace158f606b9814ee9e6c644a3331dc935f488ae8bc9"
+      },
+      "C": "37faea5e754f4d6cd39c60ab914df36c9ba00f46425084aa8ee4fa2c50192d63"
+    },
+    "jacobi-2d": {
+      "A": {
+        "worker": "51db7747c16a9dc3a3b5fd1a40a7fba4436848d43ce46d5b697d5bbeae9c17de",
+        "object": "eb57e4ca4c09c72886dae37c7e4f2e35710a5d6c7729770e8b34f9dae6e0f31e"
+      },
+      "B": {
+        "worker": "51db7747c16a9dc3a3b5fd1a40a7fba4436848d43ce46d5b697d5bbeae9c17de",
+        "object": "eb57e4ca4c09c72886dae37c7e4f2e35710a5d6c7729770e8b34f9dae6e0f31e"
+      },
+      "C": "9a7e086656a25f37b77a9b157f1a6a6f246395b7500d1cb208b0dec597c93ec7"
+    },
+    "lu": {
+      "A": {
+        "worker": "b461be8f6a9c0b3d48d6de0b2c78abd85aaae568011b10fe2310afe8e6cea9c2",
+        "object": "87d92387c2844f943426267586bd87b1a5fabaa0ed4b7c7790bf5245d6da6d6b"
+      },
+      "B": {
+        "worker": "b461be8f6a9c0b3d48d6de0b2c78abd85aaae568011b10fe2310afe8e6cea9c2",
+        "object": "87d92387c2844f943426267586bd87b1a5fabaa0ed4b7c7790bf5245d6da6d6b"
+      },
+      "C": "6ff3dfb2337b60de20055820e3d8fd332d8fda64a56e3fc18d3aa32880fa33d7"
+    },
+    "ludcmp": {
+      "A": {
+        "worker": "64b45f2963d9fc82181dd9a725b7119a1698771155c3952699244d362d85d5a5",
+        "object": "413de5f01f15aa1c9e763d31a9011fe2c21b3a22ea0c471fb2acce32da14c7d4"
+      },
+      "B": {
+        "worker": "64b45f2963d9fc82181dd9a725b7119a1698771155c3952699244d362d85d5a5",
+        "object": "413de5f01f15aa1c9e763d31a9011fe2c21b3a22ea0c471fb2acce32da14c7d4"
+      },
+      "C": "777200bf9eda48aba5c175cc890f81e62314bd0939216e49085c4fe84ca58034"
+    },
+    "symm": {
+      "A": {
+        "worker": "6614567658d7d6d2ed29f06ba94464997913cf50eef3d5fcdec560869f16107b",
+        "object": "19ddcd046fcccd1f91ed75455a105042ae3c66469f15d141a289ebe1f0063211"
+      },
+      "B": {
+        "worker": "6614567658d7d6d2ed29f06ba94464997913cf50eef3d5fcdec560869f16107b",
+        "object": "19ddcd046fcccd1f91ed75455a105042ae3c66469f15d141a289ebe1f0063211"
+      },
+      "C": "a69ae6185b42e898ed754a774ca5fe9208984ee1157b6ea02e1424e0a0f3c537"
+    },
+    "syr2k": {
+      "A": {
+        "worker": "2434f36a76656e3a940e711efe25d86bcfd57b2328eb94a4fd4d949e394e6d88",
+        "object": "c83d52bddd4fa83882e66a13b152c6d1107ceedcc5d305db45de8181b4e87583"
+      },
+      "B": {
+        "worker": "2434f36a76656e3a940e711efe25d86bcfd57b2328eb94a4fd4d949e394e6d88",
+        "object": "c83d52bddd4fa83882e66a13b152c6d1107ceedcc5d305db45de8181b4e87583"
+      },
+      "C": "acd1ecf30e61385124159b208405d27c3e4bcab42a094f9b7963d65ec0c71a87"
+    },
+    "syrk": {
+      "A": {
+        "worker": "f59597433203d712aa755aabca05186f7decce83b9c26592b9b4c9a5d7ae6a45",
+        "object": "57bfa549fa5ac3d231edaac7a090deb6f39e1832402e6226dca33e3df1fffa05"
+      },
+      "B": {
+        "worker": "f59597433203d712aa755aabca05186f7decce83b9c26592b9b4c9a5d7ae6a45",
+        "object": "57bfa549fa5ac3d231edaac7a090deb6f39e1832402e6226dca33e3df1fffa05"
+      },
+      "C": "2559a74cac6957dcf7ffa9070a095130610b5e4453857874c527eaaeda2e242d"
+    },
+    "trisolv": {
+      "A": {
+        "worker": "a9f8b3d0c793c46f44facd2d275623c5d7617b169abea19989b5e761dc7c23e4",
+        "object": "599ee5a21dcd996234f97b4126279e3809d693f85381b8322f2e3c0e81278617"
+      },
+      "B": {
+        "worker": "a9f8b3d0c793c46f44facd2d275623c5d7617b169abea19989b5e761dc7c23e4",
+        "object": "599ee5a21dcd996234f97b4126279e3809d693f85381b8322f2e3c0e81278617"
+      },
+      "C": "8441d7845a4a986f17497f7f28f92b878634b9730e3ddde40fd3c0575e26d638"
+    },
+    "trmm": {
+      "A": {
+        "worker": "6e700dead379d4badf745bc3d9435f02e88bcf6c862c53a70910d9b1dfc253b5",
+        "object": "bbf6d9dfc9da1a630d5334291f5dcde3ceb5d9a770c86da5a2db3947b70f76db"
+      },
+      "B": {
+        "worker": "6e700dead379d4badf745bc3d9435f02e88bcf6c862c53a70910d9b1dfc253b5",
+        "object": "bbf6d9dfc9da1a630d5334291f5dcde3ceb5d9a770c86da5a2db3947b70f76db"
+      },
+      "C": "50dae4618452c8d83110ad406844f4b56f5f1e8fc65e5075ffb994aa6d30fae3"
+    }
+  },
+  "seed": 14713415870652837388,
+  "schedule": [
+    {
+      "block": 0,
+      "order": "ABC",
+      "cases": [
+        "fdtd-2d",
+        "jacobi-1d",
+        "lu",
+        "trmm",
+        "syrk",
+        "syr2k",
+        "gesummv",
+        "symm",
+        "gemver",
+        "trisolv",
+        "floyd-warshall",
+        "jacobi-2d",
+        "adi",
+        "heat-3d",
+        "ludcmp"
+      ]
+    },
+    {
+      "block": 1,
+      "order": "CAB",
+      "cases": [
+        "ludcmp",
+        "trisolv",
+        "lu",
+        "symm",
+        "syr2k",
+        "gemver",
+        "jacobi-2d",
+        "trmm",
+        "jacobi-1d",
+        "adi",
+        "fdtd-2d",
+        "heat-3d",
+        "syrk",
+        "floyd-warshall",
+        "gesummv"
+      ]
+    },
+    {
+      "block": 2,
+      "order": "BCA",
+      "cases": [
+        "heat-3d",
+        "ludcmp",
+        "lu",
+        "adi",
+        "gemver",
+        "floyd-warshall",
+        "jacobi-1d",
+        "syrk",
+        "fdtd-2d",
+        "syr2k",
+        "trmm",
+        "gesummv",
+        "trisolv",
+        "jacobi-2d",
+        "symm"
+      ]
+    },
+    {
+      "block": 3,
+      "order": "CBA",
+      "cases": [
+        "floyd-warshall",
+        "symm",
+        "fdtd-2d",
+        "gemver",
+        "trisolv",
+        "lu",
+        "heat-3d",
+        "syr2k",
+        "trmm",
+        "syrk",
+        "adi",
+        "jacobi-1d",
+        "ludcmp",
+        "gesummv",
+        "jacobi-2d"
+      ]
+    },
+    {
+      "block": 4,
+      "order": "BAC",
+      "cases": [
+        "jacobi-1d",
+        "adi",
+        "heat-3d",
+        "gemver",
+        "ludcmp",
+        "jacobi-2d",
+        "symm",
+        "fdtd-2d",
+        "floyd-warshall",
+        "syr2k",
+        "trisolv",
+        "lu",
+        "gesummv",
+        "syrk",
+        "trmm"
+      ]
+    },
+    {
+      "block": 5,
+      "order": "ACB",
+      "cases": [
+        "syrk",
+        "gesummv",
+        "symm",
+        "floyd-warshall",
+        "gemver",
+        "lu",
+        "adi",
+        "syr2k",
+        "jacobi-2d",
+        "jacobi-1d",
+        "ludcmp",
+        "trisolv",
+        "heat-3d",
+        "fdtd-2d",
+        "trmm"
+      ]
+    },
+    {
+      "block": 6,
+      "order": "ABC",
+      "cases": [
+        "gesummv",
+        "floyd-warshall",
+        "jacobi-1d",
+        "adi",
+        "gemver",
+        "symm",
+        "syrk",
+        "fdtd-2d",
+        "lu",
+        "trmm",
+        "ludcmp",
+        "trisolv",
+        "syr2k",
+        "jacobi-2d",
+        "heat-3d"
+      ]
+    },
+    {
+      "block": 7,
+      "order": "CAB",
+      "cases": [
+        "trisolv",
+        "gesummv",
+        "jacobi-2d",
+        "lu",
+        "heat-3d",
+        "adi",
+        "symm",
+        "trmm",
+        "gemver",
+        "syrk",
+        "fdtd-2d",
+        "syr2k",
+        "ludcmp",
+        "floyd-warshall",
+        "jacobi-1d"
+      ]
+    },
+    {
+      "block": 8,
+      "order": "BAC",
+      "cases": [
+        "fdtd-2d",
+        "symm",
+        "trisolv",
+        "syr2k",
+        "jacobi-1d",
+        "gemver",
+        "adi",
+        "trmm",
+        "ludcmp",
+        "syrk",
+        "jacobi-2d",
+        "lu",
+        "gesummv",
+        "heat-3d",
+        "floyd-warshall"
+      ]
+    },
+    {
+      "block": 9,
+      "order": "ACB",
+      "cases": [
+        "gemver",
+        "jacobi-1d",
+        "symm",
+        "trisolv",
+        "gesummv",
+        "syrk",
+        "lu",
+        "ludcmp",
+        "adi",
+        "syr2k",
+        "floyd-warshall",
+        "heat-3d",
+        "jacobi-2d",
+        "fdtd-2d",
+        "trmm"
+      ]
+    },
+    {
+      "block": 10,
+      "order": "BCA",
+      "cases": [
+        "jacobi-1d",
+        "trisolv",
+        "floyd-warshall",
+        "syrk",
+        "syr2k",
+        "jacobi-2d",
+        "ludcmp",
+        "heat-3d",
+        "symm",
+        "trmm",
+        "gemver",
+        "gesummv",
+        "fdtd-2d",
+        "lu",
+        "adi"
+      ]
+    },
+    {
+      "block": 11,
+      "order": "CBA",
+      "cases": [
+        "adi",
+        "heat-3d",
+        "gesummv",
+        "ludcmp",
+        "trmm",
+        "syr2k",
+        "floyd-warshall",
+        "symm",
+        "lu",
+        "syrk",
+        "jacobi-2d",
+        "jacobi-1d",
+        "trisolv",
+        "fdtd-2d",
+        "gemver"
+      ]
+    },
+    {
+      "block": 12,
+      "order": "ABC",
+      "cases": [
+        "adi",
+        "syrk",
+        "jacobi-1d",
+        "heat-3d",
+        "gesummv",
+        "gemver",
+        "jacobi-2d",
+        "lu",
+        "floyd-warshall",
+        "ludcmp",
+        "trisolv",
+        "symm",
+        "syr2k",
+        "trmm",
+        "fdtd-2d"
+      ]
+    },
+    {
+      "block": 13,
+      "order": "ACB",
+      "cases": [
+        "gesummv",
+        "symm",
+        "syr2k",
+        "fdtd-2d",
+        "lu",
+        "syrk",
+        "jacobi-2d",
+        "floyd-warshall",
+        "gemver",
+        "adi",
+        "ludcmp",
+        "jacobi-1d",
+        "trmm",
+        "heat-3d",
+        "trisolv"
+      ]
+    },
+    {
+      "block": 14,
+      "order": "CAB",
+      "cases": [
+        "heat-3d",
+        "jacobi-1d",
+        "gesummv",
+        "trmm",
+        "syrk",
+        "syr2k",
+        "floyd-warshall",
+        "lu",
+        "trisolv",
+        "adi",
+        "gemver",
+        "jacobi-2d",
+        "symm",
+        "fdtd-2d",
+        "ludcmp"
+      ]
+    },
+    {
+      "block": 15,
+      "order": "CBA",
+      "cases": [
+        "syr2k",
+        "fdtd-2d",
+        "jacobi-1d",
+        "syrk",
+        "symm",
+        "lu",
+        "floyd-warshall",
+        "adi",
+        "heat-3d",
+        "jacobi-2d",
+        "trmm",
+        "trisolv",
+        "gemver",
+        "ludcmp",
+        "gesummv"
+      ]
+    },
+    {
+      "block": 16,
+      "order": "BCA",
+      "cases": [
+        "fdtd-2d",
+        "trmm",
+        "syrk",
+        "adi",
+        "gesummv",
+        "lu",
+        "trisolv",
+        "jacobi-1d",
+        "floyd-warshall",
+        "ludcmp",
+        "symm",
+        "jacobi-2d",
+        "syr2k",
+        "gemver",
+        "heat-3d"
+      ]
+    },
+    {
+      "block": 17,
+      "order": "BAC",
+      "cases": [
+        "lu",
+        "gesummv",
+        "trmm",
+        "floyd-warshall",
+        "jacobi-2d",
+        "heat-3d",
+        "jacobi-1d",
+        "ludcmp",
+        "syr2k",
+        "gemver",
+        "symm",
+        "fdtd-2d",
+        "syrk",
+        "adi",
+        "trisolv"
+      ]
+    },
+    {
+      "block": 18,
+      "order": "CAB",
+      "cases": [
+        "gemver",
+        "syr2k",
+        "adi",
+        "jacobi-2d",
+        "lu",
+        "heat-3d",
+        "trisolv",
+        "trmm",
+        "fdtd-2d",
+        "gesummv",
+        "ludcmp",
+        "jacobi-1d",
+        "symm",
+        "floyd-warshall",
+        "syrk"
+      ]
+    },
+    {
+      "block": 19,
+      "order": "CBA",
+      "cases": [
+        "gemver",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "heat-3d",
+        "trmm",
+        "trisolv",
+        "floyd-warshall",
+        "syr2k",
+        "adi",
+        "ludcmp",
+        "gesummv",
+        "fdtd-2d",
+        "syrk",
+        "symm"
+      ]
+    },
+    {
+      "block": 20,
+      "order": "ACB",
+      "cases": [
+        "gesummv",
+        "jacobi-2d",
+        "fdtd-2d",
+        "ludcmp",
+        "gemver",
+        "heat-3d",
+        "syr2k",
+        "lu",
+        "trisolv",
+        "floyd-warshall",
+        "trmm",
+        "symm",
+        "adi",
+        "syrk",
+        "jacobi-1d"
+      ]
+    },
+    {
+      "block": 21,
+      "order": "BAC",
+      "cases": [
+        "symm",
+        "jacobi-2d",
+        "syr2k",
+        "trisolv",
+        "heat-3d",
+        "jacobi-1d",
+        "fdtd-2d",
+        "gemver",
+        "syrk",
+        "floyd-warshall",
+        "ludcmp",
+        "adi",
+        "gesummv",
+        "trmm",
+        "lu"
+      ]
+    },
+    {
+      "block": 22,
+      "order": "ABC",
+      "cases": [
+        "fdtd-2d",
+        "syr2k",
+        "gemver",
+        "jacobi-1d",
+        "symm",
+        "floyd-warshall",
+        "syrk",
+        "jacobi-2d",
+        "ludcmp",
+        "trmm",
+        "lu",
+        "adi",
+        "gesummv",
+        "heat-3d",
+        "trisolv"
+      ]
+    },
+    {
+      "block": 23,
+      "order": "BCA",
+      "cases": [
+        "trisolv",
+        "symm",
+        "gemver",
+        "fdtd-2d",
+        "syrk",
+        "floyd-warshall",
+        "trmm",
+        "adi",
+        "ludcmp",
+        "lu",
+        "syr2k",
+        "heat-3d",
+        "jacobi-2d",
+        "jacobi-1d",
+        "gesummv"
+      ]
+    }
+  ],
+  "blocks": 24,
+  "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+  "start_unix": 1796243425.2058089,
+  "start_load": [
+    4.00439453125,
+    8.05126953125,
+    8.15087890625
+  ],
+  "repo_head_before_execution": "212da0399c30fa3f2c89a69d75f3b30c43903336",
+  "freeze": {
+    "path": "/private/tmp/mech-polybench-optimization/outer-row-composition/review/standard/freeze.json",
+    "sha256": "00c21ce0ea4c49a6efd6ddebbcdc488b03d218850e18ae695c0c06bf66884a2a"
+  }
+}

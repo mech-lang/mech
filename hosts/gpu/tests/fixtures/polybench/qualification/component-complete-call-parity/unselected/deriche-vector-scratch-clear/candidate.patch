@@ -1,0 +1,57 @@
+--- a/hosts/gpu/src/native_artifact/program/compact/generator_rows.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/generator_rows.rs
+@@ -298,21 +298,8 @@
+                     .store(MemFlags::new(), value, locals, (v * 8) as i32);
+             }
+         }
+-        // Match the ordinary generator's initialized private scratch. Its
+-        // output is written cell-by-cell before complete; no reads use it.
+-        let clear = b.create_block();
+-        b.append_block_param(clear, types::I64);
+-        let ready = b.create_block();
+-        b.ins().jump(clear, &[zero.into()]);
+-        b.switch_to_block(clear);
+-        let i = b.block_params(clear)[0];
+-        let offset = b.ins().ishl_imm(i, 3);
+-        let dest = b.ins().iadd(scratch, offset);
+-        b.ins().store(MemFlags::new(), zero, dest, 0);
+-        let next = b.ins().iadd_imm(i, 1);
+-        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, bank_count);
+-        b.ins().brif(more, clear, &[next.into()], ready, &[]);
+-        b.switch_to_block(ready);
++        // Match the ordinary generator's initialized private scratch.
++        clear_scratch(b, scratch, row.offsets.scratch_cells, zero);
+         let complete = b.create_block();
+         let miss = b.create_block();
+         b.append_block_param(miss, types::I64);
+@@ -356,3 +343,30 @@
+         Ok(())
+     }
+ }
++
++/// Clear every scratch word before the selected generator uses any bank.
++fn clear_scratch(b: &mut FunctionBuilder<'_>, scratch: Value, cells: u64, zero: Value) {
++    const CELLS_PER_CHUNK: u64 = 16;
++    const WORD_BYTES: u64 = 8;
++    let complete = cells / CELLS_PER_CHUNK * CELLS_PER_CHUNK;
++    if complete != 0 {
++        let vector_zero = b.ins().splat(types::I64X2, zero);
++        let end = b.ins().iadd_imm(scratch, (complete * WORD_BYTES) as i64);
++        let header = b.create_block();
++        let done = b.create_block();
++        b.append_block_param(header, types::I64);
++        b.ins().jump(header, &[scratch.into()]);
++        b.switch_to_block(header);
++        let address = b.block_params(header)[0];
++        for cell in (0..CELLS_PER_CHUNK).step_by(2) {
++            b.ins().store(MemFlags::new(), vector_zero, address, (cell * WORD_BYTES) as i32);
++        }
++        let next = b.ins().iadd_imm(address, (CELLS_PER_CHUNK * WORD_BYTES) as i64);
++        let more = b.ins().icmp(IntCC::NotEqual, next, end);
++        b.ins().brif(more, header, &[next.into()], done, &[]);
++        b.switch_to_block(done);
++    }
++    for cell in complete..cells {
++        b.ins().store(MemFlags::new(), zero, scratch, (cell * WORD_BYTES) as i32);
++    }
++}

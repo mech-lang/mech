@@ -1,0 +1,65 @@
+{
+  "qualification": {
+    "schema": "mech.polybench.stage-specialized-product-qualification.v1",
+    "complete": true,
+    "passed": true,
+    "created_at": "2026-12-01T08:19:22.283308+00:00",
+    "source_commit": "ecd274e43f0b333ec6b0a4b42f740812d63d5152",
+    "compiler_fingerprint": "c3c2b7c56dd51c9ca199cdbe9835b585c7ffd03460da63db7273dcce7dcc3b5d",
+    "driver_sha256": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+    "screen_sha256": "7a73d3c5693d05dc86bf1d0b11fa31cea5691a812a373ed9876c6a3824246d23",
+    "passing_focused": 55,
+    "passing_maintained": 1060,
+    "maintained_command_count": 16,
+    "previous_native_failures": {
+      "command": [
+        "/private/tmp/mech-polybench-optimization/round-183/stage-specialized-products/stage-specialized-tests",
+        "--test-threads=1",
+        "--exact",
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "tested": 8,
+      "identical_inherited_failures": [
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "formerly_failing_now_pass": [],
+      "status": 101,
+      "log_sha256": "141975abf6116293585f6a7c347135bed5f01b6650107d28f20412dffbab4666"
+    },
+    "all30_original_decoded_and_restored": true,
+    "matched_source_reports": 15,
+    "bit_identical_optimization_results": 17002,
+    "controls_checked": 225,
+    "only_changed_generated_text": [
+      "3mm"
+    ],
+    "physical": {
+      "receipt": "training-experiments/private-product-stage-liveness-physical.json",
+      "sha256": "ccc0705e4a6d8e59e9511d49b907cef1ecd0e7d4586c913d4c5fda63ba2a3319"
+    },
+    "stopped_cost_receipt": "training-experiments/private-product-stage-liveness-cost.json",
+    "cost_sha256": "ec0684e42e30e6ddcf157d517d425f1fb95e3ab9ffe7292a0e3efde0e400c026",
+    "holdout_observations": 0,
+    "initial_performance_observations": 0
+  },
+  "archive": {
+    "path": "qualification/round-183-stage-specialized-products/qualification.tar.gz",
+    "sha256": "ceb686224a5b09a125de48c7cc73ca1640419d8eaa0ec8392f9ab176bc29b8f9",
+    "bytes": 535401,
+    "files": 162
+  }
+}

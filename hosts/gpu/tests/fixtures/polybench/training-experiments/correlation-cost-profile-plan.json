@@ -1,0 +1,130 @@
+{
+  "schema": "mech.polybench.correlation-cost-profile.v1",
+  "created_at": "2026-11-29T13:46:13.757240+00:00",
+  "source_commit": "ad62f10747321dff29b884f4ded6d340b0dba0b6",
+  "compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "previous_goal_turn": "progress:exactR62 seven-case allocation audit completed;real virtual-shape requests small,Correlation578 total requests and212 within regular call-binding memory planning. Audit committed/pushed79 archives;no performance observation.",
+  "cases": [
+    "correlation"
+  ],
+  "policy": "optimization-target-policy-v3.json",
+  "Mech": {
+    "schema": "mech.polybench.frozen-compiler-diagnostic.v1",
+    "created_at": "2026-11-29T13:46:11.354187+00:00",
+    "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+    "workspace_source_commit": "ad62f10747321dff29b884f4ded6d340b0dba0b6",
+    "host_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+    "cases": [
+      "correlation"
+    ],
+    "seconds_per_process": 30,
+    "sample_seconds": 3,
+    "method": "One owned30s checked-call residence per actor and case, one3s/1ms sample each, same-PID complete executable-byte binding. Diagnostic only; no timing score, throughput inference, retry, H diagnosis or production source changes.",
+    "census_actor": "candidate",
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+    "profiled_driver": "/private/tmp/mech-polybench-optimization/round-82/single-pass-matrix-preflight/single-pass-matrix-preflight-complete-driver",
+    "profiled_driver_sha256": "a4124616f98754541862071cec15ca5cb7d9b4af95a8a4fc8d4077243f9bdc3d",
+    "object_census": "/private/tmp/mech-polybench-optimization/round-82/single-pass-matrix-preflight/emission-census.json",
+    "counter_gate": "/private/tmp/mech-polybench-optimization/round-82/single-pass-matrix-preflight/untimed-counter-gate.json",
+    "typed_ir_version": 437,
+    "reuse_driver": "/private/tmp/mech-polybench-optimization/round-110/representation-comparison/round62/residence-driver",
+    "reuse_driver_sha256": "edcb8744748276146a73856970af8aa247c303c10652c273e58d9c7feeeb4df1",
+    "actor": "exact-R62",
+    "purpose": "Attribute actual Correlation regular call binding, schema encoding, arithmetic and matrix construction after the untimed R118 allocation audit. No implementation or speedup forecast."
+  },
+  "C": {
+    "schema": "mech.polybench.c-comparison-diagnostic.v1",
+    "created_at": "2026-11-29T13:46:13.756458+00:00",
+    "case": "correlation",
+    "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+    "c_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/correlation",
+    "c_binary_sha256": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+    "c_compile_manifest": {
+      "arrays": {
+        "data": [
+          "n",
+          "m"
+        ],
+        "corr": [
+          "m",
+          "m"
+        ],
+        "mean": [
+          "m"
+        ],
+        "stddev": [
+          "m"
+        ]
+      },
+      "array_types": {
+        "data": "DATA_TYPE",
+        "corr": "DATA_TYPE",
+        "mean": "DATA_TYPE",
+        "stddev": "DATA_TYPE"
+      },
+      "outputs": [
+        "corr"
+      ],
+      "source": "datamining/correlation/correlation.c",
+      "source_sha256": "f35de426846bd8ee6ebb77d4c96176b3cf1dbeafd4efe2d19d06f74043ce5d24",
+      "compile_command": [
+        "clang",
+        "-DDATA_TYPE_IS_DOUBLE",
+        "-O3",
+        "-ffp-contract=off",
+        "-fno-fast-math",
+        "-DMINI_DATASET",
+        "-DPOLYBENCH_TIME",
+        "-I",
+        "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+        "-I",
+        "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/datamining/correlation",
+        "/private/tmp/mech-polybench-optimization/rebuilt-c/correlation.c",
+        "-lm",
+        "-o",
+        "/private/tmp/mech-polybench-optimization/rebuilt-c/correlation"
+      ],
+      "binary_sha256": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+      "validation_count": 784,
+      "status": "ok"
+    },
+    "c_residence_copy": "/private/tmp/mech-polybench-optimization/round-119/correlation-cost-profile/c/correlation-c-residence",
+    "c_residence_sha256": "580fb33c29fb81295d168d7f7698c859dbf71e6897af4b6035e4e229a0deb7fd",
+    "diagnostic_iterations": 4000000,
+    "patch": {
+      "virtual_address": "0x100003414",
+      "branch_target": "0x10000344c",
+      "bytes": 4,
+      "original_bytes": "00208052",
+      "replacement_bytes": "0e000014",
+      "purpose": "Diagnostic copy bypasses only cache flush before original timer; original flags,binary,arithmetic and benchmark contract remain unchanged."
+    },
+    "byte_exact_kernel": {
+      "start": "0x100002068",
+      "end_exclusive": "0x100002e0c",
+      "bytes": 3492,
+      "sha256": "3cdcaafcaad0f06014e150fee53bd4d5675766fdc5730c77b5cdf9dee74e920e"
+    },
+    "instruction_section_differences_confined_to_patch": true,
+    "method": "One owned process/one3s1ms sample; capture same-PID actual kernel bytes,wait natural exit0,validate784 finite C outputs. Discard all diagnostic clock observations; no score or throughput inference.",
+    "performance_observations": 0,
+    "holdout_observations": 0
+  },
+  "questions": [
+    "Actual CPU share of general library-call binding versus compiled numeric work.",
+    "Which source operations enter that path?",
+    "Differences from original C arithmetic,traversals and publication."
+  ],
+  "prior_work_check": "R34/R46 already attempted schema-key reuse and failed promotion;do not repeat them. R118 narrow virtual-shape hypothesis lacks large cost evidence. This profile selects no candidate.",
+  "method": "Sequential owned Mech then C processes;one3s1ms sample each,complete same-PID executable byte verification,exact source counters and784 finite C values. No Rust edits/builds during profiles. No H profile or diagnosis;all diagnostic clocks discarded.",
+  "accepted_history_index": 59,
+  "formal_history_entries": 65,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "carried-register-product-chain",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-register-product-chain/physical-work.json",
+      "sha256": "17043b7d5aa2c418fec9e8797f4e5ec6b2ca47052712db1cc459229818726375"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-register-product-chain/edge-candidate/qualification.json",
+      "sha256": "562aa2ac99964c390dec2b9e6a8ceecd22c5d436f47bb777a0ee6c4badc7ddfb"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-register-product-chain/paired-right-intent.md",
+      "sha256": "12b5aeb318805d14653a09f1d1579a1539d893cabb5d7058dd8c12e4bdcf2c5f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-register-product-chain/measured.patch",
+      "sha256": "47e3b77e1fe411d12e9551397cf8818f974eeaa5f00ef4398a1fc1138ba53af5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-register-product-chain/focused-scope.json",
+      "sha256": "07dddc4527c69b7fa769849617f61b16c31d9523a2585f12081db139e4e6330b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-register-product-chain/strict-profile.json",
+      "sha256": "0c945e565882a64b84b39a1aabbc68cda4c55399b8b7e15b8ec3956ebcb43cc2"
+    }
+  ],
+  "hypothesis": "Forward each pair of finished producer dots directly into a register-resident pair of result rows. The graph proof admits a sole-use intermediate, immutable inputs, and a scalar producer epilogue. The runtime picks complete narrow SIMD shapes after the existing source storage admission. Carried producer and consumer addresses avoid rebuilding the reduction stride on each term.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1,0 +1,358 @@
+{
+  "A": {
+    "2mm": {
+      "object_sha256": "86c7b7fdcaaee6fcd77b340b32eaa24aa198635e72cbeea0dfb823816a9a729c",
+      "same_original_and_decoded": true,
+      "equivalent_four_row_two_column_terms": 1656,
+      "body_instructions": 41400,
+      "body_branches": 3312,
+      "left_8_byte_loads": 6624,
+      "loops": [
+        {
+          "start": 8124,
+          "end": 8212,
+          "probe": 8168,
+          "instructions": 25,
+          "branches": 2,
+          "columns": 2,
+          "operations": {
+            "cmp": 1,
+            "b.lo": 1,
+            "add": 7,
+            "mul": 2,
+            "ldr": 1,
+            "ld1r.2d": 4,
+            "fmul.2d": 4,
+            "fadd.2d": 4,
+            "b": 1
+          },
+          "loaded_registers": {
+            "q": 1,
+            "broadcast": 4
+          },
+          "iterations": 864
+        },
+        {
+          "start": 8992,
+          "end": 9080,
+          "probe": 9036,
+          "instructions": 25,
+          "branches": 2,
+          "columns": 2,
+          "operations": {
+            "cmp": 1,
+            "b.lo": 1,
+            "add": 7,
+            "mul": 2,
+            "ldr": 1,
+            "ld1r.2d": 4,
+            "fmul.2d": 4,
+            "fadd.2d": 4,
+            "b": 1
+          },
+          "loaded_registers": {
+            "q": 1,
+            "broadcast": 4
+          },
+          "iterations": 792
+        }
+      ]
+    },
+    "3mm": {
+      "object_sha256": "230029e05fe98b3ade8c44b0be346013a296f28ae9726eea6f7f04286ba765ef",
+      "same_original_and_decoded": true,
+      "equivalent_four_row_two_column_terms": 2568,
+      "body_instructions": 64200,
+      "body_branches": 5136,
+      "left_8_byte_loads": 10272,
+      "loops": [
+        {
+          "start": 5948,
+          "end": 6036,
+          "probe": 5992,
+          "instructions": 25,
+          "branches": 2,
+          "columns": 2,
+          "operations": {
+            "cmp": 1,
+            "b.lo": 1,
+            "add": 7,
+            "mul": 2,
+            "ldr": 1,
+            "ld1r.2d": 4,
+            "fmul.2d": 4,
+            "fadd.2d": 4,
+            "b": 1
+          },
+          "loaded_registers": {
+            "q": 1,
+            "broadcast": 4
+          },
+          "iterations": 792
+        },
+        {
+          "start": 6760,
+          "end": 6848,
+          "probe": 6804,
+          "instructions": 25,
+          "branches": 2,
+          "columns": 2,
+          "operations": {
+            "cmp": 1,
+            "b.lo": 1,
+            "add": 7,
+            "mul": 2,
+            "ldr": 1,
+            "ld1r.2d": 4,
+            "fmul.2d": 4,
+            "fadd.2d": 4,
+            "b": 1
+          },
+          "loaded_registers": {
+            "q": 1,
+            "broadcast": 4
+          },
+          "iterations": 1056
+        },
+        {
+          "start": 7572,
+          "end": 7660,
+          "probe": 7616,
+          "instructions": 25,
+          "branches": 2,
+          "columns": 2,
+          "operations": {
+            "cmp": 1,
+            "b.lo": 1,
+            "add": 7,
+            "mul": 2,
+            "ldr": 1,
+            "ld1r.2d": 4,
+            "fmul.2d": 4,
+            "fadd.2d": 4,
+            "b": 1
+          },
+          "loaded_registers": {
+            "q": 1,
+            "broadcast": 4
+          },
+          "iterations": 720
+        }
+      ]
+    }
+  },
+  "B": {
+    "2mm": {
+      "object_sha256": "86c7b7fdcaaee6fcd77b340b32eaa24aa198635e72cbeea0dfb823816a9a729c",
+      "same_original_and_decoded": true,
+      "equivalent_four_row_two_column_terms": 1656,
+      "body_instructions": 41400,
+      "body_branches": 3312,
+      "left_8_byte_loads": 6624,
+      "loops": [
+        {
+          "start": 8124,
+          "end": 8212,
+          "probe": 8168,
+          "instructions": 25,
+          "branches": 2,
+          "columns": 2,
+          "operations": {
+            "cmp": 1,
+            "b.lo": 1,
+            "add": 7,
+            "mul": 2,
+            "ldr": 1,
+            "ld1r.2d": 4,
+            "fmul.2d": 4,
+            "fadd.2d": 4,
+            "b": 1
+          },
+          "loaded_registers": {
+            "q": 1,
+            "broadcast": 4
+          },
+          "iterations": 864
+        },
+        {
+          "start": 8992,
+          "end": 9080,
+          "probe": 9036,
+          "instructions": 25,
+          "branches": 2,
+          "columns": 2,
+          "operations": {
+            "cmp": 1,
+            "b.lo": 1,
+            "add": 7,
+            "mul": 2,
+            "ldr": 1,
+            "ld1r.2d": 4,
+            "fmul.2d": 4,
+            "fadd.2d": 4,
+            "b": 1
+          },
+          "loaded_registers": {
+            "q": 1,
+            "broadcast": 4
+          },
+          "iterations": 792
+        }
+      ]
+    },
+    "3mm": {
+      "object_sha256": "b11fd919554fbb15d57fa8c5a3425c742bea57367e0206e940ab514a7d9b1b8c",
+      "same_original_and_decoded": true,
+      "equivalent_four_row_two_column_terms": 2568,
+      "body_instructions": 50280,
+      "body_branches": 2816,
+      "left_8_byte_loads": 5632,
+      "loops": [
+        {
+          "start": 5956,
+          "end": 6044,
+          "probe": 6000,
+          "instructions": 25,
+          "branches": 2,
+          "columns": 2,
+          "operations": {
+            "cmp": 1,
+            "b.lo": 1,
+            "add": 7,
+            "mul": 2,
+            "ldr": 1,
+            "ld1r.2d": 4,
+            "fmul.2d": 4,
+            "fadd.2d": 4,
+            "b": 1
+          },
+          "loaded_registers": {
+            "q": 1,
+            "broadcast": 4
+          },
+          "iterations": 72
+        },
+        {
+          "start": 6180,
+          "end": 6320,
+          "probe": 6244,
+          "instructions": 38,
+          "branches": 2,
+          "columns": 4,
+          "operations": {
+            "cmp": 1,
+            "b.lo": 1,
+            "add": 7,
+            "mul": 2,
+            "ldr": 6,
+            "dup.2d": 4,
+            "fmul.2d": 8,
+            "fadd.2d": 8,
+            "b": 1
+          },
+          "loaded_registers": {
+            "q": 2,
+            "d": 4
+          },
+          "iterations": 360
+        },
+        {
+          "start": 7052,
+          "end": 7140,
+          "probe": 7096,
+          "instructions": 25,
+          "branches": 2,
+          "columns": 2,
+          "operations": {
+            "cmp": 1,
+            "b.lo": 1,
+            "add": 7,
+            "mul": 2,
+            "ldr": 1,
+            "ld1r.2d": 4,
+            "fmul.2d": 4,
+            "fadd.2d": 4,
+            "b": 1
+          },
+          "loaded_registers": {
+            "q": 1,
+            "broadcast": 4
+          },
+          "iterations": 96
+        },
+        {
+          "start": 7276,
+          "end": 7416,
+          "probe": 7340,
+          "instructions": 38,
+          "branches": 2,
+          "columns": 4,
+          "operations": {
+            "cmp": 1,
+            "b.lo": 1,
+            "add": 7,
+            "mul": 2,
+            "ldr": 6,
+            "dup.2d": 4,
+            "fmul.2d": 8,
+            "fadd.2d": 8,
+            "b": 1
+          },
+          "loaded_registers": {
+            "q": 2,
+            "d": 4
+          },
+          "iterations": 480
+        },
+        {
+          "start": 8148,
+          "end": 8236,
+          "probe": 8192,
+          "instructions": 25,
+          "branches": 2,
+          "columns": 2,
+          "operations": {
+            "cmp": 1,
+            "b.lo": 1,
+            "add": 7,
+            "mul": 2,
+            "ldr": 1,
+            "ld1r.2d": 4,
+            "fmul.2d": 4,
+            "fadd.2d": 4,
+            "b": 1
+          },
+          "loaded_registers": {
+            "q": 1,
+            "broadcast": 4
+          },
+          "iterations": 80
+        },
+        {
+          "start": 8372,
+          "end": 8512,
+          "probe": 8436,
+          "instructions": 38,
+          "branches": 2,
+          "columns": 4,
+          "operations": {
+            "cmp": 1,
+            "b.lo": 1,
+            "add": 7,
+            "mul": 2,
+            "ldr": 6,
+            "dup.2d": 4,
+            "fmul.2d": 8,
+            "fadd.2d": 8,
+            "b": 1
+          },
+          "loaded_registers": {
+            "q": 2,
+            "d": 4
+          },
+          "iterations": 320
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,9 @@
+# Checked scalar-map lowering and outlined entry footprints
+
+The compact compiler sends a source-closed scalar comprehension to the shared numeric map emitter. It binds the runtime range or borrowed input and reserves only the exact result extent. The local numeric function reads a reused immutable capture packet. It writes a private result that the caller publishes after success. On a checked failure the caller releases the result before ordinary replay. Bounded storage preserves the original allocation sequence.
+
+The nine-cell range witness requested 72 bytes, down from 128. The twelve-cell value-bound witness requested 96 bytes, down from 128. Both versions reserve one payload. The new path emitted one whole result publication. Each linked worker preserved exact output words, the error origin on late failure and successful reuse of the same heap. The failure trace begins with a 96-byte speculative allocation and its release before the ordinary allocation sequence. Original and decoded Objects agree across all tested scenarios.
+
+Gram–Schmidt's generated entry was 40,628 bytes before this work. Adding the general lowering inline expanded it to 56,716 bytes and increased its entry frame by 4,000 bytes. Outlining brought it to 42,952 bytes. The final compiler gives larger compiled projections precedence across their owned source sites. The Gram–Schmidt Object and both timing executables match the previous compiler byte for byte. The scalar map helpers are still available at eligible independent sites. Correlation's value-bound map publishes 28 cells in its new leaf and requests 32 fewer payload bytes on the unchanged benchmark input.
+
+Run `python3 verify.py` to check the exact source and linked Objects, runtime results, replay and payload counters, and compiled entry footprint.

@@ -1,0 +1,24 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "matvec-bias-displacement",
+  "optimization_cases": [
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-bias-displacement/intent.md",
+      "sha256": "0e3b1f45b046feef0ead3963f5a16440e2fe36cb16ecb3864bced5517dce50be"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/matvec-bias-displacement/physical.json",
+      "sha256": "4ad2e3557594a555c4bdf10a011cf043ad288e9dc382b13f4c8d1bac5d8dcaf7"
+    }
+  ],
+  "hypothesis": "Fuse output biases using a fixed byte displacement for the last forward tile. The signed-zero and nonfinite source witnesses are unchanged and the reached forward loop has no bias cursor stack traffic.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

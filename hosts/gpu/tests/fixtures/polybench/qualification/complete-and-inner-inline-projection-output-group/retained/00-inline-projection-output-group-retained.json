@@ -1,0 +1,118 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the compiler-selected inline backing for a vacant private group of independent F64 outputs. Complete call moved from 1.195\u00d7 to 1.138\u00d7 C (+5.02%, 95% interval +2.11% to +7.19%). Compiled entry moved from 1.140\u00d7 to 1.051\u00d7 C (+8.43%, 95% interval +5.60% to +12.32%).",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-row-product-result/compiler",
+      "sha256": "b9d7851988998b3996c9dffe772216ec98c7a7b5201ed7bd88b867c33797a9c5"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/compiler",
+      "sha256": "a62f9eabdacfa9c1da1b22a6df0a96164e51ac8abb88aa9821d2ee9b3a1dc9d3"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/studies/inline-projection-output-group/intent.json",
+    "sha256": "df4c5596ffec542e6c039e266036dd0c32ee51eb579729062d0d499ef69b12fe"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/studies/inline-projection-output-group/plan.json",
+    "sha256": "1ddf942fe28bbb4c5a0984ba2d65801e1890190e92bd6fb6b426131d456b9ef8"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/studies/inline-projection-output-group/screen-whole/result.json",
+        "sha256": "b8cc75b4e7734c8bfbdbfc377f9a6378f573a93879fbdc80ce24361ed1b3987f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/studies/inline-projection-output-group/screen-whole/observations.jsonl",
+        "sha256": "dc781ffe99d23c6c67834d0763ce8c3bc7db8066c9078336119c3de5b8274241"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/studies/inline-projection-output-group/screen-entry/result.json",
+        "sha256": "9892be2d7c65dd4cea22a354a412f54455520e8d1216293eb0677f19cd95133a"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/studies/inline-projection-output-group/screen-entry/observations.jsonl",
+        "sha256": "fe50214b2c9e52a40b7fb375467d69ee4413f85ca31fa4bd1c57ce04ad6188d1"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/studies/inline-projection-output-group/confirm-whole/result.json",
+        "sha256": "68700f014379330ad7e19d0f020f9871e3809add8b812094a91febd3426a754f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/studies/inline-projection-output-group/confirm-whole/observations.jsonl",
+        "sha256": "31124269bc36d660e4a24d2b20569a2488bcd0e4f3f3f0fd47210dbda624feb9"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/studies/inline-projection-output-group/confirm-entry/result.json",
+        "sha256": "377e435f1f0e633886ef1c900a83f792755b4c9e6dbf4bc62fdd5c5e0ccb8519"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/studies/inline-projection-output-group/confirm-entry/observations.jsonl",
+        "sha256": "1c135f9839626be0104270fe9499d6ff169da199d22140e4857bf7cf47629111"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/measured.patch",
+      "sha256": "e1bf446c3d292e1d5a43c98620de1011d3bcf52f618e667b41ec34ef3053206f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/physical-work.json",
+      "sha256": "c2aef6aa2580606f16b53db3c2678f283bbef1235244269d9bfff1e7e631c1a2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/allocation-baseline.json",
+      "sha256": "6a8d5c9ef07318849ae9d9f29fba6ba832a6441e09c28c54b87dc80e830f230c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/allocation-candidate.json",
+      "sha256": "925a14aeb7bfbc3f9b1b1e986b26cc3ebda039025b36e426168613d3532f2f33"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/focused-scope.json",
+      "sha256": "43490e80afcd8761b3a5f64d9fa9d93307f2d2e7f5b89bc24f30a8cd13189a44"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/focused-baseline-relinks.json",
+      "sha256": "1c35d7eb1341d893f4735f3e5986b2520f9ff577cde4651d0d999220b84153c4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/full-audit.json",
+      "sha256": "f0416abf3e286b6a6793e82712ad24b198f43d8f0a39a6a6f15b318edf216182"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/gram-replay/receipt.json",
+      "sha256": "40ce5d528cbe693a2f7626635ce44fcfb54d57ae96711073de71e99a36a6bdb3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/runtime-tests.log",
+      "sha256": "84313947524136c31619c00d67a369c24f2aa0365220410b714e220de974b5a7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/runtime-tests-default.log",
+      "sha256": "5f42150ce42bc7d4312587876d4bfbcf4762ba95c33b111c0012fdb6669c2cc8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/inline-projection-output-group-four-confirmations.json",
+      "sha256": "617da183ca8dfbed47862849aa9a9f079813e0bd4d287aa5d9a76c75858aa702"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/parity-four-confirmations.json",
+      "sha256": "5f24482c4f20731cdd1e3be5c81f1a4d163a39de5f5aff0cfd7d1c500c48506c"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

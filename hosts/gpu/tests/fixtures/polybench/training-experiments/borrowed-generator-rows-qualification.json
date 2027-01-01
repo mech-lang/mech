@@ -1,0 +1,52 @@
+{
+  "schema": "mech.polybench.borrowed-generator-rows-qualification.v1",
+  "complete": true,
+  "created_at": "2026-12-01T20:18:45.022609+00:00",
+  "qualification_passed": true,
+  "target_physical_gate": true,
+  "source_commit": "a1172449d220c6668b9dfa88040de3cc88f95497",
+  "compiler_fingerprint": "0a433ad411fa3f920ac8c988d993e38f694fd125abd1f14e5d8128653b849ffa",
+  "driver_sha256": "93c5e12459d5f6fa16a18801104a1ff403ea92c43d8d2f04e38706d8caa635cc",
+  "typed_ir": 500,
+  "helper_abi": 48,
+  "work_policy": 161,
+  "passing_focused": 22,
+  "passing_maintained": 1078,
+  "maintained_command_count": 16,
+  "python_protocol_checks": 27,
+  "previous_native_failures": [
+    "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+    "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+    "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+    "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+    "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+    "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+    "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+    "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+  ],
+  "current_positive_cases": 30,
+  "bit_identical_finite_liveouts": 29482,
+  "matching_source_reports": 30,
+  "restored_helper_images": 30,
+  "unaffected_optimization_text_and_stack": 14,
+  "physical_witness": {
+    "paired_executable_sha256": "9f585ee7785d7de0767123583225b21d309eb8a3f76e22e0b6cc14831dc38de7",
+    "test_log_sha256": "b9a43c6d192867869d8f8b522b2565bf6b6895d4b42bcd8058655d015f7dfcd3",
+    "test_name": "numeric_generator_row_views_preserve_private_banks_and_exact_traversals",
+    "observation": "For original and decoded artifacts, separately run the two real filter roots with row views enabled and disabled. All four disabled projection banks equal the pinned input's last row; all four enabled banks retain their poison words. Both routes return the same output bits and the same complete traversal ledger. The 256 consecutive projections of 64 cells describe the removed source copies, not a measured DRAM counter."
+  },
+  "physical_receipt": "training-experiments/borrowed-generator-rows-executed.json",
+  "physical_sha256": "c288d12c500a6c6cd09edce4e85b184b59e7ce40164fa4f4979db8e5ddbd9fe5",
+  "footprint_receipt": "training-experiments/borrowed-generator-rows-footprint.json",
+  "footprint_sha256": "44a2d7901f3cc0d191a6f59ddd6b0d4ffaef1a55fd3383a6526169d128e7221d",
+  "comparison_plan_sha256": "fbad1f835976eea6a1ae5e603e44007960908d8d67151a2000c4a3fcac60ebb5",
+  "fresh_control_preflights": 144,
+  "ready_controls": 23,
+  "scored_elapsed_observations": 0,
+  "holdout_timing_observations": 0,
+  "archive": {
+    "path": "qualification/round-191-borrowed-generator-rows/qualification.tar.gz",
+    "sha256": "7731265492087fa49c266e8d49e15657ceed24528a19853d89fe841446ce8236",
+    "bytes": 1264021
+  }
+}

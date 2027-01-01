@@ -1,0 +1,3302 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "holdout",
+  "id": "complete-and-inner-inline-f64-cell-copy/d4b0eb2f95ef4dd13604c46ce0b57d38915a9bc8636142fcedeff1af33b41bf9",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "75d3fffc325718755d58e2ca339535b233a8188b86a8145427fb248e9b6da718"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+      "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "f0ce758a76ae3f72fc57d29329fd2f1ce7a2fc7e03f5efb9527572c612af0e9e"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/arm.json",
+      "sha256": "2687638655ef728dc1c6b7d73197595eed89af3ccd18cddc1640123c444c2007"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/arm.json",
+      "sha256": "955fa0d3d2d4dd9133c28ae81a18bf85929a17032ca0458a8b28dd9356920bb2"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-product-result/compiler",
+      "sha256": "13eaf41b69565492160af1c21ded45c120ebddac9c2b96b5f4421afadd5389b0"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/compiler",
+      "sha256": "e94a025ffd1285ac4796c03da106a47eefd6b5d86d0cb40b665dd1da3d78ca9c"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "adi",
+    "ludcmp",
+    "trisolv"
+  ],
+  "actors": {
+    "whole": {
+      "adi": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/whole/arm/adi/original/worker",
+            "whole"
+          ],
+          "sha256": "4a1b36cac20da4eec23335c3fee794f4274817f4238c6cd5b5329c9c3e485d74",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/whole/arm/adi/original/worker",
+            "whole"
+          ],
+          "sha256": "2cc26cf0fa9d3a43b3dd3e9a4b5eeb556021b4b5d9dbaec06f3262eb7a49c278",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/adi/strict-complete",
+            "whole"
+          ],
+          "sha256": "72052cfdaddc724a063a6125201e10b1203bcf0bfa60137eb767f562e8b3b839",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "fdtd-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/whole/arm/fdtd-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "13759f27d6807e128a606e8bbd6269c807970a74c90a92c2a09fce6605d025b5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/whole/arm/fdtd-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "13759f27d6807e128a606e8bbd6269c807970a74c90a92c2a09fce6605d025b5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/fdtd-2d/strict-complete",
+            "whole"
+          ],
+          "sha256": "e7a03836a350a9b0c33597ee5fa1f7b13922c051eae8ea67fba12ac1764538b6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "floyd-warshall": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/whole/arm/floyd-warshall/original/worker",
+            "whole"
+          ],
+          "sha256": "978e043f168f3be75ac0212def6eb0e2bcfa6263bea7e3a96d863d699ac7c5a3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/whole/arm/floyd-warshall/original/worker",
+            "whole"
+          ],
+          "sha256": "978e043f168f3be75ac0212def6eb0e2bcfa6263bea7e3a96d863d699ac7c5a3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/floyd-warshall/strict-complete",
+            "whole"
+          ],
+          "sha256": "7de71a777054dca036c5eccddc2e7859deadf547705959d2d54c799e65fe7f9c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemver": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/whole/arm/gemver/original/worker",
+            "whole"
+          ],
+          "sha256": "7605bb5117135d2ed00db039d857e76eab56d623bc5e6f75a4698b66156fb686",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/whole/arm/gemver/original/worker",
+            "whole"
+          ],
+          "sha256": "7605bb5117135d2ed00db039d857e76eab56d623bc5e6f75a4698b66156fb686",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemver/strict-complete",
+            "whole"
+          ],
+          "sha256": "5f2c820e28f07a5612c5d3a66ee8ece0ec9beeadd4cfe339064f1f2d89198b56",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "664e1174e3e38588946e4df3d2f18ed4b89883958d4b8aa7d137978dc5eb2fbe",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gesummv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/whole/arm/gesummv/original/worker",
+            "whole"
+          ],
+          "sha256": "c5b283e1bcb45876aa5bf99db69a87154545feed33d4770d30674dd9aa128ff2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/whole/arm/gesummv/original/worker",
+            "whole"
+          ],
+          "sha256": "c5b283e1bcb45876aa5bf99db69a87154545feed33d4770d30674dd9aa128ff2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gesummv/strict-complete",
+            "whole"
+          ],
+          "sha256": "7978df364699e48680a419b87f7deb7ab64029f8ccb0816b8e1101b351ba1043",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "heat-3d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/whole/arm/heat-3d/original/worker",
+            "whole"
+          ],
+          "sha256": "0340a3f2afebca38f33fd8df46ec33c9362387c9375413cff7a5d570306d109b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/whole/arm/heat-3d/original/worker",
+            "whole"
+          ],
+          "sha256": "0340a3f2afebca38f33fd8df46ec33c9362387c9375413cff7a5d570306d109b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/heat-3d/strict-complete",
+            "whole"
+          ],
+          "sha256": "09a3676b50ac7ab3754fc385ecf187e68fdad32a776a72259372084f812fcad0",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-1d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/whole/arm/jacobi-1d/original/worker",
+            "whole"
+          ],
+          "sha256": "31a5b16c82b4c91cc5a3978d7e171760a473daecb65e8c813de4a812d3d2de30",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/whole/arm/jacobi-1d/original/worker",
+            "whole"
+          ],
+          "sha256": "31a5b16c82b4c91cc5a3978d7e171760a473daecb65e8c813de4a812d3d2de30",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-1d/strict-complete",
+            "whole"
+          ],
+          "sha256": "28a1a23b5f72a545961272c604bae8074cf783fd410186a15e67492b17f8bad3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/whole/arm/jacobi-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "7e80e6a777f7f73da3fe88eee97b8d1441b079bc422da79a47cb165fac7a6acb",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/whole/arm/jacobi-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "7e80e6a777f7f73da3fe88eee97b8d1441b079bc422da79a47cb165fac7a6acb",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-2d/strict-complete",
+            "whole"
+          ],
+          "sha256": "328744085c880b84e6e32305f74632500f60fd59687aa484bc557291ad12b28e",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "lu": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/whole/arm/lu/original/worker",
+            "whole"
+          ],
+          "sha256": "2ddc8dd0bd392be25f7f5c60eb720a58abc2c392cf80448f061d70bc5067b1f6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/whole/arm/lu/original/worker",
+            "whole"
+          ],
+          "sha256": "2ddc8dd0bd392be25f7f5c60eb720a58abc2c392cf80448f061d70bc5067b1f6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/lu/strict-complete",
+            "whole"
+          ],
+          "sha256": "a33d6522895d198cd9b38dfc8b844c05a26001209874eec5f14de574037edc5c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "ba200c71712b1b190f90d61e183595d1b7ddd285a2a102bf159011f83a18253e",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "ludcmp": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/whole/arm/ludcmp/original/worker",
+            "whole"
+          ],
+          "sha256": "4f5887758a93b6f2e8f823fc1d41c561a445be17634ae56b8b1c5451445d8cb4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/whole/arm/ludcmp/original/worker",
+            "whole"
+          ],
+          "sha256": "6f51760c77395caac1c336f41a228fa1f0ee193105613f0cab278769f9026f0c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/ludcmp/strict-complete",
+            "whole"
+          ],
+          "sha256": "aaad6ca91c24bf47550096c87cb397ebca895f1bfa8c523d15b85ac6004523e5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "c6450565bd8b3991440e1f08cd7c4548fa324c11f64925ca3e937c039b148bf1",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "symm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/whole/arm/symm/original/worker",
+            "whole"
+          ],
+          "sha256": "a7f1c4675e57d22ed036dfa79ac9d1f29414fa8b3f594edfec297e8fe1220fa7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/whole/arm/symm/original/worker",
+            "whole"
+          ],
+          "sha256": "a7f1c4675e57d22ed036dfa79ac9d1f29414fa8b3f594edfec297e8fe1220fa7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/symm/strict-complete",
+            "whole"
+          ],
+          "sha256": "07fc6fb2ba23b436f445dcbe130e11f867ae7b4b73d0e5b2ce83c9b484de5adf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "6afcc1c46e332a9efe219756ad1cd75cd11fea48c18dc66733ebeef4e18137d0",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syr2k": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/whole/arm/syr2k/original/worker",
+            "whole"
+          ],
+          "sha256": "8fdfbb6ec4fbee47904c3a0a33be43b60e25970500c47d0177ddb5c3c8805a16",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/whole/arm/syr2k/original/worker",
+            "whole"
+          ],
+          "sha256": "8fdfbb6ec4fbee47904c3a0a33be43b60e25970500c47d0177ddb5c3c8805a16",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syr2k/strict-complete",
+            "whole"
+          ],
+          "sha256": "a9e6cfbc784304d5adbdf6be6219d6c9db0f965303d2f4a094b843347e0ebdf4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "168d803373b17d720ed0d0a54ec18d1cee2ca835e47e8e2de8363c2bb6f3adc3",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syrk": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/whole/arm/syrk/original/worker",
+            "whole"
+          ],
+          "sha256": "e0d00bf45f265b589b901e76305414dfd21f9d7bd7fc87a5cea38d20a538d1ba",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/whole/arm/syrk/original/worker",
+            "whole"
+          ],
+          "sha256": "e0d00bf45f265b589b901e76305414dfd21f9d7bd7fc87a5cea38d20a538d1ba",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syrk/strict-complete",
+            "whole"
+          ],
+          "sha256": "335645f58d6941ee3ba4afffc184ea1127d0bb2bc0d72206ac97ef24845c611a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "225cb42c12dc0746b32f0575b0d7977b23c4e9949de89b40ca0f6d6477958df0",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "trisolv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/whole/arm/trisolv/original/worker",
+            "whole"
+          ],
+          "sha256": "3dd89540797cefc15eb5af4b02c7f5ce3d71a7f15ab9befc6facef04d6f07cf8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b",
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/whole/arm/trisolv/original/worker",
+            "whole"
+          ],
+          "sha256": "43033497d614d49ad21def6401a8e8fc7c6f2f0c4580c1b3308081fffee17bd1",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b",
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trisolv/strict-complete",
+            "whole"
+          ],
+          "sha256": "2a601beaf54686b5242effc052b03ef9703d681e48c0059af9e7c3e114dc9c11",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "030c3e16e0e5d18e76ac3a44031707059e869b08a06093f0e9664ffa1aeefa37",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "trmm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/arm/whole/arm/trmm/original/worker",
+            "whole"
+          ],
+          "sha256": "919eaa03bcecdbbc9c8701c74a29c25a09dffa638d50ff936d9db49bf0395215",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/arm/whole/arm/trmm/original/worker",
+            "whole"
+          ],
+          "sha256": "919eaa03bcecdbbc9c8701c74a29c25a09dffa638d50ff936d9db49bf0395215",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trmm/strict-complete",
+            "whole"
+          ],
+          "sha256": "ff8896036afcaea4706b35f0e387d362a9bc08e01359b1a7287082645ecb93e2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "adi": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/entry/adi/original/worker",
+            "sample"
+          ],
+          "sha256": "2e692d304dc71bb9c9f42d29ee7ed911587d7294d5d7810a6338768dce78727f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/entry/adi/original/worker",
+            "sample"
+          ],
+          "sha256": "0eb8274e405202eb6f6456292ed59c81bbf65029d9c64648ca79c621a30c9e6d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/adi",
+            "1"
+          ],
+          "sha256": "2cb99d1df6fc1a5875490651e63fc5eec8ff33b7a3acc3d6ebd90bdcd31dd004",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "fdtd-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/entry/fdtd-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "ca60305356c39349e00994f1719c04d911303635b5091057c40e9037c3e9febf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/entry/fdtd-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "ca60305356c39349e00994f1719c04d911303635b5091057c40e9037c3e9febf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/fdtd-2d",
+            "1"
+          ],
+          "sha256": "3c55e67a42a3939c265dfa17ae9a1e9a0a2ddc9758d840b8ef335046cb528151",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "floyd-warshall": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/entry/floyd-warshall/original/worker",
+            "sample"
+          ],
+          "sha256": "2e01ccb49cb780797902780d1734d7f1c4c0c93b76519fec89b41190f24f166b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/entry/floyd-warshall/original/worker",
+            "sample"
+          ],
+          "sha256": "2e01ccb49cb780797902780d1734d7f1c4c0c93b76519fec89b41190f24f166b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/floyd-warshall",
+            "1"
+          ],
+          "sha256": "485f53dc282a4022595c61993d3de18a276a6f4b8ec319072cb94652191f8a20",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemver": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/entry/gemver/original/worker",
+            "sample"
+          ],
+          "sha256": "5be4bd6f41ba6ff8f7486b4a686b9d6139f3631cdf818f51b176ac25725e2a6a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/entry/gemver/original/worker",
+            "sample"
+          ],
+          "sha256": "5be4bd6f41ba6ff8f7486b4a686b9d6139f3631cdf818f51b176ac25725e2a6a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gemver",
+            "1"
+          ],
+          "sha256": "37ff7d7b8f8e5b20a469e7f80483b6c7296f80a2e4e59e53a01868a598c582e7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "664e1174e3e38588946e4df3d2f18ed4b89883958d4b8aa7d137978dc5eb2fbe",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gesummv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/entry/gesummv/original/worker",
+            "sample"
+          ],
+          "sha256": "264084d1799cc99cd099daa575d9e978f5a96b99fe477a69a66331cb3ce67418",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/entry/gesummv/original/worker",
+            "sample"
+          ],
+          "sha256": "264084d1799cc99cd099daa575d9e978f5a96b99fe477a69a66331cb3ce67418",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gesummv",
+            "1"
+          ],
+          "sha256": "e151f433035736b57a34cda2ce28b7333d71aeb2cafaf282da31b27792dd4db3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "heat-3d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/entry/heat-3d/original/worker",
+            "sample"
+          ],
+          "sha256": "213fecab1410ba1b0cc819cbc401e4ecf46a4e0e7ae13985d94d0f147339727b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/entry/heat-3d/original/worker",
+            "sample"
+          ],
+          "sha256": "213fecab1410ba1b0cc819cbc401e4ecf46a4e0e7ae13985d94d0f147339727b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/heat-3d",
+            "1"
+          ],
+          "sha256": "b5a4fe7de657ccfd79a986db121e27094261a4a243beb35f9ac6f7c58ce60821",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-1d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/entry/jacobi-1d/original/worker",
+            "sample"
+          ],
+          "sha256": "6d438070237f4972d533ba4437ccdcc74639692f7738f1ac416866bcb0704e0c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/entry/jacobi-1d/original/worker",
+            "sample"
+          ],
+          "sha256": "6d438070237f4972d533ba4437ccdcc74639692f7738f1ac416866bcb0704e0c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/jacobi-1d",
+            "1"
+          ],
+          "sha256": "37faea5e754f4d6cd39c60ab914df36c9ba00f46425084aa8ee4fa2c50192d63",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/entry/jacobi-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "9d03f0c33f8c9ec217f6c7877a4ae0c62b5e97fb539572d0b40d1af3547daed4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/entry/jacobi-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "9d03f0c33f8c9ec217f6c7877a4ae0c62b5e97fb539572d0b40d1af3547daed4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/jacobi-2d",
+            "1"
+          ],
+          "sha256": "9a7e086656a25f37b77a9b157f1a6a6f246395b7500d1cb208b0dec597c93ec7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "lu": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/entry/lu/original/worker",
+            "sample"
+          ],
+          "sha256": "374b52bcbd519c7478f8575f1eddc987936cb88a5b2a4c7028d99e0dae80c2ef",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/entry/lu/original/worker",
+            "sample"
+          ],
+          "sha256": "374b52bcbd519c7478f8575f1eddc987936cb88a5b2a4c7028d99e0dae80c2ef",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/lu",
+            "1"
+          ],
+          "sha256": "6ff3dfb2337b60de20055820e3d8fd332d8fda64a56e3fc18d3aa32880fa33d7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "ba200c71712b1b190f90d61e183595d1b7ddd285a2a102bf159011f83a18253e",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "ludcmp": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/entry/ludcmp/original/worker",
+            "sample"
+          ],
+          "sha256": "1468eb3beebb44138ce117fd00b529872b8a325561f255e52665ab22d7f9159d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/entry/ludcmp/original/worker",
+            "sample"
+          ],
+          "sha256": "f5a6728e3cf3d1a6caddd247c16d9751737c349501416b217b4044c3c115604d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/ludcmp",
+            "1"
+          ],
+          "sha256": "777200bf9eda48aba5c175cc890f81e62314bd0939216e49085c4fe84ca58034",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "c6450565bd8b3991440e1f08cd7c4548fa324c11f64925ca3e937c039b148bf1",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "symm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/entry/symm/original/worker",
+            "sample"
+          ],
+          "sha256": "76b2c681c7d8b58036f73bf6e4bbd48c2b1b4a7bfca5e3053a3f295917be3b88",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/entry/symm/original/worker",
+            "sample"
+          ],
+          "sha256": "76b2c681c7d8b58036f73bf6e4bbd48c2b1b4a7bfca5e3053a3f295917be3b88",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/symm",
+            "1"
+          ],
+          "sha256": "a69ae6185b42e898ed754a774ca5fe9208984ee1157b6ea02e1424e0a0f3c537",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "6afcc1c46e332a9efe219756ad1cd75cd11fea48c18dc66733ebeef4e18137d0",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syr2k": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/entry/syr2k/original/worker",
+            "sample"
+          ],
+          "sha256": "dc75908083aefcf40b0e1496df9ad60cd76567f8990906ac01c480591bbb969c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/entry/syr2k/original/worker",
+            "sample"
+          ],
+          "sha256": "dc75908083aefcf40b0e1496df9ad60cd76567f8990906ac01c480591bbb969c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/syr2k",
+            "1"
+          ],
+          "sha256": "acd1ecf30e61385124159b208405d27c3e4bcab42a094f9b7963d65ec0c71a87",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "168d803373b17d720ed0d0a54ec18d1cee2ca835e47e8e2de8363c2bb6f3adc3",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syrk": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/entry/syrk/original/worker",
+            "sample"
+          ],
+          "sha256": "285ed2754e99b31ff8ec629cabf309ba0ec83deb6f4d009af428b585e8fbee4f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/entry/syrk/original/worker",
+            "sample"
+          ],
+          "sha256": "285ed2754e99b31ff8ec629cabf309ba0ec83deb6f4d009af428b585e8fbee4f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/syrk",
+            "1"
+          ],
+          "sha256": "2559a74cac6957dcf7ffa9070a095130610b5e4453857874c527eaaeda2e242d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "225cb42c12dc0746b32f0575b0d7977b23c4e9949de89b40ca0f6d6477958df0",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "trisolv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/entry/trisolv/original/worker",
+            "sample"
+          ],
+          "sha256": "fc4cecabad621a1fdcbfc41d1e1f109e7e0d775fceff3cb6d98a3f0ac0c0ad51",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b",
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/entry/trisolv/original/worker",
+            "sample"
+          ],
+          "sha256": "efad2dcb66047a2a636c697c052e29d771901d92ba1a9890bffa4024dd66ecd1",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b",
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/trisolv",
+            "1"
+          ],
+          "sha256": "8441d7845a4a986f17497f7f28f92b878634b9730e3ddde40fd3c0575e26d638",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "030c3e16e0e5d18e76ac3a44031707059e869b08a06093f0e9664ffa1aeefa37",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "trmm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-baseline/entry/trmm/original/worker",
+            "sample"
+          ],
+          "sha256": "030beeca829bc05bb08c834db7cd34242ff62e8f886ab05f24c67ca280280f57",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-candidate/entry/trmm/original/worker",
+            "sample"
+          ],
+          "sha256": "030beeca829bc05bb08c834db7cd34242ff62e8f886ab05f24c67ca280280f57",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/trmm",
+            "1"
+          ],
+          "sha256": "50dae4618452c8d83110ad406844f4b56f5f1e8fc65e5075ffb994aa6d30fae3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {}
+  },
+  "stages": {
+    "holdout-whole": {
+      "scope": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "population": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "group": "holdout",
+      "lane": "whole",
+      "seed": 12667190218392551423,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CBA",
+          "cases": [
+            "ludcmp",
+            "lu",
+            "floyd-warshall",
+            "syrk",
+            "syr2k",
+            "heat-3d",
+            "jacobi-1d",
+            "jacobi-2d",
+            "symm",
+            "trmm",
+            "gesummv",
+            "trisolv",
+            "fdtd-2d",
+            "gemver",
+            "adi"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ABC",
+          "cases": [
+            "syr2k",
+            "heat-3d",
+            "fdtd-2d",
+            "ludcmp",
+            "jacobi-1d",
+            "symm",
+            "floyd-warshall",
+            "trisolv",
+            "jacobi-2d",
+            "syrk",
+            "lu",
+            "trmm",
+            "gesummv",
+            "gemver",
+            "adi"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BAC",
+          "cases": [
+            "trmm",
+            "gesummv",
+            "gemver",
+            "syrk",
+            "trisolv",
+            "heat-3d",
+            "symm",
+            "syr2k",
+            "ludcmp",
+            "fdtd-2d",
+            "jacobi-2d",
+            "lu",
+            "floyd-warshall",
+            "jacobi-1d",
+            "adi"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ACB",
+          "cases": [
+            "gesummv",
+            "ludcmp",
+            "trmm",
+            "syrk",
+            "fdtd-2d",
+            "symm",
+            "adi",
+            "syr2k",
+            "gemver",
+            "trisolv",
+            "jacobi-2d",
+            "jacobi-1d",
+            "heat-3d",
+            "floyd-warshall",
+            "lu"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BCA",
+          "cases": [
+            "gemver",
+            "gesummv",
+            "jacobi-2d",
+            "symm",
+            "adi",
+            "lu",
+            "trmm",
+            "floyd-warshall",
+            "ludcmp",
+            "syrk",
+            "trisolv",
+            "heat-3d",
+            "jacobi-1d",
+            "fdtd-2d",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CAB",
+          "cases": [
+            "symm",
+            "fdtd-2d",
+            "lu",
+            "heat-3d",
+            "syr2k",
+            "ludcmp",
+            "gemver",
+            "trisolv",
+            "jacobi-1d",
+            "syrk",
+            "adi",
+            "floyd-warshall",
+            "trmm",
+            "gesummv",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ABC",
+          "cases": [
+            "gemver",
+            "ludcmp",
+            "lu",
+            "trisolv",
+            "trmm",
+            "heat-3d",
+            "fdtd-2d",
+            "jacobi-2d",
+            "adi",
+            "jacobi-1d",
+            "symm",
+            "syr2k",
+            "floyd-warshall",
+            "gesummv",
+            "syrk"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ACB",
+          "cases": [
+            "heat-3d",
+            "ludcmp",
+            "trmm",
+            "jacobi-1d",
+            "syrk",
+            "adi",
+            "gesummv",
+            "gemver",
+            "syr2k",
+            "trisolv",
+            "symm",
+            "floyd-warshall",
+            "lu",
+            "fdtd-2d",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CBA",
+          "cases": [
+            "adi",
+            "fdtd-2d",
+            "heat-3d",
+            "trisolv",
+            "ludcmp",
+            "symm",
+            "gemver",
+            "gesummv",
+            "jacobi-2d",
+            "trmm",
+            "floyd-warshall",
+            "syrk",
+            "syr2k",
+            "lu",
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CAB",
+          "cases": [
+            "fdtd-2d",
+            "trisolv",
+            "symm",
+            "lu",
+            "floyd-warshall",
+            "jacobi-2d",
+            "heat-3d",
+            "gemver",
+            "gesummv",
+            "ludcmp",
+            "adi",
+            "trmm",
+            "syr2k",
+            "jacobi-1d",
+            "syrk"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BCA",
+          "cases": [
+            "adi",
+            "gemver",
+            "jacobi-2d",
+            "ludcmp",
+            "syr2k",
+            "gesummv",
+            "jacobi-1d",
+            "fdtd-2d",
+            "trmm",
+            "trisolv",
+            "heat-3d",
+            "syrk",
+            "lu",
+            "floyd-warshall",
+            "symm"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BAC",
+          "cases": [
+            "floyd-warshall",
+            "heat-3d",
+            "lu",
+            "trisolv",
+            "ludcmp",
+            "jacobi-1d",
+            "jacobi-2d",
+            "syr2k",
+            "symm",
+            "trmm",
+            "adi",
+            "gesummv",
+            "syrk",
+            "fdtd-2d",
+            "gemver"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CAB",
+          "cases": [
+            "fdtd-2d",
+            "trmm",
+            "jacobi-2d",
+            "ludcmp",
+            "gemver",
+            "adi",
+            "gesummv",
+            "trisolv",
+            "floyd-warshall",
+            "symm",
+            "lu",
+            "heat-3d",
+            "syrk",
+            "syr2k",
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BAC",
+          "cases": [
+            "trmm",
+            "lu",
+            "gesummv",
+            "jacobi-1d",
+            "ludcmp",
+            "floyd-warshall",
+            "trisolv",
+            "symm",
+            "syrk",
+            "adi",
+            "heat-3d",
+            "gemver",
+            "jacobi-2d",
+            "syr2k",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "ABC",
+          "cases": [
+            "heat-3d",
+            "syr2k",
+            "syrk",
+            "trmm",
+            "lu",
+            "jacobi-1d",
+            "fdtd-2d",
+            "jacobi-2d",
+            "ludcmp",
+            "adi",
+            "gemver",
+            "floyd-warshall",
+            "symm",
+            "trisolv",
+            "gesummv"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BCA",
+          "cases": [
+            "jacobi-2d",
+            "gesummv",
+            "floyd-warshall",
+            "lu",
+            "heat-3d",
+            "trmm",
+            "syr2k",
+            "trisolv",
+            "ludcmp",
+            "jacobi-1d",
+            "adi",
+            "gemver",
+            "syrk",
+            "fdtd-2d",
+            "symm"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ACB",
+          "cases": [
+            "adi",
+            "trisolv",
+            "heat-3d",
+            "fdtd-2d",
+            "syr2k",
+            "floyd-warshall",
+            "syrk",
+            "gemver",
+            "jacobi-1d",
+            "symm",
+            "gesummv",
+            "jacobi-2d",
+            "trmm",
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "CBA",
+          "cases": [
+            "fdtd-2d",
+            "trisolv",
+            "ludcmp",
+            "jacobi-1d",
+            "syrk",
+            "jacobi-2d",
+            "lu",
+            "adi",
+            "symm",
+            "floyd-warshall",
+            "trmm",
+            "gemver",
+            "gesummv",
+            "heat-3d",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "CAB",
+          "cases": [
+            "gesummv",
+            "fdtd-2d",
+            "jacobi-1d",
+            "trmm",
+            "adi",
+            "floyd-warshall",
+            "syr2k",
+            "heat-3d",
+            "ludcmp",
+            "trisolv",
+            "gemver",
+            "jacobi-2d",
+            "lu",
+            "symm",
+            "syrk"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BAC",
+          "cases": [
+            "trmm",
+            "trisolv",
+            "adi",
+            "gesummv",
+            "lu",
+            "jacobi-2d",
+            "ludcmp",
+            "fdtd-2d",
+            "jacobi-1d",
+            "gemver",
+            "syrk",
+            "symm",
+            "syr2k",
+            "heat-3d",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BCA",
+          "cases": [
+            "gesummv",
+            "trmm",
+            "floyd-warshall",
+            "syr2k",
+            "heat-3d",
+            "lu",
+            "jacobi-2d",
+            "adi",
+            "ludcmp",
+            "syrk",
+            "fdtd-2d",
+            "symm",
+            "trisolv",
+            "gemver",
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CBA",
+          "cases": [
+            "lu",
+            "adi",
+            "ludcmp",
+            "symm",
+            "trisolv",
+            "floyd-warshall",
+            "jacobi-2d",
+            "fdtd-2d",
+            "heat-3d",
+            "syrk",
+            "gemver",
+            "jacobi-1d",
+            "trmm",
+            "gesummv",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "ABC",
+          "cases": [
+            "symm",
+            "trisolv",
+            "fdtd-2d",
+            "gesummv",
+            "heat-3d",
+            "adi",
+            "jacobi-1d",
+            "ludcmp",
+            "jacobi-2d",
+            "floyd-warshall",
+            "syr2k",
+            "lu",
+            "syrk",
+            "trmm",
+            "gemver"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "ACB",
+          "cases": [
+            "jacobi-1d",
+            "symm",
+            "ludcmp",
+            "gesummv",
+            "fdtd-2d",
+            "trisolv",
+            "gemver",
+            "syrk",
+            "trmm",
+            "adi",
+            "lu",
+            "floyd-warshall",
+            "heat-3d",
+            "jacobi-2d",
+            "syr2k"
+          ]
+        }
+      ]
+    },
+    "holdout-entry": {
+      "scope": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "population": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "group": "holdout",
+      "lane": "entry",
+      "seed": 991852664802122908,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ACB",
+          "cases": [
+            "ludcmp",
+            "syr2k",
+            "symm",
+            "gesummv",
+            "lu",
+            "trmm",
+            "fdtd-2d",
+            "adi",
+            "gemver",
+            "heat-3d",
+            "jacobi-2d",
+            "syrk",
+            "trisolv",
+            "jacobi-1d",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CBA",
+          "cases": [
+            "heat-3d",
+            "floyd-warshall",
+            "trisolv",
+            "ludcmp",
+            "adi",
+            "jacobi-2d",
+            "gesummv",
+            "fdtd-2d",
+            "symm",
+            "syrk",
+            "gemver",
+            "jacobi-1d",
+            "trmm",
+            "lu",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CAB",
+          "cases": [
+            "syr2k",
+            "syrk",
+            "fdtd-2d",
+            "adi",
+            "floyd-warshall",
+            "trisolv",
+            "heat-3d",
+            "gemver",
+            "symm",
+            "ludcmp",
+            "trmm",
+            "gesummv",
+            "jacobi-2d",
+            "jacobi-1d",
+            "lu"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ABC",
+          "cases": [
+            "symm",
+            "gemver",
+            "trisolv",
+            "gesummv",
+            "jacobi-1d",
+            "jacobi-2d",
+            "adi",
+            "heat-3d",
+            "ludcmp",
+            "lu",
+            "syr2k",
+            "trmm",
+            "floyd-warshall",
+            "fdtd-2d",
+            "syrk"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BCA",
+          "cases": [
+            "syrk",
+            "syr2k",
+            "trisolv",
+            "fdtd-2d",
+            "floyd-warshall",
+            "symm",
+            "lu",
+            "heat-3d",
+            "jacobi-2d",
+            "trmm",
+            "gemver",
+            "jacobi-1d",
+            "adi",
+            "ludcmp",
+            "gesummv"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BAC",
+          "cases": [
+            "syrk",
+            "syr2k",
+            "jacobi-1d",
+            "ludcmp",
+            "gemver",
+            "symm",
+            "trisolv",
+            "jacobi-2d",
+            "gesummv",
+            "adi",
+            "lu",
+            "floyd-warshall",
+            "trmm",
+            "fdtd-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BCA",
+          "cases": [
+            "fdtd-2d",
+            "floyd-warshall",
+            "heat-3d",
+            "gemver",
+            "jacobi-1d",
+            "trisolv",
+            "syrk",
+            "gesummv",
+            "lu",
+            "adi",
+            "syr2k",
+            "jacobi-2d",
+            "symm",
+            "ludcmp",
+            "trmm"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CAB",
+          "cases": [
+            "gesummv",
+            "syrk",
+            "lu",
+            "symm",
+            "fdtd-2d",
+            "ludcmp",
+            "gemver",
+            "jacobi-1d",
+            "syr2k",
+            "heat-3d",
+            "floyd-warshall",
+            "jacobi-2d",
+            "trisolv",
+            "adi",
+            "trmm"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ABC",
+          "cases": [
+            "ludcmp",
+            "gemver",
+            "trisolv",
+            "heat-3d",
+            "syr2k",
+            "adi",
+            "fdtd-2d",
+            "gesummv",
+            "syrk",
+            "trmm",
+            "symm",
+            "jacobi-2d",
+            "lu",
+            "floyd-warshall",
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CBA",
+          "cases": [
+            "trmm",
+            "syr2k",
+            "syrk",
+            "gemver",
+            "ludcmp",
+            "adi",
+            "heat-3d",
+            "trisolv",
+            "jacobi-1d",
+            "floyd-warshall",
+            "jacobi-2d",
+            "fdtd-2d",
+            "symm",
+            "gesummv",
+            "lu"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ACB",
+          "cases": [
+            "gemver",
+            "jacobi-2d",
+            "syrk",
+            "trmm",
+            "floyd-warshall",
+            "heat-3d",
+            "lu",
+            "adi",
+            "ludcmp",
+            "syr2k",
+            "jacobi-1d",
+            "fdtd-2d",
+            "symm",
+            "trisolv",
+            "gesummv"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BAC",
+          "cases": [
+            "fdtd-2d",
+            "trmm",
+            "symm",
+            "syr2k",
+            "heat-3d",
+            "gemver",
+            "jacobi-2d",
+            "adi",
+            "gesummv",
+            "jacobi-1d",
+            "floyd-warshall",
+            "ludcmp",
+            "syrk",
+            "trisolv",
+            "lu"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CBA",
+          "cases": [
+            "fdtd-2d",
+            "gesummv",
+            "trmm",
+            "trisolv",
+            "floyd-warshall",
+            "jacobi-2d",
+            "jacobi-1d",
+            "syr2k",
+            "adi",
+            "lu",
+            "ludcmp",
+            "symm",
+            "syrk",
+            "heat-3d",
+            "gemver"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BAC",
+          "cases": [
+            "trmm",
+            "trisolv",
+            "fdtd-2d",
+            "syr2k",
+            "jacobi-1d",
+            "heat-3d",
+            "adi",
+            "gesummv",
+            "symm",
+            "lu",
+            "syrk",
+            "jacobi-2d",
+            "floyd-warshall",
+            "gemver",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "ACB",
+          "cases": [
+            "heat-3d",
+            "symm",
+            "floyd-warshall",
+            "syrk",
+            "trmm",
+            "gemver",
+            "ludcmp",
+            "jacobi-1d",
+            "jacobi-2d",
+            "syr2k",
+            "fdtd-2d",
+            "gesummv",
+            "adi",
+            "trisolv",
+            "lu"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BCA",
+          "cases": [
+            "syr2k",
+            "fdtd-2d",
+            "adi",
+            "gesummv",
+            "jacobi-1d",
+            "heat-3d",
+            "lu",
+            "trmm",
+            "gemver",
+            "trisolv",
+            "ludcmp",
+            "symm",
+            "syrk",
+            "jacobi-2d",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CAB",
+          "cases": [
+            "fdtd-2d",
+            "floyd-warshall",
+            "syr2k",
+            "symm",
+            "trmm",
+            "jacobi-2d",
+            "syrk",
+            "lu",
+            "gesummv",
+            "trisolv",
+            "gemver",
+            "jacobi-1d",
+            "ludcmp",
+            "heat-3d",
+            "adi"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ABC",
+          "cases": [
+            "gesummv",
+            "heat-3d",
+            "syrk",
+            "adi",
+            "floyd-warshall",
+            "jacobi-1d",
+            "ludcmp",
+            "trmm",
+            "symm",
+            "trisolv",
+            "jacobi-2d",
+            "gemver",
+            "lu",
+            "fdtd-2d",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BAC",
+          "cases": [
+            "jacobi-1d",
+            "gemver",
+            "floyd-warshall",
+            "fdtd-2d",
+            "trmm",
+            "syr2k",
+            "symm",
+            "heat-3d",
+            "trisolv",
+            "ludcmp",
+            "lu",
+            "adi",
+            "gesummv",
+            "syrk",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ABC",
+          "cases": [
+            "syr2k",
+            "ludcmp",
+            "symm",
+            "jacobi-1d",
+            "lu",
+            "heat-3d",
+            "syrk",
+            "trisolv",
+            "floyd-warshall",
+            "fdtd-2d",
+            "trmm",
+            "jacobi-2d",
+            "adi",
+            "gemver",
+            "gesummv"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "ACB",
+          "cases": [
+            "gesummv",
+            "gemver",
+            "adi",
+            "jacobi-1d",
+            "symm",
+            "lu",
+            "trisolv",
+            "jacobi-2d",
+            "syrk",
+            "trmm",
+            "floyd-warshall",
+            "heat-3d",
+            "ludcmp",
+            "fdtd-2d",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "BCA",
+          "cases": [
+            "gemver",
+            "adi",
+            "gesummv",
+            "lu",
+            "symm",
+            "heat-3d",
+            "floyd-warshall",
+            "syr2k",
+            "trisolv",
+            "syrk",
+            "ludcmp",
+            "trmm",
+            "fdtd-2d",
+            "jacobi-1d",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "CBA",
+          "cases": [
+            "syr2k",
+            "fdtd-2d",
+            "lu",
+            "adi",
+            "trmm",
+            "heat-3d",
+            "ludcmp",
+            "floyd-warshall",
+            "jacobi-1d",
+            "trisolv",
+            "gesummv",
+            "jacobi-2d",
+            "symm",
+            "gemver",
+            "syrk"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CAB",
+          "cases": [
+            "gesummv",
+            "syrk",
+            "floyd-warshall",
+            "ludcmp",
+            "fdtd-2d",
+            "gemver",
+            "heat-3d",
+            "trisolv",
+            "syr2k",
+            "lu",
+            "jacobi-2d",
+            "trmm",
+            "jacobi-1d",
+            "adi",
+            "symm"
+          ]
+        }
+      ]
+    },
+    "holdout-direct": {
+      "scope": [],
+      "population": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "group": "holdout",
+      "lane": "direct",
+      "seed": 13577499241477285905,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ABC",
+          "cases": []
+        },
+        {
+          "block": 1,
+          "order": "CBA",
+          "cases": []
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": []
+        },
+        {
+          "block": 3,
+          "order": "ACB",
+          "cases": []
+        },
+        {
+          "block": 4,
+          "order": "CAB",
+          "cases": []
+        },
+        {
+          "block": 5,
+          "order": "BAC",
+          "cases": []
+        },
+        {
+          "block": 6,
+          "order": "CBA",
+          "cases": []
+        },
+        {
+          "block": 7,
+          "order": "BAC",
+          "cases": []
+        },
+        {
+          "block": 8,
+          "order": "ABC",
+          "cases": []
+        },
+        {
+          "block": 9,
+          "order": "BCA",
+          "cases": []
+        },
+        {
+          "block": 10,
+          "order": "ACB",
+          "cases": []
+        },
+        {
+          "block": 11,
+          "order": "CAB",
+          "cases": []
+        },
+        {
+          "block": 12,
+          "order": "BAC",
+          "cases": []
+        },
+        {
+          "block": 13,
+          "order": "CAB",
+          "cases": []
+        },
+        {
+          "block": 14,
+          "order": "CBA",
+          "cases": []
+        },
+        {
+          "block": 15,
+          "order": "BCA",
+          "cases": []
+        },
+        {
+          "block": 16,
+          "order": "ACB",
+          "cases": []
+        },
+        {
+          "block": 17,
+          "order": "ABC",
+          "cases": []
+        },
+        {
+          "block": 18,
+          "order": "ACB",
+          "cases": []
+        },
+        {
+          "block": 19,
+          "order": "BAC",
+          "cases": []
+        },
+        {
+          "block": 20,
+          "order": "CAB",
+          "cases": []
+        },
+        {
+          "block": 21,
+          "order": "CBA",
+          "cases": []
+        },
+        {
+          "block": 22,
+          "order": "ABC",
+          "cases": []
+        },
+        {
+          "block": 23,
+          "order": "BCA",
+          "cases": []
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  },
+  "parent_plan": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy-suite/assembled/plan.json",
+    "sha256": "7e69093587039bde1d7025f37d767627e8a3029611a4570876fbd7141abf33e6"
+  },
+  "commit": "b307d8856d27ddf76ad9ac21dc7a3796f2c62d58",
+  "holdout_observations_before_freeze": 0,
+  "optimization_results": {
+    "optimization-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy-suite/assembled/optimization-whole/result.json",
+        "sha256": "c130d6449344d13fbf4f30e38f5d705bfde0f15b39d99e3a90880c2c67c09e61"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy-suite/assembled/optimization-whole/observations.jsonl",
+        "sha256": "85410083b8e9deb001ddc5d808f1a7c7561e3429bb2cf24f3ec97ef32c10f580"
+      }
+    },
+    "optimization-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy-suite/assembled/optimization-entry/result.json",
+        "sha256": "97645dd1c107b13115ab48f5fb0cf368082e651cb6c442ddffe1679c10347c16"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy-suite/assembled/optimization-entry/observations.jsonl",
+        "sha256": "5734f56cf8581edd2d33aad5ffa5ae22435804bff5675fc31159617d01bc5f66"
+      }
+    },
+    "optimization-direct": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy-suite/assembled/optimization-direct/result.json",
+        "sha256": "d0a8e805e5ff71cb1d9ab573a383a02b8b699f65e6bdb07026730f68c80d10b7"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy-suite/assembled/optimization-direct/observations.jsonl",
+        "sha256": "2cca09effe2364a467a93ac3f5d46f3e5eefb4a1ffac79acb4b7d9d1da63b9e2"
+      }
+    }
+  },
+  "decision": "Retain compiler-selected inline backing for eligible borrowed fixed F64 vector updates. Complete calls move from 1.140\u00d7 to 0.956\u00d7 C (+19.32%, 95% interval +13.63% to +23.46%). Compiled entry move from 1.221\u00d7 to 1.070\u00d7 C (+14.12%, 95% interval +8.89% to +17.69%). Deriche also emits the new helper, retains its allocation counts, and remains below C in the pooled matched comparisons. Complete call 0.979\u00d7 to 0.978\u00d7 C (+0.11%, 95% interval -0.95% to +1.49%). Compiled entry 0.981\u00d7 to 0.976\u00d7 C (+0.57%, 95% interval -0.51% to +1.43%). The original holdout split remains fixed.",
+  "retained": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy/retained.json",
+      "sha256": "40085d961f615e4c12c10f76000da8a844d1b96118e6223b242b19e9e2ec2013"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-recheck/retained.json",
+      "sha256": "436459f55ea23a33f6676cffd8206f61bb7eefcabb2c2e208b54619effdb94ac"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-confirm-three/retained.json",
+      "sha256": "b99fdefab656cd5e7e8a35111298c14d5ed69378a5e64247896e1a93d4becaf7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-confirm-four/retained.json",
+      "sha256": "c211bb323030cbe8758bf2ebbf69a904aed07c04b811b2d914fad2d77473d8a8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-deriche/retained.json",
+      "sha256": "d0535e15f68fa50bbf4a1af95bcc8e3e6192000eadfd0de96d57d8e64f135aea"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-deriche-recheck/retained.json",
+      "sha256": "fab582a4b03840d13dd502ff224a359c1a7d9dd22a90ed3dfe617aa355d401c6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-deriche-confirm-three/retained.json",
+      "sha256": "04e97b0ae66ca3c1b4ff23013b384e98b20fc833141b375d471484d40ec8b349"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-deriche-confirm-four/retained.json",
+      "sha256": "f9761c7b6523d663e53e71f4cba4636f224ce356ef93687de15d5ef2f728d0da"
+    }
+  ]
+}

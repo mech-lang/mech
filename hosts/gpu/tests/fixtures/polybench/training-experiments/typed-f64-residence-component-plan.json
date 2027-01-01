@@ -1,0 +1,6684 @@
+{
+  "schema": "mech.polybench.component-campaign-plan.v1",
+  "campaign_id": "r158-typed-f64-residence-component-v1",
+  "created_at": "2026-11-30T18:52:50.673267+00:00",
+  "worktree": "/private/tmp/mech-polybench-typed-f64-component",
+  "compiler_fingerprint": "f3433ee867a6eaf22f76c74423dcf83fef247f24b5db8069bfbeab7dda144603",
+  "cases": [
+    "2mm",
+    "3mm",
+    "atax",
+    "bicg",
+    "cholesky",
+    "correlation",
+    "covariance",
+    "deriche",
+    "doitgen",
+    "durbin",
+    "gemm",
+    "gramschmidt",
+    "mvt",
+    "nussinov",
+    "seidel-2d"
+  ],
+  "domain": {
+    "affected": [
+      "deriche"
+    ],
+    "unaffected": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "cholesky",
+      "correlation",
+      "covariance",
+      "doitgen",
+      "durbin",
+      "gemm",
+      "gramschmidt",
+      "mvt",
+      "nussinov",
+      "seidel-2d"
+    ],
+    "derivation": "Source-selected admitted numeric generators with nonempty schema-proved scalar F64 coordinates; full O15 emission census confines changed code to Deriche enclosing entry. Compiler rules contain no benchmark names or dimensions.",
+    "census_sha256": "bfac875810cd51817e2e13f34bf72354301bac58c4f9394c4570ffb59c76b430"
+  },
+  "schedule": [
+    {
+      "sequence": 0,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 1,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 2,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 3,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 4,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 5,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 6,
+      "case": "atax",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 7,
+      "case": "atax",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 8,
+      "case": "atax",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 9,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 10,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 11,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 12,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 13,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 14,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 15,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 16,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 17,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 18,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 19,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 20,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 21,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 22,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 23,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 24,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 25,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 26,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 27,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 28,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 29,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 30,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 31,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 32,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 33,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 34,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 35,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 36,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 37,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 38,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 39,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 40,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 41,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 42,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 43,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 44,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 45,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 46,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 47,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 48,
+      "case": "atax",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 49,
+      "case": "atax",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 50,
+      "case": "atax",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 51,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 52,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 53,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 54,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 55,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 56,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 57,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 58,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 59,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 60,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 61,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 62,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 63,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 64,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 65,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 66,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 67,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 68,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 69,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 70,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 71,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 72,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 73,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 74,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 75,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 76,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 77,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 78,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 79,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 80,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 81,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 82,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 83,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 84,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 85,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 86,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 87,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 88,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 89,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 90,
+      "case": "atax",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 91,
+      "case": "atax",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 92,
+      "case": "atax",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 93,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 94,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 95,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 96,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 97,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 98,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 99,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 100,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 101,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 102,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 103,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 104,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 105,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 106,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 107,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 108,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 109,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 110,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 111,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 112,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 113,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 114,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 115,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 116,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 117,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 118,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 119,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 120,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 121,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 122,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 123,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 124,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 125,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 126,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 127,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 128,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 129,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 130,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 131,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 132,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 133,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 134,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 135,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 136,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 137,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 138,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 139,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 140,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 141,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 142,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 143,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 144,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 145,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 146,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 147,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 148,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 149,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 150,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 151,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 152,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 153,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 154,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 155,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 156,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 157,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 158,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 159,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 160,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 161,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 162,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 163,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 164,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 165,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 166,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 167,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 168,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 169,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 170,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 171,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 172,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 173,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 174,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 175,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 176,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 177,
+      "case": "atax",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 178,
+      "case": "atax",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 179,
+      "case": "atax",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 180,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 181,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 182,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 183,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 184,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 185,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 186,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 187,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 188,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 189,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 190,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 191,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 192,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 193,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 194,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 195,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 196,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 197,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 198,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 199,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 200,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 201,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 202,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 203,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 204,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 205,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 206,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 207,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 208,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 209,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 210,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 211,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 212,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 213,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 214,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 215,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 216,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 217,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 218,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 219,
+      "case": "atax",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 220,
+      "case": "atax",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 221,
+      "case": "atax",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 222,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 223,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 224,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 225,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 226,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 227,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 228,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 229,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 230,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 231,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 232,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 233,
+      "case": "deriche",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 234,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 235,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 236,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 237,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 238,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 239,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 240,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 241,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 242,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 243,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 244,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 245,
+      "case": "gramschmidt",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 246,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 247,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 248,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 249,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 250,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 251,
+      "case": "nussinov",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 252,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 253,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 254,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 255,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 256,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 257,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 258,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 259,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 260,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 261,
+      "case": "atax",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 262,
+      "case": "atax",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 263,
+      "case": "atax",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 264,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 265,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 266,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 267,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 268,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 269,
+      "case": "cholesky",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 270,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 271,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 272,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 273,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 274,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 275,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 276,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 277,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 278,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 279,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 280,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 281,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 282,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 283,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 284,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 285,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 286,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 287,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 288,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 289,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 290,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 291,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 292,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 293,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 294,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 295,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 296,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 297,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 298,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 299,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 300,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 301,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 302,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 303,
+      "case": "atax",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 304,
+      "case": "atax",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 305,
+      "case": "atax",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 306,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 307,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 308,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 309,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 310,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 311,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 312,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 313,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 314,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 315,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 316,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 317,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 318,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 319,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 320,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 321,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 322,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 323,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 324,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 325,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 326,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 327,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 328,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 329,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 330,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 331,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 332,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 333,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 334,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 335,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 336,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 337,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 338,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 339,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 340,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 341,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 342,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 343,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 344,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 345,
+      "case": "atax",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 346,
+      "case": "atax",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 347,
+      "case": "atax",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 348,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 349,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 350,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 351,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 352,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 353,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 354,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 355,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 356,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 357,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 358,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 359,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 360,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 361,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 362,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 363,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 364,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 365,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 366,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 367,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 368,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 369,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 370,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 371,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 372,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 373,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 374,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 375,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 376,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 377,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 378,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 379,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 380,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 381,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 382,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 383,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 384,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 385,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 386,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 387,
+      "case": "atax",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 388,
+      "case": "atax",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 389,
+      "case": "atax",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 390,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 391,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 392,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 393,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 394,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 395,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 396,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 397,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 398,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 399,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 400,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 401,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 402,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 403,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 404,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 405,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 406,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 407,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 408,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 409,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 410,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 411,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 412,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 413,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 414,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 415,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 416,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 417,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 418,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 419,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 420,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 421,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 422,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 423,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 424,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 425,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 426,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 427,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 428,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 429,
+      "case": "atax",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 430,
+      "case": "atax",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 431,
+      "case": "atax",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 432,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 433,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 434,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 435,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 436,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 437,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 438,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 439,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 440,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 441,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 442,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 443,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 444,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 445,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 446,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 447,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 448,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 449,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 450,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 451,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 452,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 453,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 454,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 455,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 456,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 457,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 458,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 459,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 460,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 461,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 462,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 463,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 464,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 465,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 466,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 467,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 468,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 469,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 470,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 471,
+      "case": "atax",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 472,
+      "case": "atax",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 473,
+      "case": "atax",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 474,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 475,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 476,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 477,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 478,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 479,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 480,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 481,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 482,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 483,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 484,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 485,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 486,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 487,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 488,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 489,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 490,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 491,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 492,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 493,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 494,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 495,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 496,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 497,
+      "case": "gramschmidt",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 498,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 499,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 500,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 501,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 502,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 503,
+      "case": "nussinov",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 504,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 505,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 506,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 507,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 508,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 509,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 510,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 511,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 512,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 513,
+      "case": "atax",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 514,
+      "case": "atax",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 515,
+      "case": "atax",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 516,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 517,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 518,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 519,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 520,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 521,
+      "case": "cholesky",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 522,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 523,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 524,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 525,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 526,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 527,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 528,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 529,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 530,
+      "case": "deriche",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 531,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 532,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 533,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 534,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 535,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 536,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 537,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 538,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 539,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 540,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 541,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 542,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 543,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 544,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 545,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 546,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 547,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 548,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 549,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 550,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 551,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 552,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 553,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 554,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 555,
+      "case": "atax",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 556,
+      "case": "atax",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 557,
+      "case": "atax",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 558,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 559,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 560,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 561,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 562,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 563,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 564,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 565,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 566,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 567,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 568,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 569,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 570,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 571,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 572,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 573,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 574,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 575,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 576,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 577,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 578,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 579,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 580,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 581,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 582,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 583,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 584,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 585,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 586,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 587,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 588,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 589,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 590,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 591,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 592,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 593,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 594,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 595,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 596,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 597,
+      "case": "atax",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 598,
+      "case": "atax",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 599,
+      "case": "atax",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 600,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 601,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 602,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 603,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 604,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 605,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 606,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 607,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 608,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 609,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 610,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 611,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 612,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 613,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 614,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 615,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 616,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 617,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 618,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 619,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 620,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 621,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 622,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 623,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 624,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 625,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 626,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 627,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 628,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 629,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 630,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 631,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 632,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 633,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 634,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 635,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 636,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 637,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 638,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 639,
+      "case": "atax",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 640,
+      "case": "atax",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 641,
+      "case": "atax",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 642,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 643,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 644,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 645,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 646,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 647,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 648,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 649,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 650,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 651,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 652,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 653,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 654,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 655,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 656,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 657,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 658,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 659,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 660,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 661,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 662,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 663,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 664,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 665,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 666,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 667,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 668,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 669,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 670,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 671,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 672,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 673,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 674,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 675,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 676,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 677,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 678,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 679,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 680,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 681,
+      "case": "atax",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 682,
+      "case": "atax",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 683,
+      "case": "atax",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 684,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 685,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 686,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 687,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 688,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 689,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 690,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 691,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 692,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 693,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 694,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 695,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 696,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 697,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 698,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 699,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 700,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 701,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 702,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 703,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 704,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 705,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 706,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 707,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 708,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 709,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 710,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 711,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 712,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 713,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 714,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 715,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 716,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 717,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 718,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 719,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 720,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 721,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 722,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 723,
+      "case": "atax",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 724,
+      "case": "atax",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 725,
+      "case": "atax",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 726,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 727,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 728,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 729,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 730,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 731,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 732,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 733,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 734,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 735,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 736,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 737,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 738,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 739,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 740,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 741,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 742,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 743,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 744,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 745,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 746,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 747,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 748,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 749,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 750,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 751,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 752,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 753,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 754,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 755,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 756,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 757,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 758,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 759,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 760,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 761,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 762,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 763,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 764,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 765,
+      "case": "atax",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 766,
+      "case": "atax",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 767,
+      "case": "atax",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 768,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 769,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 770,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 771,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 772,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 773,
+      "case": "cholesky",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 774,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 775,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 776,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 777,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 778,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 779,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 780,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 781,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 782,
+      "case": "deriche",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 783,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 784,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 785,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 786,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 787,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 788,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 789,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 790,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 791,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 792,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 793,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 794,
+      "case": "gramschmidt",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 795,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 796,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 797,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 798,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 799,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 800,
+      "case": "nussinov",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 801,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 802,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 803,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 804,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 805,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 806,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 807,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 808,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 809,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    }
+  ],
+  "uncertainty": {
+    "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+    "replicates": 10000,
+    "seed": 142158,
+    "confidence": 0.95,
+    "resampling": "Within each of three epochs resample six whole A/B/C blocks with replacement; same sampled block indices across all fixed cases. Preserve every triple."
+  },
+  "actors": {
+    "A": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+      "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+      "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+      "setting": null
+    },
+    "B": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/common-host-driver",
+      "driver_sha256": "ab624a9848bb08b0bb982c779390177acc5be14ec027d35fccc0f09f98546011",
+      "runtime_library_identities": {
+        "static_Rust_link_inputs": {
+          "serde_json": {
+            "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/frozen-runtime-libraries/libserde_json-d4cbf430bef4d513.rlib",
+            "sha256": "1902102d3e3cba3237004fe1a28ea47ad996854af8ee0236d18e920252b719cf",
+            "cargo_original_path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libserde_json-d4cbf430bef4d513.rlib",
+            "cargo_dependency_fingerprint": 10708935163989416037,
+            "fingerprint_sha256": "9768a72c5c9bfcc3832b7c32459dc4d53b6b8615a5109fecdef32df321a61abf",
+            "fingerprint_json_sha256": "4d345dcfec0c74f316029df6a0d0302da9308e181c427664052069fad276ac0b",
+            "scope": "Static Rust link input; not a separately loaded dynamic Mech library."
+          },
+          "mech_core": {
+            "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/frozen-runtime-libraries/libmech_core-3f09556dc3716cd3.rlib",
+            "sha256": "ebdbdff3f587698b60fdef6a4a8015f61c1ea4c9e80a27bac12665be1efed510",
+            "cargo_original_path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_core-3f09556dc3716cd3.rlib",
+            "cargo_dependency_fingerprint": 8097219012770732940,
+            "fingerprint_sha256": "f499c004c7bf25c3cc7a7595adf2903116344f97fa364dc232d1db50e20680bf",
+            "fingerprint_json_sha256": "51e5281bd5ea2d3e17bd58a2cf7ae72a25d4387580ea2d8585ef9f2a027c615f",
+            "scope": "Static Rust link input; not a separately loaded dynamic Mech library."
+          },
+          "mech_syntax": {
+            "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/frozen-runtime-libraries/libmech_syntax-235f3926eeaaf33c.rlib",
+            "sha256": "79ec4adaf6ab77832c6d385d48749c544ce8171508f8578ac71f6d17ae0d6cfb",
+            "cargo_original_path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_syntax-235f3926eeaaf33c.rlib",
+            "cargo_dependency_fingerprint": 17742782614422502061,
+            "fingerprint_sha256": "19b1313cd0249cb388feebc9bfa29a1cce7880fb83752dda447b20c14fb38626",
+            "fingerprint_json_sha256": "fe3f40bb77d99aab684293eafa8c63702848be4183a30de582a6012a1b2893cd",
+            "scope": "Static Rust link input; not a separately loaded dynamic Mech library."
+          },
+          "mech_engine": {
+            "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/frozen-runtime-libraries/libmech_engine-aab75a1b7100ce56.rlib",
+            "sha256": "967dda3e1d5f49a638e40c90e25e40d4b1232429cdfd774c71eb251ba415cbe9",
+            "cargo_original_path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_engine-aab75a1b7100ce56.rlib",
+            "cargo_dependency_fingerprint": 6386960802456719562,
+            "fingerprint_sha256": "fc0ae15785fe4709ef5afa24b9e333b04c0b40f76ac5d6e57370374dd207f8c8",
+            "fingerprint_json_sha256": "3b7149b291e58b1b6676ce065b2477e6e3b9d8d3868cc8764ba2ceb49ed90799",
+            "scope": "Static Rust link input; not a separately loaded dynamic Mech library."
+          },
+          "mech_stdlib": {
+            "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/frozen-runtime-libraries/libmech_stdlib-ee892d22170132e4.rlib",
+            "sha256": "501e1b2b7d0350f4d57137b8b669d6e8fea9f8fda59e43fe83e24a9eae68b181",
+            "cargo_original_path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_stdlib-ee892d22170132e4.rlib",
+            "cargo_dependency_fingerprint": 15474493849853569445,
+            "fingerprint_sha256": "446b6f20a6773030576add588e2c22a5769c0bf7af22b9328f62633ff373b68f",
+            "fingerprint_json_sha256": "2968644c6429c2cd97b2c4a5e6d5d9a8dcb05bd5b0b88f95cdbba675d2ee4f46",
+            "scope": "Static Rust link input; not a separately loaded dynamic Mech library."
+          },
+          "mech_gpu": {
+            "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/frozen-runtime-libraries/libmech_gpu-c25b6658c3ed1a3f.rlib",
+            "sha256": "3bc51fb42c95826c833d6e1526f1c30c5e76018775bd9ef7cafbc831766230d8",
+            "cargo_original_path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_gpu-c25b6658c3ed1a3f.rlib",
+            "cargo_dependency_fingerprint": 8903600114032711488,
+            "fingerprint_sha256": "e55b299a4398d281427d6794803cc54819a7d43d26c4158f71d0e42647fad959",
+            "fingerprint_json_sha256": "f062737b5a0bed21011e7ab89aa86a0ce435f0faf2e7cca8b3d6fcc0749d0d1a",
+            "scope": "Static Rust link input; not a separately loaded dynamic Mech library."
+          }
+        },
+        "dynamic_system_link_inputs": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/common-host-driver:\n\t/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1345.100.2)\n",
+        "actual_same_PID_loaded_module_UUIDs": {
+          "accepted70": [
+            {
+              "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/common-host-driver",
+              "uuid": "3ADA59A2-84DE-3DA5-8FED-93CA2977DE66"
+            },
+            {
+              "path": "/usr/lib/dyld",
+              "uuid": "0975AFBA-C46B-364C-BD84-A75DAA9E455A"
+            },
+            {
+              "path": "/usr/lib/libiconv.2.dylib",
+              "uuid": "CFA46448-594D-3CDB-B136-104EFF00478B"
+            },
+            {
+              "path": "/usr/lib/libcharset.1.dylib",
+              "uuid": "0673192D-5966-307F-B6D1-80F6524E8256"
+            },
+            {
+              "path": "/usr/lib/libSystem.B.dylib",
+              "uuid": "EF46521E-50DB-3B5D-A1F5-5294C83D9B25"
+            },
+            {
+              "path": "/usr/lib/system/libcache.dylib",
+              "uuid": "C8B9304A-229B-3775-B353-2333D154987B"
+            },
+            {
+              "path": "/usr/lib/system/libcommonCrypto.dylib",
+              "uuid": "87FEBA92-8FE5-32C3-8317-F6F86489CCFB"
+            },
+            {
+              "path": "/usr/lib/system/libcompiler_rt.dylib",
+              "uuid": "E54BAD88-9E9A-3A4D-8E4A-6146B120C1EC"
+            },
+            {
+              "path": "/usr/lib/system/libcopyfile.dylib",
+              "uuid": "317DAF5E-A6BB-3DFF-BCA1-8053DE7A8A2C"
+            },
+            {
+              "path": "/usr/lib/system/libcorecrypto.dylib",
+              "uuid": "A925150E-A21F-3273-A38D-EB304C5D2D18"
+            },
+            {
+              "path": "/usr/lib/system/libdispatch.dylib",
+              "uuid": "A4B349E8-DD6F-3B71-84D9-34F3B4ACD849"
+            },
+            {
+              "path": "/usr/lib/system/libdyld.dylib",
+              "uuid": "3A7FDAA5-69EC-3846-AA49-DE7BDEE00285"
+            },
+            {
+              "path": "/usr/lib/system/libkeymgr.dylib",
+              "uuid": "FBDDA038-D728-3E69-815A-333D6B00BBDF"
+            },
+            {
+              "path": "/usr/lib/system/libmacho.dylib",
+              "uuid": "D1DA6556-F3D8-3A33-96FF-0B8876A1F0B6"
+            },
+            {
+              "path": "/usr/lib/system/libquarantine.dylib",
+              "uuid": "18BE2FA3-66CE-3EBF-9E13-8478DF73E146"
+            },
+            {
+              "path": "/usr/lib/system/libremovefile.dylib",
+              "uuid": "2F92CF32-4C5F-3D57-AEBC-9655B810A23C"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_asl.dylib",
+              "uuid": "867E699E-8CC6-3792-AC6E-35C5769FADBA"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_blocks.dylib",
+              "uuid": "B64F976B-5966-3643-9B57-0EB17D149482"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_c.dylib",
+              "uuid": "FB5569A9-CB26-36C2-AA05-E99243692B60"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_collections.dylib",
+              "uuid": "90FA7AF0-2D12-3FC1-A87A-C4EDE396FDC5"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_configuration.dylib",
+              "uuid": "11F5CF47-6E93-3FF7-8E5E-E98F69742465"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_containermanager.dylib",
+              "uuid": "FA1FC4AB-E5A0-391C-8951-41EFEE847E0D"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_coreservices.dylib",
+              "uuid": "0646DDBF-346D-3273-9C9B-968121293B8A"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_darwin.dylib",
+              "uuid": "C25292BB-AA30-37D2-8001-E7276ADBAF1E"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_darwindirectory.dylib",
+              "uuid": "B6309151-0733-31ED-8150-92CE2BB7FEA5"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_dnssd.dylib",
+              "uuid": "5DF6DD6A-358E-3170-97D7-EB2107F4DB89"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_eligibility.dylib",
+              "uuid": "65295E08-697D-334C-8A97-B6FE0D9797A0"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_featureflags.dylib",
+              "uuid": "6AD11065-D06A-3212-97FC-4EEC4AC48F51"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_info.dylib",
+              "uuid": "363CFE03-0003-3DA6-BE41-820B917B7955"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_m.dylib",
+              "uuid": "42E15F5C-02B8-3B56-9889-5B59CADD45EB"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_malloc.dylib",
+              "uuid": "F68E01CC-EC92-3F25-BAC8-956A3DE42627"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_networkextension.dylib",
+              "uuid": "C2085EB4-0A94-3D87-94ED-D5555D3FA837"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_notify.dylib",
+              "uuid": "DF1ED23D-F338-306D-BD06-A7F9B4534B23"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_sandbox.dylib",
+              "uuid": "FD4A58D2-D1AB-3936-86EE-CCB6852E0761"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_sanitizers.dylib",
+              "uuid": "D81DCFCF-61F5-3C56-ACA1-42C900E5364D"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_secinit.dylib",
+              "uuid": "755B9674-5B57-39CE-B247-4183C3ED6613"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_kernel.dylib",
+              "uuid": "548C45C8-9733-3F0D-8EF4-C06DF1DF2AD0"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_platform.dylib",
+              "uuid": "4DBAF982-1576-3FFC-86BE-03A9D2C96BE5"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_pthread.dylib",
+              "uuid": "527C4BA0-91A5-378B-B3E2-D38269CA5A66"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_symptoms.dylib",
+              "uuid": "8D869291-11B3-3D2A-BFDF-F1C1688E19F1"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_trace.dylib",
+              "uuid": "16F2ABF3-27FC-3B12-AE3C-F039C083AE7B"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_trial.dylib",
+              "uuid": "820D601F-6489-32A9-9405-ECD7378C3570"
+            },
+            {
+              "path": "/usr/lib/system/libunwind.dylib",
+              "uuid": "33789B37-0F3B-389C-BF0A-80FB03A2FB31"
+            },
+            {
+              "path": "/usr/lib/system/libxpc.dylib",
+              "uuid": "4DB07AE5-6544-3D18-B44B-DCACA4D02FB8"
+            },
+            {
+              "path": "/usr/lib/libobjc.A.dylib",
+              "uuid": "1E0A4B36-0701-3482-AA51-000F0ECC7506"
+            },
+            {
+              "path": "/usr/lib/libc++abi.dylib",
+              "uuid": "51C9FB66-83AA-3C40-A806-99BC96BAFD7F"
+            },
+            {
+              "path": "/usr/lib/libRosetta.dylib",
+              "uuid": "4B2D840F-AD4B-3A47-9749-3CB480DF3717"
+            },
+            {
+              "path": "/usr/lib/libc++.1.dylib",
+              "uuid": "BEBE1F75-49D4-32E9-9978-FF8D0E799801"
+            }
+          ],
+          "candidate": [
+            {
+              "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/common-host-driver",
+              "uuid": "3ADA59A2-84DE-3DA5-8FED-93CA2977DE66"
+            },
+            {
+              "path": "/usr/lib/dyld",
+              "uuid": "0975AFBA-C46B-364C-BD84-A75DAA9E455A"
+            },
+            {
+              "path": "/usr/lib/libiconv.2.dylib",
+              "uuid": "CFA46448-594D-3CDB-B136-104EFF00478B"
+            },
+            {
+              "path": "/usr/lib/libcharset.1.dylib",
+              "uuid": "0673192D-5966-307F-B6D1-80F6524E8256"
+            },
+            {
+              "path": "/usr/lib/libSystem.B.dylib",
+              "uuid": "EF46521E-50DB-3B5D-A1F5-5294C83D9B25"
+            },
+            {
+              "path": "/usr/lib/system/libcache.dylib",
+              "uuid": "C8B9304A-229B-3775-B353-2333D154987B"
+            },
+            {
+              "path": "/usr/lib/system/libcommonCrypto.dylib",
+              "uuid": "87FEBA92-8FE5-32C3-8317-F6F86489CCFB"
+            },
+            {
+              "path": "/usr/lib/system/libcompiler_rt.dylib",
+              "uuid": "E54BAD88-9E9A-3A4D-8E4A-6146B120C1EC"
+            },
+            {
+              "path": "/usr/lib/system/libcopyfile.dylib",
+              "uuid": "317DAF5E-A6BB-3DFF-BCA1-8053DE7A8A2C"
+            },
+            {
+              "path": "/usr/lib/system/libcorecrypto.dylib",
+              "uuid": "A925150E-A21F-3273-A38D-EB304C5D2D18"
+            },
+            {
+              "path": "/usr/lib/system/libdispatch.dylib",
+              "uuid": "A4B349E8-DD6F-3B71-84D9-34F3B4ACD849"
+            },
+            {
+              "path": "/usr/lib/system/libdyld.dylib",
+              "uuid": "3A7FDAA5-69EC-3846-AA49-DE7BDEE00285"
+            },
+            {
+              "path": "/usr/lib/system/libkeymgr.dylib",
+              "uuid": "FBDDA038-D728-3E69-815A-333D6B00BBDF"
+            },
+            {
+              "path": "/usr/lib/system/libmacho.dylib",
+              "uuid": "D1DA6556-F3D8-3A33-96FF-0B8876A1F0B6"
+            },
+            {
+              "path": "/usr/lib/system/libquarantine.dylib",
+              "uuid": "18BE2FA3-66CE-3EBF-9E13-8478DF73E146"
+            },
+            {
+              "path": "/usr/lib/system/libremovefile.dylib",
+              "uuid": "2F92CF32-4C5F-3D57-AEBC-9655B810A23C"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_asl.dylib",
+              "uuid": "867E699E-8CC6-3792-AC6E-35C5769FADBA"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_blocks.dylib",
+              "uuid": "B64F976B-5966-3643-9B57-0EB17D149482"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_c.dylib",
+              "uuid": "FB5569A9-CB26-36C2-AA05-E99243692B60"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_collections.dylib",
+              "uuid": "90FA7AF0-2D12-3FC1-A87A-C4EDE396FDC5"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_configuration.dylib",
+              "uuid": "11F5CF47-6E93-3FF7-8E5E-E98F69742465"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_containermanager.dylib",
+              "uuid": "FA1FC4AB-E5A0-391C-8951-41EFEE847E0D"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_coreservices.dylib",
+              "uuid": "0646DDBF-346D-3273-9C9B-968121293B8A"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_darwin.dylib",
+              "uuid": "C25292BB-AA30-37D2-8001-E7276ADBAF1E"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_darwindirectory.dylib",
+              "uuid": "B6309151-0733-31ED-8150-92CE2BB7FEA5"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_dnssd.dylib",
+              "uuid": "5DF6DD6A-358E-3170-97D7-EB2107F4DB89"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_eligibility.dylib",
+              "uuid": "65295E08-697D-334C-8A97-B6FE0D9797A0"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_featureflags.dylib",
+              "uuid": "6AD11065-D06A-3212-97FC-4EEC4AC48F51"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_info.dylib",
+              "uuid": "363CFE03-0003-3DA6-BE41-820B917B7955"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_m.dylib",
+              "uuid": "42E15F5C-02B8-3B56-9889-5B59CADD45EB"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_malloc.dylib",
+              "uuid": "F68E01CC-EC92-3F25-BAC8-956A3DE42627"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_networkextension.dylib",
+              "uuid": "C2085EB4-0A94-3D87-94ED-D5555D3FA837"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_notify.dylib",
+              "uuid": "DF1ED23D-F338-306D-BD06-A7F9B4534B23"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_sandbox.dylib",
+              "uuid": "FD4A58D2-D1AB-3936-86EE-CCB6852E0761"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_sanitizers.dylib",
+              "uuid": "D81DCFCF-61F5-3C56-ACA1-42C900E5364D"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_secinit.dylib",
+              "uuid": "755B9674-5B57-39CE-B247-4183C3ED6613"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_kernel.dylib",
+              "uuid": "548C45C8-9733-3F0D-8EF4-C06DF1DF2AD0"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_platform.dylib",
+              "uuid": "4DBAF982-1576-3FFC-86BE-03A9D2C96BE5"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_pthread.dylib",
+              "uuid": "527C4BA0-91A5-378B-B3E2-D38269CA5A66"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_symptoms.dylib",
+              "uuid": "8D869291-11B3-3D2A-BFDF-F1C1688E19F1"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_trace.dylib",
+              "uuid": "16F2ABF3-27FC-3B12-AE3C-F039C083AE7B"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_trial.dylib",
+              "uuid": "820D601F-6489-32A9-9405-ECD7378C3570"
+            },
+            {
+              "path": "/usr/lib/system/libunwind.dylib",
+              "uuid": "33789B37-0F3B-389C-BF0A-80FB03A2FB31"
+            },
+            {
+              "path": "/usr/lib/system/libxpc.dylib",
+              "uuid": "4DB07AE5-6544-3D18-B44B-DCACA4D02FB8"
+            },
+            {
+              "path": "/usr/lib/libobjc.A.dylib",
+              "uuid": "1E0A4B36-0701-3482-AA51-000F0ECC7506"
+            },
+            {
+              "path": "/usr/lib/libc++abi.dylib",
+              "uuid": "51C9FB66-83AA-3C40-A806-99BC96BAFD7F"
+            },
+            {
+              "path": "/usr/lib/libRosetta.dylib",
+              "uuid": "4B2D840F-AD4B-3A47-9749-3CB480DF3717"
+            },
+            {
+              "path": "/usr/lib/libc++.1.dylib",
+              "uuid": "BEBE1F75-49D4-32E9-9978-FF8D0E799801"
+            }
+          ]
+        },
+        "scope": "All Mech runtime code is statically bound by the exact executable. Cargo-byte-bound static input identities and same-PID loaded system module UUIDs are recorded separately."
+      },
+      "setting": "0"
+    },
+    "C": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/common-host-driver",
+      "driver_sha256": "ab624a9848bb08b0bb982c779390177acc5be14ec027d35fccc0f09f98546011",
+      "runtime_library_identities": {
+        "static_Rust_link_inputs": {
+          "serde_json": {
+            "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/frozen-runtime-libraries/libserde_json-d4cbf430bef4d513.rlib",
+            "sha256": "1902102d3e3cba3237004fe1a28ea47ad996854af8ee0236d18e920252b719cf",
+            "cargo_original_path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libserde_json-d4cbf430bef4d513.rlib",
+            "cargo_dependency_fingerprint": 10708935163989416037,
+            "fingerprint_sha256": "9768a72c5c9bfcc3832b7c32459dc4d53b6b8615a5109fecdef32df321a61abf",
+            "fingerprint_json_sha256": "4d345dcfec0c74f316029df6a0d0302da9308e181c427664052069fad276ac0b",
+            "scope": "Static Rust link input; not a separately loaded dynamic Mech library."
+          },
+          "mech_core": {
+            "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/frozen-runtime-libraries/libmech_core-3f09556dc3716cd3.rlib",
+            "sha256": "ebdbdff3f587698b60fdef6a4a8015f61c1ea4c9e80a27bac12665be1efed510",
+            "cargo_original_path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_core-3f09556dc3716cd3.rlib",
+            "cargo_dependency_fingerprint": 8097219012770732940,
+            "fingerprint_sha256": "f499c004c7bf25c3cc7a7595adf2903116344f97fa364dc232d1db50e20680bf",
+            "fingerprint_json_sha256": "51e5281bd5ea2d3e17bd58a2cf7ae72a25d4387580ea2d8585ef9f2a027c615f",
+            "scope": "Static Rust link input; not a separately loaded dynamic Mech library."
+          },
+          "mech_syntax": {
+            "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/frozen-runtime-libraries/libmech_syntax-235f3926eeaaf33c.rlib",
+            "sha256": "79ec4adaf6ab77832c6d385d48749c544ce8171508f8578ac71f6d17ae0d6cfb",
+            "cargo_original_path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_syntax-235f3926eeaaf33c.rlib",
+            "cargo_dependency_fingerprint": 17742782614422502061,
+            "fingerprint_sha256": "19b1313cd0249cb388feebc9bfa29a1cce7880fb83752dda447b20c14fb38626",
+            "fingerprint_json_sha256": "fe3f40bb77d99aab684293eafa8c63702848be4183a30de582a6012a1b2893cd",
+            "scope": "Static Rust link input; not a separately loaded dynamic Mech library."
+          },
+          "mech_engine": {
+            "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/frozen-runtime-libraries/libmech_engine-aab75a1b7100ce56.rlib",
+            "sha256": "967dda3e1d5f49a638e40c90e25e40d4b1232429cdfd774c71eb251ba415cbe9",
+            "cargo_original_path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_engine-aab75a1b7100ce56.rlib",
+            "cargo_dependency_fingerprint": 6386960802456719562,
+            "fingerprint_sha256": "fc0ae15785fe4709ef5afa24b9e333b04c0b40f76ac5d6e57370374dd207f8c8",
+            "fingerprint_json_sha256": "3b7149b291e58b1b6676ce065b2477e6e3b9d8d3868cc8764ba2ceb49ed90799",
+            "scope": "Static Rust link input; not a separately loaded dynamic Mech library."
+          },
+          "mech_stdlib": {
+            "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/frozen-runtime-libraries/libmech_stdlib-ee892d22170132e4.rlib",
+            "sha256": "501e1b2b7d0350f4d57137b8b669d6e8fea9f8fda59e43fe83e24a9eae68b181",
+            "cargo_original_path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_stdlib-ee892d22170132e4.rlib",
+            "cargo_dependency_fingerprint": 15474493849853569445,
+            "fingerprint_sha256": "446b6f20a6773030576add588e2c22a5769c0bf7af22b9328f62633ff373b68f",
+            "fingerprint_json_sha256": "2968644c6429c2cd97b2c4a5e6d5d9a8dcb05bd5b0b88f95cdbba675d2ee4f46",
+            "scope": "Static Rust link input; not a separately loaded dynamic Mech library."
+          },
+          "mech_gpu": {
+            "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/frozen-runtime-libraries/libmech_gpu-c25b6658c3ed1a3f.rlib",
+            "sha256": "3bc51fb42c95826c833d6e1526f1c30c5e76018775bd9ef7cafbc831766230d8",
+            "cargo_original_path": "/private/tmp/mech-polybench-pr1000-target/release/deps/libmech_gpu-c25b6658c3ed1a3f.rlib",
+            "cargo_dependency_fingerprint": 8903600114032711488,
+            "fingerprint_sha256": "e55b299a4398d281427d6794803cc54819a7d43d26c4158f71d0e42647fad959",
+            "fingerprint_json_sha256": "f062737b5a0bed21011e7ab89aa86a0ce435f0faf2e7cca8b3d6fcc0749d0d1a",
+            "scope": "Static Rust link input; not a separately loaded dynamic Mech library."
+          }
+        },
+        "dynamic_system_link_inputs": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/common-host-driver:\n\t/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1345.100.2)\n",
+        "actual_same_PID_loaded_module_UUIDs": {
+          "accepted70": [
+            {
+              "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/common-host-driver",
+              "uuid": "3ADA59A2-84DE-3DA5-8FED-93CA2977DE66"
+            },
+            {
+              "path": "/usr/lib/dyld",
+              "uuid": "0975AFBA-C46B-364C-BD84-A75DAA9E455A"
+            },
+            {
+              "path": "/usr/lib/libiconv.2.dylib",
+              "uuid": "CFA46448-594D-3CDB-B136-104EFF00478B"
+            },
+            {
+              "path": "/usr/lib/libcharset.1.dylib",
+              "uuid": "0673192D-5966-307F-B6D1-80F6524E8256"
+            },
+            {
+              "path": "/usr/lib/libSystem.B.dylib",
+              "uuid": "EF46521E-50DB-3B5D-A1F5-5294C83D9B25"
+            },
+            {
+              "path": "/usr/lib/system/libcache.dylib",
+              "uuid": "C8B9304A-229B-3775-B353-2333D154987B"
+            },
+            {
+              "path": "/usr/lib/system/libcommonCrypto.dylib",
+              "uuid": "87FEBA92-8FE5-32C3-8317-F6F86489CCFB"
+            },
+            {
+              "path": "/usr/lib/system/libcompiler_rt.dylib",
+              "uuid": "E54BAD88-9E9A-3A4D-8E4A-6146B120C1EC"
+            },
+            {
+              "path": "/usr/lib/system/libcopyfile.dylib",
+              "uuid": "317DAF5E-A6BB-3DFF-BCA1-8053DE7A8A2C"
+            },
+            {
+              "path": "/usr/lib/system/libcorecrypto.dylib",
+              "uuid": "A925150E-A21F-3273-A38D-EB304C5D2D18"
+            },
+            {
+              "path": "/usr/lib/system/libdispatch.dylib",
+              "uuid": "A4B349E8-DD6F-3B71-84D9-34F3B4ACD849"
+            },
+            {
+              "path": "/usr/lib/system/libdyld.dylib",
+              "uuid": "3A7FDAA5-69EC-3846-AA49-DE7BDEE00285"
+            },
+            {
+              "path": "/usr/lib/system/libkeymgr.dylib",
+              "uuid": "FBDDA038-D728-3E69-815A-333D6B00BBDF"
+            },
+            {
+              "path": "/usr/lib/system/libmacho.dylib",
+              "uuid": "D1DA6556-F3D8-3A33-96FF-0B8876A1F0B6"
+            },
+            {
+              "path": "/usr/lib/system/libquarantine.dylib",
+              "uuid": "18BE2FA3-66CE-3EBF-9E13-8478DF73E146"
+            },
+            {
+              "path": "/usr/lib/system/libremovefile.dylib",
+              "uuid": "2F92CF32-4C5F-3D57-AEBC-9655B810A23C"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_asl.dylib",
+              "uuid": "867E699E-8CC6-3792-AC6E-35C5769FADBA"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_blocks.dylib",
+              "uuid": "B64F976B-5966-3643-9B57-0EB17D149482"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_c.dylib",
+              "uuid": "FB5569A9-CB26-36C2-AA05-E99243692B60"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_collections.dylib",
+              "uuid": "90FA7AF0-2D12-3FC1-A87A-C4EDE396FDC5"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_configuration.dylib",
+              "uuid": "11F5CF47-6E93-3FF7-8E5E-E98F69742465"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_containermanager.dylib",
+              "uuid": "FA1FC4AB-E5A0-391C-8951-41EFEE847E0D"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_coreservices.dylib",
+              "uuid": "0646DDBF-346D-3273-9C9B-968121293B8A"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_darwin.dylib",
+              "uuid": "C25292BB-AA30-37D2-8001-E7276ADBAF1E"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_darwindirectory.dylib",
+              "uuid": "B6309151-0733-31ED-8150-92CE2BB7FEA5"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_dnssd.dylib",
+              "uuid": "5DF6DD6A-358E-3170-97D7-EB2107F4DB89"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_eligibility.dylib",
+              "uuid": "65295E08-697D-334C-8A97-B6FE0D9797A0"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_featureflags.dylib",
+              "uuid": "6AD11065-D06A-3212-97FC-4EEC4AC48F51"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_info.dylib",
+              "uuid": "363CFE03-0003-3DA6-BE41-820B917B7955"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_m.dylib",
+              "uuid": "42E15F5C-02B8-3B56-9889-5B59CADD45EB"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_malloc.dylib",
+              "uuid": "F68E01CC-EC92-3F25-BAC8-956A3DE42627"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_networkextension.dylib",
+              "uuid": "C2085EB4-0A94-3D87-94ED-D5555D3FA837"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_notify.dylib",
+              "uuid": "DF1ED23D-F338-306D-BD06-A7F9B4534B23"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_sandbox.dylib",
+              "uuid": "FD4A58D2-D1AB-3936-86EE-CCB6852E0761"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_sanitizers.dylib",
+              "uuid": "D81DCFCF-61F5-3C56-ACA1-42C900E5364D"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_secinit.dylib",
+              "uuid": "755B9674-5B57-39CE-B247-4183C3ED6613"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_kernel.dylib",
+              "uuid": "548C45C8-9733-3F0D-8EF4-C06DF1DF2AD0"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_platform.dylib",
+              "uuid": "4DBAF982-1576-3FFC-86BE-03A9D2C96BE5"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_pthread.dylib",
+              "uuid": "527C4BA0-91A5-378B-B3E2-D38269CA5A66"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_symptoms.dylib",
+              "uuid": "8D869291-11B3-3D2A-BFDF-F1C1688E19F1"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_trace.dylib",
+              "uuid": "16F2ABF3-27FC-3B12-AE3C-F039C083AE7B"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_trial.dylib",
+              "uuid": "820D601F-6489-32A9-9405-ECD7378C3570"
+            },
+            {
+              "path": "/usr/lib/system/libunwind.dylib",
+              "uuid": "33789B37-0F3B-389C-BF0A-80FB03A2FB31"
+            },
+            {
+              "path": "/usr/lib/system/libxpc.dylib",
+              "uuid": "4DB07AE5-6544-3D18-B44B-DCACA4D02FB8"
+            },
+            {
+              "path": "/usr/lib/libobjc.A.dylib",
+              "uuid": "1E0A4B36-0701-3482-AA51-000F0ECC7506"
+            },
+            {
+              "path": "/usr/lib/libc++abi.dylib",
+              "uuid": "51C9FB66-83AA-3C40-A806-99BC96BAFD7F"
+            },
+            {
+              "path": "/usr/lib/libRosetta.dylib",
+              "uuid": "4B2D840F-AD4B-3A47-9749-3CB480DF3717"
+            },
+            {
+              "path": "/usr/lib/libc++.1.dylib",
+              "uuid": "BEBE1F75-49D4-32E9-9978-FF8D0E799801"
+            }
+          ],
+          "candidate": [
+            {
+              "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/common-host-driver",
+              "uuid": "3ADA59A2-84DE-3DA5-8FED-93CA2977DE66"
+            },
+            {
+              "path": "/usr/lib/dyld",
+              "uuid": "0975AFBA-C46B-364C-BD84-A75DAA9E455A"
+            },
+            {
+              "path": "/usr/lib/libiconv.2.dylib",
+              "uuid": "CFA46448-594D-3CDB-B136-104EFF00478B"
+            },
+            {
+              "path": "/usr/lib/libcharset.1.dylib",
+              "uuid": "0673192D-5966-307F-B6D1-80F6524E8256"
+            },
+            {
+              "path": "/usr/lib/libSystem.B.dylib",
+              "uuid": "EF46521E-50DB-3B5D-A1F5-5294C83D9B25"
+            },
+            {
+              "path": "/usr/lib/system/libcache.dylib",
+              "uuid": "C8B9304A-229B-3775-B353-2333D154987B"
+            },
+            {
+              "path": "/usr/lib/system/libcommonCrypto.dylib",
+              "uuid": "87FEBA92-8FE5-32C3-8317-F6F86489CCFB"
+            },
+            {
+              "path": "/usr/lib/system/libcompiler_rt.dylib",
+              "uuid": "E54BAD88-9E9A-3A4D-8E4A-6146B120C1EC"
+            },
+            {
+              "path": "/usr/lib/system/libcopyfile.dylib",
+              "uuid": "317DAF5E-A6BB-3DFF-BCA1-8053DE7A8A2C"
+            },
+            {
+              "path": "/usr/lib/system/libcorecrypto.dylib",
+              "uuid": "A925150E-A21F-3273-A38D-EB304C5D2D18"
+            },
+            {
+              "path": "/usr/lib/system/libdispatch.dylib",
+              "uuid": "A4B349E8-DD6F-3B71-84D9-34F3B4ACD849"
+            },
+            {
+              "path": "/usr/lib/system/libdyld.dylib",
+              "uuid": "3A7FDAA5-69EC-3846-AA49-DE7BDEE00285"
+            },
+            {
+              "path": "/usr/lib/system/libkeymgr.dylib",
+              "uuid": "FBDDA038-D728-3E69-815A-333D6B00BBDF"
+            },
+            {
+              "path": "/usr/lib/system/libmacho.dylib",
+              "uuid": "D1DA6556-F3D8-3A33-96FF-0B8876A1F0B6"
+            },
+            {
+              "path": "/usr/lib/system/libquarantine.dylib",
+              "uuid": "18BE2FA3-66CE-3EBF-9E13-8478DF73E146"
+            },
+            {
+              "path": "/usr/lib/system/libremovefile.dylib",
+              "uuid": "2F92CF32-4C5F-3D57-AEBC-9655B810A23C"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_asl.dylib",
+              "uuid": "867E699E-8CC6-3792-AC6E-35C5769FADBA"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_blocks.dylib",
+              "uuid": "B64F976B-5966-3643-9B57-0EB17D149482"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_c.dylib",
+              "uuid": "FB5569A9-CB26-36C2-AA05-E99243692B60"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_collections.dylib",
+              "uuid": "90FA7AF0-2D12-3FC1-A87A-C4EDE396FDC5"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_configuration.dylib",
+              "uuid": "11F5CF47-6E93-3FF7-8E5E-E98F69742465"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_containermanager.dylib",
+              "uuid": "FA1FC4AB-E5A0-391C-8951-41EFEE847E0D"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_coreservices.dylib",
+              "uuid": "0646DDBF-346D-3273-9C9B-968121293B8A"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_darwin.dylib",
+              "uuid": "C25292BB-AA30-37D2-8001-E7276ADBAF1E"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_darwindirectory.dylib",
+              "uuid": "B6309151-0733-31ED-8150-92CE2BB7FEA5"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_dnssd.dylib",
+              "uuid": "5DF6DD6A-358E-3170-97D7-EB2107F4DB89"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_eligibility.dylib",
+              "uuid": "65295E08-697D-334C-8A97-B6FE0D9797A0"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_featureflags.dylib",
+              "uuid": "6AD11065-D06A-3212-97FC-4EEC4AC48F51"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_info.dylib",
+              "uuid": "363CFE03-0003-3DA6-BE41-820B917B7955"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_m.dylib",
+              "uuid": "42E15F5C-02B8-3B56-9889-5B59CADD45EB"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_malloc.dylib",
+              "uuid": "F68E01CC-EC92-3F25-BAC8-956A3DE42627"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_networkextension.dylib",
+              "uuid": "C2085EB4-0A94-3D87-94ED-D5555D3FA837"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_notify.dylib",
+              "uuid": "DF1ED23D-F338-306D-BD06-A7F9B4534B23"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_sandbox.dylib",
+              "uuid": "FD4A58D2-D1AB-3936-86EE-CCB6852E0761"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_sanitizers.dylib",
+              "uuid": "D81DCFCF-61F5-3C56-ACA1-42C900E5364D"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_secinit.dylib",
+              "uuid": "755B9674-5B57-39CE-B247-4183C3ED6613"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_kernel.dylib",
+              "uuid": "548C45C8-9733-3F0D-8EF4-C06DF1DF2AD0"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_platform.dylib",
+              "uuid": "4DBAF982-1576-3FFC-86BE-03A9D2C96BE5"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_pthread.dylib",
+              "uuid": "527C4BA0-91A5-378B-B3E2-D38269CA5A66"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_symptoms.dylib",
+              "uuid": "8D869291-11B3-3D2A-BFDF-F1C1688E19F1"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_trace.dylib",
+              "uuid": "16F2ABF3-27FC-3B12-AE3C-F039C083AE7B"
+            },
+            {
+              "path": "/usr/lib/system/libsystem_trial.dylib",
+              "uuid": "820D601F-6489-32A9-9405-ECD7378C3570"
+            },
+            {
+              "path": "/usr/lib/system/libunwind.dylib",
+              "uuid": "33789B37-0F3B-389C-BF0A-80FB03A2FB31"
+            },
+            {
+              "path": "/usr/lib/system/libxpc.dylib",
+              "uuid": "4DB07AE5-6544-3D18-B44B-DCACA4D02FB8"
+            },
+            {
+              "path": "/usr/lib/libobjc.A.dylib",
+              "uuid": "1E0A4B36-0701-3482-AA51-000F0ECC7506"
+            },
+            {
+              "path": "/usr/lib/libc++abi.dylib",
+              "uuid": "51C9FB66-83AA-3C40-A806-99BC96BAFD7F"
+            },
+            {
+              "path": "/usr/lib/libRosetta.dylib",
+              "uuid": "4B2D840F-AD4B-3A47-9749-3CB480DF3717"
+            },
+            {
+              "path": "/usr/lib/libc++.1.dylib",
+              "uuid": "BEBE1F75-49D4-32E9-9978-FF8D0E799801"
+            }
+          ]
+        },
+        "scope": "All Mech runtime code is statically bound by the exact executable. Cargo-byte-bound static input identities and same-PID loaded system module UUIDs are recorded separately."
+      },
+      "setting": null
+    }
+  },
+  "pinned_files": {
+    "qualification": {
+      "path": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/source04/qualification.json",
+      "sha256": "bb892d8101668a74b6426647ac98a076fe4f101c07508db9f21133c4e8056197"
+    },
+    "statistics": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/polybench_component.py",
+      "sha256": "b0668b04c8d9bcb16f88ee6d60c043ff86f2549cf16be60df005460f9474e79f"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/probe-polybench-component.py",
+      "sha256": "221920fc3449953bf1c854c5bc1e3a1e61f24033e1b5dee9981b9dae75634c6b"
+    },
+    "component_policy": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/component-retention-policy-v1.json",
+      "sha256": "bb9c4c3b0e31b564e88a01b8a81652d4f94462def00d4997fc68784c1f8c52ef"
+    },
+    "target_policy": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-target-policy-v10.json",
+      "sha256": "37b77b4270a19b8fd49fb02ace378aa78b8511c7bb8aabfb6d4aef55dd838ca2"
+    },
+    "protocol": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+      "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    }
+  },
+  "other_mech_environment": {},
+  "machine": {
+    "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+    "processor": "arm64"
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "campaign_output": "/private/tmp/mech-polybench-optimization/round-158/typed-f64-component/component-campaign.json",
+  "extension_or_result_based_retry": false,
+  "ordinary_probe_after_campaign": false
+}

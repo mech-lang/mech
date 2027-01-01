@@ -4,11 +4,11 @@ use super::compilation::LoweredProgramCompilation;
 use super::compilation_report::{
     Measurements, NativeCompilationReport, NativeCompilerConfiguration,
 };
+use super::footprint::Measured;
 use crate::native_artifact::codegen::backend as codegen_backend;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use crate::native_artifact::codegen::control::plan::CodePlan;
 use crate::native_artifact::compiler::{backend, host_supported};
-use crate::native_artifact::program::image::NativeCodeFootprint;
 use crate::native_artifact::program::prepare::PreparedNativeProgram;
 use crate::native_artifact::program::protocol::abi::{ENTRY, Entry, VERSION};
 use crate::native_artifact::{
@@ -90,34 +90,42 @@ impl JitProgramArtifact {
         limits: NativeCompileLimits,
         options: &crate::native_artifact::codegen::options::OptimizationOptions,
     ) -> Result<Self, NativeCompileError> {
+        Self::compile_with_inputs(
+            artifact,
+            catalog,
+            limits,
+            options,
+            &CompilationInputs::legacy(),
+        )
+    }
+    pub(in crate::native_artifact) fn compile_with_inputs(
+        artifact: &ProgramArtifact,
+        catalog: &FunctionCatalog,
+        limits: NativeCompileLimits,
+        options: &crate::native_artifact::codegen::options::OptimizationOptions,
+        inputs: &CompilationInputs,
+    ) -> Result<Self, NativeCompileError> {
         host_supported()?;
-        let inputs = CompilationInputs::legacy();
+        let options = options.with_inputs(inputs)?;
         let lowered = LoweredProgramCompilation::lower(
             artifact,
             catalog,
             limits.max_definition_table_bytes,
-            &inputs,
+            inputs,
         )?;
-        let mut module = codegen_backend::jit_with_inputs(PROGRAM_CODEGEN_FLAGS, &inputs)?;
+        let mut module = codegen_backend::jit_with_inputs(PROGRAM_CODEGEN_FLAGS, inputs)?;
         preflight(lowered.plan(), &module, limits)?;
         let prepared = lowered.prepare()?;
-        let (function, stack, code, _codegen) =
-            crate::native_artifact::codegen::control::define_cfg(
-                CodePlan::Program(&prepared),
-                ENTRY,
-                VERSION,
-                &mut module,
-                limits,
-                options,
-                &inputs,
-            )?;
-        let descriptor = NativeProgramDescriptor::from_prepared(
-            prepared,
-            NativeCodeFootprint {
-                stack_bytes: stack,
-                code_bytes: code,
-            },
-        );
+        let (function, measured, _codegen) = crate::native_artifact::codegen::control::define_cfg(
+            CodePlan::Program(&prepared),
+            ENTRY,
+            VERSION,
+            &mut module,
+            limits,
+            &options,
+            inputs,
+        )?;
+        let descriptor = NativeProgramDescriptor::from_prepared(prepared, measured.footprint);
         module.finalize_definitions().map_err(backend)?;
         // SAFETY: define_cfg emits this module's current private entry signature, and
         // this owner retains the module for every synchronous invocation.
@@ -202,6 +210,7 @@ pub struct NativeProgramObject {
     compiled_module_symbol: String,
     native_metadata_binding: super::image::binding::NativeProgramImageBinding,
     codegen: crate::native_artifact::codegen::control::CodegenReport,
+    compilation_configuration: serde_json::Value,
 }
 impl NativeProgramObject {
     pub fn bytes(&self) -> &[u8] {
@@ -272,6 +281,8 @@ impl NativeProgramObject {
             "compiled_loop_invariants": &self.codegen.loop_invariants,
             "linked": false, "executed": false, "timing_samples": 0,
         });
+        // Diagnostic provenance only: deliberately outside descriptor and image bindings.
+        metadata["compilation_configuration"] = self.compilation_configuration.clone();
         metadata["compiled_numeric_outlines"] = serde_json::json!(&self.codegen.numeric_outlines);
         if let Some(histogram) = &self.codegen.utf8_histogram {
             metadata["compiled_utf8_histogram"] = serde_json::json!(histogram);
@@ -318,12 +329,26 @@ impl NativeProgramObject {
         metadata["compiled_count_value_loops"] = serde_json::json!(&self.codegen.count_value_loops);
         metadata["compiled_loop_constants"] = serde_json::json!(&self.codegen.loop_constants);
         metadata["compiled_steady_loops"] = serde_json::json!(&self.codegen.steady_loops);
+        metadata["compiled_product_epilogues"] = serde_json::json!(&self.codegen.product_epilogues);
+        metadata["compiled_numeric_output_regions"] =
+            serde_json::json!(&self.codegen.numeric_output_regions);
+        metadata["compiled_pointwise_expressions"] =
+            serde_json::json!(&self.codegen.pointwise_expressions);
+        metadata["compiled_reduction_broadcasts"] =
+            serde_json::json!(&self.codegen.reduction_broadcasts);
+        metadata["compiled_reduction_producers"] =
+            serde_json::json!(&self.codegen.reduction_producers);
         metadata["compiled_numeric_map_regions"] =
             serde_json::to_value(&self.descriptor.metadata().numeric_maps.regions).unwrap();
         metadata["compiled_join_map_copies"] = serde_json::json!(&self.codegen.join_map_copies);
         metadata["readonly_numeric_regions"] = serde_json::json!(self.descriptor.metadata().closed_tails.regions.iter().filter_map(|r| r.numeric.as_ref().filter(|p| !p.writes()).map(|p| serde_json::json!({"iteration":r.iteration,"parent":r.tail.parent(),"header":r.tail.header(),"compute_per_traversal":r.compute,"proof":p}))).collect::<Vec<_>>());
         metadata["numeric_write_regions"] = serde_json::json!(self.descriptor.metadata().closed_tails.regions.iter().filter_map(|r| r.numeric.as_ref().filter(|p| p.writes()).map(|p| serde_json::json!({"iteration":r.iteration,"parent":r.tail.parent(),"header":r.tail.header(),"compute_per_traversal":r.compute,"proof":p}))).collect::<Vec<_>>());
         let prepared = self.descriptor.metadata();
+        metadata["numeric_generator_candidates"] = serde_json::json!({
+            "scope": "Source-closed ordinary generator entry; current finite admission required",
+            "selected": !prepared.numeric_generators.regions.is_empty(),
+            "inventory": &prepared.numeric_generators,
+        });
         metadata["readonly_numeric_candidates"] = serde_json::json!(prepared.plan.iterations().iter().enumerate().filter_map(|(iteration, control)| {
             let mech_engine::native_artifact::NativeControlLoop::Tail(tail) = control else { return None };
             if prepared.buffer_frames.fields(tail.carrier()).is_none() { return None }
@@ -379,47 +404,62 @@ pub(in crate::native_artifact) fn emit_program_object_with_options(
     limits: NativeCompileLimits,
     options: &crate::native_artifact::codegen::options::OptimizationOptions,
 ) -> Result<NativeProgramObject, NativeCompileError> {
+    emit_program_object_with_inputs(
+        artifact,
+        catalog,
+        limits,
+        options,
+        &CompilationInputs::legacy(),
+    )
+}
+pub(in crate::native_artifact) fn emit_program_object_with_inputs(
+    artifact: &ProgramArtifact,
+    catalog: &FunctionCatalog,
+    limits: NativeCompileLimits,
+    options: &crate::native_artifact::codegen::options::OptimizationOptions,
+    inputs: &CompilationInputs,
+) -> Result<NativeProgramObject, NativeCompileError> {
     host_supported()?;
-    let inputs = CompilationInputs::legacy();
+    let options = options.with_inputs(inputs)?;
     let lowered = LoweredProgramCompilation::lower(
         artifact,
         catalog,
         limits.max_definition_table_bytes,
-        &inputs,
+        inputs,
     )?;
     let (mut module, _) =
-        codegen_backend::object_with_isa("mech_canonical_program", PROGRAM_CODEGEN_FLAGS, &inputs)?;
+        codegen_backend::object_with_isa("mech_canonical_program", PROGRAM_CODEGEN_FLAGS, inputs)?;
     preflight(lowered.plan(), &module, limits)?;
     let prepared = lowered.prepare()?;
-    let (entry, stack, code, codegen) = crate::native_artifact::codegen::control::define_cfg(
+    let (entry, measured, codegen) = crate::native_artifact::codegen::control::define_cfg(
         CodePlan::Program(&prepared),
         ENTRY,
         VERSION,
         &mut module,
         limits,
-        options,
-        &inputs,
+        &options,
+        inputs,
     )?;
-    finish_program_object(
-        module,
-        prepared,
-        entry,
-        NativeCodeFootprint {
-            stack_bytes: stack,
-            code_bytes: code,
-        },
-        codegen,
-    )
+    let configuration = serde_json::json!({
+        "generator_f64_homes": options.generator_f64_homes().name(),
+        "captured_inputs": inputs.settings_report().1,
+        "target": module.isa().triple().to_string(),
+        "backend": "cranelift",
+        "flags": PROGRAM_CODEGEN_FLAGS,
+        "scope": "compile-time diagnostics; not semantic descriptor or image authority",
+    });
+    finish_program_object(module, prepared, entry, measured, codegen, configuration)
 }
 
 fn finish_program_object(
     mut module: cranelift_object::ObjectModule,
     prepared: PreparedNativeProgram,
     entry: cranelift_module::FuncId,
-    footprint: NativeCodeFootprint,
+    measured: Measured,
     codegen: crate::native_artifact::codegen::control::CodegenReport,
+    compilation_configuration: serde_json::Value,
 ) -> Result<NativeProgramObject, NativeCompileError> {
-    let descriptor = NativeProgramDescriptor::from_prepared(prepared, footprint);
+    let descriptor = NativeProgramDescriptor::from_prepared(prepared, measured.footprint);
     let identity = NativeProgramObjectIdentity::from_descriptor(&descriptor).map_err(backend)?;
     let identity_id = module
         .declare_data(identity.symbol(), Linkage::Export, false, false)
@@ -481,8 +521,10 @@ fn finish_program_object(
         native_ids[1],
         entry,
     )?;
+    let product = module.finish();
+    measured.text.verify(&product)?;
     Ok(NativeProgramObject {
-        bytes: module.finish().emit().map_err(backend)?,
+        bytes: product.emit().map_err(backend)?,
         descriptor,
         identity,
         image_binding,
@@ -491,6 +533,7 @@ fn finish_program_object(
         compiled_module_symbol,
         native_metadata_binding,
         codegen,
+        compilation_configuration,
     })
 }
 
@@ -602,6 +645,7 @@ pub fn emit_compact_closed_object_with_phase_observer_for_diagnostic(
         observe,
         &CompilationInputs::legacy(),
         None,
+        crate::native_artifact::NativeProgramLimitMode::NoLimits.compilation(),
     )
 }
 
@@ -614,7 +658,36 @@ pub fn emit_compact_closed_object_with_configuration_for_diagnostic(
     observe: bool,
     report: Option<&mut NativeCompilationReport>,
 ) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
-    emit_compact_with_inputs(artifact, catalog, observe, &configuration.0, report)
+    emit_compact_with_inputs(
+        artifact,
+        catalog,
+        observe,
+        &configuration.0,
+        report,
+        crate::native_artifact::NativeProgramLimitMode::NoLimits.compilation(),
+    )
+}
+
+/// Emit the explicit compact numeric ABI. The caller owns the input loans,
+/// output packet and invocation heap. This ABI has no managed service grants
+/// or automatic fallback. The ordinary hosted compiler remains independent.
+pub fn emit_compact_numeric_object_with_limits(
+    artifact: &ProgramArtifact,
+    catalog: &FunctionCatalog,
+    shapes: impl IntoIterator<Item = (String, [u64; 2])>,
+    limits: NativeCompileLimits,
+) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
+    use crate::native_artifact::compiler::limit;
+    limit("nodes", artifact.nodes().len() as u64, limits.max_nodes)?;
+    limit("inputs", artifact.inputs().len() as u64, limits.max_inputs)?;
+    limit(
+        "outputs",
+        artifact.outputs().len() as u64,
+        limits.max_outputs,
+    )?;
+    let configuration =
+        NativeCompilerConfiguration::capture(std::iter::empty()).with_matrix_input_shapes(shapes);
+    emit_compact_with_inputs(artifact, catalog, false, &configuration.0, None, limits)
 }
 
 fn emit_compact_with_inputs(
@@ -623,6 +696,7 @@ fn emit_compact_with_inputs(
     observe: bool,
     compiler_inputs: &CompilationInputs,
     report: Option<&mut NativeCompilationReport>,
+    limits: NativeCompileLimits,
 ) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
     let selected_profiles = SelectedProfiles::new();
     emit_compact_with_selected_profiles(
@@ -632,6 +706,7 @@ fn emit_compact_with_inputs(
         compiler_inputs,
         &selected_profiles,
         report,
+        limits,
     )
 }
 
@@ -642,6 +717,7 @@ pub(super) fn emit_compact_with_selected_profiles(
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
     report: Option<&mut NativeCompilationReport>,
+    limits: NativeCompileLimits,
 ) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
     let mut measurements = Measurements(report);
     let raw = measurements.identify(
@@ -656,6 +732,7 @@ pub(super) fn emit_compact_with_selected_profiles(
         compiler_inputs,
         selected_profiles,
         &mut measurements,
+        limits,
     );
     measurements.finish_inputs(raw, selected_profiles);
     result
@@ -668,10 +745,10 @@ fn compile_compact(
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
     measurements: &mut Measurements<'_>,
+    limits: NativeCompileLimits,
 ) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
     host_supported()?;
     eprintln!("compact-stage: canonical lowering");
-    let limits = crate::native_artifact::NativeProgramLimitMode::NoLimits.compilation();
     let lowered = measurements.stage("native_plan", || {
         LoweredProgramCompilation::lower(
             artifact,
@@ -685,7 +762,15 @@ fn compile_compact(
         lowered.plan().blocks().len(),
         lowered.plan().values().len()
     );
-    let prepared = measurements.stage("prepare", || lowered.prepare())?;
+    let plan = lowered.plan();
+    crate::native_artifact::codegen::control::preflight_counts(
+        plan.blocks().len(),
+        plan.transport_input_count(),
+        plan.transport_output_count(),
+        plan.values().len(),
+        limits,
+    )?;
+    let prepared = measurements.stage("prepare", || lowered.prepare_compact())?;
     eprintln!("compact-stage: native module");
     let mut flags = PROGRAM_CODEGEN_FLAGS.to_vec();
     if cfg!(target_arch = "aarch64")
@@ -745,6 +830,7 @@ fn compile_compact(
             compiler_inputs,
             selected_profiles,
             measurements,
+            limits,
         );
         measurements.finish_attempt(&result);
         result
@@ -766,6 +852,7 @@ fn emit_prepared_compact_object(
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
     measurements: &mut Measurements<'_>,
+    limits: NativeCompileLimits,
 ) -> Result<(Vec<u8>, serde_json::Value), NativeCompileError> {
     let route_work = measurements.route_collector();
     let (object, isa) = measurements
@@ -819,7 +906,8 @@ fn emit_prepared_compact_object(
         }
     });
     measurements.record_route_work(route_work.as_ref());
-    let metadata = metadata?;
+    let mut metadata = metadata?;
+    let (bodies, entries) = module.retained_footprint()?;
     if !observe
         && compiler_inputs
             .var_os("MECH_COMPACT_EXPORTS_FIRST")
@@ -837,7 +925,13 @@ fn emit_prepared_compact_object(
     let product = measurements
         .stage("object_finalization", || module.finish())
         .map_err(backend)?;
-    measurements.object(&product);
+    let text = super::footprint::ObjectText::read(&product)?;
+    measurements.object(&product, text);
+    let usage = text.finalize(bodies)?;
+    usage.admit(limits, "stack_bytes", "code_bytes")?;
+    metadata["stack_bytes"] = usage.stack_bytes.into();
+    metadata["code_bytes"] = usage.code_bytes.into();
+    metadata["entry_stack_bytes"] = serde_json::json!(entries);
     let bytes = measurements
         .stage("object_serialization", || product.emit())
         .map_err(backend)?;
@@ -911,8 +1005,9 @@ pub fn emit_minimal_numeric_object_for_diagnostic(
             let done = b.create_block();
             // No helper is reachable in this direct private-storage contract.
             // Retained shared source operations must lower or fail explicitly.
-            let native =
-                numeric_minimal::Boundary::new(&mut b, input, output, region, None, None, None)?;
+            let native = numeric_minimal::Boundary::new(
+                &mut b, input, output, code, region, None, None, None,
+            )?;
             let report = numeric_compact::emit(
                 &controls, &mut b, code, region, &native, None, None, None, done, error, false,
             )?;

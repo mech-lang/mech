@@ -29,7 +29,13 @@ impl Compiled {
         )
         .unwrap();
         let mut module = cranelift_jit::JITModule::new(builder);
-        let (id, _, _) = define_impl(&mut module, &regions[0], vectorized).unwrap();
+        let (id, _) = define_impl(
+            &mut module,
+            &mut Default::default(),
+            &regions[0],
+            vectorized,
+        )
+        .unwrap();
         module.finalize_definitions().unwrap();
         let entry =
             unsafe { core::mem::transmute::<*const u8, Entry>(module.get_finalized_function(id)) };

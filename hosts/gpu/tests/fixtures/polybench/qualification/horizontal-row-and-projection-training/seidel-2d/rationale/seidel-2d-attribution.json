@@ -1,0 +1,141 @@
+{
+  "strict_actor_identity": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/profile-identity.json",
+  "strict_actor_identity_sha256": "a78320fd454548b0b6cf6406eab5cf4f8ab1426dc071646949a228f7dc6b22df",
+  "pinned_c_numerical_address": "0x1000037d0",
+  "numerical_bytes": 148,
+  "kernel_sha256": "56d00d1fe9d35e2264d185046f40bf050c12333ac7f3a208a20783c9c87d5fdf",
+  "strict_pc_samples": {
+    "127": {
+      "stage_one_hits": 4468,
+      "hits_inside_numerical_range": 4468,
+      "raw_sha256": "a9f5b24f3a28f7791f979dd81bc1f59b1c5e18839fbe83f1bc870e9f1ab0c3f8"
+    },
+    "223": {
+      "stage_one_hits": 2353,
+      "hits_inside_numerical_range": 2353,
+      "raw_sha256": "2b005f8a275d0b1c53bc74b475314fbc34cf829b28184ad52815c8e82032efb9"
+    }
+  },
+  "accepted_mech_steady_path": {
+    "object_sha256": "dbf62644f37ccf2535b8f906735af0d91fd8754359a5c4a1cec322c09dabbceb",
+    "trace_intervals_inclusive": [
+      [
+        "0x40",
+        "0x44"
+      ],
+      [
+        "0x54",
+        "0x94"
+      ],
+      [
+        "0x214",
+        "0x2e0"
+      ],
+      [
+        "0x2fc",
+        "0x300"
+      ]
+    ],
+    "instruction_histogram": {
+      "cmp": 6,
+      "b.eq": 2,
+      "b.hs": 3,
+      "mov": 6,
+      "sub": 9,
+      "ccmp": 6,
+      "b.ne": 1,
+      "madd": 2,
+      "add": 6,
+      "ldur": 1,
+      "ldr": 8,
+      "fmov": 10,
+      "fadd": 8,
+      "fdiv": 1,
+      "mov.d": 1,
+      "str": 1,
+      "b": 2
+    },
+    "trace_instructions": 73,
+    "branches": [
+      {
+        "pc": "0x44",
+        "instruction": "b.eq",
+        "target": "0x54",
+        "taken": true,
+        "role": "control_flow"
+      },
+      {
+        "pc": "0x58",
+        "instruction": "b.eq",
+        "target": "0x304",
+        "taken": false,
+        "role": "control_flow"
+      },
+      {
+        "pc": "0x60",
+        "instruction": "b.hs",
+        "target": "0x2f0",
+        "taken": false,
+        "role": "control_flow"
+      },
+      {
+        "pc": "0x68",
+        "instruction": "b.hs",
+        "target": "0x2e4",
+        "taken": false,
+        "role": "control_flow"
+      },
+      {
+        "pc": "0x94",
+        "instruction": "b.ne",
+        "target": "0x214",
+        "taken": true,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0x2c8",
+        "instruction": "b.hs",
+        "target": "0x400",
+        "taken": false,
+        "role": "coordinate_or_memory_guard"
+      },
+      {
+        "pc": "0x2e0",
+        "instruction": "b",
+        "target": "0x2fc",
+        "taken": true,
+        "role": "control_flow"
+      },
+      {
+        "pc": "0x300",
+        "instruction": "b",
+        "target": "0x40",
+        "taken": true,
+        "role": "control_flow"
+      }
+    ],
+    "coordinate_or_memory_conditional_branches": 2,
+    "address_madd": 2,
+    "matrix_loads": 9,
+    "matrix_stores": 1,
+    "ordered_fadd": 8,
+    "fdiv": 1
+  },
+  "strict_c_counts": {
+    "instructions_per_interior_cell": 19,
+    "instruction_histogram": {
+      "fadd": 8,
+      "add": 2,
+      "fmov": 2,
+      "ldr": 3,
+      "fdiv": 1,
+      "str": 1,
+      "cmp": 1,
+      "b.ne": 1
+    }
+  },
+  "strict_c_steady_pc_range": [
+    "0x100003800",
+    "0x10000384c"
+  ]
+}

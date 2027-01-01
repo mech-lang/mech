@@ -1,0 +1,657 @@
+{
+  "schema": "mech.polybench.dynamic-geometry-temporary-allocation-sites.v1",
+  "created_at": "2026-12-01T19:15:17.580834+00:00",
+  "compiler_fingerprint": "946a6803a6a3b74ee0c114afde2a54d514c23c4b40e38fb375b1f837e95f6bbd",
+  "complete": true,
+  "cases": {
+    "2mm": {
+      "working189": {
+        "visits": [
+          {
+            "source_operator_count": 2,
+            "dimension_bytes": 32,
+            "demand_bytes": 208,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 32,
+                "alignment": 8
+              },
+              {
+                "offset": 712,
+                "bytes": 208,
+                "alignment": 8
+              }
+            ]
+          },
+          {
+            "source_operator_count": 3,
+            "dimension_bytes": 48,
+            "demand_bytes": 312,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 48,
+                "alignment": 8
+              },
+              {
+                "offset": 712,
+                "bytes": 312,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 600,
+        "allocations": 4,
+        "total_geometry_heap_requests": 6
+      },
+      "candidate": {
+        "visits": [
+          {
+            "source_operator_count": 2,
+            "dimension_bytes": 32,
+            "demand_bytes": 208,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 32,
+                "alignment": 8
+              },
+              {
+                "offset": 704,
+                "bytes": 208,
+                "alignment": 8
+              }
+            ]
+          },
+          {
+            "source_operator_count": 3,
+            "dimension_bytes": 48,
+            "demand_bytes": 312,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 48,
+                "alignment": 8
+              },
+              {
+                "offset": 704,
+                "bytes": 312,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 600,
+        "allocations": 4,
+        "total_geometry_heap_requests": 6
+      }
+    },
+    "3mm": {
+      "working189": {
+        "visits": [
+          {
+            "source_operator_count": 3,
+            "dimension_bytes": 48,
+            "demand_bytes": 312,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 48,
+                "alignment": 8
+              },
+              {
+                "offset": 712,
+                "bytes": 312,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 360,
+        "allocations": 2,
+        "total_geometry_heap_requests": 3
+      },
+      "candidate": {
+        "visits": [
+          {
+            "source_operator_count": 3,
+            "dimension_bytes": 48,
+            "demand_bytes": 312,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 48,
+                "alignment": 8
+              },
+              {
+                "offset": 704,
+                "bytes": 312,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 360,
+        "allocations": 2,
+        "total_geometry_heap_requests": 3
+      }
+    },
+    "atax": {
+      "working189": {
+        "visits": [
+          {
+            "source_operator_count": 3,
+            "dimension_bytes": 48,
+            "demand_bytes": 312,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 48,
+                "alignment": 8
+              },
+              {
+                "offset": 712,
+                "bytes": 312,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 360,
+        "allocations": 2,
+        "total_geometry_heap_requests": 3
+      },
+      "candidate": {
+        "visits": [
+          {
+            "source_operator_count": 3,
+            "dimension_bytes": 48,
+            "demand_bytes": 312,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 48,
+                "alignment": 8
+              },
+              {
+                "offset": 704,
+                "bytes": 312,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 360,
+        "allocations": 2,
+        "total_geometry_heap_requests": 3
+      }
+    },
+    "bicg": {
+      "working189": {
+        "visits": [
+          {
+            "source_operator_count": 2,
+            "dimension_bytes": 32,
+            "demand_bytes": 208,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 32,
+                "alignment": 8
+              },
+              {
+                "offset": 712,
+                "bytes": 208,
+                "alignment": 8
+              }
+            ]
+          },
+          {
+            "source_operator_count": 1,
+            "dimension_bytes": 16,
+            "demand_bytes": 104,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 16,
+                "alignment": 8
+              },
+              {
+                "offset": 712,
+                "bytes": 104,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 360,
+        "allocations": 4,
+        "total_geometry_heap_requests": 6
+      },
+      "candidate": {
+        "visits": [
+          {
+            "source_operator_count": 2,
+            "dimension_bytes": 32,
+            "demand_bytes": 208,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 32,
+                "alignment": 8
+              },
+              {
+                "offset": 704,
+                "bytes": 208,
+                "alignment": 8
+              }
+            ]
+          },
+          {
+            "source_operator_count": 1,
+            "dimension_bytes": 16,
+            "demand_bytes": 104,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 16,
+                "alignment": 8
+              },
+              {
+                "offset": 704,
+                "bytes": 104,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 360,
+        "allocations": 4,
+        "total_geometry_heap_requests": 6
+      }
+    },
+    "correlation": {
+      "working189": {
+        "visits": [
+          {
+            "source_operator_count": 3,
+            "dimension_bytes": 48,
+            "demand_bytes": 312,
+            "raw": [
+              {
+                "offset": 668,
+                "bytes": 48,
+                "alignment": 8
+              },
+              {
+                "offset": 712,
+                "bytes": 312,
+                "alignment": 8
+              }
+            ]
+          },
+          {
+            "source_operator_count": 2,
+            "dimension_bytes": 32,
+            "demand_bytes": 208,
+            "raw": [
+              {
+                "offset": 668,
+                "bytes": 32,
+                "alignment": 8
+              },
+              {
+                "offset": 712,
+                "bytes": 208,
+                "alignment": 8
+              }
+            ]
+          },
+          {
+            "source_operator_count": 2,
+            "dimension_bytes": 32,
+            "demand_bytes": 208,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 32,
+                "alignment": 8
+              },
+              {
+                "offset": 712,
+                "bytes": 208,
+                "alignment": 8
+              }
+            ]
+          },
+          {
+            "source_operator_count": 2,
+            "dimension_bytes": 32,
+            "demand_bytes": 208,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 32,
+                "alignment": 8
+              },
+              {
+                "offset": 712,
+                "bytes": 208,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 1080,
+        "allocations": 8,
+        "total_geometry_heap_requests": 15
+      },
+      "candidate": {
+        "visits": [
+          {
+            "source_operator_count": 3,
+            "dimension_bytes": 48,
+            "demand_bytes": 312,
+            "raw": [
+              {
+                "offset": 664,
+                "bytes": 48,
+                "alignment": 8
+              },
+              {
+                "offset": 704,
+                "bytes": 312,
+                "alignment": 8
+              }
+            ]
+          },
+          {
+            "source_operator_count": 2,
+            "dimension_bytes": 32,
+            "demand_bytes": 208,
+            "raw": [
+              {
+                "offset": 664,
+                "bytes": 32,
+                "alignment": 8
+              },
+              {
+                "offset": 704,
+                "bytes": 208,
+                "alignment": 8
+              }
+            ]
+          },
+          {
+            "source_operator_count": 2,
+            "dimension_bytes": 32,
+            "demand_bytes": 208,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 32,
+                "alignment": 8
+              },
+              {
+                "offset": 704,
+                "bytes": 208,
+                "alignment": 8
+              }
+            ]
+          },
+          {
+            "source_operator_count": 2,
+            "dimension_bytes": 32,
+            "demand_bytes": 208,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 32,
+                "alignment": 8
+              },
+              {
+                "offset": 704,
+                "bytes": 208,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 1080,
+        "allocations": 8,
+        "total_geometry_heap_requests": 15
+      }
+    },
+    "covariance": {
+      "working189": {
+        "visits": [
+          {
+            "source_operator_count": 3,
+            "dimension_bytes": 48,
+            "demand_bytes": 312,
+            "raw": [
+              {
+                "offset": 668,
+                "bytes": 48,
+                "alignment": 8
+              },
+              {
+                "offset": 712,
+                "bytes": 312,
+                "alignment": 8
+              }
+            ]
+          },
+          {
+            "source_operator_count": 2,
+            "dimension_bytes": 32,
+            "demand_bytes": 208,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 32,
+                "alignment": 8
+              },
+              {
+                "offset": 712,
+                "bytes": 208,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 600,
+        "allocations": 4,
+        "total_geometry_heap_requests": 8
+      },
+      "candidate": {
+        "visits": [
+          {
+            "source_operator_count": 3,
+            "dimension_bytes": 48,
+            "demand_bytes": 312,
+            "raw": [
+              {
+                "offset": 664,
+                "bytes": 48,
+                "alignment": 8
+              },
+              {
+                "offset": 704,
+                "bytes": 312,
+                "alignment": 8
+              }
+            ]
+          },
+          {
+            "source_operator_count": 2,
+            "dimension_bytes": 32,
+            "demand_bytes": 208,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 32,
+                "alignment": 8
+              },
+              {
+                "offset": 704,
+                "bytes": 208,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 600,
+        "allocations": 4,
+        "total_geometry_heap_requests": 8
+      }
+    },
+    "gemm": {
+      "working189": {
+        "visits": [
+          {
+            "source_operator_count": 4,
+            "dimension_bytes": 64,
+            "demand_bytes": 416,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 64,
+                "alignment": 8
+              },
+              {
+                "offset": 712,
+                "bytes": 416,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 480,
+        "allocations": 2,
+        "total_geometry_heap_requests": 3
+      },
+      "candidate": {
+        "visits": [
+          {
+            "source_operator_count": 4,
+            "dimension_bytes": 64,
+            "demand_bytes": 416,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 64,
+                "alignment": 8
+              },
+              {
+                "offset": 704,
+                "bytes": 416,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 480,
+        "allocations": 2,
+        "total_geometry_heap_requests": 3
+      }
+    },
+    "mvt": {
+      "working189": {
+        "visits": [
+          {
+            "source_operator_count": 2,
+            "dimension_bytes": 32,
+            "demand_bytes": 208,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 32,
+                "alignment": 8
+              },
+              {
+                "offset": 712,
+                "bytes": 208,
+                "alignment": 8
+              }
+            ]
+          },
+          {
+            "source_operator_count": 3,
+            "dimension_bytes": 48,
+            "demand_bytes": 312,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 48,
+                "alignment": 8
+              },
+              {
+                "offset": 712,
+                "bytes": 312,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 600,
+        "allocations": 4,
+        "total_geometry_heap_requests": 6
+      },
+      "candidate": {
+        "visits": [
+          {
+            "source_operator_count": 2,
+            "dimension_bytes": 32,
+            "demand_bytes": 208,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 32,
+                "alignment": 8
+              },
+              {
+                "offset": 704,
+                "bytes": 208,
+                "alignment": 8
+              }
+            ]
+          },
+          {
+            "source_operator_count": 3,
+            "dimension_bytes": 48,
+            "demand_bytes": 312,
+            "raw": [
+              {
+                "offset": 488,
+                "bytes": 48,
+                "alignment": 8
+              },
+              {
+                "offset": 704,
+                "bytes": 312,
+                "alignment": 8
+              }
+            ]
+          }
+        ],
+        "bytes": 600,
+        "allocations": 4,
+        "total_geometry_heap_requests": 6
+      }
+    }
+  },
+  "checked_processes": 16,
+  "scope": "Reached allocation layouts in each full matrix-geometry invocation, bracketed inside the second checked evaluation.",
+  "source": "First two Vec::with_capacity(recipe.nodes.len()) requests in derive_product_geometry; captured request sizes and alignment match the source's [usize; 2] and ResourceDemand layout on AArch64. External heap requests also include publication or shape-solving allocations.",
+  "raw_geometry_trace_sha256": "dfc82c3711b0d4b308907bfcb98f96882d1e46353338edcdb47231bf1a7e117d",
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-190-selected-leaf-matrix-factories/allocation-sites.tar.gz",
+    "sha256": "1d242603c8fc8c661b73a211367865d52926d28e2b689e56421fee2b696f7b82",
+    "bytes": 67816
+  }
+}

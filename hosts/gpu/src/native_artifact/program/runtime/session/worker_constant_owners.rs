@@ -3,7 +3,7 @@ use super::call_cache_tests::artifacts;
 use super::*;
 use crate::native_artifact::{JitProgramArtifact, NativeProgramLimitMode};
 
-fn source() -> String {
+pub(super) fn source() -> String {
     let table = (0..64)
         .map(|n| format!("{n}u64"))
         .collect::<Vec<_>>()
@@ -126,7 +126,7 @@ fn worker_constant_owners_images_rederive_imports_captures_and_all_sites() {
     }
 }
 
-fn arguments(
+pub(super) fn arguments(
     artifact: &mech_engine::ProgramArtifact,
     divisor: u64,
     memory: &ManagedMemoryBudget,

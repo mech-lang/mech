@@ -1,0 +1,157 @@
+{
+  "schema": "mech.polybench.automatic-c-control.v1",
+  "complete": true,
+  "case": "deriche",
+  "calls_timed": 0,
+  "compiler": "Apple clang version 15.0.0 (clang-1500.3.9.4)\nTarget: arm64-apple-darwin25.2.0\nThread model: posix\nInstalledDir: /Library/Developer/CommandLineTools/usr/bin",
+  "compile": [
+    "clang",
+    "-DDATA_TYPE_IS_DOUBLE",
+    "-O3",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-DMINI_DATASET",
+    "-DPOLYBENCH_TIME",
+    "-I",
+    "upstream/utilities",
+    "-I",
+    "upstream/medley/deriche",
+    "control.c",
+    "-lm",
+    "-o",
+    "strict-complete"
+  ],
+  "compiler_flags": [
+    "-DDATA_TYPE_IS_DOUBLE",
+    "-O3",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-DMINI_DATASET",
+    "-DPOLYBENCH_TIME"
+  ],
+  "published_sources": {
+    "utilities/polybench.c": "5de1de319495831bdb589a1ae8c2bfaf336f55c5549ab428c83d9d5905177f58",
+    "utilities/polybench.h": "a709a71b20ae86e46215c2645c604ea0296771bc3e8efbce63bcd9676f58b521",
+    "medley/deriche/deriche.c": "def21924fc242239ba893011216d15312be573d6f62ec0872d592aaa5fac8575",
+    "medley/deriche/deriche.h": "8570ecf0f1db2dd23ee174861be7797cf636e1d6b87ca1604e34ab15536b3c91"
+  },
+  "strict_kernel_sha256": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a",
+  "control_sha256": "4d8860f97b2e13948ac49570c280ed939f0a633e224c9d19877365c355d96561",
+  "source_sha256": "3a85f5def1b7fc8cb3dc7d5e66342442b481ea6ed661d8386de98f532295deee",
+  "common_header_sha256": "62e31fd77a7832781229c6a4d23ddc4fd7af3fabb79cc4512ad48bf4aa08d5fc",
+  "expected_header_sha256": "47772c46414f355244bcd06d8d24e23499475f5431e5cf38f1c3a7d7c2676393",
+  "checks_sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938",
+  "raw_check_sha256": "4a3f02ec190ae6d66946a8fa3a21ec8760df2f11ab54a84d595b32474bcd6c55",
+  "calls": {
+    "warm": {
+      "status": 0,
+      "origin": 0,
+      "shapes": [
+        [
+          64,
+          64
+        ]
+      ],
+      "cells": 4096,
+      "max_absolute_error": 0.0,
+      "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+    },
+    "actual": {
+      "status": 0,
+      "origin": 0,
+      "shapes": [
+        [
+          64,
+          64
+        ]
+      ],
+      "cells": 4096,
+      "max_absolute_error": 0.0,
+      "liveout_sha256": "a350a8b506c412e1fd84e6fafb10f4ae1d1bdd0b2cc214404501462523e69af5"
+    }
+  },
+  "visible_output": "imgOut (owned return)",
+  "upstream_scratch": [
+    "y1",
+    "y2"
+  ],
+  "upstream_mutated_inputs": [],
+  "whole_timer": [
+    "allocate imgOut, y1 and y2, run published kernel_deriche including coefficients, all four recursive filters and both image combines",
+    "free y2, y1 and imgOut"
+  ],
+  "excluded": [
+    "only the 64 by 64 imgIn and alpha; none of the three output or scratch images are initialized by the published initializer",
+    "warm-up and cache preparation",
+    "inspect the measured live output after computation and before timing final cleanup"
+  ],
+  "strict_kernel_timer": {
+    "binary_sha256": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a",
+    "retained_binary_sha256": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a",
+    "retained_build_sha256": "a4399d01bcd8dfc444837a0d17cc2ece6ed5ce242aa5f5d33a75532de347d0ad",
+    "compile": [
+      "clang",
+      "-DDATA_TYPE_IS_DOUBLE",
+      "-O3",
+      "-ffp-contract=off",
+      "-fno-fast-math",
+      "-DMINI_DATASET",
+      "-DPOLYBENCH_TIME",
+      "-I",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+      "-I",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/medley/deriche",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/build/v4.2.1-mini/deriche.c",
+      "-lm",
+      "-o",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/build/v4.2.1-mini/deriche"
+    ],
+    "generated_source_sha256": "c78f48e74d260b98c0641b341406226d57b20639e8663b4a97c4f1e84380b2b6",
+    "generator_sha256": "030fc36d8878c6f2c46f7d49e0142a524ba78eb1ac4964db35d32e7aa4c41b24",
+    "inside": "unmodified published kernel writes and arithmetic",
+    "outside": "all published buffers, initialization, snapshot restoration, matched warm-up/cache and output inspection",
+    "command": [
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/build/v4.2.1-mini/deriche",
+      "1"
+    ]
+  },
+  "matrix_shapes": {
+    "imgIn": [
+      64,
+      64
+    ],
+    "imgOut": [
+      64,
+      64
+    ],
+    "y1": [
+      64,
+      64
+    ],
+    "y2": [
+      64,
+      64
+    ]
+  },
+  "visible_shape": [
+    64,
+    64
+  ],
+  "whole_timer_segments": [
+    "allocate imgOut/y1/y2; kernel_deriche",
+    "free y2/y1/imgOut"
+  ],
+  "scalar_inputs": {
+    "alpha": 0.25
+  },
+  "changed_oracle": {
+    "method": "strict published kernel on a signed asymmetric image",
+    "raw_sha256": "9846a6164f4f29cf0e29e954f5a28563abd11caaf93b4cfb75254322949875e5",
+    "rows": 4096
+  },
+  "feedback_oracle": {
+    "method": "strict second filter of the published result",
+    "raw_sha256": "e48e1ff14c280bd5a84d0c5d49dff5f941c3aa13eb70d3ff478e99bc768f33d1",
+    "rows": 4096
+  }
+}

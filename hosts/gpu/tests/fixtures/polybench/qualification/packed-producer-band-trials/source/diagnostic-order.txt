@@ -1,0 +1,4 @@
+_compact_layout_diagnostic_anchor
+_mech_compact_closed_v2
+_mech_compact_closed_dynamic
+_mech_compact_f64_products

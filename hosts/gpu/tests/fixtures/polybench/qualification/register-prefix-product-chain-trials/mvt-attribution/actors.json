@@ -1,0 +1,35 @@
+{
+  "binaries": {
+    "normal": "3ea076c7daefce8fe746240d906f878c727cf33d0d8324990beb41d1dcede014",
+    "c": "5ad0edd5ff30242c8b6a35fc80b1fa8fc6eb8628cbe4de439eef9573d535a4dd",
+    "uncounted": "6340930186e10b1ada19cf2d78a6e478ad8ee45474fcbfe49ee1208f3f3af3b2",
+    "marked": "ab9393498bb8f4bff0d4dbcadcba0d0fc3e7cb79cafa6357f6df7108a11a5226"
+  },
+  "sites": {
+    "entry": [
+      4,
+      2847898621
+    ],
+    "allocation": [
+      1108,
+      2853635042
+    ],
+    "numeric": [
+      8492,
+      4165370850
+    ],
+    "publication": [
+      11124,
+      4177526851
+    ],
+    "restore": [
+      11188,
+      2433156095
+    ]
+  },
+  "published_plan_sha256": "6caca5ea35d5846a0c700314a4b8d81ceb0717a374969e9a99697de59c004aa6",
+  "selected_source": "71df3d455b47bda6b256db827bc36a98bd0677aa",
+  "object_sha256": "0f41c4ca4984cf4b2f61a91b4315449d46738ba7704afa014d9b18034807f2bc",
+  "probe_object_sha256": "0f41c4ca4984cf4b2f61a91b4315449d46738ba7704afa014d9b18034807f2bc",
+  "trial_purpose": "within-call diagnostic attribution"
+}

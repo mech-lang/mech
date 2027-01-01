@@ -350,13 +350,41 @@ fn build_copied_project(original: &Path, temporary: &Path, workspace: &Path) -> 
     let copied_root = temporary.join("copied");
     let target_dir = workspace.join("target/mech-native/registry-tests");
     copy_tree(original, &copied_root);
-    append_test_only_workspace_patch(&copied_root.join("Cargo.toml"), workspace);
+    let manifest = copied_root.join("Cargo.toml");
+    append_test_only_workspace_patch(&manifest, workspace);
+    // Only the patched fixture consumes the workspace's offline cache. Start
+    // from the resolution used to populate it. A fresh solve can reject the
+    // only cached version of a transitive dependency after a registry yank.
+    // Reconcile the new root and the path patches before the locked build.
+    let lock = copied_root.join("Cargo.lock");
+    if !lock.exists() {
+        fs::copy(workspace.join("Cargo.lock"), lock).unwrap();
+    }
+    let metadata = Command::new("cargo")
+        .args([
+            "+nightly-2026-03-03",
+            "metadata",
+            "--offline",
+            "--format-version",
+            "1",
+        ])
+        .arg("--manifest-path")
+        .arg(&manifest)
+        .stdout(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(
+        metadata.status.success(),
+        "test-patched registry resolution failed: {}",
+        String::from_utf8_lossy(&metadata.stderr),
+    );
     let output = Command::new("cargo")
         .arg("+nightly-2026-03-03")
         .arg("build")
+        .arg("--locked")
         .arg("--offline")
         .arg("--manifest-path")
-        .arg(copied_root.join("Cargo.toml"))
+        .arg(manifest)
         .arg("--target-dir")
         .arg(&target_dir)
         .output()

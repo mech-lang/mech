@@ -1,0 +1,116 @@
+[
+  {
+    "name": "baseline",
+    "form": "original",
+    "Object_sha256": "d537f40f90eee3878bda806bfb43c46dd0c6b057452717709a165e1d706be0db",
+    "counts": {
+      "scalar FP frame": 8,
+      "dup.2d": 61,
+      "fdiv.2d": 300,
+      "SIMD frame store": 270,
+      "SIMD frame load": 255,
+      "lane FMUL": 8400,
+      "fadd.2d": 4200,
+      "fsub.2d": 4200
+    },
+    "code_bytes": 3168,
+    "stack_bytes": 720,
+    "assembly_sha256": "f1e993f4e3c25a59215cd65d2d5bb35e940f8566e1634561ff135d63d7353375",
+    "counter_sha256": "f701444864589a1dd577d2a264088726d87b378fbd07576dcbb8c51ec1124fb0"
+  },
+  {
+    "name": "baseline",
+    "form": "decoded",
+    "Object_sha256": "d537f40f90eee3878bda806bfb43c46dd0c6b057452717709a165e1d706be0db",
+    "counts": {
+      "scalar FP frame": 8,
+      "dup.2d": 61,
+      "fdiv.2d": 300,
+      "SIMD frame store": 270,
+      "SIMD frame load": 255,
+      "lane FMUL": 8400,
+      "fadd.2d": 4200,
+      "fsub.2d": 4200
+    },
+    "code_bytes": 3168,
+    "stack_bytes": 720,
+    "assembly_sha256": "7354d51498ea4f46cba35f35d9f303bc1eaa67520cd5a41049c3afa81bc27008",
+    "counter_sha256": "2092d1e4683c8da8f551fb018f94d7908f054dbbcb2a2c2d82296ad850a1dcd4"
+  },
+  {
+    "name": "wide",
+    "form": "original",
+    "Object_sha256": "131bce464c2dea435cad46a2fb7b2af8f9b49fa3a29aef5985acdbfdde3387b1",
+    "counts": {
+      "scalar FP frame": 8,
+      "dup.2d": 61,
+      "fdiv.2d": 300,
+      "SIMD frame store": 1707,
+      "SIMD frame load": 5621,
+      "lane FMUL": 8400,
+      "fadd.2d": 4200,
+      "fsub.2d": 4200
+    },
+    "code_bytes": 5304,
+    "stack_bytes": 1056,
+    "assembly_sha256": "2233f9c52f96d99ceef14b14e5f77279335bd331db0a7aadd6a1eb1c01aaade0",
+    "counter_sha256": "b08da1a24a1620c8e04d0abb86414e14cb4094cc55b56be290107d5ffceb9379"
+  },
+  {
+    "name": "wide",
+    "form": "decoded",
+    "Object_sha256": "131bce464c2dea435cad46a2fb7b2af8f9b49fa3a29aef5985acdbfdde3387b1",
+    "counts": {
+      "scalar FP frame": 8,
+      "dup.2d": 61,
+      "fdiv.2d": 300,
+      "SIMD frame store": 1707,
+      "SIMD frame load": 5621,
+      "lane FMUL": 8400,
+      "fadd.2d": 4200,
+      "fsub.2d": 4200
+    },
+    "code_bytes": 5304,
+    "stack_bytes": 1056,
+    "assembly_sha256": "8cb2826b9a9769017b2430741d93a12c2213e3399962a8963db3d7611920faa0",
+    "counter_sha256": "8806dffefe35ab87750d845ef259711608d0d982a9fce2dd22f4f18218f19802"
+  },
+  {
+    "name": "scheduled",
+    "form": "original",
+    "Object_sha256": "3678c3e3cfaf9f1b8ef46f19296d62cffac5c172bb14aa4c8dcc81f2c21e60d9",
+    "counts": {
+      "scalar FP frame": 8,
+      "dup.2d": 61,
+      "fdiv.2d": 300,
+      "SIMD frame store": 270,
+      "SIMD frame load": 285,
+      "lane FMUL": 8400,
+      "fadd.2d": 4200,
+      "fsub.2d": 4200
+    },
+    "code_bytes": 4844,
+    "stack_bytes": 720,
+    "assembly_sha256": "7a6ea5aa0ae384392c99881bf7a61d69aaedec9ef0be978371cb9694f6e02316",
+    "counter_sha256": "449df34365890d1565eb843d37b682cfd2d031af737b20f0de167927ae2693a1"
+  },
+  {
+    "name": "scheduled",
+    "form": "decoded",
+    "Object_sha256": "3678c3e3cfaf9f1b8ef46f19296d62cffac5c172bb14aa4c8dcc81f2c21e60d9",
+    "counts": {
+      "scalar FP frame": 8,
+      "dup.2d": 61,
+      "fdiv.2d": 300,
+      "SIMD frame store": 270,
+      "SIMD frame load": 285,
+      "lane FMUL": 8400,
+      "fadd.2d": 4200,
+      "fsub.2d": 4200
+    },
+    "code_bytes": 4844,
+    "stack_bytes": 720,
+    "assembly_sha256": "25cce649da92fdaa6d42c518a5f6d25d377b4d310840fa2d6509161e5a3e2f0c",
+    "counter_sha256": "5c21a8e9abc55e03877892270eb2e80183e0695014321958d476d07e68513954"
+  }
+]

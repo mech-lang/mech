@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "full-width-product-row-pairs-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-row-pairs/physical-work.json",
+      "sha256": "68b8ba266595324595bf49a05f624d0d55268a9db7b82ef488be430631ada945"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-row-pairs/focused-scope.json",
+      "sha256": "00721f4357133863b52601e19b74b8b000f64cfa3b128c4c74b4cb25abb8021c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-row-pairs/intent.md",
+      "sha256": "06d76a04163fac419c102886f32bd53fdab5da457e4fbba5618c3148d9fa1f8b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-row-pairs/edge-B/qualification.json",
+      "sha256": "7046d7d55908f9f9e17ede5d082f3706ea54725b99fd8de431ede1f68c727881"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/full-width-product-row-pairs/measured.patch",
+      "sha256": "e5f7b8bf0a1f616d10540662839bc26ff8acb6b69c91dc8fd041606fb80a7b72"
+    }
+  ],
+  "hypothesis": "Use two complete output rows of column-pair accumulators for each product in an admitted two-product chain with ordered epilogues. Consecutive output columns share the same two left broadcasts, and each RHS vector feeds both rows. Keep the private intermediate in row-major order to eliminate the left-band packing and result transposes. Preserve every dot term, separately rounded operation, and source admission. Compare against strict C at both call boundaries after exact dynamic and failure checks.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1,0 +1,1 @@
+Use one compiler-owned backing for an admitted group of three initialized result banks. Each view retains an independent reference. The new registry mode is only linked for Objects using it. Verify the allocation and final release counts and compare both timing boundaries against the exact selected compiler workers.

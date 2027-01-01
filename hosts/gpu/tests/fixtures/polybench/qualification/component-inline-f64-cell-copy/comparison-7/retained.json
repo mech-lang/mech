@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Deriche also emits the new helper, retains its allocation counts, and remains below C in the pooled matched comparisons. Complete call 0.979\u00d7 to 0.978\u00d7 C (+0.11%, 95% interval -0.95% to +1.49%). Compiled entry 0.981\u00d7 to 0.976\u00d7 C (+0.57%, 95% interval -0.51% to +1.43%).",
+  "scope": [
+    "deriche"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-product-result/compiler",
+      "sha256": "13eaf41b69565492160af1c21ded45c120ebddac9c2b96b5f4421afadd5389b0"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/compiler",
+      "sha256": "e94a025ffd1285ac4796c03da106a47eefd6b5d86d0cb40b665dd1da3d78ca9c"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-deriche-confirm-three/intent.json",
+    "sha256": "0985ff37ab132a82fd9f2eb832f68b9ff0a306b4477a555a887865465b4a6e58"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-deriche-confirm-three/plan.json",
+    "sha256": "8b4e27cc678ca24e31adfb0110866a586b8eb20e69c275eb818c395da98fbfce"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-deriche-confirm-three/screen-whole/result.json",
+        "sha256": "13d66f0ba5043623fd4d55208364fa004ab8fec930f773702dab79e0ef878955"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-deriche-confirm-three/screen-whole/observations.jsonl",
+        "sha256": "f780af1d56ab649df86037186b69efd62b8f7d221089640a4aefb4023d9be06e"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-deriche-confirm-three/screen-entry/result.json",
+        "sha256": "80d23941b222704c9e058a5fd8c12576452e979c8b1d5002399939726a653d44"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-deriche-confirm-three/screen-entry/observations.jsonl",
+        "sha256": "be74cedd56ed3aed66ff5e4fdcde478d062c8c0b7216ae76749f1ce6299f9790"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-deriche-confirm-three/confirm-whole/result.json",
+        "sha256": "aa1bc723bc0ed21e50f7c3dae49d04357c5cf19194fe6fdbbbea382aa2c59695"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-deriche-confirm-three/confirm-whole/observations.jsonl",
+        "sha256": "9c1e52d577cc1451f9d11eb4a1f22e4c16ee3ca3219ffa126af7196e403f8d08"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-deriche-confirm-three/confirm-entry/result.json",
+        "sha256": "e350d725c4b87608a9288afa5aaf01533d622a58a97828cf6ffa82e683e78e9e"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/studies/inline-f64-cell-copy-deriche-confirm-three/confirm-entry/observations.jsonl",
+        "sha256": "39c2cf0ae608a3b98440608c74b70d8e6bb37d4c06984595309a787224ec968d"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/full-audit.json",
+      "sha256": "77f7d9616335fbdfeea0a73039f91b106e539638284d560458a6d6af1f48fd5d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/allocation-deriche-baseline.json",
+      "sha256": "482624a6b75777482a242e09c2c9228d0ac6956a527614f231de1c7f2ca22102"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/allocation-deriche-candidate.json",
+      "sha256": "165d269a41710235fd044da8610ac925bbee355e04e57ba5f0315358efc90f7b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/inline-f64-cell-copy-deriche-four-confirmations.json",
+      "sha256": "6a6fb0182540ba930f490a168b56eb420b512e11ee806f615cc1309f1dc8d672"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

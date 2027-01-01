@@ -1,0 +1,16 @@
+{
+  "script": {
+    "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/study.py",
+    "sha256": "1ecce1275f5ead2d5f33ac44573481a107119f38f5b5d83f4ef5d15e50661dab"
+  },
+  "plans": {
+    "ordinary": {
+      "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/ordinary/plan.json",
+      "sha256": "a50a389952cc9ccb7155ccc1c0f4727af6928c2e197be187221aa37f2b5beeef"
+    },
+    "same-layout": {
+      "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/same-layout/plan.json",
+      "sha256": "ccc78b9bde853c7bbc2e67ab5ef08b168bd7793c558b1ecad39d2f4440cb62ba"
+    }
+  }
+}

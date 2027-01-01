@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "The AArch64 column-base and scalar-lane lowering improves Gram\u2013Schmidt complete calls from 1.298\u00d7 to 1.232\u00d7 strict C (+5.42%) and compiled entry from 1.190\u00d7 to 1.114\u00d7 (+6.85%). Four fresh matched confirmations use the same compiler and strict-C actors.",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/forwarded-reflected-prefix/selected/compiler",
+      "sha256": "cecf25fad5708f5e3e4e8b3a1e211d10d1b37cce41237ea056c14a36921c1ab4"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/compiler",
+      "sha256": "fed2a408824a875f79391e329d5b3f7b3728b45e1e822a12021bfd2bb33fa63a"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/studies/admitted-projection-operand-lowering/intent.json",
+    "sha256": "99dad70c2a25e1d24579ebbdcd43762d79378bcddf37777c4eb27960f099bb0c"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/studies/admitted-projection-operand-lowering/plan.json",
+    "sha256": "2b26b8b0dccbb4771e61f8140402e6e9bfbe6d20457a7aed42ca3ad17211568d"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/studies/admitted-projection-operand-lowering/screen-whole/result.json",
+        "sha256": "a8bbc753f7d8c6feb7ff57d373d64ebcccb51b3940450eac4fc5b4be2ac0ac22"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/studies/admitted-projection-operand-lowering/screen-whole/observations.jsonl",
+        "sha256": "c35af2077ed7a26b7c11e5244b8123d2132523c1d750b8ffb191995beb7e7d45"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/studies/admitted-projection-operand-lowering/screen-entry/result.json",
+        "sha256": "5bc43b57ae0d58dd1e3fb17cf590e31c6198b535b1755262585cbdbcf2374fd5"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/studies/admitted-projection-operand-lowering/screen-entry/observations.jsonl",
+        "sha256": "ea1cb3fa127465faf81bb505b489ae93bf08069fc780373ac961c19392c36b8c"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/studies/admitted-projection-operand-lowering/confirm-whole/result.json",
+        "sha256": "319d0074aeefe753b7986f7e375668e55d0e71267eb14be48905bb4f385e6771"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/studies/admitted-projection-operand-lowering/confirm-whole/observations.jsonl",
+        "sha256": "9141602f76c14f18e420dfcead4d97bcc7d8727f3fd67fa1a589142fcba03ca4"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/studies/admitted-projection-operand-lowering/confirm-entry/result.json",
+        "sha256": "eeaf0c5aa071ae4a174c47c5cd8c780b634105810c226efa16ac7ac5bf1926e9"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/studies/admitted-projection-operand-lowering/confirm-entry/observations.jsonl",
+        "sha256": "fa96cfcbeae0a27deb09c3f4e060a09522c9d778f7522d40dab3a3ed7d1edb81"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/full-actor-identity.json",
+      "sha256": "b9e55cef69e1533ba8ee56183dcfc1d673dd9554bbe1ab07870b1e41b5e7c319"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/measured.patch",
+      "sha256": "2b3bdcd29ccfcdd840325bb6526d39dd1f2dea2077f44c3af2bed89e3ab2bb52"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/physical-work.json",
+      "sha256": "3015a8c096e13994f7d97059f1ee6d633269fd845e6d92005d55fff2e985db90"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/replay/receipt.json",
+      "sha256": "97feb33d9bd9a91c3399ccfa43d566eb7e9d4b5f2636aced3b63f7c6322197d1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/scalar-lane.log",
+      "sha256": "b096358446826f2e58cb6476b790c99da6eb22dbc8a1411eec3709806e34ce79"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/admitted-projection-operand-lowering/admitted-projection-operand-lowering-four-confirmations.json",
+      "sha256": "2030c09e19afa134ad2aabf01e6d00cc2df42565ad3164ad1661f183495af6ad"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

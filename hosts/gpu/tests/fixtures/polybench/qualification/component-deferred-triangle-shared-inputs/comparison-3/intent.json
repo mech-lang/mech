@@ -1,0 +1,46 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "deferred-triangle-and-shared-inputs-confirm-three",
+  "optimization_cases": [
+    "gramschmidt",
+    "mvt",
+    "bicg"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/intent.md",
+      "sha256": "b70409ce84f4ca5c879ff720a073e8a83d7b66a6fde6673291ba98e10fe3ff64"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/measured.patch",
+      "sha256": "e2c94b8801854e4e512b766a3c3ea1a314c26db0eb9ceb86d1b3ffd2fc835bfe"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/focused-scope.json",
+      "sha256": "5dae68142f3168f5d845104eed3c6f646938154e5ed73f965551b4e3009708b1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/physical-work.json",
+      "sha256": "4855f07fa31abe2b27af601c5719e8898f99b2d1b53e63405d413937f9f89c00"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/gram-replay/receipt.json",
+      "sha256": "897a1d1e6b2e8ff74c430b59986a14fa16dd62bb6f054387ceb95bc3991b2e27"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/shared-physical-work.json",
+      "sha256": "8a5b6403fadbf69a0f0c21d047c6b5c1c7a5f62f3913c39eb62c2c1361b300bb"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/build.log",
+      "sha256": "de424353acb99535ca4b6c2ac1e7ad4f249e13fb4b9e264489c7ab2f321ebec0"
+    }
+  ],
+  "hypothesis": "# Delay inherited triangular writes and overlap shared-input cache fills\n\nThe private projection traversal fully computes the upper triangle, and no numeric step reads the inherited lower triangle. A complete traversal can move the lower copy after the numerical phase, when shared destination cache lines have already been written. A partial traversal still seeds the complete bank. A failed complete traversal can discard its private banks before copying the inherited cells. Both successful forms perform the same ordered arithmetic and publish the same bits.\n\nIndependently, issue read hints for the first matrix and two factor cache lines of the proved paired matrix-vector operation before the shared result reservation. This gives the machine time to bring those needed input lines into cache before the numerical path reads them. Shape and output ownership stay the same.\n\nCompare the unchanged source programs with the published compiler and fresh strict C. Confirm the code and output for each program separately before choosing either change.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

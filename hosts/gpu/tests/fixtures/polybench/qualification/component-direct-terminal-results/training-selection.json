@@ -1,0 +1,22 @@
+{
+  "directory": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results",
+  "arm": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/full-candidate/arm/arm.json",
+  "programs": [
+    "gramschmidt"
+  ],
+  "qualification_scope": [
+    "gramschmidt"
+  ],
+  "components": {
+    "gramschmidt": [
+      "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/studies/projection-direct-terminal-results",
+      "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/studies/projection-direct-terminal-results-recheck",
+      "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/studies/projection-direct-terminal-results-confirm-three",
+      "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/studies/projection-direct-terminal-results-confirm-four"
+    ]
+  },
+  "description": "direct publication of proved terminal shadow results",
+  "work": "The checked terminal writes the three fresh matrix descriptors to the final ABI result. The successful return path goes from 61 to 4 stack loads and from 32 to zero temporary stack stores. It publishes exactly one reference per result. All numerical machine bytes match. Retain direct publication after the optimization-only comparisons. Gram\u2013Schmidt complete calls moved from 1.123\u00d7 to 1.074\u00d7 C (+4.52%, 95% interval +2.09% to +6.65%).",
+  "decision": "Retain direct publication after the optimization-only comparisons. Gram\u2013Schmidt complete calls moved from 1.123\u00d7 to 1.074\u00d7 C (+4.52%, 95% interval +2.09% to +6.65%).",
+  "source": "c3a74c9d224cacb60ed9a7c8fe491d48977b5145"
+}

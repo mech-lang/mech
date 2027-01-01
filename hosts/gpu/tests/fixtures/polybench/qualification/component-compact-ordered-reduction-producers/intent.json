@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "compact-ordered-reduction-producers",
+  "optimization_cases": [
+    "correlation"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-ordered-reduction-producers/intent.md",
+      "sha256": "13a73243deb89ba9df908078902a20fe6ca00caef3fdd7f30158d11fe4c906ca"
+    }
+  ],
+  "hypothesis": "Reuse the resident source closure and ordered sum loop in the compact entry. Count eliminated intermediate banks.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

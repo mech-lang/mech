@@ -1,0 +1,2899 @@
+{
+  "schema": "mech.polybench.qualified-source-before-physical-trace.v1",
+  "compiler_fingerprint": "8557a75d106d6290f12904fe3f0ebb3a75a52c7859301ea86dd9aa1e8c0a64cf",
+  "qualification": {
+    "scope": "Compiler-proved phase owner/scratch reuse with newly inactive-domain synchronization; full source obligations,wire bytes and current owner checks retained. All30 original/decoded/restored C,scalar/compression/errors/resources and four features. No timing.",
+    "compiler_fingerprint": "8557a75d106d6290f12904fe3f0ebb3a75a52c7859301ea86dd9aa1e8c0a64cf",
+    "checks": [
+      {
+        "name": "shared-constructor-regressions.log",
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "-p",
+          "mech-core",
+          "--no-default-features",
+          "--features",
+          "baselib,compiler,serde",
+          "--lib",
+          "--",
+          "composite_constructor",
+          "prepared_composite",
+          "closed_constructor",
+          "frame_recipe",
+          "--test-threads=1"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 0.305609333794564,
+        "passed_tests": [
+          11
+        ]
+      },
+      {
+        "name": "semantic-catalog-solver.log",
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "-p",
+          "mech-core",
+          "--no-default-features",
+          "--features",
+          "functions",
+          "--test",
+          "type_system_catalog",
+          "--test",
+          "type_system_solver",
+          "--",
+          "--test-threads=1"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 0.64944270811975,
+        "passed_tests": [
+          27,
+          34
+        ]
+      },
+      {
+        "name": "source-broadcast-regressions.log",
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "-p",
+          "mech-engine",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "mech-gpu/canonical-native-program",
+          "--test",
+          "canonical_source_semantics",
+          "--test",
+          "canonical_source_review",
+          "--",
+          "broadcast",
+          "arithmetic",
+          "matrix",
+          "--test-threads=1"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 0.516294667031616,
+        "passed_tests": [
+          6,
+          9
+        ]
+      },
+      {
+        "name": "type-image-regressions.log",
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "-p",
+          "mech-engine",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "mech-gpu/canonical-native-program",
+          "--lib",
+          "--",
+          "program_image_read",
+          "guarded_histogram_query_schema_certificate_declines_hidden_distinct_constraints",
+          "tail_proof_keeps_nominal_enum_identity_and_validates_tag_and_projection_paths",
+          "closed_constructor",
+          "frame_recipe",
+          "--test-threads=1"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 0.5292736659757793,
+        "passed_tests": [
+          31,
+          0
+        ]
+      },
+      {
+        "name": "memory-runtime-regressions.log",
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "-p",
+          "mech-core",
+          "--no-default-features",
+          "--features",
+          "baselib,compiler,serde",
+          "--lib",
+          "--",
+          "memory_runtime",
+          "--test-threads=1"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 0.13516820827499032,
+        "passed_tests": [
+          19
+        ]
+      },
+      {
+        "name": "native-memory-regressions.log",
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--lib",
+          "--",
+          "values::",
+          "memory::",
+          "session::",
+          "--test-threads=1"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 8.746163624804467,
+        "passed_tests": [
+          112
+        ]
+      },
+      {
+        "name": "scalar-regressions.log",
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--test",
+          "canonical_artifact_native",
+          "--test",
+          "canonical_artifact_i64",
+          "--test",
+          "canonical_artifact_f64",
+          "--test",
+          "canonical_artifact_cast",
+          "--test",
+          "canonical_artifact_bits",
+          "--",
+          "--test-threads=1"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 28.722877791617066,
+        "passed_tests": [
+          3,
+          4,
+          5,
+          4,
+          9
+        ]
+      },
+      {
+        "name": "numeric-regressions.log",
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--lib",
+          "--",
+          "ssa_words",
+          "numeric",
+          "rectangular_map",
+          "phase",
+          "row_block",
+          "huffman",
+          "private_publication",
+          "--test-threads=1"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 126.20467583276331,
+        "passed_tests": [
+          506
+        ]
+      },
+      {
+        "name": "matrix-polybench.log",
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--test",
+          "canonical_artifact_matrix",
+          "--test",
+          "canonical_artifact_polybench",
+          "--",
+          "--test-threads=1"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 19.25310462480411,
+        "passed_tests": [
+          24,
+          30
+        ]
+      },
+      {
+        "name": "program-regressions.log",
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--test",
+          "canonical_artifact_program",
+          "--",
+          "buffer_frame_qualification",
+          "nested_frame_qualification",
+          "numeric_tail_qualification",
+          "numeric_write_qualification",
+          "scalar_state_qualification",
+          "scalar_record_qualification",
+          "word_read_qualification",
+          "scalar_path_qualification",
+          "huffman_qualification",
+          "sequence_writer_qualification",
+          "collection_qualification",
+          "packed_update_qualification",
+          "range_cursor_qualification",
+          "range_qualification",
+          "--test-threads=1"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 71.65855754073709,
+        "passed_tests": [
+          118
+        ]
+      },
+      {
+        "name": "protocol.log",
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--lib",
+          "--",
+          "collection_helpers_have_distinct_roundtrip_codes_and_reserve_output_space",
+          "native_runtime_consolidation_preserves_the_charged_layout_envelope",
+          "--test-threads=1"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 0.1839819997549057,
+        "passed_tests": [
+          2
+        ]
+      },
+      {
+        "name": "abi-layout.log",
+        "command": [
+          "cargo",
+          "test",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--lib",
+          "--",
+          "worker_abi_keeps_the_frozen_scalar_prefix_and_disjoint_helper_lanes",
+          "ordered_product_frame_preserves_product_and_scalar_prefixes",
+          "--test-threads=1"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 0.17711991630494595,
+        "passed_tests": [
+          2
+        ]
+      },
+      {
+        "name": "scalar-runtime-feature.log",
+        "command": [
+          "cargo",
+          "check",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-runtime",
+          "--lib"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 0.1544596659950912,
+        "passed_tests": []
+      },
+      {
+        "name": "scalar-codegen-feature.log",
+        "command": [
+          "cargo",
+          "check",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native",
+          "--lib"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 1.6506542502902448,
+        "passed_tests": []
+      },
+      {
+        "name": "runtime-feature.log",
+        "command": [
+          "cargo",
+          "check",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program-runtime",
+          "--lib"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 4.365965667180717,
+        "passed_tests": []
+      },
+      {
+        "name": "production-feature.log",
+        "command": [
+          "cargo",
+          "check",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--lib"
+        ],
+        "exit_code": 0,
+        "wall_seconds": 8.836338957771659,
+        "passed_tests": []
+      }
+    ],
+    "complete": true,
+    "tests": 956,
+    "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+    "driver": "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-complete-driver",
+    "driver_build_complete": true,
+    "versions": {
+      "ir": 466,
+      "work": 157,
+      "abi": 48
+    },
+    "source_parent": "85a4b0d14b00bfdc4e68a6faca10af6d96690570",
+    "source_uncommitted": true,
+    "dataset": "MINI",
+    "numeric_profile": "F64",
+    "new_performance_samples": 0,
+    "source_sha256": {
+      "hosts/gpu/src/native_artifact/codegen/options.rs": "ce07db069259f8c6d94a5840f95264b6863e042e0874d52afd0456969f5bfce0",
+      "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "75725f673684d48a00258e89d7f50cde5e11138e18a8dda23414b73f61458fad",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_boundary.rs": "d6d12af88746a3f7ec34b71b4083a563054850c6e633eea9a36a3e31e1b086d0",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_child_fuel.rs": "44427176688154ed39c4f72dec4c7b9a33b25095b9654cfdfa9544e71cde44ab",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_map_frontiers.rs": "44416c7a98633306a43c1b047aea5b6f72098aa316c6266346b40fd3c7d4d274",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_map_frontiers_tests.rs": "3c01fcb6669c34c744df2d7ac6606dd64e3bba130f81e97c8ac4f82c910de51f",
+      "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "1e46a848f89787ec6c36cf4a4748955f51fba205574930fb992542dde952830a",
+      "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "b7fe6fe7b9cad76f947c73922f85e9a9a3c07101a8fc402f9c84c8ce12f28450",
+      "hosts/gpu/src/native_artifact/program/image/identity.rs": "cf9bd6e54786c5b3e32a7fd6cf46f3dbc771bb5cc770ddb743b185378581e598",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/map_frontiers.rs": "cb84ce082fe8a8d7d2511240faf55707968a47a72280735519f8e93651ec6383",
+      "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "3a8605f98db8003f36d6d7f12253265ea75154746f22fdaf9899d888062bd4c6"
+    },
+    "focused_checks": {
+      "command": [
+        "cargo",
+        "test",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program",
+        "--lib",
+        "--",
+        "map_frontiers",
+        "numeric_masked_maps",
+        "numeric_compound",
+        "numeric_phase_owned_maps",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "compiler_fingerprint": "8557a75d106d6290f12904fe3f0ebb3a75a52c7859301ea86dd9aa1e8c0a64cf",
+      "source_unchanged": true,
+      "wall_seconds_build_and_tests_only": 337.23217550013214,
+      "passed_tests": [
+        26
+      ],
+      "source_hashes": {
+        "hosts/gpu/src/native_artifact/codegen/options.rs": "ce07db069259f8c6d94a5840f95264b6863e042e0874d52afd0456969f5bfce0",
+        "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "75725f673684d48a00258e89d7f50cde5e11138e18a8dda23414b73f61458fad",
+        "hosts/gpu/src/native_artifact/program/codegen/numeric_boundary.rs": "d6d12af88746a3f7ec34b71b4083a563054850c6e633eea9a36a3e31e1b086d0",
+        "hosts/gpu/src/native_artifact/program/codegen/numeric_child_fuel.rs": "44427176688154ed39c4f72dec4c7b9a33b25095b9654cfdfa9544e71cde44ab",
+        "hosts/gpu/src/native_artifact/program/codegen/numeric_map_frontiers.rs": "44416c7a98633306a43c1b047aea5b6f72098aa316c6266346b40fd3c7d4d274",
+        "hosts/gpu/src/native_artifact/program/codegen/numeric_map_frontiers_tests.rs": "3c01fcb6669c34c744df2d7ac6606dd64e3bba130f81e97c8ac4f82c910de51f",
+        "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "1e46a848f89787ec6c36cf4a4748955f51fba205574930fb992542dde952830a",
+        "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "b7fe6fe7b9cad76f947c73922f85e9a9a3c07101a8fc402f9c84c8ce12f28450",
+        "hosts/gpu/src/native_artifact/program/image/identity.rs": "cf9bd6e54786c5b3e32a7fd6cf46f3dbc771bb5cc770ddb743b185378581e598",
+        "hosts/gpu/src/native_artifact/program/runtime/composition_tests/map_frontiers.rs": "cb84ce082fe8a8d7d2511240faf55707968a47a72280735519f8e93651ec6383",
+        "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "3a8605f98db8003f36d6d7f12253265ea75154746f22fdaf9899d888062bd4c6"
+      },
+      "attempt": "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/focused-attempts/attempt-03",
+      "performance_observations": 0
+    },
+    "source_cost_relation": "Full source fees/replay remain;work/comparison not reduced;all other counters exactly accepted67.",
+    "restored_corpus": {
+      "programs": 30,
+      "forms": 60,
+      "finite_liveouts": 58964,
+      "test": "numeric_maps::polybench_all30_restored_helper_images_match_every_finite_c_liveout"
+    },
+    "qualification_limit": "Core source unchanged from accepted67. All four required native feature configurations pass."
+  },
+  "counter_gate": {
+    "compiler_fingerprint": "8557a75d106d6290f12904fe3f0ebb3a75a52c7859301ea86dd9aa1e8c0a64cf",
+    "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+    "cases": {
+      "2mm": {
+        "actors": {
+          "accepted67": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/2mm.mec",
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/prototype/2mm-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+            "execution_report": "NativeProgramExecutionReport { work: 18887754868, comparison_work: 791804433, visits: 5, transport_bytes: 1528, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 18887754868,
+              "comparison_work": 791804433,
+              "visits": 5,
+              "transport_bytes": 1528,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 384,
+              "finite": true,
+              "max_absolute_error": 1.4210854715202004e-14
+            },
+            "stdout_sha256": "2a7401e5ae9e6dd7abe209ceb89db0f31de86f975aa0ff239adf37b1aa43a47a",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          },
+          "candidate": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/2mm.mec",
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/2mm-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+            "execution_report": "NativeProgramExecutionReport { work: 18887754868, comparison_work: 791804433, visits: 5, transport_bytes: 1528, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 18887754868,
+              "comparison_work": 791804433,
+              "visits": 5,
+              "transport_bytes": 1528,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 384,
+              "finite": true,
+              "max_absolute_error": 1.4210854715202004e-14
+            },
+            "stdout_sha256": "b0a8adc8b0152b27b2ddd420658d4fb13bc9482ce90d88da804bab425c9f57de",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          }
+        },
+        "deltas": {
+          "work": 0,
+          "comparison_work": 0,
+          "visits": 0,
+          "transport_bytes": 0,
+          "hash_table_regions": 0,
+          "hash_table_updates": 0,
+          "packed_map_regions": 0,
+          "direct_lookup_regions": 0,
+          "packed_map_updates": 0,
+          "packed_ssa_regions": 0,
+          "guarded_loop_regions": 0,
+          "guarded_call_regions": 0,
+          "frozen_map_regions": 0,
+          "frozen_map_reads": 0,
+          "worker_credit_claims": 0,
+          "worker_credit_batches": 0,
+          "worker_credit_reclaims": 0,
+          "fused_string_map_bytes": 0,
+          "parallel_regions": 0,
+          "parallel_batches": 0,
+          "parallel_tasks": 0,
+          "parallel_peak_workers": 0,
+          "parallel_numeric_regions": 0,
+          "parallel_numeric_work": 0
+        },
+        "all_counters_match": true,
+        "source_work_not_reduced": true,
+        "other_counters_match": true,
+        "source_sha256": "7ba60323744d94a886cbf88a6925c4a7d298a451bf62c405eede86fcecd7b5b6",
+        "passed": true
+      },
+      "3mm": {
+        "actors": {
+          "accepted67": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/3mm.mec",
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/prototype/3mm-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+            "execution_report": "NativeProgramExecutionReport { work: 11553881420, comparison_work: 485131095, visits: 6, transport_bytes: 1096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 11553881420,
+              "comparison_work": 485131095,
+              "visits": 6,
+              "transport_bytes": 1096,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 352,
+              "finite": true,
+              "max_absolute_error": 2.220446049250313e-16
+            },
+            "stdout_sha256": "e4499a7b6170727309a18f30d494b461121275821611b1517f69d3101d35a2da",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          },
+          "candidate": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/3mm.mec",
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/3mm-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+            "execution_report": "NativeProgramExecutionReport { work: 11553881420, comparison_work: 485131095, visits: 6, transport_bytes: 1096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 11553881420,
+              "comparison_work": 485131095,
+              "visits": 6,
+              "transport_bytes": 1096,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 352,
+              "finite": true,
+              "max_absolute_error": 2.220446049250313e-16
+            },
+            "stdout_sha256": "5652afd802262d958dce5fbed779d941afaf19c4331833e48638de5c28e9f128",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          }
+        },
+        "deltas": {
+          "work": 0,
+          "comparison_work": 0,
+          "visits": 0,
+          "transport_bytes": 0,
+          "hash_table_regions": 0,
+          "hash_table_updates": 0,
+          "packed_map_regions": 0,
+          "direct_lookup_regions": 0,
+          "packed_map_updates": 0,
+          "packed_ssa_regions": 0,
+          "guarded_loop_regions": 0,
+          "guarded_call_regions": 0,
+          "frozen_map_regions": 0,
+          "frozen_map_reads": 0,
+          "worker_credit_claims": 0,
+          "worker_credit_batches": 0,
+          "worker_credit_reclaims": 0,
+          "fused_string_map_bytes": 0,
+          "parallel_regions": 0,
+          "parallel_batches": 0,
+          "parallel_tasks": 0,
+          "parallel_peak_workers": 0,
+          "parallel_numeric_regions": 0,
+          "parallel_numeric_work": 0
+        },
+        "all_counters_match": true,
+        "source_work_not_reduced": true,
+        "other_counters_match": true,
+        "source_sha256": "8b044fe251822fd8b585b1accfe084d4c322af5abd48601aa04b578994418646",
+        "passed": true
+      },
+      "atax": {
+        "actors": {
+          "accepted67": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/atax.mec",
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/prototype/atax-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+            "execution_report": "NativeProgramExecutionReport { work: 10989191932, comparison_work: 463742807, visits: 6, transport_bytes: 920, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 10989191932,
+              "comparison_work": 463742807,
+              "visits": 6,
+              "transport_bytes": 920,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 42,
+              "finite": true,
+              "max_absolute_error": 7.105427357601002e-15
+            },
+            "stdout_sha256": "779115208b550c0f93ff544351c4f6dd77d1dbcd6df1351b17728d075838150d",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          },
+          "candidate": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/atax.mec",
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/atax-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+            "execution_report": "NativeProgramExecutionReport { work: 10989191932, comparison_work: 463742807, visits: 6, transport_bytes: 920, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 10989191932,
+              "comparison_work": 463742807,
+              "visits": 6,
+              "transport_bytes": 920,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 42,
+              "finite": true,
+              "max_absolute_error": 7.105427357601002e-15
+            },
+            "stdout_sha256": "91db5336097c7d918bbe0a6822fe90e9172ffb59d628142a1409d4528c0613ae",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          }
+        },
+        "deltas": {
+          "work": 0,
+          "comparison_work": 0,
+          "visits": 0,
+          "transport_bytes": 0,
+          "hash_table_regions": 0,
+          "hash_table_updates": 0,
+          "packed_map_regions": 0,
+          "direct_lookup_regions": 0,
+          "packed_map_updates": 0,
+          "packed_ssa_regions": 0,
+          "guarded_loop_regions": 0,
+          "guarded_call_regions": 0,
+          "frozen_map_regions": 0,
+          "frozen_map_reads": 0,
+          "worker_credit_claims": 0,
+          "worker_credit_batches": 0,
+          "worker_credit_reclaims": 0,
+          "fused_string_map_bytes": 0,
+          "parallel_regions": 0,
+          "parallel_batches": 0,
+          "parallel_tasks": 0,
+          "parallel_peak_workers": 0,
+          "parallel_numeric_regions": 0,
+          "parallel_numeric_work": 0
+        },
+        "all_counters_match": true,
+        "source_work_not_reduced": true,
+        "other_counters_match": true,
+        "source_sha256": "509a9938a750b830994e8d5f4846c247e6eead3471a395038fa435b012c7cfb9",
+        "passed": true
+      },
+      "bicg": {
+        "actors": {
+          "accepted67": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/bicg.mec",
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/prototype/bicg-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+            "execution_report": "NativeProgramExecutionReport { work: 15093949624, comparison_work: 635036636, visits: 6, transport_bytes: 1136, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 15093949624,
+              "comparison_work": 635036636,
+              "visits": 6,
+              "transport_bytes": 1136,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 80,
+              "finite": true,
+              "max_absolute_error": 1.7763568394002505e-15
+            },
+            "stdout_sha256": "cfab608d36b6f2a2861079f4d8416423ebd0b954b609e0c4236f2d470ca27642",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          },
+          "candidate": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/bicg.mec",
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/bicg-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+            "execution_report": "NativeProgramExecutionReport { work: 15093949624, comparison_work: 635036636, visits: 6, transport_bytes: 1136, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 15093949624,
+              "comparison_work": 635036636,
+              "visits": 6,
+              "transport_bytes": 1136,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 80,
+              "finite": true,
+              "max_absolute_error": 1.7763568394002505e-15
+            },
+            "stdout_sha256": "7587a6ed1e78ec3af2ef4c5e31318a789f01d3ad841462df5e34b6a067ff0c13",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          }
+        },
+        "deltas": {
+          "work": 0,
+          "comparison_work": 0,
+          "visits": 0,
+          "transport_bytes": 0,
+          "hash_table_regions": 0,
+          "hash_table_updates": 0,
+          "packed_map_regions": 0,
+          "direct_lookup_regions": 0,
+          "packed_map_updates": 0,
+          "packed_ssa_regions": 0,
+          "guarded_loop_regions": 0,
+          "guarded_call_regions": 0,
+          "frozen_map_regions": 0,
+          "frozen_map_reads": 0,
+          "worker_credit_claims": 0,
+          "worker_credit_batches": 0,
+          "worker_credit_reclaims": 0,
+          "fused_string_map_bytes": 0,
+          "parallel_regions": 0,
+          "parallel_batches": 0,
+          "parallel_tasks": 0,
+          "parallel_peak_workers": 0,
+          "parallel_numeric_regions": 0,
+          "parallel_numeric_work": 0
+        },
+        "all_counters_match": true,
+        "source_work_not_reduced": true,
+        "other_counters_match": true,
+        "source_sha256": "ad80eb32865012a68fd64dc0a32cf16139b20c882b4d9a165aacda59666f2084",
+        "passed": true
+      },
+      "cholesky": {
+        "actors": {
+          "accepted67": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cholesky.mec",
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/prototype/cholesky-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+            "execution_report": "NativeProgramExecutionReport { work: 9701738153400, comparison_work: 1620005485, visits: 7, transport_bytes: 14256, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 9701738153400,
+              "comparison_work": 1620005485,
+              "visits": 7,
+              "transport_bytes": 14256,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 1600,
+              "finite": true,
+              "max_absolute_error": 3.2751579226442118e-15
+            },
+            "stdout_sha256": "f27c4198f668b6d9a181db71d40cd8ea7b0a0846f21f9160c5439217591904cc",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          },
+          "candidate": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cholesky.mec",
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/cholesky-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+            "execution_report": "NativeProgramExecutionReport { work: 9701738153400, comparison_work: 1620005485, visits: 7, transport_bytes: 14256, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 9701738153400,
+              "comparison_work": 1620005485,
+              "visits": 7,
+              "transport_bytes": 14256,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 1600,
+              "finite": true,
+              "max_absolute_error": 3.2751579226442118e-15
+            },
+            "stdout_sha256": "bf24c0ba15b30f8df2d522ca429bb28dd49ba9ae6884ea8935970e8a34e52203",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          }
+        },
+        "deltas": {
+          "work": 0,
+          "comparison_work": 0,
+          "visits": 0,
+          "transport_bytes": 0,
+          "hash_table_regions": 0,
+          "hash_table_updates": 0,
+          "packed_map_regions": 0,
+          "direct_lookup_regions": 0,
+          "packed_map_updates": 0,
+          "packed_ssa_regions": 0,
+          "guarded_loop_regions": 0,
+          "guarded_call_regions": 0,
+          "frozen_map_regions": 0,
+          "frozen_map_reads": 0,
+          "worker_credit_claims": 0,
+          "worker_credit_batches": 0,
+          "worker_credit_reclaims": 0,
+          "fused_string_map_bytes": 0,
+          "parallel_regions": 0,
+          "parallel_batches": 0,
+          "parallel_tasks": 0,
+          "parallel_peak_workers": 0,
+          "parallel_numeric_regions": 0,
+          "parallel_numeric_work": 0
+        },
+        "all_counters_match": true,
+        "source_work_not_reduced": true,
+        "other_counters_match": true,
+        "source_sha256": "5c11d488f791bfd3da69a37b9dfc3ff4eec4d7fd64b54d5f823adf9b9ac452fa",
+        "passed": true
+      },
+      "correlation": {
+        "actors": {
+          "accepted67": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/correlation.mec",
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/prototype/correlation-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+            "execution_report": "NativeProgramExecutionReport { work: 110916666304, comparison_work: 5210282219, visits: 25, transport_bytes: 8256, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 110916666304,
+              "comparison_work": 5210282219,
+              "visits": 25,
+              "transport_bytes": 8256,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 784,
+              "finite": true,
+              "max_absolute_error": 0.0
+            },
+            "stdout_sha256": "a1250debed031093b19a7153a1853940297396317864908966e4b49d652e9e6c",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          },
+          "candidate": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/correlation.mec",
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/correlation-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+            "execution_report": "NativeProgramExecutionReport { work: 110916666304, comparison_work: 5210282219, visits: 25, transport_bytes: 8256, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 110916666304,
+              "comparison_work": 5210282219,
+              "visits": 25,
+              "transport_bytes": 8256,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 784,
+              "finite": true,
+              "max_absolute_error": 0.0
+            },
+            "stdout_sha256": "8d88c37c3d95507b54ef554facbb03ec5e85e174527b7c3459f11bd4f2303cb1",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          }
+        },
+        "deltas": {
+          "work": 0,
+          "comparison_work": 0,
+          "visits": 0,
+          "transport_bytes": 0,
+          "hash_table_regions": 0,
+          "hash_table_updates": 0,
+          "packed_map_regions": 0,
+          "direct_lookup_regions": 0,
+          "packed_map_updates": 0,
+          "packed_ssa_regions": 0,
+          "guarded_loop_regions": 0,
+          "guarded_call_regions": 0,
+          "frozen_map_regions": 0,
+          "frozen_map_reads": 0,
+          "worker_credit_claims": 0,
+          "worker_credit_batches": 0,
+          "worker_credit_reclaims": 0,
+          "fused_string_map_bytes": 0,
+          "parallel_regions": 0,
+          "parallel_batches": 0,
+          "parallel_tasks": 0,
+          "parallel_peak_workers": 0,
+          "parallel_numeric_regions": 0,
+          "parallel_numeric_work": 0
+        },
+        "all_counters_match": true,
+        "source_work_not_reduced": true,
+        "other_counters_match": true,
+        "source_sha256": "17eab510250df6dc8ba959f8c83bb2bdd96d11dd1042aeb1100a960b85026515",
+        "passed": true
+      },
+      "covariance": {
+        "actors": {
+          "accepted67": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/covariance.mec",
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/prototype/covariance-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+            "execution_report": "NativeProgramExecutionReport { work: 21320590328, comparison_work: 896979634, visits: 9, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 21320590328,
+              "comparison_work": 896979634,
+              "visits": 9,
+              "transport_bytes": 1464,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 784,
+              "finite": true,
+              "max_absolute_error": 1.4210854715202004e-14
+            },
+            "stdout_sha256": "01c79335fa996e37c05aa2c3a3d07567a46637e279bab09c1e476120f3588e54",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          },
+          "candidate": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/covariance.mec",
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/covariance-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+            "execution_report": "NativeProgramExecutionReport { work: 21320590328, comparison_work: 896979634, visits: 9, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 21320590328,
+              "comparison_work": 896979634,
+              "visits": 9,
+              "transport_bytes": 1464,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 784,
+              "finite": true,
+              "max_absolute_error": 1.4210854715202004e-14
+            },
+            "stdout_sha256": "531bf73c91c10df9949f6f55fb0c167ec05e0fa33c38f84f89b86f6e294b5e38",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          }
+        },
+        "deltas": {
+          "work": 0,
+          "comparison_work": 0,
+          "visits": 0,
+          "transport_bytes": 0,
+          "hash_table_regions": 0,
+          "hash_table_updates": 0,
+          "packed_map_regions": 0,
+          "direct_lookup_regions": 0,
+          "packed_map_updates": 0,
+          "packed_ssa_regions": 0,
+          "guarded_loop_regions": 0,
+          "guarded_call_regions": 0,
+          "frozen_map_regions": 0,
+          "frozen_map_reads": 0,
+          "worker_credit_claims": 0,
+          "worker_credit_batches": 0,
+          "worker_credit_reclaims": 0,
+          "fused_string_map_bytes": 0,
+          "parallel_regions": 0,
+          "parallel_batches": 0,
+          "parallel_tasks": 0,
+          "parallel_peak_workers": 0,
+          "parallel_numeric_regions": 0,
+          "parallel_numeric_work": 0
+        },
+        "all_counters_match": true,
+        "source_work_not_reduced": true,
+        "other_counters_match": true,
+        "source_sha256": "354aeb3e176cd327c8660206ca163bbc6e87fcbfaae4ddbd195c5aa4455c3f87",
+        "passed": true
+      },
+      "deriche": {
+        "actors": {
+          "accepted67": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/deriche.mec",
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/prototype/deriche-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+            "execution_report": "NativeProgramExecutionReport { work: 314669088788039, comparison_work: 13112212093200, visits: 32, transport_bytes: 48144, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 314669088788039,
+              "comparison_work": 13112212093200,
+              "visits": 32,
+              "transport_bytes": 48144,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 4096,
+              "finite": true,
+              "max_absolute_error": 4.85722573273506e-17
+            },
+            "stdout_sha256": "a82ebfbd0d7ee498ba889db79795befbcec058a9ed43454ca7c004fbf79b11cd",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          },
+          "candidate": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/deriche.mec",
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/deriche-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+            "execution_report": "NativeProgramExecutionReport { work: 314669088788039, comparison_work: 13112212093200, visits: 32, transport_bytes: 48144, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 314669088788039,
+              "comparison_work": 13112212093200,
+              "visits": 32,
+              "transport_bytes": 48144,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 4096,
+              "finite": true,
+              "max_absolute_error": 4.85722573273506e-17
+            },
+            "stdout_sha256": "05520838917082e8f82cc4e06799b61efce307b87a7158746ebf124b16715ece",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          }
+        },
+        "deltas": {
+          "work": 0,
+          "comparison_work": 0,
+          "visits": 0,
+          "transport_bytes": 0,
+          "hash_table_regions": 0,
+          "hash_table_updates": 0,
+          "packed_map_regions": 0,
+          "direct_lookup_regions": 0,
+          "packed_map_updates": 0,
+          "packed_ssa_regions": 0,
+          "guarded_loop_regions": 0,
+          "guarded_call_regions": 0,
+          "frozen_map_regions": 0,
+          "frozen_map_reads": 0,
+          "worker_credit_claims": 0,
+          "worker_credit_batches": 0,
+          "worker_credit_reclaims": 0,
+          "fused_string_map_bytes": 0,
+          "parallel_regions": 0,
+          "parallel_batches": 0,
+          "parallel_tasks": 0,
+          "parallel_peak_workers": 0,
+          "parallel_numeric_regions": 0,
+          "parallel_numeric_work": 0
+        },
+        "all_counters_match": true,
+        "source_work_not_reduced": true,
+        "other_counters_match": true,
+        "source_sha256": "73dd0bbdc2048cb3dea73a499f9e6557b4ab2b0eff988da2ad6cea344e7daf6c",
+        "passed": true
+      },
+      "doitgen": {
+        "actors": {
+          "accepted67": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/doitgen.mec",
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/prototype/doitgen-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+            "execution_report": "NativeProgramExecutionReport { work: 3890892356, comparison_work: 164115741, visits: 4, transport_bytes: 664, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 3890892356,
+              "comparison_work": 164115741,
+              "visits": 4,
+              "transport_bytes": 664,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 960,
+              "finite": true,
+              "max_absolute_error": 0.0
+            },
+            "stdout_sha256": "cdc7b552c934fd635482d37558f50a563d2036cc6f1d0335337c0504f9c3b8d4",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          },
+          "candidate": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/doitgen.mec",
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/doitgen-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+            "execution_report": "NativeProgramExecutionReport { work: 3890892356, comparison_work: 164115741, visits: 4, transport_bytes: 664, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 3890892356,
+              "comparison_work": 164115741,
+              "visits": 4,
+              "transport_bytes": 664,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 960,
+              "finite": true,
+              "max_absolute_error": 0.0
+            },
+            "stdout_sha256": "1cd7ff23453e9cbaff33b0c72ad80628b5f3c752bcb8509a5d239558a4584cfd",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          }
+        },
+        "deltas": {
+          "work": 0,
+          "comparison_work": 0,
+          "visits": 0,
+          "transport_bytes": 0,
+          "hash_table_regions": 0,
+          "hash_table_updates": 0,
+          "packed_map_regions": 0,
+          "direct_lookup_regions": 0,
+          "packed_map_updates": 0,
+          "packed_ssa_regions": 0,
+          "guarded_loop_regions": 0,
+          "guarded_call_regions": 0,
+          "frozen_map_regions": 0,
+          "frozen_map_reads": 0,
+          "worker_credit_claims": 0,
+          "worker_credit_batches": 0,
+          "worker_credit_reclaims": 0,
+          "fused_string_map_bytes": 0,
+          "parallel_regions": 0,
+          "parallel_batches": 0,
+          "parallel_tasks": 0,
+          "parallel_peak_workers": 0,
+          "parallel_numeric_regions": 0,
+          "parallel_numeric_work": 0
+        },
+        "all_counters_match": true,
+        "source_work_not_reduced": true,
+        "other_counters_match": true,
+        "source_sha256": "fdcdb96925e013d913ed4ed88043636116c13e225d4124d0a0495dec97e81f37",
+        "passed": true
+      },
+      "durbin": {
+        "actors": {
+          "accepted67": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/durbin.mec",
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/prototype/durbin-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+            "execution_report": "NativeProgramExecutionReport { work: 910634770216, comparison_work: 20662991317, visits: 6, transport_bytes: 16096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 910634770216,
+              "comparison_work": 20662991317,
+              "visits": 6,
+              "transport_bytes": 16096,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 40,
+              "finite": true,
+              "max_absolute_error": 0.0
+            },
+            "stdout_sha256": "72853ae236ac1614c17cc29f6ef33150ad6fb0699d132ea8ac96a0d417706179",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          },
+          "candidate": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/durbin.mec",
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/durbin-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+            "execution_report": "NativeProgramExecutionReport { work: 910634770216, comparison_work: 20662991317, visits: 6, transport_bytes: 16096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 910634770216,
+              "comparison_work": 20662991317,
+              "visits": 6,
+              "transport_bytes": 16096,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 40,
+              "finite": true,
+              "max_absolute_error": 0.0
+            },
+            "stdout_sha256": "01b83920b62f930d24beff556f8d4355da1dfc84308e9d944c39ebcb376c2b5d",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          }
+        },
+        "deltas": {
+          "work": 0,
+          "comparison_work": 0,
+          "visits": 0,
+          "transport_bytes": 0,
+          "hash_table_regions": 0,
+          "hash_table_updates": 0,
+          "packed_map_regions": 0,
+          "direct_lookup_regions": 0,
+          "packed_map_updates": 0,
+          "packed_ssa_regions": 0,
+          "guarded_loop_regions": 0,
+          "guarded_call_regions": 0,
+          "frozen_map_regions": 0,
+          "frozen_map_reads": 0,
+          "worker_credit_claims": 0,
+          "worker_credit_batches": 0,
+          "worker_credit_reclaims": 0,
+          "fused_string_map_bytes": 0,
+          "parallel_regions": 0,
+          "parallel_batches": 0,
+          "parallel_tasks": 0,
+          "parallel_peak_workers": 0,
+          "parallel_numeric_regions": 0,
+          "parallel_numeric_work": 0
+        },
+        "all_counters_match": true,
+        "source_work_not_reduced": true,
+        "other_counters_match": true,
+        "source_sha256": "62da21e96d894e89a7f94f39d14795e70413a86053487aa7cb2e2c35fa4edf77",
+        "passed": true
+      },
+      "gemm": {
+        "actors": {
+          "accepted67": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/gemm.mec",
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/prototype/gemm-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+            "execution_report": "NativeProgramExecutionReport { work: 15107392560, comparison_work: 634325700, visits: 4, transport_bytes: 1312, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 15107392560,
+              "comparison_work": 634325700,
+              "visits": 4,
+              "transport_bytes": 1312,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 500,
+              "finite": true,
+              "max_absolute_error": 7.105427357601002e-15
+            },
+            "stdout_sha256": "f603da6bb527668f7eba09c3a2c4b3e917124b87e2537f6e52cea5ded8384dcf",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          },
+          "candidate": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/gemm.mec",
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/gemm-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+            "execution_report": "NativeProgramExecutionReport { work: 15107392560, comparison_work: 634325700, visits: 4, transport_bytes: 1312, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 15107392560,
+              "comparison_work": 634325700,
+              "visits": 4,
+              "transport_bytes": 1312,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 500,
+              "finite": true,
+              "max_absolute_error": 7.105427357601002e-15
+            },
+            "stdout_sha256": "f6047c607f6b38966d6b89ef1f85b0bfc630f84072a6a76ed4b7179fda8cd3b1",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          }
+        },
+        "deltas": {
+          "work": 0,
+          "comparison_work": 0,
+          "visits": 0,
+          "transport_bytes": 0,
+          "hash_table_regions": 0,
+          "hash_table_updates": 0,
+          "packed_map_regions": 0,
+          "direct_lookup_regions": 0,
+          "packed_map_updates": 0,
+          "packed_ssa_regions": 0,
+          "guarded_loop_regions": 0,
+          "guarded_call_regions": 0,
+          "frozen_map_regions": 0,
+          "frozen_map_reads": 0,
+          "worker_credit_claims": 0,
+          "worker_credit_batches": 0,
+          "worker_credit_reclaims": 0,
+          "fused_string_map_bytes": 0,
+          "parallel_regions": 0,
+          "parallel_batches": 0,
+          "parallel_tasks": 0,
+          "parallel_peak_workers": 0,
+          "parallel_numeric_regions": 0,
+          "parallel_numeric_work": 0
+        },
+        "all_counters_match": true,
+        "source_work_not_reduced": true,
+        "other_counters_match": true,
+        "source_sha256": "3f738611433fdade00258c76485f6c63634268fc95bf4f9e74b9a685ad178111",
+        "passed": true
+      },
+      "gramschmidt": {
+        "actors": {
+          "accepted67": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/gramschmidt.mec",
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/prototype/gramschmidt-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+            "execution_report": "NativeProgramExecutionReport { work: 14242762042768, comparison_work: 135488226805, visits: 10, transport_bytes: 33048, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 14242762042768,
+              "comparison_work": 135488226805,
+              "visits": 10,
+              "transport_bytes": 33048,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 2100,
+              "finite": true,
+              "max_absolute_error": 0.0
+            },
+            "stdout_sha256": "e03647801e80d067ccaee2e6cd2876c4db6effa17e13eb865f1021527346c949",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          },
+          "candidate": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/gramschmidt.mec",
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/gramschmidt-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+            "execution_report": "NativeProgramExecutionReport { work: 14242762042768, comparison_work: 135488226805, visits: 10, transport_bytes: 33048, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 14242762042768,
+              "comparison_work": 135488226805,
+              "visits": 10,
+              "transport_bytes": 33048,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 2100,
+              "finite": true,
+              "max_absolute_error": 0.0
+            },
+            "stdout_sha256": "60a02ee44abb573c4280261f4f9e0f9e4d68d99726159f8c73200a05fdacd197",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          }
+        },
+        "deltas": {
+          "work": 0,
+          "comparison_work": 0,
+          "visits": 0,
+          "transport_bytes": 0,
+          "hash_table_regions": 0,
+          "hash_table_updates": 0,
+          "packed_map_regions": 0,
+          "direct_lookup_regions": 0,
+          "packed_map_updates": 0,
+          "packed_ssa_regions": 0,
+          "guarded_loop_regions": 0,
+          "guarded_call_regions": 0,
+          "frozen_map_regions": 0,
+          "frozen_map_reads": 0,
+          "worker_credit_claims": 0,
+          "worker_credit_batches": 0,
+          "worker_credit_reclaims": 0,
+          "fused_string_map_bytes": 0,
+          "parallel_regions": 0,
+          "parallel_batches": 0,
+          "parallel_tasks": 0,
+          "parallel_peak_workers": 0,
+          "parallel_numeric_regions": 0,
+          "parallel_numeric_work": 0
+        },
+        "all_counters_match": true,
+        "source_work_not_reduced": true,
+        "other_counters_match": true,
+        "source_sha256": "9d49c8c808089de3b4dc0c47f66619952fffe8691afd865cda8871fb21e16bfd",
+        "passed": true
+      },
+      "mvt": {
+        "actors": {
+          "accepted67": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/mvt.mec",
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/prototype/mvt-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+            "execution_report": "NativeProgramExecutionReport { work: 22732888992, comparison_work: 953988634, visits: 6, transport_bytes: 1568, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 22732888992,
+              "comparison_work": 953988634,
+              "visits": 6,
+              "transport_bytes": 1568,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 80,
+              "finite": true,
+              "max_absolute_error": 3.552713678800501e-15
+            },
+            "stdout_sha256": "0126c26983eafec99df41ec5c9f3a597a445b84dd978c84fccde33ffdd94ac5b",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          },
+          "candidate": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/mvt.mec",
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/mvt-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+            "execution_report": "NativeProgramExecutionReport { work: 22732888992, comparison_work: 953988634, visits: 6, transport_bytes: 1568, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 22732888992,
+              "comparison_work": 953988634,
+              "visits": 6,
+              "transport_bytes": 1568,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 80,
+              "finite": true,
+              "max_absolute_error": 3.552713678800501e-15
+            },
+            "stdout_sha256": "fe6c2399e7de60b1df27ddbdb459c463853b683b911ca728844cf8a4b18355bc",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          }
+        },
+        "deltas": {
+          "work": 0,
+          "comparison_work": 0,
+          "visits": 0,
+          "transport_bytes": 0,
+          "hash_table_regions": 0,
+          "hash_table_updates": 0,
+          "packed_map_regions": 0,
+          "direct_lookup_regions": 0,
+          "packed_map_updates": 0,
+          "packed_ssa_regions": 0,
+          "guarded_loop_regions": 0,
+          "guarded_call_regions": 0,
+          "frozen_map_regions": 0,
+          "frozen_map_reads": 0,
+          "worker_credit_claims": 0,
+          "worker_credit_batches": 0,
+          "worker_credit_reclaims": 0,
+          "fused_string_map_bytes": 0,
+          "parallel_regions": 0,
+          "parallel_batches": 0,
+          "parallel_tasks": 0,
+          "parallel_peak_workers": 0,
+          "parallel_numeric_regions": 0,
+          "parallel_numeric_work": 0
+        },
+        "all_counters_match": true,
+        "source_work_not_reduced": true,
+        "other_counters_match": true,
+        "source_sha256": "dcdbc81b044cf721648a6527ed9f6c6c5d99304f9d65fca4b7590e615a2f1f83",
+        "passed": true
+      },
+      "nussinov": {
+        "actors": {
+          "accepted67": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/nussinov.mec",
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/prototype/nussinov-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+            "execution_report": "NativeProgramExecutionReport { work: 4301681332, comparison_work: 37823, visits: 8, transport_bytes: 17224, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 4301681332,
+              "comparison_work": 37823,
+              "visits": 8,
+              "transport_bytes": 17224,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 3600,
+              "finite": true,
+              "max_absolute_error": 0.0
+            },
+            "stdout_sha256": "a7e4f7a53cdc0b36e042363a5dbae9f487b4a8328242bc7da50b4bb99fd2aedc",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          },
+          "candidate": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/nussinov.mec",
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/nussinov-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+            "execution_report": "NativeProgramExecutionReport { work: 4301681332, comparison_work: 37823, visits: 8, transport_bytes: 17224, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 4301681332,
+              "comparison_work": 37823,
+              "visits": 8,
+              "transport_bytes": 17224,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 3600,
+              "finite": true,
+              "max_absolute_error": 0.0
+            },
+            "stdout_sha256": "eae9e564581163876ece98835a6a29ae8aa62add5486892254b6195699590a6b",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          }
+        },
+        "deltas": {
+          "work": 0,
+          "comparison_work": 0,
+          "visits": 0,
+          "transport_bytes": 0,
+          "hash_table_regions": 0,
+          "hash_table_updates": 0,
+          "packed_map_regions": 0,
+          "direct_lookup_regions": 0,
+          "packed_map_updates": 0,
+          "packed_ssa_regions": 0,
+          "guarded_loop_regions": 0,
+          "guarded_call_regions": 0,
+          "frozen_map_regions": 0,
+          "frozen_map_reads": 0,
+          "worker_credit_claims": 0,
+          "worker_credit_batches": 0,
+          "worker_credit_reclaims": 0,
+          "fused_string_map_bytes": 0,
+          "parallel_regions": 0,
+          "parallel_batches": 0,
+          "parallel_tasks": 0,
+          "parallel_peak_workers": 0,
+          "parallel_numeric_regions": 0,
+          "parallel_numeric_work": 0
+        },
+        "all_counters_match": true,
+        "source_work_not_reduced": true,
+        "other_counters_match": true,
+        "source_sha256": "13e227bd65e4a450fe3a1ac48995911d214c9e070c6eccf3ffde41ac6cb0f6fd",
+        "passed": true
+      },
+      "seidel-2d": {
+        "actors": {
+          "accepted67": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/seidel-2d.mec",
+              "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/prototype/seidel-2d-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+            "execution_report": "NativeProgramExecutionReport { work: 2360655156, comparison_work: 29663, visits: 7, transport_bytes: 13544, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 2360655156,
+              "comparison_work": 29663,
+              "visits": 7,
+              "transport_bytes": 13544,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 1600,
+              "finite": true,
+              "max_absolute_error": 0.0
+            },
+            "stdout_sha256": "32273eff45b2871f9f80c411a65ef8e118ecadc955f7380a35d1fccbbf557fd8",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          },
+          "candidate": {
+            "command": [
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-prototype-driver",
+              "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/seidel-2d.mec",
+              "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/prototype/seidel-2d-inputs.json",
+              "0"
+            ],
+            "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+            "execution_report": "NativeProgramExecutionReport { work: 2360655156, comparison_work: 29663, visits: 7, transport_bytes: 13544, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+            "counters": {
+              "work": 2360655156,
+              "comparison_work": 29663,
+              "visits": 7,
+              "transport_bytes": 13544,
+              "hash_table_regions": 0,
+              "hash_table_updates": 0,
+              "packed_map_regions": 0,
+              "direct_lookup_regions": 0,
+              "packed_map_updates": 0,
+              "packed_ssa_regions": 0,
+              "guarded_loop_regions": 0,
+              "guarded_call_regions": 0,
+              "frozen_map_regions": 0,
+              "frozen_map_reads": 0,
+              "worker_credit_claims": 0,
+              "worker_credit_batches": 0,
+              "worker_credit_reclaims": 0,
+              "fused_string_map_bytes": 0,
+              "parallel_regions": 0,
+              "parallel_batches": 0,
+              "parallel_tasks": 0,
+              "parallel_peak_workers": 0,
+              "parallel_numeric_regions": 0,
+              "parallel_numeric_work": 0
+            },
+            "validation": {
+              "count": 1600,
+              "finite": true,
+              "max_absolute_error": 0.0
+            },
+            "stdout_sha256": "58b713884ddc8d5f9eb14af9a4b5d8224ede94b1cacb9c5781e213b11d12c02e",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "exit_code": 0,
+            "timing_samples": 0
+          }
+        },
+        "deltas": {
+          "work": 0,
+          "comparison_work": 0,
+          "visits": 0,
+          "transport_bytes": 0,
+          "hash_table_regions": 0,
+          "hash_table_updates": 0,
+          "packed_map_regions": 0,
+          "direct_lookup_regions": 0,
+          "packed_map_updates": 0,
+          "packed_ssa_regions": 0,
+          "guarded_loop_regions": 0,
+          "guarded_call_regions": 0,
+          "frozen_map_regions": 0,
+          "frozen_map_reads": 0,
+          "worker_credit_claims": 0,
+          "worker_credit_batches": 0,
+          "worker_credit_reclaims": 0,
+          "fused_string_map_bytes": 0,
+          "parallel_regions": 0,
+          "parallel_batches": 0,
+          "parallel_tasks": 0,
+          "parallel_peak_workers": 0,
+          "parallel_numeric_regions": 0,
+          "parallel_numeric_work": 0
+        },
+        "all_counters_match": true,
+        "source_work_not_reduced": true,
+        "other_counters_match": true,
+        "source_sha256": "16e7ea753a2825eec81f7068cc49d689ba2aa8db38189927286507fec8d2f93e",
+        "passed": true
+      }
+    },
+    "passed": true,
+    "complete": true,
+    "finite_C_values": 17002,
+    "finite_liveouts": 17002,
+    "all_source_work_not_reduced": true,
+    "all_other_counters_exact_accepted67": true,
+    "performance_observations": 0
+  },
+  "emission_census": {
+    "compiler_fingerprint": "8557a75d106d6290f12904fe3f0ebb3a75a52c7859301ea86dd9aa1e8c0a64cf",
+    "cases": {
+      "2mm": {
+        "code_bytes": 9768,
+        "reported_native_stack_bytes": 112,
+        "code_delta": 0,
+        "stack_delta": 0,
+        "functions": {
+          "mech_canonical_program_entry_v1": {
+            "instructions": 2442,
+            "disassembly_sha256": "fb20ced0e7263f8d8bd2159349221c70aa75e34a5de7a6bbe881e72b0bd1d33a"
+          }
+        },
+        "object_sha256": "5e3fbd3024f89d1d8ae237b1958ba1a68585cbc7b74b1dc71be0f4910e6d6bd3",
+        "metadata_sha256": "e7f831291be0e6c6929d9976d9d8cbe680c9b0ba96d7bffc15263279372853ff",
+        "native_functions_match_accepted67": true,
+        "object_executed": false,
+        "fused_multiply_add_instructions": 0,
+        "compiled_product_epilogues": [
+          {
+            "elided_values": [
+              6
+            ],
+            "end": 3,
+            "entry": 2,
+            "external": [
+              0,
+              1,
+              4
+            ],
+            "operators": [
+              2,
+              3
+            ],
+            "parent": null,
+            "resume": 4,
+            "sites": [
+              2,
+              3
+            ]
+          },
+          {
+            "elided_values": [
+              8,
+              9
+            ],
+            "end": 6,
+            "entry": 4,
+            "external": [
+              7,
+              2,
+              5,
+              3
+            ],
+            "operators": [
+              4,
+              5,
+              6
+            ],
+            "parent": null,
+            "resume": 7,
+            "sites": [
+              4,
+              5,
+              6
+            ]
+          }
+        ]
+      },
+      "3mm": {
+        "code_bytes": 4256,
+        "reported_native_stack_bytes": 96,
+        "code_delta": 0,
+        "stack_delta": 0,
+        "functions": {
+          "mech_canonical_program_entry_v1": {
+            "instructions": 1064,
+            "disassembly_sha256": "76df42accc90d8e5ea1702a498ee441e2ce2f45dd30911178d6ae1e8fa8bd164"
+          }
+        },
+        "object_sha256": "8181eb5ed8444ea08248361232c3f3e6318fa036afc7deaa6c4e9ff84d46cbb5",
+        "metadata_sha256": "9f259c2bff61a880cb0be343f57d7e46d2711ed089e3fcd31be10c83ee2342db",
+        "native_functions_match_accepted67": true,
+        "object_executed": false,
+        "fused_multiply_add_instructions": 0,
+        "compiled_product_epilogues": []
+      },
+      "atax": {
+        "code_bytes": 3732,
+        "reported_native_stack_bytes": 96,
+        "code_delta": 0,
+        "stack_delta": 0,
+        "functions": {
+          "mech_canonical_program_entry_v1": {
+            "instructions": 933,
+            "disassembly_sha256": "dee1b4e0d69404cb923e0a3413cfe32236f05d9527f5b11522be1c68f49c607e"
+          }
+        },
+        "object_sha256": "cb9c49ff927429d9e579fa0756f40d36020134cdb14528d4f66b6fdf2280bfba",
+        "metadata_sha256": "9b06020d09650698f56a719515803577815a7fc9a15093c0c865899dabba534b",
+        "native_functions_match_accepted67": true,
+        "object_executed": false,
+        "fused_multiply_add_instructions": 0,
+        "compiled_product_epilogues": []
+      },
+      "bicg": {
+        "code_bytes": 5232,
+        "reported_native_stack_bytes": 112,
+        "code_delta": 0,
+        "stack_delta": 0,
+        "functions": {
+          "mech_canonical_program_entry_v1": {
+            "instructions": 1308,
+            "disassembly_sha256": "fae62c36acceb39f9fd772b617565302f3b72cf0150275650deff64c61de2430"
+          }
+        },
+        "object_sha256": "0e7c18a7a1ff4ffc00980ce8727ce6070ebae076f05d7d00c62445e6bf58246c",
+        "metadata_sha256": "f43c54caf7dd21268b2920d985a42c6f14dfff48095ed8014faa46f68f508442",
+        "native_functions_match_accepted67": true,
+        "object_executed": false,
+        "fused_multiply_add_instructions": 0,
+        "compiled_product_epilogues": [
+          {
+            "elided_values": [
+              3
+            ],
+            "end": 3,
+            "entry": 2,
+            "external": [
+              0,
+              1
+            ],
+            "operators": [
+              2,
+              3
+            ],
+            "parent": null,
+            "resume": 4,
+            "sites": [
+              2,
+              3
+            ]
+          }
+        ]
+      },
+      "cholesky": {
+        "code_bytes": 21692,
+        "reported_native_stack_bytes": 1696,
+        "code_delta": 0,
+        "stack_delta": 0,
+        "functions": {
+          "mech_canonical_program_entry_v1_numeric_5": {
+            "instructions": 1944,
+            "disassembly_sha256": "8b63711db9d379eae007fae942641faffa4ad1dab526f87aae260bc527e4ccca"
+          },
+          "mech_canonical_program_entry_v1": {
+            "instructions": 3479,
+            "disassembly_sha256": "291b88f31109ad5d31d9242c4f7c9e8b8d5963519feed095cd468306d831e28f"
+          }
+        },
+        "object_sha256": "568f10f150e9d154c10322760635a973dcc8018be9541b1b69dd5caf9dd8631f",
+        "metadata_sha256": "004e2492dfe8fa818fe68713afd812eed2a208f06a26e0ca405ca03c9f122130",
+        "native_functions_match_accepted67": true,
+        "object_executed": false,
+        "fused_multiply_add_instructions": 0,
+        "compiled_product_epilogues": []
+      },
+      "correlation": {
+        "code_bytes": 18564,
+        "reported_native_stack_bytes": 176,
+        "code_delta": 0,
+        "stack_delta": 0,
+        "functions": {
+          "mech_canonical_program_entry_v1": {
+            "instructions": 4641,
+            "disassembly_sha256": "8adf1ea0b527a8748abe4ba228fce0fa951bbba06035333a5994ad0cf6d2bb33"
+          }
+        },
+        "object_sha256": "cbb91464759f29b8e39d0374461baab3fd468dd60de18e4682e26b5ad9294003",
+        "metadata_sha256": "ba271bfb7e8386e638e2ed2d0e699645826795b95d343238d0e2b2492d375390",
+        "native_functions_match_accepted67": true,
+        "object_executed": false,
+        "fused_multiply_add_instructions": 0,
+        "compiled_product_epilogues": [
+          {
+            "elided_values": [
+              22
+            ],
+            "end": 32,
+            "entry": 31,
+            "external": [
+              21
+            ],
+            "operators": [
+              31,
+              32
+            ],
+            "parent": null,
+            "resume": 33,
+            "sites": [
+              31,
+              32
+            ]
+          }
+        ]
+      },
+      "covariance": {
+        "code_bytes": 7040,
+        "reported_native_stack_bytes": 112,
+        "code_delta": 0,
+        "stack_delta": 0,
+        "functions": {
+          "mech_canonical_program_entry_v1": {
+            "instructions": 1760,
+            "disassembly_sha256": "b0ec4e28f7d6e722d52bfe969104bbd718f772a2986e9821559ca9e5bba821f6"
+          }
+        },
+        "object_sha256": "16d0082ea2010bc39e92d8e2416cf599dd84d8214036bdc54579aefda37415ce",
+        "metadata_sha256": "ab4404330fb3c13f3bea81e30d95301f7b32b564a310ef531f17f23465e0ce62",
+        "native_functions_match_accepted67": true,
+        "object_executed": false,
+        "fused_multiply_add_instructions": 0,
+        "compiled_product_epilogues": [
+          {
+            "elided_values": [
+              6
+            ],
+            "end": 6,
+            "entry": 5,
+            "external": [
+              5
+            ],
+            "operators": [
+              5,
+              6
+            ],
+            "parent": null,
+            "resume": 7,
+            "sites": [
+              5,
+              6
+            ]
+          }
+        ]
+      },
+      "deriche": {
+        "code_bytes": 64568,
+        "reported_native_stack_bytes": 528,
+        "code_delta": 0,
+        "stack_delta": 0,
+        "functions": {
+          "mech_canonical_program_entry_v1_numeric_67": {
+            "instructions": 753,
+            "disassembly_sha256": "43eeb7e601883de4a122e9dffc990d16c0e904e4b62d27e4a3aac76a898ef7d7"
+          },
+          "mech_canonical_program_entry_v1_numeric_142": {
+            "instructions": 686,
+            "disassembly_sha256": "bdb47c88ea6ac69eaaea413dabe351ffd84d54f1bdff9b9005d9b56803888377"
+          },
+          "mech_canonical_program_entry_v1_numeric_232": {
+            "instructions": 753,
+            "disassembly_sha256": "e4b73c5d0ca237be83d186898521ad2c33313c5ffb37bf3170937787b85e00d7"
+          },
+          "mech_canonical_program_entry_v1_numeric_307": {
+            "instructions": 686,
+            "disassembly_sha256": "c86e3ef2a4bb56abf2553fbba813eb0df88aee9072ac3a3ec1bfff09c5e941ff"
+          },
+          "mech_canonical_program_entry_v1": {
+            "instructions": 13264,
+            "disassembly_sha256": "f45e770b917eef51ef44ac9eb43b01b05a3f34f4ec12b35a98a8a28df2da8542"
+          }
+        },
+        "object_sha256": "4e6a2e2ad826f29c714afa81042481e9b7337b70504be3dc753ffb4462106a11",
+        "metadata_sha256": "c72a0d61a28f9f8d0629d11235fdea1fd3ca47ff89963de5ea1c439fac048134",
+        "native_functions_match_accepted67": true,
+        "object_executed": false,
+        "fused_multiply_add_instructions": 0,
+        "compiled_product_epilogues": []
+      },
+      "doitgen": {
+        "code_bytes": 1948,
+        "reported_native_stack_bytes": 112,
+        "code_delta": 0,
+        "stack_delta": 0,
+        "functions": {
+          "mech_canonical_program_entry_v1": {
+            "instructions": 487,
+            "disassembly_sha256": "042e139b30bfc43eb1101ed5f4334ac1682447988b049b54c1301c4396da1b19"
+          }
+        },
+        "object_sha256": "807d48eced2a4924e23479f70b8deec6a34ff79d2eda6db0757e5c31ca655bfa",
+        "metadata_sha256": "3a3e272da059025ae416492010d984a2ed8360ad6c79f6fe07d99442246d455b",
+        "native_functions_match_accepted67": true,
+        "object_executed": false,
+        "fused_multiply_add_instructions": 0,
+        "compiled_product_epilogues": []
+      },
+      "durbin": {
+        "code_bytes": 26344,
+        "reported_native_stack_bytes": 2224,
+        "code_delta": 2092,
+        "stack_delta": 32,
+        "functions": {
+          "mech_canonical_program_entry_v1_numeric_4": {
+            "instructions": 2695,
+            "disassembly_sha256": "35aa9687c4b07f4977e8d1ac82cdbfdc9c5ed90cd204e10e2654f4edaebb48e4"
+          },
+          "mech_canonical_program_entry_v1": {
+            "instructions": 3891,
+            "disassembly_sha256": "9d77ea0d4b781a45e37d92464e66a35d6b4c9753862c09a6d48c84053760e51b"
+          }
+        },
+        "object_sha256": "e8148f6da4d846a22d533ae217c66f6ff9beffcd50d65c601c733bf3604e21d6",
+        "metadata_sha256": "8ee3dccb11b5e8eebb8465997b70383812e04f743a7b327028dae7a859ecc15c",
+        "native_functions_match_accepted67": false,
+        "object_executed": false,
+        "fused_multiply_add_instructions": 0,
+        "compiled_product_epilogues": []
+      },
+      "gemm": {
+        "code_bytes": 7360,
+        "reported_native_stack_bytes": 112,
+        "code_delta": 0,
+        "stack_delta": 0,
+        "functions": {
+          "mech_canonical_program_entry_v1": {
+            "instructions": 1840,
+            "disassembly_sha256": "9de588143b8e5af40b4ee43e4fdc796cacb74ba4d1c5595aa5e9783c49e55b1f"
+          }
+        },
+        "object_sha256": "a4a7a829f4b45a24ede72f1e1f679784f55678203348c04cd0c7bd828e15b0f5",
+        "metadata_sha256": "686ea17d7294b0391f11fe6cd7339204aca7eca0e7b1082ad00b9b60d5d5509b",
+        "native_functions_match_accepted67": true,
+        "object_executed": false,
+        "fused_multiply_add_instructions": 0,
+        "compiled_product_epilogues": [
+          {
+            "elided_values": [
+              5,
+              6,
+              7
+            ],
+            "end": 5,
+            "entry": 2,
+            "external": [
+              0,
+              1,
+              3,
+              4,
+              2
+            ],
+            "operators": [
+              2,
+              3,
+              4,
+              5
+            ],
+            "parent": null,
+            "resume": 6,
+            "sites": [
+              2,
+              3,
+              4,
+              5
+            ]
+          }
+        ]
+      },
+      "gramschmidt": {
+        "code_bytes": 65992,
+        "reported_native_stack_bytes": 23584,
+        "code_delta": 1544,
+        "stack_delta": 32,
+        "functions": {
+          "mech_canonical_program_entry_v1_numeric_5": {
+            "instructions": 6435,
+            "disassembly_sha256": "4d610e8f7bec1c66566ab74fa17b9e16ca5d2cdd85d3583698509026968d42c5"
+          },
+          "mech_canonical_program_entry_v1": {
+            "instructions": 10063,
+            "disassembly_sha256": "e09c68786766a6e16c1cc7ce40164c7762ac2aa08e24e85289929162192ef0ab"
+          }
+        },
+        "object_sha256": "8aa3dd6c63b1cec041443e6c8d9f3c405d856869435f0c95ad241eee42795e58",
+        "metadata_sha256": "5b80e7c36a8aa38a20e4e5436db3e52c510c44a69e99328a4060d48c8bceecc2",
+        "native_functions_match_accepted67": false,
+        "object_executed": false,
+        "fused_multiply_add_instructions": 0,
+        "compiled_product_epilogues": []
+      },
+      "mvt": {
+        "code_bytes": 13444,
+        "reported_native_stack_bytes": 128,
+        "code_delta": 0,
+        "stack_delta": 0,
+        "functions": {
+          "mech_canonical_program_entry_v1": {
+            "instructions": 3361,
+            "disassembly_sha256": "a6899de172fd8ffa6447ed46259c41ec8af4cf21679161570ac622e17b78b16b"
+          }
+        },
+        "object_sha256": "eb5b8da7a289fad67ee326542bfa5b2a20b410b4f3e10859a8d2cfc226240b13",
+        "metadata_sha256": "2a21820b3f91272955bd1a9dc2743a42c6720c9b6127c4cdef39949355dd68d1",
+        "native_functions_match_accepted67": true,
+        "object_executed": false,
+        "fused_multiply_add_instructions": 0,
+        "compiled_product_epilogues": [
+          {
+            "elided_values": [
+              5
+            ],
+            "end": 3,
+            "entry": 2,
+            "external": [
+              0,
+              2,
+              1
+            ],
+            "operators": [
+              2,
+              3
+            ],
+            "parent": null,
+            "resume": 4,
+            "sites": [
+              2,
+              3
+            ]
+          },
+          {
+            "elided_values": [
+              7,
+              8
+            ],
+            "end": 6,
+            "entry": 4,
+            "external": [
+              0,
+              4,
+              3
+            ],
+            "operators": [
+              4,
+              5,
+              6
+            ],
+            "parent": null,
+            "resume": 7,
+            "sites": [
+              4,
+              5,
+              6
+            ]
+          },
+          {
+            "elided_values": [
+              8
+            ],
+            "end": 6,
+            "entry": 5,
+            "external": [
+              7,
+              4,
+              3
+            ],
+            "operators": [
+              5,
+              6
+            ],
+            "parent": null,
+            "resume": 7,
+            "sites": [
+              5,
+              6
+            ]
+          }
+        ]
+      },
+      "nussinov": {
+        "code_bytes": 19508,
+        "reported_native_stack_bytes": 320,
+        "code_delta": 0,
+        "stack_delta": 0,
+        "functions": {
+          "mech_canonical_program_entry_v1_numeric_6": {
+            "instructions": 1441,
+            "disassembly_sha256": "e8304bfc39bae7729aacd946874bfa34dea8e22a830d8c1bb01831070e0c7b16"
+          },
+          "mech_canonical_program_entry_v1": {
+            "instructions": 3436,
+            "disassembly_sha256": "3c9f8678321df4f336fa1121363c82e3492e0cd83d5fa3fc388d4ee12d1e19b9"
+          }
+        },
+        "object_sha256": "061b854b9360a23c8f976e9a3881f77fc96c14af61d32920a4e5dfc4cada7b45",
+        "metadata_sha256": "d8d3f5dfe38b55b5ff98c5a73da52e548a6c73683e2e3cfa428da2ba02028315",
+        "native_functions_match_accepted67": true,
+        "object_executed": false,
+        "fused_multiply_add_instructions": 0,
+        "compiled_product_epilogues": []
+      },
+      "seidel-2d": {
+        "code_bytes": 16392,
+        "reported_native_stack_bytes": 288,
+        "code_delta": 0,
+        "stack_delta": 0,
+        "functions": {
+          "mech_canonical_program_entry_v1_numeric_5": {
+            "instructions": 1440,
+            "disassembly_sha256": "69c0a4b9cc11e864bf0d29701fcef358bab8e37e03b62302359306240f81f71c"
+          },
+          "mech_canonical_program_entry_v1": {
+            "instructions": 2659,
+            "disassembly_sha256": "1961539adc6047abb251d01917956d5c58915895d154f19739ed81eac929851a"
+          }
+        },
+        "object_sha256": "8ddc399184b47fd11055e9fbd11f7980cfed36ddc32405a8f663c22ba7ceaf10",
+        "metadata_sha256": "375596ba0a9d9b21765570a9561621ad895aca799db969e1019b5818f5e758d1",
+        "native_functions_match_accepted67": true,
+        "object_executed": false,
+        "fused_multiply_add_instructions": 0,
+        "compiled_product_epilogues": []
+      }
+    },
+    "complete": true,
+    "passed": true,
+    "seidel_lowering_retained": true,
+    "no_new_fma": true,
+    "performance_observations": 0
+  },
+  "physical_trace_pending": true,
+  "performance_observations": 0
+}

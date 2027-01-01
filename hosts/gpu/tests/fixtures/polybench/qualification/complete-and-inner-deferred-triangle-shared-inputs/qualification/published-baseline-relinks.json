@@ -1,0 +1,6 @@
+{
+  "matches": 60,
+  "published_arm": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/arm.json",
+  "published_arm_sha256": "bb0e54041fc3202bea9614c57baad58beb550e069ab2597da94093a96e44128a",
+  "baseline_arm_sha256": "bb0e54041fc3202bea9614c57baad58beb550e069ab2597da94093a96e44128a"
+}

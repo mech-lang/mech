@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "entry-first-term-product-pair-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/intent.md",
+      "sha256": "d266229b6a884325f3c77c443dd881303a27a05504bb46b1c6626f033c15ce43"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/candidate.patch",
+      "sha256": "b018faa62942c6500175fa3e7e7929fb4e139e5f1a08eaeaa152203f4e16561e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-first-term-product-pair/edge-2mm/qualification.json",
+      "sha256": "1423613f3aa32a8f13c3326de097f54e569f6805b08f497269c4d3190c7d3f77"
+    }
+  ],
+  "hypothesis": "Form the first ordered contribution from +0 before entering a proved positive two-row reduction. Remove repeated copies of the vector zero into the accumulator registers while preserving the original addition, rounding, and operand order. Leave geometry and storage unchanged.\n",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

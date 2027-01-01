@@ -1,0 +1,371 @@
+{
+  "focused": {
+    "whole": {
+      "wins": {
+        "candidate": [
+          "adi"
+        ],
+        "previous": []
+      },
+      "ties": {
+        "candidate": [],
+        "previous": []
+      },
+      "gaps": {
+        "candidate": [],
+        "previous": [
+          "adi"
+        ]
+      }
+    },
+    "entry": {
+      "wins": {
+        "candidate": [
+          "adi"
+        ],
+        "previous": []
+      },
+      "ties": {
+        "candidate": [],
+        "previous": []
+      },
+      "gaps": {
+        "candidate": [],
+        "previous": [
+          "adi"
+        ]
+      }
+    }
+  },
+  "confirmation": {
+    "whole": {
+      "wins": {
+        "candidate": [
+          "adi"
+        ],
+        "previous": []
+      },
+      "ties": {
+        "candidate": [],
+        "previous": []
+      },
+      "gaps": {
+        "candidate": [],
+        "previous": [
+          "adi"
+        ]
+      }
+    },
+    "entry": {
+      "wins": {
+        "candidate": [
+          "adi"
+        ],
+        "previous": []
+      },
+      "ties": {
+        "candidate": [],
+        "previous": []
+      },
+      "gaps": {
+        "candidate": [],
+        "previous": [
+          "adi"
+        ]
+      }
+    }
+  },
+  "integration": {
+    "whole": {
+      "wins": {
+        "candidate": [
+          "trisolv",
+          "trmm",
+          "symm",
+          "lu",
+          "fdtd-2d",
+          "syr2k",
+          "jacobi-2d",
+          "ludcmp",
+          "jacobi-1d",
+          "floyd-warshall",
+          "adi",
+          "gesummv",
+          "heat-3d",
+          "syrk"
+        ],
+        "previous": [
+          "trisolv",
+          "trmm",
+          "lu",
+          "fdtd-2d",
+          "syr2k",
+          "jacobi-2d",
+          "ludcmp",
+          "jacobi-1d",
+          "floyd-warshall",
+          "gemver",
+          "gesummv",
+          "heat-3d",
+          "syrk"
+        ]
+      },
+      "ties": {
+        "candidate": [],
+        "previous": []
+      },
+      "gaps": {
+        "candidate": [
+          "gemver"
+        ],
+        "previous": [
+          "symm",
+          "adi"
+        ]
+      }
+    },
+    "entry": {
+      "wins": {
+        "candidate": [
+          "adi",
+          "jacobi-2d",
+          "gesummv",
+          "trmm",
+          "syr2k",
+          "floyd-warshall",
+          "heat-3d",
+          "syrk",
+          "gemver",
+          "trisolv",
+          "symm",
+          "fdtd-2d",
+          "jacobi-1d",
+          "lu"
+        ],
+        "previous": [
+          "jacobi-2d",
+          "gesummv",
+          "trmm",
+          "syr2k",
+          "floyd-warshall",
+          "heat-3d",
+          "syrk",
+          "gemver",
+          "trisolv",
+          "symm",
+          "fdtd-2d",
+          "jacobi-1d",
+          "lu"
+        ]
+      },
+      "ties": {
+        "candidate": [],
+        "previous": []
+      },
+      "gaps": {
+        "candidate": [
+          "ludcmp"
+        ],
+        "previous": [
+          "adi",
+          "ludcmp"
+        ]
+      }
+    }
+  },
+  "integration-repeat": {
+    "whole": {
+      "wins": {
+        "candidate": [
+          "floyd-warshall",
+          "jacobi-1d",
+          "fdtd-2d",
+          "heat-3d",
+          "ludcmp",
+          "syrk",
+          "gesummv",
+          "gemver",
+          "syr2k",
+          "trisolv",
+          "lu",
+          "adi",
+          "trmm",
+          "symm"
+        ],
+        "previous": [
+          "floyd-warshall",
+          "jacobi-1d",
+          "fdtd-2d",
+          "heat-3d",
+          "ludcmp",
+          "syrk",
+          "gesummv",
+          "gemver",
+          "syr2k",
+          "trisolv",
+          "lu",
+          "trmm",
+          "symm"
+        ]
+      },
+      "ties": {
+        "candidate": [],
+        "previous": []
+      },
+      "gaps": {
+        "candidate": [
+          "jacobi-2d"
+        ],
+        "previous": [
+          "jacobi-2d",
+          "adi"
+        ]
+      }
+    },
+    "entry": {
+      "wins": {
+        "candidate": [
+          "floyd-warshall",
+          "jacobi-1d",
+          "lu",
+          "adi",
+          "gesummv",
+          "fdtd-2d",
+          "trisolv",
+          "ludcmp",
+          "gemver",
+          "symm",
+          "heat-3d",
+          "jacobi-2d",
+          "syrk",
+          "syr2k",
+          "trmm"
+        ],
+        "previous": [
+          "floyd-warshall",
+          "jacobi-1d",
+          "lu",
+          "gesummv",
+          "fdtd-2d",
+          "trisolv",
+          "ludcmp",
+          "gemver",
+          "symm",
+          "heat-3d",
+          "jacobi-2d",
+          "syrk",
+          "syr2k",
+          "trmm"
+        ]
+      },
+      "ties": {
+        "candidate": [],
+        "previous": []
+      },
+      "gaps": {
+        "candidate": [],
+        "previous": [
+          "adi"
+        ]
+      }
+    }
+  },
+  "runtime-delivery-confirmation": {
+    "whole": {
+      "wins": {
+        "candidate": [
+          "gesummv",
+          "adi",
+          "lu",
+          "ludcmp",
+          "gemver",
+          "trisolv",
+          "syrk",
+          "floyd-warshall",
+          "heat-3d",
+          "jacobi-1d",
+          "trmm",
+          "syr2k",
+          "symm"
+        ],
+        "previous": [
+          "gesummv",
+          "jacobi-2d",
+          "lu",
+          "ludcmp",
+          "gemver",
+          "trisolv",
+          "syrk",
+          "floyd-warshall",
+          "heat-3d",
+          "jacobi-1d",
+          "syr2k"
+        ]
+      },
+      "ties": {
+        "candidate": [],
+        "previous": []
+      },
+      "gaps": {
+        "candidate": [
+          "jacobi-2d",
+          "fdtd-2d"
+        ],
+        "previous": [
+          "adi",
+          "fdtd-2d",
+          "trmm",
+          "symm"
+        ]
+      }
+    },
+    "entry": {
+      "wins": {
+        "candidate": [
+          "floyd-warshall",
+          "jacobi-2d",
+          "fdtd-2d",
+          "syr2k",
+          "heat-3d",
+          "jacobi-1d",
+          "gemver",
+          "adi",
+          "lu",
+          "syrk",
+          "trisolv",
+          "symm",
+          "gesummv",
+          "trmm"
+        ],
+        "previous": [
+          "floyd-warshall",
+          "jacobi-2d",
+          "syr2k",
+          "heat-3d",
+          "jacobi-1d",
+          "gemver",
+          "lu",
+          "syrk",
+          "trisolv",
+          "symm",
+          "gesummv",
+          "trmm"
+        ]
+      },
+      "ties": {
+        "candidate": [],
+        "previous": []
+      },
+      "gaps": {
+        "candidate": [
+          "ludcmp"
+        ],
+        "previous": [
+          "ludcmp",
+          "fdtd-2d",
+          "adi"
+        ]
+      }
+    }
+  }
+}

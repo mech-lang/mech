@@ -3,7 +3,8 @@
 use super::{hooks::Hooks, readonly_numeric};
 use crate::native_artifact::codegen::control::{CfgCleanup, CodegenReport, plan::CodePlan};
 use crate::native_artifact::codegen::options::{CompilationControls, OptimizationPass};
-use crate::native_artifact::compiler::{backend, compiled_stack_bytes, limit};
+use crate::native_artifact::compiler::backend;
+use crate::native_artifact::program::footprint::{Activation, MachineBodies};
 use crate::native_artifact::program::prepare::tail::Layout;
 use crate::native_artifact::{NativeCompileError, NativeCompileLimits};
 use cranelift_codegen::ir::condcodes::IntCC;
@@ -53,6 +54,7 @@ pub(in crate::native_artifact) struct Report {
 }
 
 pub(in crate::native_artifact) fn define_functions<M: Module>(
+    bodies: &mut MachineBodies,
     controls: &CompilationControls,
     module: &mut M,
     entry_symbol: &str,
@@ -60,7 +62,7 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
     closed: &Layout,
     limits: NativeCompileLimits,
     report: &mut CodegenReport,
-) -> Result<Vec<(usize, FuncId, u64, u64)>, NativeCompileError> {
+) -> Result<Vec<(usize, FuncId)>, NativeCompileError> {
     if !controls.enabled(OptimizationPass::ScalarLoops)
         || !controls.enabled(OptimizationPass::LoopOutlining)
     {
@@ -143,16 +145,10 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
             .declare_function(&symbol, Linkage::Local, &signature)
             .map_err(backend)?;
         let cleanup = super::cfg_cleanup::optimize(controls, &mut context, module.isa())?;
-        module
-            .define_function(function, &mut context)
-            .map_err(backend)?;
-        let compiled = context
-            .compiled_code()
-            .ok_or_else(|| backend("outlined numeric phase has no compiled code"))?;
-        let stack = compiled_stack_bytes(&compiled.buffer)?;
-        let bytes = u64::from(compiled.code_info().total_size);
-        limit("Outlined numeric stack", stack, limits.max_stack_bytes)?;
-        limit("Outlined numeric code", bytes, limits.max_code_bytes)?;
+        let usage = bodies.compile(module, function, &mut context, Activation::Ordinary)?;
+        let stack = usage.stack_bytes;
+        let bytes = usage.code_bytes;
+        usage.admit(limits, "Outlined numeric stack", "Outlined numeric code")?;
         report.numeric_outlines.push(Report {
             header: site,
             symbol,
@@ -165,7 +161,7 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
             compact_output_words: packet.as_ref().map(|p| p.output_words()),
             cleanup,
         });
-        functions.push((site, function, stack, bytes));
+        functions.push((site, function));
     }
     Ok(functions)
 }

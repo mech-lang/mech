@@ -1,0 +1,48 @@
+status prefix-0 103426 15
+storage prefix-0 0 0 0 0
+status prefix-1 103426 15
+storage prefix-1 0 0 0 0
+status prefix-2 103426 15
+storage prefix-2 0 0 0 0
+status prefix-3 103426 15
+storage prefix-3 0 0 0 0
+status prefix-4 103426 15
+storage prefix-4 0 0 0 0
+status prefix-5 103426 15
+storage prefix-5 0 0 0 0
+status prefix-6 103426 15
+storage prefix-6 0 0 0 0
+status prefix-7 103426 15
+storage prefix-7 0 0 0 0
+status prefix-8 103426 15
+storage prefix-8 0 0 0 0
+status prefix-9 103426 15
+storage prefix-9 0 0 0 0
+status prefix-10 103426 15
+storage prefix-10 0 0 0 0
+status prefix-11 103426 15
+storage prefix-11 0 0 0 0
+status prefix-12 103426 15
+storage prefix-12 0 0 0 0
+status prefix-13 103426 15
+storage prefix-13 0 0 0 0
+status prefix-14 103426 15
+storage prefix-14 0 0 0 0
+status prefix-15 103426 15
+storage prefix-15 0 0 0 0
+status prefix-16 103426 15
+storage prefix-16 0 0 0 0
+status signed-zero 103426 15
+storage signed-zero 0 0 0 0
+status nan 103426 15
+storage nan 0 0 0 0
+status infinity 103426 15
+storage infinity 0 0 0 0
+status late-nan 103426 15
+storage late-nan 0 0 0 0
+status late-infinity 103426 15
+storage late-infinity 0 0 0 0
+status out-of-span 103426 15
+storage out-of-span 0 0 0 0
+status retry 103426 15
+storage retry 0 0 0 0

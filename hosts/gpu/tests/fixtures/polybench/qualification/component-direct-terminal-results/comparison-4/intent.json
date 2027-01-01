@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "projection-direct-terminal-results-confirm-four",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/intent.md",
+      "sha256": "6131438029e184be1df9f114e83711a61153df638d66417159071f104f35cd4a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/measured.patch",
+      "sha256": "9da94568236f13bb0da36213ea975244806cd32e135f4e52df4166e08d540dc7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/focused-scope.json",
+      "sha256": "b53270ebc4f614e64487f901dbf924a45a5700f25a6030238abacd1ed3ab762a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/physical-work.json",
+      "sha256": "9334b7146925a54a98b141b749f15e4c1e53fd0c43b1d1e23d6d3230ab0f7db9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/gram-replay/receipt.json",
+      "sha256": "11c03c0db54f79ddcd1faca3b0d9045669a4fcd32532e8d75935f9951a4571ef"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-direct-terminal-results/build.log",
+      "sha256": "de13ebd95ddcc5e49909732607e22dac7a4003be9c454882861dee7055968895"
+    }
+  ],
+  "hypothesis": "Compose the successful private shadow export with its immutable root continuation. The unchanged terminal copies currently transport the three result descriptors and repeatedly adjust owner counts before publishing the same descriptors to the ABI. A statically proved copy-only continuation can write those descriptors directly, with exactly one reference per result. The checked grouped reservation proves all staged owners are fresh and the prior live registry is empty. The original path handles any refusal, checked failure, bounded workspace, or other terminal structure.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1,0 +1,5 @@
+# Schedule independent columns within a complete private projection
+
+The current accepted Gram–Schmidt Object places about 95% of its warm entry samples in the private numerical phase on both sampling periods. The projection loop uses one two-column accumulator and spills some normalized factors. The strict C control keeps the same independent row-ordered dots and residual math in one kernel.
+
+Test four adjacent columns with two independent ordered F64x2 accumulators. Each dot retains its original multiplication operands, accumulation order, and positive-zero seed. Each full tile shares one check of both coefficient vectors and one check of both residual vectors. Keep the existing paired and scalar tails. Use the wider schedule only where a complete private phase owns the admitted storage, with all original validation, resource charges and replay. The metered transaction and journaled fallback retain their current schedules. Check reached spills, loop trips, and the exact A/B/C actors before choosing the candidate. Only Gram–Schmidt on the optimization set will inform selection.

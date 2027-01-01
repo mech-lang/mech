@@ -1,0 +1,60 @@
+{
+  "lu": {
+    "previous": {
+      "object_sha256": "355a76933f78ebb98a14a8a5f6d666f54503d08934125e186bb4fb12127c6934",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 1864,
+      "stack_bytes": 768,
+      "paired_row_updates": null
+    },
+    "current": {
+      "object_sha256": "36aedfb1c1c409d0fa9393a537374d03e0770f173ad46f87c7e84d1d92f710e4",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 1108,
+      "stack_bytes": 112,
+      "paired_row_updates": null
+    }
+  },
+  "ludcmp": {
+    "previous": {
+      "object_sha256": "ee892006619eabd9931da12a0298b826340d4a1cc034c466d7f1595cd57c0295",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 1864,
+      "stack_bytes": 768,
+      "paired_row_updates": null
+    },
+    "current": {
+      "object_sha256": "49861c880301760e234be7405377df623960461654c602c4a961cf1ac4346594",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 1108,
+      "stack_bytes": 112,
+      "paired_row_updates": null
+    }
+  },
+  "lower_dot_work": {
+    "nonempty_prefixes": 741,
+    "previous_initialization_store_offsets": [
+      588,
+      596,
+      600,
+      604,
+      608,
+      612,
+      616,
+      620,
+      624,
+      628,
+      632,
+      636,
+      640,
+      644,
+      652,
+      656,
+      660,
+      668,
+      676,
+      680
+    ],
+    "removed_initialization_stores": 14820
+  }
+}

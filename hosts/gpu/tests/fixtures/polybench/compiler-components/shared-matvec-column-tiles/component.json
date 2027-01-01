@@ -1,0 +1,19 @@
+{
+  "schema": "mech.polybench.compiler-component-source.v1",
+  "name": "shared-matvec-column-tiles",
+  "source_base_commit": "ac953058c27b9c67f574676f522b80a6ce489a6c",
+  "foundation": "round-103-integration-foundation.json",
+  "source_patch": "source.patch",
+  "source_patch_sha256": "31c2848b3d7151ee79b934609a6f2990a25282bc8bc75f2f6871a04337e540d7",
+  "qualified_archive_patch_sha256": "93f42261967c04e3e2473b210fcb530b9db4384b75ab4abfac108e89396c21db",
+  "implementation": "Keep the transposed sums live in registers across the full row dimension. Store one partial sum per row and eight-column tile, preserving both original reduction orders.",
+  "qualification": "training-experiments/r227-matvec-column-tiles-qualification.json",
+  "result": "training-experiments/r227-matvec-column-tiles-result.json",
+  "disposition": "retain_qualified_timing_unresolved",
+  "production_enabled": false,
+  "apply_command": [
+    "git",
+    "apply",
+    "source.patch"
+  ]
+}

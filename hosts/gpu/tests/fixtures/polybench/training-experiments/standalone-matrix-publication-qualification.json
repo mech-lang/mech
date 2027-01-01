@@ -1,0 +1,8151 @@
+{
+  "schema": "mech.polybench.standalone-matrix-publication-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "cad5ea6aa143d5778603c8312db93c58292ab49f341a242772aaa9ce93b90c8f",
+  "driver_sha256": "54256b933ab1c53e8e93c2b17a1cd031822aaacf6bed8aec8663eafbdb69bfe7",
+  "tests": {
+    "compiler_fingerprint": "cad5ea6aa143d5778603c8312db93c58292ab49f341a242772aaa9ce93b90c8f",
+    "command": [
+      "cargo",
+      "test",
+      "--locked",
+      "--offline",
+      "--release",
+      "-p",
+      "mech-core",
+      "-p",
+      "mech-gpu",
+      "--no-default-features",
+      "--features",
+      "mech-gpu/canonical-native-program",
+      "--lib",
+      "--",
+      "numeric_composite",
+      "prepared_composite",
+      "numeric_handoff",
+      "numeric_fresh_publication",
+      "unique_admission",
+      "numeric_product_packs",
+      "numeric_product_epilogues",
+      "numeric_product_shape",
+      "readonly_numeric",
+      "owned_map",
+      "--test-threads=1"
+    ],
+    "failed": 0,
+    "passed": 98,
+    "counts_by_test_executable": [
+      24,
+      74
+    ],
+    "log_sha256": "1bbdb8cc36fb332ee210952f4ea6f1e074cd9adcb8cc3a35506ba7b1c0e520d1"
+  },
+  "runtime_only_check_sha256": "68947afd7f3997bfc1feace5d35aaaf31c47ace21cf1fd5de47903bf97a25632",
+  "output_bits_verified": 29482,
+  "source_resource_reports_verified": 30,
+  "reached_paths": {
+    "complete": true,
+    "same_generated_object_bytes": true,
+    "cases": {
+      "atax": {
+        "object_sha256": "c7681a19719f3d429bcd62653c816579b8ac4be7a61fbbfdf943341e05941e24",
+        "before": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 2,
+          "binary": 0,
+          "snapshot_footprint": 1,
+          "snapshot_import": 1,
+          "f64_matrix": 1,
+          "caller_inventory": 1
+        },
+        "after": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 2,
+          "binary": 0,
+          "snapshot_footprint": 0,
+          "snapshot_import": 0,
+          "f64_matrix": 0,
+          "direct_publication": 1,
+          "private_bank": 0,
+          "replacement": 0,
+          "caller_inventory": 1
+        }
+      },
+      "gramschmidt": {
+        "object_sha256": "b3e67e72fcdfa9e60281491a46464ef9e518aaa37833c9c0f0ff24c1a034c0c4",
+        "before": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 0,
+          "binary": 0,
+          "snapshot_footprint": 6,
+          "snapshot_import": 1,
+          "f64_matrix": 5,
+          "caller_inventory": 2
+        },
+        "after": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 0,
+          "binary": 0,
+          "snapshot_footprint": 1,
+          "snapshot_import": 1,
+          "f64_matrix": 0,
+          "direct_publication": 0,
+          "private_bank": 5,
+          "replacement": 0,
+          "caller_inventory": 2
+        }
+      },
+      "durbin": {
+        "object_sha256": "835b88b2fea0bbca031f543848a6f7b949909abd4faa5427bab7c5bd82585ebf",
+        "before": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 0,
+          "binary": 0,
+          "snapshot_footprint": 1,
+          "snapshot_import": 0,
+          "f64_matrix": 0,
+          "caller_inventory": 1
+        },
+        "after": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 0,
+          "binary": 0,
+          "snapshot_footprint": 1,
+          "snapshot_import": 0,
+          "f64_matrix": 0,
+          "direct_publication": 0,
+          "private_bank": 0,
+          "replacement": 0,
+          "caller_inventory": 1
+        }
+      },
+      "correlation": {
+        "object_sha256": "b9b3a6a8a594b48a7052cd34c784006a4ace07e99abc98b5f7783d05a13093d3",
+        "before": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 8,
+          "binary": 4,
+          "snapshot_footprint": 8,
+          "snapshot_import": 8,
+          "f64_matrix": 7,
+          "caller_inventory": 8
+        },
+        "after": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 8,
+          "binary": 4,
+          "snapshot_footprint": 2,
+          "snapshot_import": 2,
+          "f64_matrix": 2,
+          "direct_publication": 5,
+          "private_bank": 0,
+          "replacement": 1,
+          "caller_inventory": 8
+        }
+      },
+      "covariance": {
+        "object_sha256": "815d8a277a139059c8801fbcb05e6b20edb4e553e6dbf4b7e4efb12d94e9e3c2",
+        "before": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 4,
+          "binary": 0,
+          "snapshot_footprint": 2,
+          "snapshot_import": 2,
+          "f64_matrix": 2,
+          "caller_inventory": 2
+        },
+        "after": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 4,
+          "binary": 0,
+          "snapshot_footprint": 0,
+          "snapshot_import": 0,
+          "f64_matrix": 0,
+          "direct_publication": 2,
+          "private_bank": 0,
+          "replacement": 0,
+          "caller_inventory": 2
+        }
+      },
+      "2mm": {
+        "object_sha256": "0e0d1e952b0aa567ed22653bddfbfae67947685ca43c40f0854b1f92a113239a",
+        "before": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 4,
+          "binary": 0,
+          "snapshot_footprint": 2,
+          "snapshot_import": 2,
+          "f64_matrix": 2,
+          "caller_inventory": 2
+        },
+        "after": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 4,
+          "binary": 0,
+          "snapshot_footprint": 0,
+          "snapshot_import": 0,
+          "f64_matrix": 0,
+          "direct_publication": 2,
+          "private_bank": 0,
+          "replacement": 0,
+          "caller_inventory": 2
+        }
+      },
+      "3mm": {
+        "object_sha256": "63d115ba81405809e09b193a4702c43e209fad44dfaeb13b0a84c4329bf40b8d",
+        "before": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 2,
+          "binary": 0,
+          "snapshot_footprint": 1,
+          "snapshot_import": 1,
+          "f64_matrix": 1,
+          "caller_inventory": 1
+        },
+        "after": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 2,
+          "binary": 0,
+          "snapshot_footprint": 0,
+          "snapshot_import": 0,
+          "f64_matrix": 0,
+          "direct_publication": 1,
+          "private_bank": 0,
+          "replacement": 0,
+          "caller_inventory": 1
+        }
+      },
+      "gemm": {
+        "object_sha256": "e1768351f3ab966d4b48407fa6619c04317de7cdcb0a249dc63b8e4e5bad71b2",
+        "before": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 2,
+          "binary": 0,
+          "snapshot_footprint": 1,
+          "snapshot_import": 1,
+          "f64_matrix": 1,
+          "caller_inventory": 1
+        },
+        "after": {
+          "jit_root": 1,
+          "setup": 1,
+          "import": 1,
+          "publication": 1,
+          "pack": 0,
+          "product": 2,
+          "binary": 0,
+          "snapshot_footprint": 0,
+          "snapshot_import": 0,
+          "f64_matrix": 0,
+          "direct_publication": 1,
+          "private_bank": 0,
+          "replacement": 0,
+          "caller_inventory": 1
+        }
+      }
+    },
+    "elapsed_observations": 0,
+    "holdout_observations": 0
+  },
+  "baseline_host_counters": {
+    "complete": true,
+    "cases": {
+      "2mm": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": 6549,
+              "blocks": [
+                6549,
+                13461,
+                6426
+              ],
+              "individual_visits": [
+                [
+                  6549
+                ],
+                [
+                  13461
+                ],
+                [
+                  6426
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 24670,
+              "blocks": [
+                24670,
+                24854,
+                24148
+              ],
+              "individual_visits": [
+                [
+                  24670
+                ],
+                [
+                  24854
+                ],
+                [
+                  24148
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 31381,
+              "blocks": [
+                31381,
+                24998,
+                31435
+              ],
+              "individual_visits": [
+                [
+                  31381
+                ],
+                [
+                  24998
+                ],
+                [
+                  31435
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 14985,
+              "blocks": [
+                15449,
+                14301,
+                14985
+              ],
+              "individual_visits": [
+                [
+                  15449
+                ],
+                [
+                  14301
+                ],
+                [
+                  14985
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": -2475,
+              "blocks": [
+                -2475,
+                -13799,
+                4055
+              ],
+              "individual_visits": [
+                [
+                  3344,
+                  -5819
+                ],
+                [
+                  -5046,
+                  -8753
+                ],
+                [
+                  1240,
+                  2815
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 2046,
+              "blocks": [
+                2046,
+                -438,
+                2852
+              ],
+              "individual_visits": [
+                [
+                  510,
+                  1536
+                ],
+                [
+                  -193,
+                  -245
+                ],
+                [
+                  153,
+                  2699
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 84717,
+              "blocks": [
+                110308,
+                84717,
+                68508
+              ],
+              "individual_visits": [
+                [
+                  110308
+                ],
+                [
+                  84717
+                ],
+                [
+                  68508
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 82968,
+              "blocks": [
+                81771,
+                82968,
+                83176
+              ],
+              "individual_visits": [
+                [
+                  81771
+                ],
+                [
+                  82968
+                ],
+                [
+                  83176
+                ]
+              ]
+            }
+          },
+          "f64_matrix": {
+            "ri_cycles": {
+              "median": 17126,
+              "blocks": [
+                17126,
+                22786,
+                9460
+              ],
+              "individual_visits": [
+                [
+                  11435,
+                  5691
+                ],
+                [
+                  13052,
+                  9734
+                ],
+                [
+                  5217,
+                  4243
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 15500,
+              "blocks": [
+                15500,
+                15555,
+                13123
+              ],
+              "individual_visits": [
+                [
+                  7808,
+                  7692
+                ],
+                [
+                  8255,
+                  7300
+                ],
+                [
+                  6134,
+                  6989
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 54790,
+              "blocks": [
+                54790,
+                65189,
+                53772
+              ],
+              "individual_visits": [
+                [
+                  12035,
+                  14313,
+                  15095,
+                  13347
+                ],
+                [
+                  31802,
+                  12950,
+                  1421,
+                  19016
+                ],
+                [
+                  20786,
+                  -260,
+                  16145,
+                  17101
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 46737,
+              "blocks": [
+                46737,
+                48003,
+                46369
+              ],
+              "individual_visits": [
+                [
+                  13073,
+                  10376,
+                  12307,
+                  10981
+                ],
+                [
+                  13539,
+                  9915,
+                  13651,
+                  10898
+                ],
+                [
+                  13821,
+                  9256,
+                  13556,
+                  9736
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": -2437,
+              "blocks": [
+                -9818,
+                -2437,
+                -1679
+              ],
+              "individual_visits": [
+                [
+                  -959,
+                  -8859
+                ],
+                [
+                  1282,
+                  -3719
+                ],
+                [
+                  -8274,
+                  6595
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 1527,
+              "blocks": [
+                2269,
+                -459,
+                1527
+              ],
+              "individual_visits": [
+                [
+                  2740,
+                  -471
+                ],
+                [
+                  -702,
+                  243
+                ],
+                [
+                  270,
+                  1257
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 7307,
+              "blocks": [
+                7307,
+                17942,
+                5674
+              ],
+              "individual_visits": [
+                [
+                  3750,
+                  3557
+                ],
+                [
+                  14952,
+                  2990
+                ],
+                [
+                  1830,
+                  3844
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 2003,
+              "blocks": [
+                -836,
+                2256,
+                2003
+              ],
+              "individual_visits": [
+                [
+                  50,
+                  -886
+                ],
+                [
+                  1049,
+                  1207
+                ],
+                [
+                  1013,
+                  990
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "3mm": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": 9127,
+              "blocks": [
+                9127,
+                9308,
+                8903
+              ],
+              "individual_visits": [
+                [
+                  9127
+                ],
+                [
+                  9308
+                ],
+                [
+                  8903
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 39814,
+              "blocks": [
+                39814,
+                41253,
+                39460
+              ],
+              "individual_visits": [
+                [
+                  39814
+                ],
+                [
+                  41253
+                ],
+                [
+                  39460
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 20387,
+              "blocks": [
+                23102,
+                20387,
+                -4413
+              ],
+              "individual_visits": [
+                [
+                  23102
+                ],
+                [
+                  20387
+                ],
+                [
+                  -4413
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 13855,
+              "blocks": [
+                14484,
+                13855,
+                3871
+              ],
+              "individual_visits": [
+                [
+                  14484
+                ],
+                [
+                  13855
+                ],
+                [
+                  3871
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 3085,
+              "blocks": [
+                3085,
+                -8264,
+                12563
+              ],
+              "individual_visits": [
+                [
+                  3085
+                ],
+                [
+                  -8264
+                ],
+                [
+                  12563
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": -873,
+              "blocks": [
+                -633,
+                -1081,
+                -873
+              ],
+              "individual_visits": [
+                [
+                  -633
+                ],
+                [
+                  -1081
+                ],
+                [
+                  -873
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 69420,
+              "blocks": [
+                69420,
+                66779,
+                92447
+              ],
+              "individual_visits": [
+                [
+                  69420
+                ],
+                [
+                  66779
+                ],
+                [
+                  92447
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 111048,
+              "blocks": [
+                111048,
+                113146,
+                106915
+              ],
+              "individual_visits": [
+                [
+                  111048
+                ],
+                [
+                  113146
+                ],
+                [
+                  106915
+                ]
+              ]
+            }
+          },
+          "f64_matrix": {
+            "ri_cycles": {
+              "median": 8696,
+              "blocks": [
+                4939,
+                11560,
+                8696
+              ],
+              "individual_visits": [
+                [
+                  4939
+                ],
+                [
+                  11560
+                ],
+                [
+                  8696
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 7204,
+              "blocks": [
+                7204,
+                6832,
+                7489
+              ],
+              "individual_visits": [
+                [
+                  7204
+                ],
+                [
+                  6832
+                ],
+                [
+                  7489
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 40202,
+              "blocks": [
+                51646,
+                40202,
+                23545
+              ],
+              "individual_visits": [
+                [
+                  28534,
+                  23112
+                ],
+                [
+                  26023,
+                  14179
+                ],
+                [
+                  21513,
+                  2032
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 25759,
+              "blocks": [
+                25032,
+                25759,
+                27163
+              ],
+              "individual_visits": [
+                [
+                  14641,
+                  10391
+                ],
+                [
+                  15144,
+                  10615
+                ],
+                [
+                  16360,
+                  10803
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 3824,
+              "blocks": [
+                3824,
+                2839,
+                8071
+              ],
+              "individual_visits": [
+                [
+                  3824
+                ],
+                [
+                  2839
+                ],
+                [
+                  8071
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 1556,
+              "blocks": [
+                -1005,
+                1556,
+                3395
+              ],
+              "individual_visits": [
+                [
+                  -1005
+                ],
+                [
+                  1556
+                ],
+                [
+                  3395
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 5488,
+              "blocks": [
+                15981,
+                5488,
+                5463
+              ],
+              "individual_visits": [
+                [
+                  15981
+                ],
+                [
+                  5488
+                ],
+                [
+                  5463
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 932,
+              "blocks": [
+                1684,
+                932,
+                881
+              ],
+              "individual_visits": [
+                [
+                  1684
+                ],
+                [
+                  932
+                ],
+                [
+                  881
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "atax": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": 5594,
+              "blocks": [
+                5594,
+                -757,
+                13827
+              ],
+              "individual_visits": [
+                [
+                  5594
+                ],
+                [
+                  -757
+                ],
+                [
+                  13827
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 12877,
+              "blocks": [
+                12877,
+                9458,
+                13378
+              ],
+              "individual_visits": [
+                [
+                  12877
+                ],
+                [
+                  9458
+                ],
+                [
+                  13378
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 16940,
+              "blocks": [
+                24056,
+                16940,
+                12010
+              ],
+              "individual_visits": [
+                [
+                  24056
+                ],
+                [
+                  16940
+                ],
+                [
+                  12010
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 15210,
+              "blocks": [
+                13811,
+                15210,
+                15287
+              ],
+              "individual_visits": [
+                [
+                  13811
+                ],
+                [
+                  15210
+                ],
+                [
+                  15287
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": -1582,
+              "blocks": [
+                3469,
+                -1582,
+                -7861
+              ],
+              "individual_visits": [
+                [
+                  3469
+                ],
+                [
+                  -1582
+                ],
+                [
+                  -7861
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 1348,
+              "blocks": [
+                242,
+                1348,
+                1530
+              ],
+              "individual_visits": [
+                [
+                  242
+                ],
+                [
+                  1348
+                ],
+                [
+                  1530
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 77882,
+              "blocks": [
+                77882,
+                64914,
+                93319
+              ],
+              "individual_visits": [
+                [
+                  77882
+                ],
+                [
+                  64914
+                ],
+                [
+                  93319
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 62436,
+              "blocks": [
+                68034,
+                60865,
+                62436
+              ],
+              "individual_visits": [
+                [
+                  68034
+                ],
+                [
+                  60865
+                ],
+                [
+                  62436
+                ]
+              ]
+            }
+          },
+          "f64_matrix": {
+            "ri_cycles": {
+              "median": 3909,
+              "blocks": [
+                3909,
+                3290,
+                7559
+              ],
+              "individual_visits": [
+                [
+                  3909
+                ],
+                [
+                  3290
+                ],
+                [
+                  7559
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 7141,
+              "blocks": [
+                7141,
+                6927,
+                7447
+              ],
+              "individual_visits": [
+                [
+                  7141
+                ],
+                [
+                  6927
+                ],
+                [
+                  7447
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 36956,
+              "blocks": [
+                28412,
+                36956,
+                47012
+              ],
+              "individual_visits": [
+                [
+                  12366,
+                  16046
+                ],
+                [
+                  21802,
+                  15154
+                ],
+                [
+                  31243,
+                  15769
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 23763,
+              "blocks": [
+                21547,
+                23763,
+                29622
+              ],
+              "individual_visits": [
+                [
+                  12799,
+                  8748
+                ],
+                [
+                  13744,
+                  10019
+                ],
+                [
+                  19769,
+                  9853
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": -8306,
+              "blocks": [
+                -8306,
+                -435,
+                -12932
+              ],
+              "individual_visits": [
+                [
+                  -8306
+                ],
+                [
+                  -435
+                ],
+                [
+                  -12932
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 384,
+              "blocks": [
+                -935,
+                609,
+                384
+              ],
+              "individual_visits": [
+                [
+                  -935
+                ],
+                [
+                  609
+                ],
+                [
+                  384
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 10291,
+              "blocks": [
+                12318,
+                -1953,
+                10291
+              ],
+              "individual_visits": [
+                [
+                  12318
+                ],
+                [
+                  -1953
+                ],
+                [
+                  10291
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 1073,
+              "blocks": [
+                1073,
+                848,
+                1209
+              ],
+              "individual_visits": [
+                [
+                  1073
+                ],
+                [
+                  848
+                ],
+                [
+                  1209
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "correlation": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": 22348,
+              "blocks": [
+                22348,
+                21688,
+                24200
+              ],
+              "individual_visits": [
+                [
+                  22348
+                ],
+                [
+                  21688
+                ],
+                [
+                  24200
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 69783,
+              "blocks": [
+                70487,
+                68970,
+                69783
+              ],
+              "individual_visits": [
+                [
+                  70487
+                ],
+                [
+                  68970
+                ],
+                [
+                  69783
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 28744,
+              "blocks": [
+                28744,
+                19463,
+                30677
+              ],
+              "individual_visits": [
+                [
+                  28744
+                ],
+                [
+                  19463
+                ],
+                [
+                  30677
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 23057,
+              "blocks": [
+                25665,
+                23057,
+                20728
+              ],
+              "individual_visits": [
+                [
+                  25665
+                ],
+                [
+                  23057
+                ],
+                [
+                  20728
+                ]
+              ]
+            }
+          },
+          "binary": {
+            "ri_cycles": {
+              "median": 47870,
+              "blocks": [
+                34130,
+                47870,
+                67276
+              ],
+              "individual_visits": [
+                [
+                  9820,
+                  12127,
+                  10337,
+                  1846
+                ],
+                [
+                  17509,
+                  12098,
+                  7246,
+                  11017
+                ],
+                [
+                  14796,
+                  24647,
+                  9116,
+                  18717
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 45493,
+              "blocks": [
+                43683,
+                47196,
+                45493
+              ],
+              "individual_visits": [
+                [
+                  11632,
+                  7725,
+                  15947,
+                  8379
+                ],
+                [
+                  10751,
+                  10077,
+                  17150,
+                  9218
+                ],
+                [
+                  12539,
+                  9766,
+                  16409,
+                  6779
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 12605,
+              "blocks": [
+                12605,
+                46575,
+                -8736
+              ],
+              "individual_visits": [
+                [
+                  8207,
+                  -5618,
+                  -306,
+                  3275,
+                  -6944,
+                  5562,
+                  2748,
+                  5681
+                ],
+                [
+                  4883,
+                  19473,
+                  1862,
+                  4734,
+                  -1998,
+                  7063,
+                  1462,
+                  9096
+                ],
+                [
+                  -19495,
+                  -1950,
+                  4014,
+                  8888,
+                  1093,
+                  316,
+                  399,
+                  -2001
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 3755,
+              "blocks": [
+                3755,
+                11406,
+                -1705
+              ],
+              "individual_visits": [
+                [
+                  508,
+                  1378,
+                  1637,
+                  287,
+                  -205,
+                  -637,
+                  227,
+                  560
+                ],
+                [
+                  460,
+                  -432,
+                  -665,
+                  1562,
+                  1714,
+                  5088,
+                  2904,
+                  775
+                ],
+                [
+                  -800,
+                  -41,
+                  1276,
+                  -1076,
+                  -2181,
+                  31,
+                  830,
+                  256
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 189071,
+              "blocks": [
+                189071,
+                155656,
+                215435
+              ],
+              "individual_visits": [
+                [
+                  189071
+                ],
+                [
+                  155656
+                ],
+                [
+                  215435
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 320397,
+              "blocks": [
+                320452,
+                317668,
+                320397
+              ],
+              "individual_visits": [
+                [
+                  320452
+                ],
+                [
+                  317668
+                ],
+                [
+                  320397
+                ]
+              ]
+            }
+          },
+          "f64_matrix": {
+            "ri_cycles": {
+              "median": 17022,
+              "blocks": [
+                35929,
+                -82154,
+                17022
+              ],
+              "individual_visits": [
+                [
+                  8100,
+                  1541,
+                  13922,
+                  3765,
+                  4803,
+                  6380,
+                  -2582
+                ],
+                [
+                  -11454,
+                  -32864,
+                  -24576,
+                  -13445,
+                  -2256,
+                  -971,
+                  3412
+                ],
+                [
+                  7420,
+                  8462,
+                  -5914,
+                  125,
+                  820,
+                  3865,
+                  2244
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 51817,
+              "blocks": [
+                54308,
+                51817,
+                46368
+              ],
+              "individual_visits": [
+                [
+                  8660,
+                  8954,
+                  9048,
+                  6308,
+                  4765,
+                  9408,
+                  7165
+                ],
+                [
+                  5486,
+                  5460,
+                  11768,
+                  4688,
+                  8571,
+                  6127,
+                  9717
+                ],
+                [
+                  7163,
+                  6835,
+                  4768,
+                  6750,
+                  6302,
+                  7935,
+                  6615
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 112523,
+              "blocks": [
+                98367,
+                112523,
+                114925
+              ],
+              "individual_visits": [
+                [
+                  21785,
+                  10265,
+                  18382,
+                  5196,
+                  16905,
+                  11007,
+                  10563,
+                  4264
+                ],
+                [
+                  24579,
+                  1815,
+                  23359,
+                  13570,
+                  19250,
+                  12658,
+                  12326,
+                  4966
+                ],
+                [
+                  36447,
+                  16551,
+                  17564,
+                  6672,
+                  13709,
+                  9932,
+                  6180,
+                  7870
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 99281,
+              "blocks": [
+                99281,
+                101883,
+                97889
+              ],
+              "individual_visits": [
+                [
+                  21178,
+                  7891,
+                  17953,
+                  8850,
+                  12663,
+                  9532,
+                  11574,
+                  9640
+                ],
+                [
+                  20508,
+                  10074,
+                  16215,
+                  11190,
+                  13953,
+                  7813,
+                  10280,
+                  11850
+                ],
+                [
+                  20190,
+                  8317,
+                  17175,
+                  9553,
+                  15052,
+                  8771,
+                  9205,
+                  9626
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 11498,
+              "blocks": [
+                1730,
+                11498,
+                14855
+              ],
+              "individual_visits": [
+                [
+                  1444,
+                  -7164,
+                  -1491,
+                  5505,
+                  -501,
+                  4208,
+                  -419,
+                  148
+                ],
+                [
+                  8779,
+                  -10693,
+                  -3058,
+                  2163,
+                  8414,
+                  579,
+                  4309,
+                  1005
+                ],
+                [
+                  2179,
+                  1841,
+                  7237,
+                  5149,
+                  4470,
+                  1737,
+                  -5619,
+                  -2139
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": -2087,
+              "blocks": [
+                -6076,
+                4081,
+                -2087
+              ],
+              "individual_visits": [
+                [
+                  -610,
+                  -1601,
+                  -1102,
+                  814,
+                  73,
+                  -976,
+                  -2917,
+                  243
+                ],
+                [
+                  1002,
+                  -712,
+                  428,
+                  1500,
+                  -1420,
+                  2687,
+                  128,
+                  468
+                ],
+                [
+                  283,
+                  470,
+                  642,
+                  1766,
+                  -237,
+                  1379,
+                  -1905,
+                  -4485
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 10937,
+              "blocks": [
+                10937,
+                9780,
+                43509
+              ],
+              "individual_visits": [
+                [
+                  -496,
+                  2378,
+                  9111,
+                  -5342,
+                  854,
+                  -4094,
+                  4584,
+                  3942
+                ],
+                [
+                  4784,
+                  -546,
+                  2121,
+                  421,
+                  -5880,
+                  -2575,
+                  5476,
+                  5979
+                ],
+                [
+                  12323,
+                  -584,
+                  4809,
+                  7422,
+                  4466,
+                  3543,
+                  9036,
+                  2494
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 9299,
+              "blocks": [
+                7246,
+                13016,
+                9299
+              ],
+              "individual_visits": [
+                [
+                  158,
+                  1595,
+                  2848,
+                  798,
+                  894,
+                  178,
+                  927,
+                  -152
+                ],
+                [
+                  1247,
+                  2416,
+                  2053,
+                  382,
+                  2202,
+                  2047,
+                  2427,
+                  242
+                ],
+                [
+                  2187,
+                  1237,
+                  1120,
+                  2452,
+                  1135,
+                  578,
+                  322,
+                  268
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "covariance": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": 14376,
+              "blocks": [
+                23602,
+                9569,
+                14376
+              ],
+              "individual_visits": [
+                [
+                  23602
+                ],
+                [
+                  9569
+                ],
+                [
+                  14376
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 73191,
+              "blocks": [
+                72641,
+                73191,
+                73377
+              ],
+              "individual_visits": [
+                [
+                  72641
+                ],
+                [
+                  73191
+                ],
+                [
+                  73377
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 19856,
+              "blocks": [
+                21459,
+                17615,
+                19856
+              ],
+              "individual_visits": [
+                [
+                  21459
+                ],
+                [
+                  17615
+                ],
+                [
+                  19856
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 13664,
+              "blocks": [
+                14040,
+                13664,
+                13316
+              ],
+              "individual_visits": [
+                [
+                  14040
+                ],
+                [
+                  13664
+                ],
+                [
+                  13316
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 1146,
+              "blocks": [
+                6451,
+                -228,
+                1146
+              ],
+              "individual_visits": [
+                [
+                  3239,
+                  3212
+                ],
+                [
+                  2499,
+                  -2727
+                ],
+                [
+                  -4740,
+                  5886
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 710,
+              "blocks": [
+                1420,
+                -142,
+                710
+              ],
+              "individual_visits": [
+                [
+                  1367,
+                  53
+                ],
+                [
+                  -53,
+                  -89
+                ],
+                [
+                  1323,
+                  -613
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 101551,
+              "blocks": [
+                97956,
+                101551,
+                109086
+              ],
+              "individual_visits": [
+                [
+                  97956
+                ],
+                [
+                  101551
+                ],
+                [
+                  109086
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 141526,
+              "blocks": [
+                143140,
+                141308,
+                141526
+              ],
+              "individual_visits": [
+                [
+                  143140
+                ],
+                [
+                  141308
+                ],
+                [
+                  141526
+                ]
+              ]
+            }
+          },
+          "f64_matrix": {
+            "ri_cycles": {
+              "median": 14367,
+              "blocks": [
+                5384,
+                17949,
+                14367
+              ],
+              "individual_visits": [
+                [
+                  3816,
+                  1568
+                ],
+                [
+                  8919,
+                  9030
+                ],
+                [
+                  14541,
+                  -174
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 13314,
+              "blocks": [
+                13314,
+                15623,
+                12337
+              ],
+              "individual_visits": [
+                [
+                  7767,
+                  5547
+                ],
+                [
+                  8536,
+                  7087
+                ],
+                [
+                  6591,
+                  5746
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 50046,
+              "blocks": [
+                40200,
+                76040,
+                50046
+              ],
+              "individual_visits": [
+                [
+                  20646,
+                  12294,
+                  1750,
+                  5510
+                ],
+                [
+                  24309,
+                  2151,
+                  36256,
+                  13324
+                ],
+                [
+                  20305,
+                  13830,
+                  11122,
+                  4789
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 50428,
+              "blocks": [
+                51539,
+                50428,
+                49717
+              ],
+              "individual_visits": [
+                [
+                  20003,
+                  9554,
+                  12400,
+                  9582
+                ],
+                [
+                  20886,
+                  8093,
+                  12890,
+                  8559
+                ],
+                [
+                  21520,
+                  8951,
+                  11220,
+                  8026
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 17982,
+              "blocks": [
+                55676,
+                -7044,
+                17982
+              ],
+              "individual_visits": [
+                [
+                  29186,
+                  26490
+                ],
+                [
+                  -7180,
+                  136
+                ],
+                [
+                  4043,
+                  13939
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 955,
+              "blocks": [
+                955,
+                2280,
+                229
+              ],
+              "individual_visits": [
+                [
+                  -1039,
+                  1994
+                ],
+                [
+                  764,
+                  1516
+                ],
+                [
+                  -1590,
+                  1819
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 622,
+              "blocks": [
+                622,
+                8792,
+                -4441
+              ],
+              "individual_visits": [
+                [
+                  -539,
+                  1161
+                ],
+                [
+                  -3904,
+                  12696
+                ],
+                [
+                  -1098,
+                  -3343
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 1035,
+              "blocks": [
+                4013,
+                1035,
+                -945
+              ],
+              "individual_visits": [
+                [
+                  2387,
+                  1626
+                ],
+                [
+                  398,
+                  637
+                ],
+                [
+                  -10,
+                  -935
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "durbin": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": 188,
+              "blocks": [
+                188,
+                1463,
+                -1543
+              ],
+              "individual_visits": [
+                [
+                  188
+                ],
+                [
+                  1463
+                ],
+                [
+                  -1543
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 9143,
+              "blocks": [
+                7343,
+                10336,
+                9143
+              ],
+              "individual_visits": [
+                [
+                  7343
+                ],
+                [
+                  10336
+                ],
+                [
+                  9143
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 38474,
+              "blocks": [
+                41056,
+                38474,
+                25564
+              ],
+              "individual_visits": [
+                [
+                  41056
+                ],
+                [
+                  38474
+                ],
+                [
+                  25564
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 31323,
+              "blocks": [
+                31072,
+                31323,
+                31835
+              ],
+              "individual_visits": [
+                [
+                  31072
+                ],
+                [
+                  31323
+                ],
+                [
+                  31835
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": -371,
+              "blocks": [
+                -714,
+                1416,
+                -371
+              ],
+              "individual_visits": [
+                [
+                  -714
+                ],
+                [
+                  1416
+                ],
+                [
+                  -371
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 1518,
+              "blocks": [
+                -736,
+                1547,
+                1518
+              ],
+              "individual_visits": [
+                [
+                  -736
+                ],
+                [
+                  1547
+                ],
+                [
+                  1518
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 112253,
+              "blocks": [
+                112253,
+                437002,
+                104442
+              ],
+              "individual_visits": [
+                [
+                  112253
+                ],
+                [
+                  437002
+                ],
+                [
+                  104442
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 98210,
+              "blocks": [
+                98210,
+                118943,
+                97360
+              ],
+              "individual_visits": [
+                [
+                  98210
+                ],
+                [
+                  118943
+                ],
+                [
+                  97360
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 5973,
+              "blocks": [
+                615,
+                5973,
+                7008
+              ],
+              "individual_visits": [
+                [
+                  615
+                ],
+                [
+                  5973
+                ],
+                [
+                  7008
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 5430,
+              "blocks": [
+                5430,
+                7336,
+                5171
+              ],
+              "individual_visits": [
+                [
+                  5430
+                ],
+                [
+                  7336
+                ],
+                [
+                  5171
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "gemm": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": 15011,
+              "blocks": [
+                14966,
+                25684,
+                15011
+              ],
+              "individual_visits": [
+                [
+                  14966
+                ],
+                [
+                  25684
+                ],
+                [
+                  15011
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 100045,
+              "blocks": [
+                100089,
+                99946,
+                100045
+              ],
+              "individual_visits": [
+                [
+                  100089
+                ],
+                [
+                  99946
+                ],
+                [
+                  100045
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 23795,
+              "blocks": [
+                23795,
+                23634,
+                35574
+              ],
+              "individual_visits": [
+                [
+                  23795
+                ],
+                [
+                  23634
+                ],
+                [
+                  35574
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 15274,
+              "blocks": [
+                16339,
+                15274,
+                14861
+              ],
+              "individual_visits": [
+                [
+                  16339
+                ],
+                [
+                  15274
+                ],
+                [
+                  14861
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 6313,
+              "blocks": [
+                13626,
+                2173,
+                6313
+              ],
+              "individual_visits": [
+                [
+                  13626
+                ],
+                [
+                  2173
+                ],
+                [
+                  6313
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 1342,
+              "blocks": [
+                1434,
+                234,
+                1342
+              ],
+              "individual_visits": [
+                [
+                  1434
+                ],
+                [
+                  234
+                ],
+                [
+                  1342
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 73226,
+              "blocks": [
+                59425,
+                74033,
+                73226
+              ],
+              "individual_visits": [
+                [
+                  59425
+                ],
+                [
+                  74033
+                ],
+                [
+                  73226
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 77159,
+              "blocks": [
+                79269,
+                75225,
+                77159
+              ],
+              "individual_visits": [
+                [
+                  79269
+                ],
+                [
+                  75225
+                ],
+                [
+                  77159
+                ]
+              ]
+            }
+          },
+          "f64_matrix": {
+            "ri_cycles": {
+              "median": 17655,
+              "blocks": [
+                17655,
+                23234,
+                6050
+              ],
+              "individual_visits": [
+                [
+                  17655
+                ],
+                [
+                  23234
+                ],
+                [
+                  6050
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 7075,
+              "blocks": [
+                7480,
+                7075,
+                5842
+              ],
+              "individual_visits": [
+                [
+                  7480
+                ],
+                [
+                  7075
+                ],
+                [
+                  5842
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 44549,
+              "blocks": [
+                48432,
+                44549,
+                28664
+              ],
+              "individual_visits": [
+                [
+                  29568,
+                  18864
+                ],
+                [
+                  33518,
+                  11031
+                ],
+                [
+                  26790,
+                  1874
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 23547,
+              "blocks": [
+                21966,
+                26172,
+                23547
+              ],
+              "individual_visits": [
+                [
+                  13042,
+                  8924
+                ],
+                [
+                  16071,
+                  10101
+                ],
+                [
+                  14970,
+                  8577
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 10118,
+              "blocks": [
+                10118,
+                13067,
+                1788
+              ],
+              "individual_visits": [
+                [
+                  10118
+                ],
+                [
+                  13067
+                ],
+                [
+                  1788
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": -510,
+              "blocks": [
+                -1911,
+                370,
+                -510
+              ],
+              "individual_visits": [
+                [
+                  -1911
+                ],
+                [
+                  370
+                ],
+                [
+                  -510
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 8390,
+              "blocks": [
+                15946,
+                8390,
+                -682
+              ],
+              "individual_visits": [
+                [
+                  15946
+                ],
+                [
+                  8390
+                ],
+                [
+                  -682
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 1079,
+              "blocks": [
+                3209,
+                -30,
+                1079
+              ],
+              "individual_visits": [
+                [
+                  3209
+                ],
+                [
+                  -30
+                ],
+                [
+                  1079
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "gramschmidt": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": 14965,
+              "blocks": [
+                15432,
+                14965,
+                6078
+              ],
+              "individual_visits": [
+                [
+                  15432
+                ],
+                [
+                  14965
+                ],
+                [
+                  6078
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 47995,
+              "blocks": [
+                48300,
+                45005,
+                47995
+              ],
+              "individual_visits": [
+                [
+                  48300
+                ],
+                [
+                  45005
+                ],
+                [
+                  47995
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 60193,
+              "blocks": [
+                60193,
+                44387,
+                70536
+              ],
+              "individual_visits": [
+                [
+                  60193
+                ],
+                [
+                  44387
+                ],
+                [
+                  70536
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 37984,
+              "blocks": [
+                46166,
+                28992,
+                37984
+              ],
+              "individual_visits": [
+                [
+                  46166
+                ],
+                [
+                  28992
+                ],
+                [
+                  37984
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": -2520,
+              "blocks": [
+                -1021,
+                -6589,
+                -2520
+              ],
+              "individual_visits": [
+                [
+                  1919,
+                  -2940
+                ],
+                [
+                  -13388,
+                  6799
+                ],
+                [
+                  -1609,
+                  -911
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 852,
+              "blocks": [
+                852,
+                -626,
+                2950
+              ],
+              "individual_visits": [
+                [
+                  798,
+                  54
+                ],
+                [
+                  1280,
+                  -1906
+                ],
+                [
+                  1327,
+                  1623
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 187901,
+              "blocks": [
+                163347,
+                187901,
+                240097
+              ],
+              "individual_visits": [
+                [
+                  163347
+                ],
+                [
+                  187901
+                ],
+                [
+                  240097
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 345635,
+              "blocks": [
+                342550,
+                345635,
+                348227
+              ],
+              "individual_visits": [
+                [
+                  342550
+                ],
+                [
+                  345635
+                ],
+                [
+                  348227
+                ]
+              ]
+            }
+          },
+          "f64_matrix": {
+            "ri_cycles": {
+              "median": 23772,
+              "blocks": [
+                23772,
+                28153,
+                13770
+              ],
+              "individual_visits": [
+                [
+                  1626,
+                  12026,
+                  3222,
+                  4444,
+                  2454
+                ],
+                [
+                  80,
+                  7990,
+                  12181,
+                  3926,
+                  3976
+                ],
+                [
+                  6445,
+                  12950,
+                  -1635,
+                  2541,
+                  -6531
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 32412,
+              "blocks": [
+                32412,
+                36082,
+                31284
+              ],
+              "individual_visits": [
+                [
+                  5553,
+                  6674,
+                  4220,
+                  8006,
+                  7959
+                ],
+                [
+                  8205,
+                  5312,
+                  8192,
+                  8216,
+                  6157
+                ],
+                [
+                  7545,
+                  5267,
+                  4553,
+                  6377,
+                  7542
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 22825,
+              "blocks": [
+                41843,
+                16606,
+                22825
+              ],
+              "individual_visits": [
+                [
+                  4885,
+                  15645,
+                  5929,
+                  6579,
+                  4679,
+                  4126
+                ],
+                [
+                  1892,
+                  -7172,
+                  -261,
+                  6555,
+                  3567,
+                  12025
+                ],
+                [
+                  11511,
+                  2717,
+                  3792,
+                  1506,
+                  1666,
+                  1633
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 32233,
+              "blocks": [
+                32233,
+                33762,
+                31461
+              ],
+              "individual_visits": [
+                [
+                  6291,
+                  5909,
+                  4927,
+                  6028,
+                  7180,
+                  1898
+                ],
+                [
+                  4954,
+                  5947,
+                  4704,
+                  8118,
+                  8180,
+                  1859
+                ],
+                [
+                  5666,
+                  7100,
+                  5834,
+                  7632,
+                  4613,
+                  616
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 9924,
+              "blocks": [
+                10734,
+                9924,
+                3805
+              ],
+              "individual_visits": [
+                [
+                  10734
+                ],
+                [
+                  9924
+                ],
+                [
+                  3805
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 2437,
+              "blocks": [
+                1581,
+                2631,
+                2437
+              ],
+              "individual_visits": [
+                [
+                  1581
+                ],
+                [
+                  2631
+                ],
+                [
+                  2437
+                ]
+              ]
+            }
+          }
+        }
+      }
+    },
+    "processes": 366,
+    "compiler_fingerprint": "289b145f178686c2b0a95b3d2c0a82602e6aedac93564fe55013c5ed669a6e28",
+    "source_head": "0d151c09d4f4dc443761996b36a523be2676bb55",
+    "holdout_observations": 0,
+    "elapsed_observations": 0,
+    "method": "Compare three calibrated process-counter pairs per reached region. Regions and helper families can nest. Verify each generated image or original C text from the matched live process."
+  },
+  "matched_host_counters": {
+    "complete": true,
+    "cases": {
+      "2mm": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": -2603,
+              "blocks": [
+                -2603,
+                3505,
+                -3841
+              ],
+              "individual_visits": [
+                [
+                  -2603
+                ],
+                [
+                  3505
+                ],
+                [
+                  -3841
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 22354,
+              "blocks": [
+                22354,
+                21285,
+                22883
+              ],
+              "individual_visits": [
+                [
+                  22354
+                ],
+                [
+                  21285
+                ],
+                [
+                  22883
+                ]
+              ]
+            }
+          }
+        },
+        "standalone": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 23799,
+              "blocks": [
+                18495,
+                25878,
+                23799
+              ],
+              "individual_visits": [
+                [
+                  18495
+                ],
+                [
+                  25878
+                ],
+                [
+                  23799
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 15472,
+              "blocks": [
+                15472,
+                16779,
+                12314
+              ],
+              "individual_visits": [
+                [
+                  15472
+                ],
+                [
+                  16779
+                ],
+                [
+                  12314
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 4849,
+              "blocks": [
+                3496,
+                4849,
+                10843
+              ],
+              "individual_visits": [
+                [
+                  3080,
+                  416
+                ],
+                [
+                  3624,
+                  1225
+                ],
+                [
+                  8859,
+                  1984
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": -846,
+              "blocks": [
+                -1440,
+                -846,
+                347
+              ],
+              "individual_visits": [
+                [
+                  -832,
+                  -608
+                ],
+                [
+                  320,
+                  -1166
+                ],
+                [
+                  124,
+                  223
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 65187,
+              "blocks": [
+                65187,
+                92951,
+                57931
+              ],
+              "individual_visits": [
+                [
+                  65187
+                ],
+                [
+                  92951
+                ],
+                [
+                  57931
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 82590,
+              "blocks": [
+                78636,
+                83704,
+                82590
+              ],
+              "individual_visits": [
+                [
+                  78636
+                ],
+                [
+                  83704
+                ],
+                [
+                  82590
+                ]
+              ]
+            }
+          },
+          "direct_publication": {
+            "ri_cycles": {
+              "median": 23128,
+              "blocks": [
+                -114,
+                23128,
+                45047
+              ],
+              "individual_visits": [
+                [
+                  -3077,
+                  2963
+                ],
+                [
+                  14604,
+                  8524
+                ],
+                [
+                  33209,
+                  11838
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 14430,
+              "blocks": [
+                13763,
+                15904,
+                14430
+              ],
+              "individual_visits": [
+                [
+                  6069,
+                  7694
+                ],
+                [
+                  8117,
+                  7787
+                ],
+                [
+                  7107,
+                  7323
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 67508,
+              "blocks": [
+                67508,
+                76782,
+                49970
+              ],
+              "individual_visits": [
+                [
+                  21080,
+                  19686,
+                  15921,
+                  10821
+                ],
+                [
+                  19443,
+                  29328,
+                  11674,
+                  16337
+                ],
+                [
+                  14655,
+                  8430,
+                  22007,
+                  4878
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 45226,
+              "blocks": [
+                43828,
+                45553,
+                45226
+              ],
+              "individual_visits": [
+                [
+                  12098,
+                  9161,
+                  13211,
+                  9358
+                ],
+                [
+                  12160,
+                  10593,
+                  12317,
+                  10483
+                ],
+                [
+                  12568,
+                  11472,
+                  13721,
+                  7465
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 16707,
+              "blocks": [
+                28646,
+                16707,
+                8972
+              ],
+              "individual_visits": [
+                [
+                  28646
+                ],
+                [
+                  16707
+                ],
+                [
+                  8972
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 15366,
+              "blocks": [
+                15366,
+                14629,
+                17055
+              ],
+              "individual_visits": [
+                [
+                  15366
+                ],
+                [
+                  14629
+                ],
+                [
+                  17055
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 2214,
+              "blocks": [
+                6662,
+                -6013,
+                2214
+              ],
+              "individual_visits": [
+                [
+                  -2003,
+                  8665
+                ],
+                [
+                  -3275,
+                  -2738
+                ],
+                [
+                  1055,
+                  1159
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 64,
+              "blocks": [
+                1564,
+                64,
+                -1548
+              ],
+              "individual_visits": [
+                [
+                  463,
+                  1101
+                ],
+                [
+                  -981,
+                  1045
+                ],
+                [
+                  -804,
+                  -744
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 71435,
+              "blocks": [
+                66296,
+                72961,
+                71435
+              ],
+              "individual_visits": [
+                [
+                  66296
+                ],
+                [
+                  72961
+                ],
+                [
+                  71435
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 82597,
+              "blocks": [
+                85192,
+                82597,
+                81767
+              ],
+              "individual_visits": [
+                [
+                  85192
+                ],
+                [
+                  82597
+                ],
+                [
+                  81767
+                ]
+              ]
+            }
+          },
+          "f64_matrix": {
+            "ri_cycles": {
+              "median": 6141,
+              "blocks": [
+                171,
+                6141,
+                24235
+              ],
+              "individual_visits": [
+                [
+                  1441,
+                  -1270
+                ],
+                [
+                  6756,
+                  -615
+                ],
+                [
+                  14840,
+                  9395
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 13217,
+              "blocks": [
+                13217,
+                10470,
+                13343
+              ],
+              "individual_visits": [
+                [
+                  6127,
+                  7090
+                ],
+                [
+                  5224,
+                  5246
+                ],
+                [
+                  6358,
+                  6985
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 74554,
+              "blocks": [
+                81917,
+                74554,
+                63068
+              ],
+              "individual_visits": [
+                [
+                  42588,
+                  14747,
+                  21251,
+                  3331
+                ],
+                [
+                  25946,
+                  13605,
+                  20493,
+                  14510
+                ],
+                [
+                  25633,
+                  12794,
+                  14144,
+                  10497
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 45003,
+              "blocks": [
+                45003,
+                45168,
+                42470
+              ],
+              "individual_visits": [
+                [
+                  11341,
+                  8560,
+                  15677,
+                  9425
+                ],
+                [
+                  11169,
+                  9026,
+                  12838,
+                  12135
+                ],
+                [
+                  11242,
+                  6189,
+                  13362,
+                  11677
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 6530,
+              "blocks": [
+                6530,
+                7993,
+                -5247
+              ],
+              "individual_visits": [
+                [
+                  -1082,
+                  7612
+                ],
+                [
+                  5087,
+                  2906
+                ],
+                [
+                  -4612,
+                  -635
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 2119,
+              "blocks": [
+                1633,
+                2119,
+                3680
+              ],
+              "individual_visits": [
+                [
+                  570,
+                  1063
+                ],
+                [
+                  689,
+                  1430
+                ],
+                [
+                  2319,
+                  1361
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 5644,
+              "blocks": [
+                14209,
+                5644,
+                5491
+              ],
+              "individual_visits": [
+                [
+                  12519,
+                  1690
+                ],
+                [
+                  7004,
+                  -1360
+                ],
+                [
+                  4783,
+                  708
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 4445,
+              "blocks": [
+                1184,
+                4445,
+                4642
+              ],
+              "individual_visits": [
+                [
+                  -546,
+                  1730
+                ],
+                [
+                  2064,
+                  2381
+                ],
+                [
+                  2883,
+                  1759
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "3mm": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": 11153,
+              "blocks": [
+                7974,
+                12447,
+                11153
+              ],
+              "individual_visits": [
+                [
+                  7974
+                ],
+                [
+                  12447
+                ],
+                [
+                  11153
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 39390,
+              "blocks": [
+                38061,
+                39390,
+                40586
+              ],
+              "individual_visits": [
+                [
+                  38061
+                ],
+                [
+                  39390
+                ],
+                [
+                  40586
+                ]
+              ]
+            }
+          }
+        },
+        "standalone": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 27113,
+              "blocks": [
+                81376,
+                24812,
+                27113
+              ],
+              "individual_visits": [
+                [
+                  81376
+                ],
+                [
+                  24812
+                ],
+                [
+                  27113
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 15158,
+              "blocks": [
+                28643,
+                14793,
+                15158
+              ],
+              "individual_visits": [
+                [
+                  28643
+                ],
+                [
+                  14793
+                ],
+                [
+                  15158
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": -1937,
+              "blocks": [
+                -1937,
+                8163,
+                -4423
+              ],
+              "individual_visits": [
+                [
+                  -1937
+                ],
+                [
+                  8163
+                ],
+                [
+                  -4423
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 539,
+              "blocks": [
+                2117,
+                539,
+                -710
+              ],
+              "individual_visits": [
+                [
+                  2117
+                ],
+                [
+                  539
+                ],
+                [
+                  -710
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 80954,
+              "blocks": [
+                150125,
+                69753,
+                80954
+              ],
+              "individual_visits": [
+                [
+                  150125
+                ],
+                [
+                  69753
+                ],
+                [
+                  80954
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 110121,
+              "blocks": [
+                110121,
+                110718,
+                109582
+              ],
+              "individual_visits": [
+                [
+                  110121
+                ],
+                [
+                  110718
+                ],
+                [
+                  109582
+                ]
+              ]
+            }
+          },
+          "direct_publication": {
+            "ri_cycles": {
+              "median": 19011,
+              "blocks": [
+                19011,
+                20778,
+                12155
+              ],
+              "individual_visits": [
+                [
+                  19011
+                ],
+                [
+                  20778
+                ],
+                [
+                  12155
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 8576,
+              "blocks": [
+                8576,
+                10109,
+                8119
+              ],
+              "individual_visits": [
+                [
+                  8576
+                ],
+                [
+                  10109
+                ],
+                [
+                  8119
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 49504,
+              "blocks": [
+                36859,
+                49504,
+                50638
+              ],
+              "individual_visits": [
+                [
+                  20677,
+                  16182
+                ],
+                [
+                  34068,
+                  15436
+                ],
+                [
+                  41550,
+                  9088
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 25593,
+              "blocks": [
+                25593,
+                26294,
+                25550
+              ],
+              "individual_visits": [
+                [
+                  16178,
+                  9415
+                ],
+                [
+                  16666,
+                  9628
+                ],
+                [
+                  15490,
+                  10060
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 33700,
+              "blocks": [
+                33700,
+                50782,
+                30417
+              ],
+              "individual_visits": [
+                [
+                  33700
+                ],
+                [
+                  50782
+                ],
+                [
+                  30417
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 18430,
+              "blocks": [
+                14551,
+                22140,
+                18430
+              ],
+              "individual_visits": [
+                [
+                  14551
+                ],
+                [
+                  22140
+                ],
+                [
+                  18430
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": -706,
+              "blocks": [
+                -3662,
+                -706,
+                3255
+              ],
+              "individual_visits": [
+                [
+                  -3662
+                ],
+                [
+                  -706
+                ],
+                [
+                  3255
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 14,
+              "blocks": [
+                232,
+                14,
+                -1690
+              ],
+              "individual_visits": [
+                [
+                  232
+                ],
+                [
+                  14
+                ],
+                [
+                  -1690
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 95697,
+              "blocks": [
+                81266,
+                99149,
+                95697
+              ],
+              "individual_visits": [
+                [
+                  81266
+                ],
+                [
+                  99149
+                ],
+                [
+                  95697
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 111751,
+              "blocks": [
+                112554,
+                111751,
+                111217
+              ],
+              "individual_visits": [
+                [
+                  112554
+                ],
+                [
+                  111751
+                ],
+                [
+                  111217
+                ]
+              ]
+            }
+          },
+          "f64_matrix": {
+            "ri_cycles": {
+              "median": 1634,
+              "blocks": [
+                1634,
+                -327,
+                9218
+              ],
+              "individual_visits": [
+                [
+                  1634
+                ],
+                [
+                  -327
+                ],
+                [
+                  9218
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 7446,
+              "blocks": [
+                6464,
+                8428,
+                7446
+              ],
+              "individual_visits": [
+                [
+                  6464
+                ],
+                [
+                  8428
+                ],
+                [
+                  7446
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 39312,
+              "blocks": [
+                33647,
+                45825,
+                39312
+              ],
+              "individual_visits": [
+                [
+                  22846,
+                  10801
+                ],
+                [
+                  33320,
+                  12505
+                ],
+                [
+                  20603,
+                  18709
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 26052,
+              "blocks": [
+                27059,
+                25200,
+                26052
+              ],
+              "individual_visits": [
+                [
+                  16395,
+                  10664
+                ],
+                [
+                  16550,
+                  8650
+                ],
+                [
+                  14702,
+                  11350
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 4986,
+              "blocks": [
+                4986,
+                9299,
+                1376
+              ],
+              "individual_visits": [
+                [
+                  4986
+                ],
+                [
+                  9299
+                ],
+                [
+                  1376
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 356,
+              "blocks": [
+                -924,
+                356,
+                566
+              ],
+              "individual_visits": [
+                [
+                  -924
+                ],
+                [
+                  356
+                ],
+                [
+                  566
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 9369,
+              "blocks": [
+                9369,
+                1798,
+                10927
+              ],
+              "individual_visits": [
+                [
+                  9369
+                ],
+                [
+                  1798
+                ],
+                [
+                  10927
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 1755,
+              "blocks": [
+                1755,
+                2367,
+                -989
+              ],
+              "individual_visits": [
+                [
+                  1755
+                ],
+                [
+                  2367
+                ],
+                [
+                  -989
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "atax": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": 6855,
+              "blocks": [
+                -43402,
+                8861,
+                6855
+              ],
+              "individual_visits": [
+                [
+                  -43402
+                ],
+                [
+                  8861
+                ],
+                [
+                  6855
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 12367,
+              "blocks": [
+                2413,
+                13173,
+                12367
+              ],
+              "individual_visits": [
+                [
+                  2413
+                ],
+                [
+                  13173
+                ],
+                [
+                  12367
+                ]
+              ]
+            }
+          }
+        },
+        "standalone": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 20534,
+              "blocks": [
+                20534,
+                30347,
+                19235
+              ],
+              "individual_visits": [
+                [
+                  20534
+                ],
+                [
+                  30347
+                ],
+                [
+                  19235
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 12494,
+              "blocks": [
+                14225,
+                12494,
+                12415
+              ],
+              "individual_visits": [
+                [
+                  14225
+                ],
+                [
+                  12494
+                ],
+                [
+                  12415
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 528,
+              "blocks": [
+                -1024,
+                6778,
+                528
+              ],
+              "individual_visits": [
+                [
+                  -1024
+                ],
+                [
+                  6778
+                ],
+                [
+                  528
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 507,
+              "blocks": [
+                507,
+                2372,
+                189
+              ],
+              "individual_visits": [
+                [
+                  507
+                ],
+                [
+                  2372
+                ],
+                [
+                  189
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 63209,
+              "blocks": [
+                59833,
+                106884,
+                63209
+              ],
+              "individual_visits": [
+                [
+                  59833
+                ],
+                [
+                  106884
+                ],
+                [
+                  63209
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 59376,
+              "blocks": [
+                58824,
+                60173,
+                59376
+              ],
+              "individual_visits": [
+                [
+                  58824
+                ],
+                [
+                  60173
+                ],
+                [
+                  59376
+                ]
+              ]
+            }
+          },
+          "direct_publication": {
+            "ri_cycles": {
+              "median": 15591,
+              "blocks": [
+                18168,
+                15591,
+                10181
+              ],
+              "individual_visits": [
+                [
+                  18168
+                ],
+                [
+                  15591
+                ],
+                [
+                  10181
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 8467,
+              "blocks": [
+                8993,
+                8467,
+                8457
+              ],
+              "individual_visits": [
+                [
+                  8993
+                ],
+                [
+                  8467
+                ],
+                [
+                  8457
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 35906,
+              "blocks": [
+                35906,
+                36974,
+                35327
+              ],
+              "individual_visits": [
+                [
+                  20739,
+                  15167
+                ],
+                [
+                  24270,
+                  12704
+                ],
+                [
+                  3568,
+                  31759
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 20231,
+              "blocks": [
+                18726,
+                22876,
+                20231
+              ],
+              "individual_visits": [
+                [
+                  11698,
+                  7028
+                ],
+                [
+                  13408,
+                  9468
+                ],
+                [
+                  12049,
+                  8182
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 29645,
+              "blocks": [
+                23232,
+                29645,
+                38230
+              ],
+              "individual_visits": [
+                [
+                  23232
+                ],
+                [
+                  29645
+                ],
+                [
+                  38230
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 13790,
+              "blocks": [
+                12602,
+                13790,
+                14986
+              ],
+              "individual_visits": [
+                [
+                  12602
+                ],
+                [
+                  13790
+                ],
+                [
+                  14986
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 4269,
+              "blocks": [
+                2990,
+                5861,
+                4269
+              ],
+              "individual_visits": [
+                [
+                  2990
+                ],
+                [
+                  5861
+                ],
+                [
+                  4269
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 188,
+              "blocks": [
+                188,
+                505,
+                164
+              ],
+              "individual_visits": [
+                [
+                  188
+                ],
+                [
+                  505
+                ],
+                [
+                  164
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 76634,
+              "blocks": [
+                92779,
+                76634,
+                66924
+              ],
+              "individual_visits": [
+                [
+                  92779
+                ],
+                [
+                  76634
+                ],
+                [
+                  66924
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 61406,
+              "blocks": [
+                68418,
+                61406,
+                60295
+              ],
+              "individual_visits": [
+                [
+                  68418
+                ],
+                [
+                  61406
+                ],
+                [
+                  60295
+                ]
+              ]
+            }
+          },
+          "f64_matrix": {
+            "ri_cycles": {
+              "median": 9295,
+              "blocks": [
+                4516,
+                9295,
+                14899
+              ],
+              "individual_visits": [
+                [
+                  4516
+                ],
+                [
+                  9295
+                ],
+                [
+                  14899
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 6890,
+              "blocks": [
+                6890,
+                7022,
+                5306
+              ],
+              "individual_visits": [
+                [
+                  6890
+                ],
+                [
+                  7022
+                ],
+                [
+                  5306
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 30172,
+              "blocks": [
+                26649,
+                30172,
+                37966
+              ],
+              "individual_visits": [
+                [
+                  24554,
+                  2095
+                ],
+                [
+                  16896,
+                  13276
+                ],
+                [
+                  23886,
+                  14080
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 29634,
+              "blocks": [
+                29634,
+                30622,
+                22700
+              ],
+              "individual_visits": [
+                [
+                  19989,
+                  9645
+                ],
+                [
+                  21018,
+                  9604
+                ],
+                [
+                  10810,
+                  11890
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 7246,
+              "blocks": [
+                6635,
+                7246,
+                10877
+              ],
+              "individual_visits": [
+                [
+                  6635
+                ],
+                [
+                  7246
+                ],
+                [
+                  10877
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 210,
+              "blocks": [
+                210,
+                1690,
+                -771
+              ],
+              "individual_visits": [
+                [
+                  210
+                ],
+                [
+                  1690
+                ],
+                [
+                  -771
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 5714,
+              "blocks": [
+                5714,
+                10064,
+                -3030
+              ],
+              "individual_visits": [
+                [
+                  5714
+                ],
+                [
+                  10064
+                ],
+                [
+                  -3030
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 886,
+              "blocks": [
+                886,
+                870,
+                1668
+              ],
+              "individual_visits": [
+                [
+                  886
+                ],
+                [
+                  870
+                ],
+                [
+                  1668
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "correlation": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": 24337,
+              "blocks": [
+                48853,
+                24337,
+                23426
+              ],
+              "individual_visits": [
+                [
+                  48853
+                ],
+                [
+                  24337
+                ],
+                [
+                  23426
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 70964,
+              "blocks": [
+                70964,
+                71527,
+                70473
+              ],
+              "individual_visits": [
+                [
+                  70964
+                ],
+                [
+                  71527
+                ],
+                [
+                  70473
+                ]
+              ]
+            }
+          }
+        },
+        "standalone": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 26842,
+              "blocks": [
+                18189,
+                26842,
+                35420
+              ],
+              "individual_visits": [
+                [
+                  18189
+                ],
+                [
+                  26842
+                ],
+                [
+                  35420
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 20534,
+              "blocks": [
+                18021,
+                21676,
+                20534
+              ],
+              "individual_visits": [
+                [
+                  18021
+                ],
+                [
+                  21676
+                ],
+                [
+                  20534
+                ]
+              ]
+            }
+          },
+          "binary": {
+            "ri_cycles": {
+              "median": 44156,
+              "blocks": [
+                18298,
+                45905,
+                44156
+              ],
+              "individual_visits": [
+                [
+                  16338,
+                  -7609,
+                  6935,
+                  2634
+                ],
+                [
+                  11380,
+                  3930,
+                  21376,
+                  9219
+                ],
+                [
+                  10500,
+                  7531,
+                  17046,
+                  9079
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 44484,
+              "blocks": [
+                40063,
+                44484,
+                48575
+              ],
+              "individual_visits": [
+                [
+                  9441,
+                  6163,
+                  16418,
+                  8041
+                ],
+                [
+                  9940,
+                  9916,
+                  16817,
+                  7811
+                ],
+                [
+                  10495,
+                  8848,
+                  19145,
+                  10087
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 11121,
+              "blocks": [
+                157622,
+                11121,
+                -21116
+              ],
+              "individual_visits": [
+                [
+                  80438,
+                  55119,
+                  -8178,
+                  16357,
+                  3679,
+                  2864,
+                  4035,
+                  3308
+                ],
+                [
+                  1911,
+                  2557,
+                  608,
+                  1302,
+                  58,
+                  -441,
+                  4037,
+                  1089
+                ],
+                [
+                  -6068,
+                  -8147,
+                  -3503,
+                  -1457,
+                  5468,
+                  -2716,
+                  -3311,
+                  -1382
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 3569,
+              "blocks": [
+                10828,
+                3569,
+                -1127
+              ],
+              "individual_visits": [
+                [
+                  358,
+                  9122,
+                  -141,
+                  1042,
+                  553,
+                  203,
+                  -462,
+                  153
+                ],
+                [
+                  1596,
+                  456,
+                  570,
+                  1865,
+                  -1575,
+                  1189,
+                  63,
+                  -595
+                ],
+                [
+                  -1301,
+                  223,
+                  323,
+                  -603,
+                  1678,
+                  31,
+                  230,
+                  -1708
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 192301,
+              "blocks": [
+                147820,
+                193491,
+                192301
+              ],
+              "individual_visits": [
+                [
+                  147820
+                ],
+                [
+                  193491
+                ],
+                [
+                  192301
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 313879,
+              "blocks": [
+                313879,
+                314151,
+                311477
+              ],
+              "individual_visits": [
+                [
+                  313879
+                ],
+                [
+                  314151
+                ],
+                [
+                  311477
+                ]
+              ]
+            }
+          },
+          "direct_publication": {
+            "ri_cycles": {
+              "median": 44317,
+              "blocks": [
+                84338,
+                44317,
+                32697
+              ],
+              "individual_visits": [
+                [
+                  20824,
+                  18777,
+                  16096,
+                  18454,
+                  10187
+                ],
+                [
+                  15347,
+                  4733,
+                  268,
+                  7653,
+                  16316
+                ],
+                [
+                  10976,
+                  14950,
+                  -566,
+                  3937,
+                  3400
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 41160,
+              "blocks": [
+                41160,
+                42415,
+                39612
+              ],
+              "individual_visits": [
+                [
+                  6829,
+                  8662,
+                  8919,
+                  7755,
+                  8995
+                ],
+                [
+                  8773,
+                  8922,
+                  8667,
+                  9705,
+                  6348
+                ],
+                [
+                  9083,
+                  7404,
+                  9435,
+                  7119,
+                  6571
+                ]
+              ]
+            }
+          },
+          "f64_matrix": {
+            "ri_cycles": {
+              "median": 7158,
+              "blocks": [
+                1579,
+                18108,
+                7158
+              ],
+              "individual_visits": [
+                [
+                  -4413,
+                  5992
+                ],
+                [
+                  11844,
+                  6264
+                ],
+                [
+                  6457,
+                  701
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 13388,
+              "blocks": [
+                12443,
+                13765,
+                13388
+              ],
+              "individual_visits": [
+                [
+                  7357,
+                  5086
+                ],
+                [
+                  6423,
+                  7342
+                ],
+                [
+                  6353,
+                  7035
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 98611,
+              "blocks": [
+                97941,
+                98611,
+                106289
+              ],
+              "individual_visits": [
+                [
+                  2245,
+                  11465,
+                  15694,
+                  1871,
+                  22052,
+                  4346,
+                  20348,
+                  19920
+                ],
+                [
+                  22769,
+                  15530,
+                  13667,
+                  9074,
+                  17995,
+                  11320,
+                  5527,
+                  2729
+                ],
+                [
+                  20840,
+                  11942,
+                  25975,
+                  8282,
+                  12507,
+                  -3703,
+                  7021,
+                  23425
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 102062,
+              "blocks": [
+                102062,
+                100328,
+                103523
+              ],
+              "individual_visits": [
+                [
+                  22803,
+                  10574,
+                  16402,
+                  8338,
+                  13680,
+                  11374,
+                  9500,
+                  9391
+                ],
+                [
+                  21432,
+                  9074,
+                  16625,
+                  10455,
+                  14581,
+                  9044,
+                  10100,
+                  9017
+                ],
+                [
+                  20037,
+                  10344,
+                  16758,
+                  11251,
+                  13763,
+                  9102,
+                  14213,
+                  8055
+                ]
+              ]
+            }
+          },
+          "replacement": {
+            "ri_cycles": {
+              "median": 7312,
+              "blocks": [
+                8451,
+                7312,
+                1592
+              ],
+              "individual_visits": [
+                [
+                  8451
+                ],
+                [
+                  7312
+                ],
+                [
+                  1592
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 7131,
+              "blocks": [
+                7131,
+                8616,
+                5298
+              ],
+              "individual_visits": [
+                [
+                  7131
+                ],
+                [
+                  8616
+                ],
+                [
+                  5298
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 14929,
+              "blocks": [
+                -2941,
+                14929,
+                27141
+              ],
+              "individual_visits": [
+                [
+                  -645,
+                  -2296
+                ],
+                [
+                  10589,
+                  4340
+                ],
+                [
+                  25849,
+                  1292
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 12284,
+              "blocks": [
+                12284,
+                12233,
+                14035
+              ],
+              "individual_visits": [
+                [
+                  7259,
+                  5025
+                ],
+                [
+                  6347,
+                  5886
+                ],
+                [
+                  6342,
+                  7693
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 10004,
+              "blocks": [
+                12477,
+                10004,
+                2387
+              ],
+              "individual_visits": [
+                [
+                  6322,
+                  6155
+                ],
+                [
+                  4679,
+                  5325
+                ],
+                [
+                  6914,
+                  -4527
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 1710,
+              "blocks": [
+                5376,
+                1014,
+                1710
+              ],
+              "individual_visits": [
+                [
+                  1073,
+                  4303
+                ],
+                [
+                  -326,
+                  1340
+                ],
+                [
+                  782,
+                  928
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 23092,
+              "blocks": [
+                19588,
+                39241,
+                23092
+              ],
+              "individual_visits": [
+                [
+                  19588
+                ],
+                [
+                  39241
+                ],
+                [
+                  23092
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 21787,
+              "blocks": [
+                22665,
+                21787,
+                21142
+              ],
+              "individual_visits": [
+                [
+                  22665
+                ],
+                [
+                  21787
+                ],
+                [
+                  21142
+                ]
+              ]
+            }
+          },
+          "binary": {
+            "ri_cycles": {
+              "median": 44884,
+              "blocks": [
+                44884,
+                38621,
+                69605
+              ],
+              "individual_visits": [
+                [
+                  13135,
+                  3624,
+                  23393,
+                  4732
+                ],
+                [
+                  12716,
+                  17587,
+                  6654,
+                  1664
+                ],
+                [
+                  22356,
+                  15398,
+                  16754,
+                  15097
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 44681,
+              "blocks": [
+                46868,
+                43598,
+                44681
+              ],
+              "individual_visits": [
+                [
+                  10710,
+                  9124,
+                  18008,
+                  9026
+                ],
+                [
+                  12245,
+                  7278,
+                  13533,
+                  10542
+                ],
+                [
+                  9582,
+                  8007,
+                  16841,
+                  10251
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 9658,
+              "blocks": [
+                9658,
+                -6149,
+                23966
+              ],
+              "individual_visits": [
+                [
+                  3427,
+                  -347,
+                  3290,
+                  -3336,
+                  3071,
+                  1387,
+                  1552,
+                  614
+                ],
+                [
+                  1463,
+                  1748,
+                  -7937,
+                  3997,
+                  2718,
+                  -2298,
+                  -5138,
+                  -702
+                ],
+                [
+                  16986,
+                  1005,
+                  3583,
+                  -1702,
+                  -1689,
+                  422,
+                  649,
+                  4712
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 11007,
+              "blocks": [
+                11782,
+                1816,
+                11007
+              ],
+              "individual_visits": [
+                [
+                  1126,
+                  3335,
+                  1787,
+                  1984,
+                  1071,
+                  1753,
+                  -723,
+                  1449
+                ],
+                [
+                  -643,
+                  2465,
+                  -1306,
+                  -590,
+                  789,
+                  661,
+                  -239,
+                  679
+                ],
+                [
+                  1974,
+                  826,
+                  1755,
+                  863,
+                  176,
+                  788,
+                  2847,
+                  1778
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 160029,
+              "blocks": [
+                160029,
+                137368,
+                177230
+              ],
+              "individual_visits": [
+                [
+                  160029
+                ],
+                [
+                  137368
+                ],
+                [
+                  177230
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 316621,
+              "blocks": [
+                316621,
+                316600,
+                317514
+              ],
+              "individual_visits": [
+                [
+                  316621
+                ],
+                [
+                  316600
+                ],
+                [
+                  317514
+                ]
+              ]
+            }
+          },
+          "f64_matrix": {
+            "ri_cycles": {
+              "median": 41992,
+              "blocks": [
+                41992,
+                35658,
+                62860
+              ],
+              "individual_visits": [
+                [
+                  12697,
+                  -6864,
+                  9938,
+                  5682,
+                  8671,
+                  5763,
+                  6105
+                ],
+                [
+                  2336,
+                  7043,
+                  8284,
+                  986,
+                  4638,
+                  5210,
+                  7161
+                ],
+                [
+                  11227,
+                  8496,
+                  10344,
+                  6299,
+                  7456,
+                  9256,
+                  9782
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 48897,
+              "blocks": [
+                48897,
+                46440,
+                54527
+              ],
+              "individual_visits": [
+                [
+                  7308,
+                  5705,
+                  6816,
+                  9176,
+                  8022,
+                  5991,
+                  5879
+                ],
+                [
+                  7184,
+                  5542,
+                  6606,
+                  7255,
+                  7108,
+                  4969,
+                  7776
+                ],
+                [
+                  7101,
+                  5670,
+                  8062,
+                  8174,
+                  9459,
+                  9063,
+                  6998
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 107890,
+              "blocks": [
+                122565,
+                87953,
+                107890
+              ],
+              "individual_visits": [
+                [
+                  23496,
+                  6793,
+                  18571,
+                  20712,
+                  9510,
+                  8534,
+                  12787,
+                  22162
+                ],
+                [
+                  23461,
+                  10954,
+                  4036,
+                  4116,
+                  6601,
+                  8619,
+                  20217,
+                  9949
+                ],
+                [
+                  18522,
+                  8980,
+                  20529,
+                  15454,
+                  21889,
+                  11654,
+                  6295,
+                  4567
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 98715,
+              "blocks": [
+                97938,
+                104007,
+                98715
+              ],
+              "individual_visits": [
+                [
+                  19291,
+                  9878,
+                  16038,
+                  9820,
+                  13513,
+                  8721,
+                  9503,
+                  11174
+                ],
+                [
+                  20284,
+                  9854,
+                  17122,
+                  8492,
+                  14601,
+                  9826,
+                  13034,
+                  10794
+                ],
+                [
+                  19021,
+                  8931,
+                  16895,
+                  8526,
+                  14500,
+                  9648,
+                  11477,
+                  9717
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 7060,
+              "blocks": [
+                7060,
+                15225,
+                2621
+              ],
+              "individual_visits": [
+                [
+                  5245,
+                  211,
+                  3237,
+                  -2087,
+                  3595,
+                  -2886,
+                  -606,
+                  351
+                ],
+                [
+                  10355,
+                  1442,
+                  4514,
+                  -751,
+                  -1468,
+                  4264,
+                  -397,
+                  -2734
+                ],
+                [
+                  4014,
+                  -2672,
+                  4431,
+                  3188,
+                  2939,
+                  -8448,
+                  1828,
+                  -2659
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 3604,
+              "blocks": [
+                6692,
+                3604,
+                1428
+              ],
+              "individual_visits": [
+                [
+                  944,
+                  265,
+                  -1069,
+                  2315,
+                  2386,
+                  1022,
+                  788,
+                  41
+                ],
+                [
+                  -1414,
+                  485,
+                  -699,
+                  -832,
+                  1377,
+                  1606,
+                  2643,
+                  438
+                ],
+                [
+                  -683,
+                  -839,
+                  1864,
+                  661,
+                  2661,
+                  -1315,
+                  -545,
+                  -376
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 13787,
+              "blocks": [
+                -56889,
+                35685,
+                13787
+              ],
+              "individual_visits": [
+                [
+                  -3668,
+                  -8836,
+                  -17298,
+                  -468,
+                  -18290,
+                  -2879,
+                  -8191,
+                  2741
+                ],
+                [
+                  10980,
+                  5819,
+                  16398,
+                  -5571,
+                  2085,
+                  4295,
+                  2183,
+                  -504
+                ],
+                [
+                  9669,
+                  -3169,
+                  1286,
+                  6251,
+                  -7253,
+                  9898,
+                  -5185,
+                  2290
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 7922,
+              "blocks": [
+                -1636,
+                8514,
+                7922
+              ],
+              "individual_visits": [
+                [
+                  671,
+                  -166,
+                  1708,
+                  -297,
+                  -675,
+                  -1155,
+                  -3221,
+                  1499
+                ],
+                [
+                  1465,
+                  3279,
+                  224,
+                  246,
+                  -685,
+                  2405,
+                  1365,
+                  215
+                ],
+                [
+                  1045,
+                  2059,
+                  1738,
+                  53,
+                  -25,
+                  1079,
+                  1084,
+                  889
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "covariance": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": 14798,
+              "blocks": [
+                14798,
+                6117,
+                17497
+              ],
+              "individual_visits": [
+                [
+                  14798
+                ],
+                [
+                  6117
+                ],
+                [
+                  17497
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 72645,
+              "blocks": [
+                72645,
+                72252,
+                73773
+              ],
+              "individual_visits": [
+                [
+                  72645
+                ],
+                [
+                  72252
+                ],
+                [
+                  73773
+                ]
+              ]
+            }
+          }
+        },
+        "standalone": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 21366,
+              "blocks": [
+                21366,
+                11863,
+                41262
+              ],
+              "individual_visits": [
+                [
+                  21366
+                ],
+                [
+                  11863
+                ],
+                [
+                  41262
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 15422,
+              "blocks": [
+                15422,
+                13393,
+                18029
+              ],
+              "individual_visits": [
+                [
+                  15422
+                ],
+                [
+                  13393
+                ],
+                [
+                  18029
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": -3385,
+              "blocks": [
+                -7160,
+                11930,
+                -3385
+              ],
+              "individual_visits": [
+                [
+                  -4804,
+                  -2356
+                ],
+                [
+                  11965,
+                  -35
+                ],
+                [
+                  -1459,
+                  -1926
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": -1566,
+              "blocks": [
+                -280,
+                -1566,
+                -2144
+              ],
+              "individual_visits": [
+                [
+                  0,
+                  -280
+                ],
+                [
+                  -900,
+                  -666
+                ],
+                [
+                  -1100,
+                  -1044
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 80883,
+              "blocks": [
+                59533,
+                87504,
+                80883
+              ],
+              "individual_visits": [
+                [
+                  59533
+                ],
+                [
+                  87504
+                ],
+                [
+                  80883
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 139619,
+              "blocks": [
+                140135,
+                139619,
+                139103
+              ],
+              "individual_visits": [
+                [
+                  140135
+                ],
+                [
+                  139619
+                ],
+                [
+                  139103
+                ]
+              ]
+            }
+          },
+          "direct_publication": {
+            "ri_cycles": {
+              "median": 20193,
+              "blocks": [
+                12058,
+                20193,
+                34429
+              ],
+              "individual_visits": [
+                [
+                  9163,
+                  2895
+                ],
+                [
+                  8439,
+                  11754
+                ],
+                [
+                  21138,
+                  13291
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 16355,
+              "blocks": [
+                17045,
+                16355,
+                15086
+              ],
+              "individual_visits": [
+                [
+                  9026,
+                  8019
+                ],
+                [
+                  8398,
+                  7957
+                ],
+                [
+                  8845,
+                  6241
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 68715,
+              "blocks": [
+                68715,
+                78357,
+                64713
+              ],
+              "individual_visits": [
+                [
+                  26043,
+                  21583,
+                  10799,
+                  10290
+                ],
+                [
+                  35825,
+                  18464,
+                  18394,
+                  5674
+                ],
+                [
+                  19222,
+                  22920,
+                  14105,
+                  8466
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 52231,
+              "blocks": [
+                52154,
+                52231,
+                53307
+              ],
+              "individual_visits": [
+                [
+                  19995,
+                  9367,
+                  11273,
+                  11519
+                ],
+                [
+                  19099,
+                  9609,
+                  13203,
+                  10320
+                ],
+                [
+                  18776,
+                  9018,
+                  15023,
+                  10490
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 25778,
+              "blocks": [
+                32230,
+                25778,
+                24163
+              ],
+              "individual_visits": [
+                [
+                  32230
+                ],
+                [
+                  25778
+                ],
+                [
+                  24163
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 14041,
+              "blocks": [
+                16529,
+                11728,
+                14041
+              ],
+              "individual_visits": [
+                [
+                  16529
+                ],
+                [
+                  11728
+                ],
+                [
+                  14041
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 8640,
+              "blocks": [
+                -5242,
+                12969,
+                8640
+              ],
+              "individual_visits": [
+                [
+                  -745,
+                  -4497
+                ],
+                [
+                  8960,
+                  4009
+                ],
+                [
+                  4024,
+                  4616
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": -1241,
+              "blocks": [
+                -1241,
+                1790,
+                -1853
+              ],
+              "individual_visits": [
+                [
+                  -434,
+                  -807
+                ],
+                [
+                  490,
+                  1300
+                ],
+                [
+                  -28,
+                  -1825
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 82421,
+              "blocks": [
+                69380,
+                82421,
+                94035
+              ],
+              "individual_visits": [
+                [
+                  69380
+                ],
+                [
+                  82421
+                ],
+                [
+                  94035
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 139724,
+              "blocks": [
+                139724,
+                139574,
+                141429
+              ],
+              "individual_visits": [
+                [
+                  139724
+                ],
+                [
+                  139574
+                ],
+                [
+                  141429
+                ]
+              ]
+            }
+          },
+          "f64_matrix": {
+            "ri_cycles": {
+              "median": 7748,
+              "blocks": [
+                1975,
+                7748,
+                12081
+              ],
+              "individual_visits": [
+                [
+                  -1556,
+                  3531
+                ],
+                [
+                  4967,
+                  2781
+                ],
+                [
+                  4259,
+                  7822
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 13929,
+              "blocks": [
+                13689,
+                13929,
+                14179
+              ],
+              "individual_visits": [
+                [
+                  6770,
+                  6919
+                ],
+                [
+                  7024,
+                  6905
+                ],
+                [
+                  7321,
+                  6858
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 62420,
+              "blocks": [
+                62420,
+                62365,
+                74700
+              ],
+              "individual_visits": [
+                [
+                  29676,
+                  18771,
+                  11893,
+                  2080
+                ],
+                [
+                  34073,
+                  14993,
+                  6895,
+                  6404
+                ],
+                [
+                  20825,
+                  17544,
+                  22764,
+                  13567
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 51803,
+              "blocks": [
+                53523,
+                48930,
+                51803
+              ],
+              "individual_visits": [
+                [
+                  21238,
+                  9918,
+                  13059,
+                  9308
+                ],
+                [
+                  20209,
+                  8436,
+                  13389,
+                  6896
+                ],
+                [
+                  19912,
+                  8371,
+                  13025,
+                  10495
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 3205,
+              "blocks": [
+                4217,
+                911,
+                3205
+              ],
+              "individual_visits": [
+                [
+                  5201,
+                  -984
+                ],
+                [
+                  234,
+                  677
+                ],
+                [
+                  3148,
+                  57
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 666,
+              "blocks": [
+                666,
+                -1836,
+                1984
+              ],
+              "individual_visits": [
+                [
+                  339,
+                  327
+                ],
+                [
+                  -131,
+                  -1705
+                ],
+                [
+                  1371,
+                  613
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 4838,
+              "blocks": [
+                -1961,
+                24148,
+                4838
+              ],
+              "individual_visits": [
+                [
+                  2043,
+                  -4004
+                ],
+                [
+                  5545,
+                  18603
+                ],
+                [
+                  3168,
+                  1670
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 2497,
+              "blocks": [
+                1987,
+                2497,
+                3753
+              ],
+              "individual_visits": [
+                [
+                  1110,
+                  877
+                ],
+                [
+                  1311,
+                  1186
+                ],
+                [
+                  2965,
+                  788
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "durbin": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": 5198,
+              "blocks": [
+                5432,
+                5198,
+                2530
+              ],
+              "individual_visits": [
+                [
+                  5432
+                ],
+                [
+                  5198
+                ],
+                [
+                  2530
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 10577,
+              "blocks": [
+                10788,
+                10577,
+                8767
+              ],
+              "individual_visits": [
+                [
+                  10788
+                ],
+                [
+                  10577
+                ],
+                [
+                  8767
+                ]
+              ]
+            }
+          }
+        },
+        "standalone": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 49224,
+              "blocks": [
+                26614,
+                71604,
+                49224
+              ],
+              "individual_visits": [
+                [
+                  26614
+                ],
+                [
+                  71604
+                ],
+                [
+                  49224
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 31307,
+              "blocks": [
+                30996,
+                31475,
+                31307
+              ],
+              "individual_visits": [
+                [
+                  30996
+                ],
+                [
+                  31475
+                ],
+                [
+                  31307
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": -961,
+              "blocks": [
+                -1029,
+                -961,
+                8352
+              ],
+              "individual_visits": [
+                [
+                  -1029
+                ],
+                [
+                  -961
+                ],
+                [
+                  8352
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 1123,
+              "blocks": [
+                619,
+                1411,
+                1123
+              ],
+              "individual_visits": [
+                [
+                  619
+                ],
+                [
+                  1411
+                ],
+                [
+                  1123
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 121938,
+              "blocks": [
+                120338,
+                136735,
+                121938
+              ],
+              "individual_visits": [
+                [
+                  120338
+                ],
+                [
+                  136735
+                ],
+                [
+                  121938
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 98291,
+              "blocks": [
+                96874,
+                99728,
+                98291
+              ],
+              "individual_visits": [
+                [
+                  96874
+                ],
+                [
+                  99728
+                ],
+                [
+                  98291
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 8096,
+              "blocks": [
+                18996,
+                3807,
+                8096
+              ],
+              "individual_visits": [
+                [
+                  18996
+                ],
+                [
+                  3807
+                ],
+                [
+                  8096
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 7133,
+              "blocks": [
+                7304,
+                7133,
+                7000
+              ],
+              "individual_visits": [
+                [
+                  7304
+                ],
+                [
+                  7133
+                ],
+                [
+                  7000
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 42549,
+              "blocks": [
+                42549,
+                54811,
+                33494
+              ],
+              "individual_visits": [
+                [
+                  42549
+                ],
+                [
+                  54811
+                ],
+                [
+                  33494
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 30881,
+              "blocks": [
+                29438,
+                30881,
+                31333
+              ],
+              "individual_visits": [
+                [
+                  29438
+                ],
+                [
+                  30881
+                ],
+                [
+                  31333
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 3437,
+              "blocks": [
+                3437,
+                2068,
+                8368
+              ],
+              "individual_visits": [
+                [
+                  3437
+                ],
+                [
+                  2068
+                ],
+                [
+                  8368
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 1698,
+              "blocks": [
+                3437,
+                1698,
+                -678
+              ],
+              "individual_visits": [
+                [
+                  3437
+                ],
+                [
+                  1698
+                ],
+                [
+                  -678
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 96575,
+              "blocks": [
+                157042,
+                96575,
+                96209
+              ],
+              "individual_visits": [
+                [
+                  157042
+                ],
+                [
+                  96575
+                ],
+                [
+                  96209
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 97319,
+              "blocks": [
+                98895,
+                97319,
+                96181
+              ],
+              "individual_visits": [
+                [
+                  98895
+                ],
+                [
+                  97319
+                ],
+                [
+                  96181
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 4454,
+              "blocks": [
+                6293,
+                547,
+                4454
+              ],
+              "individual_visits": [
+                [
+                  6293
+                ],
+                [
+                  547
+                ],
+                [
+                  4454
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 7164,
+              "blocks": [
+                7239,
+                6803,
+                7164
+              ],
+              "individual_visits": [
+                [
+                  7239
+                ],
+                [
+                  6803
+                ],
+                [
+                  7164
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "gemm": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": 17507,
+              "blocks": [
+                11365,
+                19034,
+                17507
+              ],
+              "individual_visits": [
+                [
+                  11365
+                ],
+                [
+                  19034
+                ],
+                [
+                  17507
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 101896,
+              "blocks": [
+                99491,
+                101896,
+                105289
+              ],
+              "individual_visits": [
+                [
+                  99491
+                ],
+                [
+                  101896
+                ],
+                [
+                  105289
+                ]
+              ]
+            }
+          }
+        },
+        "standalone": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 4232,
+              "blocks": [
+                4232,
+                25191,
+                1959
+              ],
+              "individual_visits": [
+                [
+                  4232
+                ],
+                [
+                  25191
+                ],
+                [
+                  1959
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 13570,
+              "blocks": [
+                13570,
+                13838,
+                12750
+              ],
+              "individual_visits": [
+                [
+                  13570
+                ],
+                [
+                  13838
+                ],
+                [
+                  12750
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 2364,
+              "blocks": [
+                10523,
+                2364,
+                -7204
+              ],
+              "individual_visits": [
+                [
+                  10523
+                ],
+                [
+                  2364
+                ],
+                [
+                  -7204
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 1446,
+              "blocks": [
+                1254,
+                1446,
+                1795
+              ],
+              "individual_visits": [
+                [
+                  1254
+                ],
+                [
+                  1446
+                ],
+                [
+                  1795
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 69302,
+              "blocks": [
+                69302,
+                59436,
+                82773
+              ],
+              "individual_visits": [
+                [
+                  69302
+                ],
+                [
+                  59436
+                ],
+                [
+                  82773
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 76136,
+              "blocks": [
+                75344,
+                76817,
+                76136
+              ],
+              "individual_visits": [
+                [
+                  75344
+                ],
+                [
+                  76817
+                ],
+                [
+                  76136
+                ]
+              ]
+            }
+          },
+          "direct_publication": {
+            "ri_cycles": {
+              "median": 16329,
+              "blocks": [
+                12974,
+                28609,
+                16329
+              ],
+              "individual_visits": [
+                [
+                  12974
+                ],
+                [
+                  28609
+                ],
+                [
+                  16329
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 8203,
+              "blocks": [
+                8203,
+                6797,
+                8604
+              ],
+              "individual_visits": [
+                [
+                  8203
+                ],
+                [
+                  6797
+                ],
+                [
+                  8604
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 30904,
+              "blocks": [
+                30720,
+                30904,
+                48559
+              ],
+              "individual_visits": [
+                [
+                  21021,
+                  9699
+                ],
+                [
+                  18814,
+                  12090
+                ],
+                [
+                  27054,
+                  21505
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 24752,
+              "blocks": [
+                27085,
+                24752,
+                24201
+              ],
+              "individual_visits": [
+                [
+                  16599,
+                  10486
+                ],
+                [
+                  15294,
+                  9458
+                ],
+                [
+                  15898,
+                  8303
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 26778,
+              "blocks": [
+                25437,
+                44136,
+                26778
+              ],
+              "individual_visits": [
+                [
+                  25437
+                ],
+                [
+                  44136
+                ],
+                [
+                  26778
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 15489,
+              "blocks": [
+                13876,
+                18255,
+                15489
+              ],
+              "individual_visits": [
+                [
+                  13876
+                ],
+                [
+                  18255
+                ],
+                [
+                  15489
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 4138,
+              "blocks": [
+                11419,
+                4138,
+                -61
+              ],
+              "individual_visits": [
+                [
+                  11419
+                ],
+                [
+                  4138
+                ],
+                [
+                  -61
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": -584,
+              "blocks": [
+                379,
+                -584,
+                -667
+              ],
+              "individual_visits": [
+                [
+                  379
+                ],
+                [
+                  -584
+                ],
+                [
+                  -667
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 62903,
+              "blocks": [
+                62903,
+                61485,
+                65679
+              ],
+              "individual_visits": [
+                [
+                  62903
+                ],
+                [
+                  61485
+                ],
+                [
+                  65679
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 76356,
+              "blocks": [
+                76356,
+                76592,
+                74826
+              ],
+              "individual_visits": [
+                [
+                  76356
+                ],
+                [
+                  76592
+                ],
+                [
+                  74826
+                ]
+              ]
+            }
+          },
+          "f64_matrix": {
+            "ri_cycles": {
+              "median": 6341,
+              "blocks": [
+                6341,
+                10917,
+                -5193
+              ],
+              "individual_visits": [
+                [
+                  6341
+                ],
+                [
+                  10917
+                ],
+                [
+                  -5193
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 7043,
+              "blocks": [
+                7043,
+                7256,
+                6707
+              ],
+              "individual_visits": [
+                [
+                  7043
+                ],
+                [
+                  7256
+                ],
+                [
+                  6707
+                ]
+              ]
+            }
+          },
+          "product": {
+            "ri_cycles": {
+              "median": 45425,
+              "blocks": [
+                35931,
+                51522,
+                45425
+              ],
+              "individual_visits": [
+                [
+                  22257,
+                  13674
+                ],
+                [
+                  29956,
+                  21566
+                ],
+                [
+                  33483,
+                  11942
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 25698,
+              "blocks": [
+                26670,
+                25698,
+                23414
+              ],
+              "individual_visits": [
+                [
+                  15213,
+                  11457
+                ],
+                [
+                  15664,
+                  10034
+                ],
+                [
+                  13930,
+                  9484
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 6284,
+              "blocks": [
+                2658,
+                7525,
+                6284
+              ],
+              "individual_visits": [
+                [
+                  2658
+                ],
+                [
+                  7525
+                ],
+                [
+                  6284
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 300,
+              "blocks": [
+                -395,
+                300,
+                1752
+              ],
+              "individual_visits": [
+                [
+                  -395
+                ],
+                [
+                  300
+                ],
+                [
+                  1752
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 1233,
+              "blocks": [
+                2423,
+                -616,
+                1233
+              ],
+              "individual_visits": [
+                [
+                  2423
+                ],
+                [
+                  -616
+                ],
+                [
+                  1233
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 1064,
+              "blocks": [
+                3744,
+                -521,
+                1064
+              ],
+              "individual_visits": [
+                [
+                  3744
+                ],
+                [
+                  -521
+                ],
+                [
+                  1064
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "gramschmidt": {
+        "C": {
+          "original_C": {
+            "ri_cycles": {
+              "median": 15892,
+              "blocks": [
+                22011,
+                15892,
+                8087
+              ],
+              "individual_visits": [
+                [
+                  22011
+                ],
+                [
+                  15892
+                ],
+                [
+                  8087
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 46830,
+              "blocks": [
+                47891,
+                46518,
+                46830
+              ],
+              "individual_visits": [
+                [
+                  47891
+                ],
+                [
+                  46518
+                ],
+                [
+                  46830
+                ]
+              ]
+            }
+          }
+        },
+        "standalone": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 29912,
+              "blocks": [
+                32476,
+                29912,
+                24134
+              ],
+              "individual_visits": [
+                [
+                  32476
+                ],
+                [
+                  29912
+                ],
+                [
+                  24134
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 29711,
+              "blocks": [
+                30491,
+                29711,
+                28439
+              ],
+              "individual_visits": [
+                [
+                  30491
+                ],
+                [
+                  29711
+                ],
+                [
+                  28439
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 8701,
+              "blocks": [
+                8701,
+                15529,
+                2353
+              ],
+              "individual_visits": [
+                [
+                  -647,
+                  9348
+                ],
+                [
+                  4244,
+                  11285
+                ],
+                [
+                  -4223,
+                  6576
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 679,
+              "blocks": [
+                2460,
+                309,
+                679
+              ],
+              "individual_visits": [
+                [
+                  411,
+                  2049
+                ],
+                [
+                  1321,
+                  -1012
+                ],
+                [
+                  -306,
+                  985
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 209201,
+              "blocks": [
+                209201,
+                194337,
+                211356
+              ],
+              "individual_visits": [
+                [
+                  209201
+                ],
+                [
+                  194337
+                ],
+                [
+                  211356
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 348057,
+              "blocks": [
+                348057,
+                349049,
+                348018
+              ],
+              "individual_visits": [
+                [
+                  348057
+                ],
+                [
+                  349049
+                ],
+                [
+                  348018
+                ]
+              ]
+            }
+          },
+          "private_bank": {
+            "ri_cycles": {
+              "median": 24604,
+              "blocks": [
+                15099,
+                43034,
+                24604
+              ],
+              "individual_visits": [
+                [
+                  9918,
+                  8100,
+                  4118,
+                  -1123,
+                  -5914
+                ],
+                [
+                  10751,
+                  22174,
+                  -1529,
+                  7532,
+                  4106
+                ],
+                [
+                  3237,
+                  6036,
+                  5039,
+                  3930,
+                  6362
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 40217,
+              "blocks": [
+                40217,
+                40276,
+                37544
+              ],
+              "individual_visits": [
+                [
+                  7925,
+                  8849,
+                  9922,
+                  6379,
+                  7142
+                ],
+                [
+                  7510,
+                  7528,
+                  9389,
+                  7309,
+                  8540
+                ],
+                [
+                  7373,
+                  5576,
+                  8372,
+                  7790,
+                  8433
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 4122,
+              "blocks": [
+                4122,
+                -325,
+                10040
+              ],
+              "individual_visits": [
+                [
+                  4122
+                ],
+                [
+                  -325
+                ],
+                [
+                  10040
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 5558,
+              "blocks": [
+                7065,
+                5558,
+                4982
+              ],
+              "individual_visits": [
+                [
+                  7065
+                ],
+                [
+                  5558
+                ],
+                [
+                  4982
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 750,
+              "blocks": [
+                750,
+                19282,
+                -2130
+              ],
+              "individual_visits": [
+                [
+                  750
+                ],
+                [
+                  19282
+                ],
+                [
+                  -2130
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 1696,
+              "blocks": [
+                1696,
+                1851,
+                -56
+              ],
+              "individual_visits": [
+                [
+                  1696
+                ],
+                [
+                  1851
+                ],
+                [
+                  -56
+                ]
+              ]
+            }
+          }
+        },
+        "working": {
+          "before_first_jit": {
+            "ri_cycles": {
+              "median": 34957,
+              "blocks": [
+                34957,
+                19940,
+                37201
+              ],
+              "individual_visits": [
+                [
+                  34957
+                ],
+                [
+                  19940
+                ],
+                [
+                  37201
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 31941,
+              "blocks": [
+                30311,
+                36186,
+                31941
+              ],
+              "individual_visits": [
+                [
+                  30311
+                ],
+                [
+                  36186
+                ],
+                [
+                  31941
+                ]
+              ]
+            }
+          },
+          "caller_inventory": {
+            "ri_cycles": {
+              "median": 2460,
+              "blocks": [
+                5242,
+                -444,
+                2460
+              ],
+              "individual_visits": [
+                [
+                  -1864,
+                  7106
+                ],
+                [
+                  -962,
+                  518
+                ],
+                [
+                  10,
+                  2450
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 685,
+              "blocks": [
+                -861,
+                2477,
+                685
+              ],
+              "individual_visits": [
+                [
+                  -1374,
+                  513
+                ],
+                [
+                  1588,
+                  889
+                ],
+                [
+                  -602,
+                  1287
+                ]
+              ]
+            }
+          },
+          "checked": {
+            "ri_cycles": {
+              "median": 179602,
+              "blocks": [
+                179602,
+                166607,
+                214510
+              ],
+              "individual_visits": [
+                [
+                  179602
+                ],
+                [
+                  166607
+                ],
+                [
+                  214510
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 356214,
+              "blocks": [
+                347987,
+                356594,
+                356214
+              ],
+              "individual_visits": [
+                [
+                  347987
+                ],
+                [
+                  356594
+                ],
+                [
+                  356214
+                ]
+              ]
+            }
+          },
+          "f64_matrix": {
+            "ri_cycles": {
+              "median": 18382,
+              "blocks": [
+                18382,
+                10707,
+                38509
+              ],
+              "individual_visits": [
+                [
+                  15440,
+                  5695,
+                  1167,
+                  -3868,
+                  -52
+                ],
+                [
+                  -5064,
+                  5985,
+                  2018,
+                  4750,
+                  3018
+                ],
+                [
+                  8958,
+                  4216,
+                  6494,
+                  13669,
+                  5172
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 30673,
+              "blocks": [
+                30180,
+                30673,
+                39308
+              ],
+              "individual_visits": [
+                [
+                  4733,
+                  5519,
+                  5720,
+                  8488,
+                  5720
+                ],
+                [
+                  5741,
+                  6919,
+                  4265,
+                  7106,
+                  6642
+                ],
+                [
+                  7857,
+                  7399,
+                  6571,
+                  9896,
+                  7585
+                ]
+              ]
+            }
+          },
+          "snapshot_footprint": {
+            "ri_cycles": {
+              "median": 11034,
+              "blocks": [
+                7866,
+                11034,
+                38487
+              ],
+              "individual_visits": [
+                [
+                  -8454,
+                  6310,
+                  4092,
+                  2731,
+                  -2767,
+                  5954
+                ],
+                [
+                  1541,
+                  2435,
+                  839,
+                  829,
+                  3600,
+                  1790
+                ],
+                [
+                  8503,
+                  6676,
+                  4118,
+                  11555,
+                  2660,
+                  4975
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 32085,
+              "blocks": [
+                32085,
+                28184,
+                35300
+              ],
+              "individual_visits": [
+                [
+                  6571,
+                  7174,
+                  5147,
+                  6998,
+                  4105,
+                  2090
+                ],
+                [
+                  6033,
+                  3137,
+                  4042,
+                  6940,
+                  6999,
+                  1033
+                ],
+                [
+                  6017,
+                  5851,
+                  5966,
+                  8577,
+                  6821,
+                  2068
+                ]
+              ]
+            }
+          },
+          "snapshot_import": {
+            "ri_cycles": {
+              "median": 5822,
+              "blocks": [
+                5822,
+                3297,
+                9726
+              ],
+              "individual_visits": [
+                [
+                  5822
+                ],
+                [
+                  3297
+                ],
+                [
+                  9726
+                ]
+              ]
+            },
+            "ri_instructions": {
+              "median": 747,
+              "blocks": [
+                2544,
+                747,
+                -1396
+              ],
+              "individual_visits": [
+                [
+                  2544
+                ],
+                [
+                  747
+                ],
+                [
+                  -1396
+                ]
+              ]
+            }
+          }
+        }
+      }
+    },
+    "processes": 636,
+    "compiler_fingerprint": "289b145f178686c2b0a95b3d2c0a82602e6aedac93564fe55013c5ed669a6e28",
+    "source_head": "0d151c09d4f4dc443761996b36a523be2676bb55",
+    "holdout_observations": 0,
+    "elapsed_observations": 0,
+    "method": "Compare three calibrated process-counter pairs per reached region. Regions and helper families can nest. Verify each generated image or original C text from the matched live process."
+  },
+  "counter_scope": "Eight optimization programs. Disjoint matched calls per bracket with separate one-instruction calibration. Brackets may nest. Small negative estimates express measurement uncertainty.",
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-204-standalone-matrix-publication/qualification.tar.gz",
+    "sha256": "c520a1247a843ec2545fe0152e2f526cd28f3f3d7e9a20b6a7ed37bdb845ec68"
+  }
+}

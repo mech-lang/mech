@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "packed-epilogue-row-bands",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/physical-work.json",
+      "sha256": "d841e3dbfd49cbabfe4e5eddd2f514c01806be456334670fac84693f88edfdc5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/edge-baseline/qualification.json",
+      "sha256": "c2d1fddf5d35120c6e2512117d5e44b4a901cc8a008f34d8a7082a19666d1614"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/edge-candidate/qualification.json",
+      "sha256": "fb1205bbee62beea6a048741bfb96da84a5e10aaa23aaeb7caceeae9b3853dfd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/intent.md",
+      "sha256": "d8495a539cabf463c2258fb801dd431045ef6297c7a6a4923b8ef87a5e443e49"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/measured.patch",
+      "sha256": "aea17c781c59d9fc665ce6722005e62fbadd23d0dcc152d76295743e3f1bb2a5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/focused-scope.json",
+      "sha256": "c344d27467eb48c7d3ecca9a06048beaf996d29cd56ed7dd188b3d92fbbee892"
+    }
+  ],
+  "hypothesis": "The automatically admitted sole-use product chain can keep four independent rows of each intermediate term together. Pack the borrowed left row band once, reuse the existing ordered lane-product emitter for both products, and write the producer's scalar epilogue directly to the consumer's packed band. Restore normal column lanes before the terminal matrix epilogue. The checked source geometry and allocation limits remain in force. Measure the reuse of left data and ordered arithmetic on exact original and decoded workers, with fresh matched strict C as the comparator.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

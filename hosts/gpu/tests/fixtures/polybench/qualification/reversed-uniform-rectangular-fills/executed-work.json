@@ -1,0 +1,52 @@
+{
+  "object_sha256": "a2cb18490c9890e8ea90da83c45fe46a16b18818c9d85f2735c914257ea1a880",
+  "previous_object_sha256": "fdd2d9e1cf2ad0233c792758a6ac979aad46923d9da9c664b4df2c7864c52fcc",
+  "code_bytes": [
+    94312,
+    94168
+  ],
+  "stack_bytes": [
+    15472,
+    15488
+  ],
+  "steps": 20,
+  "filled_rectangles": 40,
+  "filled_cells": 16000,
+  "fill_loops": [
+    [
+      "000000000000245c\tstr\tq0, [x14]",
+      "0000000000002460\tstr\tq0, [x14, #0x10]",
+      "0000000000002464\tstr\tq0, [x14, #0x20]",
+      "0000000000002468\tstr\tq0, [x14, #0x30]",
+      "000000000000246c\tstr\tq0, [x14, #0x40]",
+      "0000000000002470\tstr\tq0, [x14, #0x50]",
+      "0000000000002474\tstr\tq0, [x14, #0x60]",
+      "0000000000002478\tstr\tq0, [x14, #0x70]",
+      "000000000000247c\tadd\tx14, x14, #0x80",
+      "0000000000002480\tadd\tx0, x23, #0xc80",
+      "0000000000002484\tcmp\tx14, x0",
+      "0000000000002488\tb.lo\t0x245c",
+      "000000000000248c\tldr\tx0, [sp, #0x2d88]"
+    ],
+    [
+      "00000000000088d0\tstr\tq4, [x0]",
+      "00000000000088d4\tstr\tq4, [x0, #0x10]",
+      "00000000000088d8\tstr\tq4, [x0, #0x20]",
+      "00000000000088dc\tstr\tq4, [x0, #0x30]",
+      "00000000000088e0\tstr\tq4, [x0, #0x40]",
+      "00000000000088e4\tstr\tq4, [x0, #0x50]",
+      "00000000000088e8\tstr\tq4, [x0, #0x60]",
+      "00000000000088ec\tstr\tq4, [x0, #0x70]",
+      "00000000000088f0\tadd\tx0, x0, #0x80",
+      "00000000000088f4\tadd\tx13, x27, #0xc80",
+      "00000000000088f8\tcmp\tx0, x13",
+      "00000000000088fc\tb.lo\t0x88d0",
+      "0000000000008900\tldr\tx0, [sp, #0x2fd8]"
+    ]
+  ],
+  "blocks_per_fill": 25,
+  "packed_stores_per_block": 8,
+  "payload_requests": 180,
+  "requested_payload_bytes": 454400,
+  "peak_payload_bytes": 16160
+}

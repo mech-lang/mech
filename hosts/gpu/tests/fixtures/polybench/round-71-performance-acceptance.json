@@ -1,0 +1,90 @@
+{
+  "schema": "mech.polybench.round-performance-acceptance.v2",
+  "policy": {
+    "metric": "geomean_incumbent_over_candidate_kernel",
+    "selection_partition": "optimization",
+    "promotion": "A prospectively selected candidate is promoted only when the independent fixed formal optimization comparison is a supported improvement under optimization-confirmation-v1. Correctness and frozen-source qualification remain prerequisites.",
+    "failed_run": "Not promoted is an official gate outcome; supported regression and inconclusive are distinct research conclusions.",
+    "comparison_threshold": "Strictly positive resolved matched effect: lower 95 percent interval >1; no retries, per-case veto, exclusions or historical reclassification.",
+    "holdout_use": "Report both full aggregate sets and below1.0x C holdout goal. Never select, veto, tune, diagnose, roll back or retry from holdout.",
+    "controls": "Retain Mech/C distance to C and raw/reference/C drift; promote using the contemporaneous incumbent, not a historical clock.",
+    "historical_decisions": "All decisions through70 remain exact under their original declared policies."
+  },
+  "decision": {
+    "history_index": 71,
+    "label": "round-71-ordered-product-four-columns",
+    "source_commit": "7bf63fe359f906de67b1a6cd17d967d0976b54a8",
+    "history_entry_sha256": "0d4068ae06638f0dccbc2b54ded111f0c318471f3092434223ecf55bde73e13c",
+    "scores": {
+      "optimization": 6.411492594235784,
+      "holdout": 19.775977685801056
+    },
+    "previous_measured_index": 70,
+    "run_outcome": "mixed_or_tied",
+    "compared_to_accepted_index": 70,
+    "multipliers_vs_accepted": {
+      "optimization": 1.049052673599294,
+      "holdout": 0.951656024146406
+    },
+    "performance_gate": "not_promoted",
+    "selection_partition": "optimization",
+    "selection_outcome": "inconclusive",
+    "holdout_use": "reported_only",
+    "selection_policy": "matched-confirmation-v5",
+    "geomean_incumbent_over_candidate_kernel": 1.0087065314244905,
+    "matched_effect_interval": [
+      0.9789546232379817,
+      1.0540618192362352
+    ],
+    "accepted_index_after_run": 70
+  },
+  "confirmation": {
+    "schema": "mech.polybench.matched-confirmation.v1",
+    "partition": "optimization",
+    "count": 15,
+    "samples_per_actor_case": 5,
+    "optimization_observations": 525,
+    "geomean_incumbent_over_candidate_kernel": 1.0087065314244905,
+    "case_speedups": {
+      "2mm": 0.9609599572163915,
+      "3mm": 1.002290950744559,
+      "atax": 0.994866085235356,
+      "bicg": 1.070063694267516,
+      "cholesky": 0.9346246973365617,
+      "correlation": 1.028368794326241,
+      "covariance": 1.0423884641440049,
+      "deriche": 1.0302590242178686,
+      "doitgen": 1.0894814814814815,
+      "durbin": 0.9822783154590637,
+      "gemm": 1.0872,
+      "gramschmidt": 1.0099723502304148,
+      "mvt": 0.9196028368794327,
+      "nussinov": 1.0028976418189526,
+      "seidel-2d": 0.992902767920511
+    },
+    "interval": [
+      0.9789546232379817,
+      1.0540618192362352
+    ],
+    "classification": "inconclusive",
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142071,
+      "confidence": 0.95,
+      "resampling": "Resample five whole actor blocks with replacement independently within each fixed optimization case; retain all fifteen cases with equal weight.",
+      "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+    },
+    "holdout_used": false,
+    "incumbent": {
+      "history_index": 70,
+      "label": "round-70-ordinary-product-input-coverage",
+      "compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+      "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379"
+    },
+    "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf"
+  },
+  "performance_history_sha256": "989ec8f235d43eded0c041b175936d3038fedff5c6058c5434ca36b092e0aa2f",
+  "interpretation": "Promotion solely supported contemporaneous O15 whole-call improvement:lower95%paired-block interval>1,per frozen v5. O/H Mech/C are separately reported distance;H never chooses,vetoes,diagnoses,tunes,rolls back or retries. All975owned observations/source/C/driver hashes reconciled;O525includes75accepted70kernel controls,H450hasnocontrol. General four-row/four-column product tiles share four LHS loads across two RHS bands and eight independent ordered accumulators. Existing buffers,helpers,source fees,current geometry/owners/caps and atomic NaN replay remain. Untimed same-PID fixedsite/code witness covers2mm,3mm andATAX;static audit covers source-general admission and hotloop code;all15 actual code/stack collateral is retained. All30original/decoded/restored finiteC,fourfeatures and exactSeidel qualified before sole210Oprobe. Every raw observation and regression retained."
+}

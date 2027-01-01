@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "reused-product-load-replicate",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/product-replicate-lowering/reused-product-load-replicate-intent.md",
+      "sha256": "7e031addd2799c0a880e98a9bcd68fd5d8e8a5867e3bcdeab60eb6796a931248"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/product-replicate-lowering/physical-work.json",
+      "sha256": "abe9f5bded778176ee33ff38eb4ebba3c43b76eae50316ffabbbf9dfe0ccd211"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/product-replicate-lowering/diagnostic-source.patch",
+      "sha256": "07506e15532a8be1338a5f06567c0b79b6a7d3e170d5a179a260e6219f12deb6"
+    }
+  ],
+  "hypothesis": "Materialize the loaded vector once at its original definition so both accumulator groups reuse the combined load. Preserve arithmetic and layout.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

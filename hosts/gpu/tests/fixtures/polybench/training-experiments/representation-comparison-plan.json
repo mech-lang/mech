@@ -1,0 +1,198 @@
+{
+  "schema": "mech.polybench.checked-representation-comparison.v1",
+  "created_at": "2026-11-29T08:25:35.240696+00:00",
+  "cases": [
+    "covariance",
+    "doitgen"
+  ],
+  "actors": {
+    "round62": {
+      "compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+      "profiled_driver": "/private/tmp/mech-polybench-optimization/round-82/single-pass-matrix-preflight/single-pass-matrix-preflight-complete-driver",
+      "profiled_driver_sha256": "a4124616f98754541862071cec15ca5cb7d9b4af95a8a4fc8d4077243f9bdc3d",
+      "object_census": "/private/tmp/mech-polybench-optimization/round-82/single-pass-matrix-preflight/emission-census.json",
+      "counter_gate": "/private/tmp/mech-polybench-optimization/round-82/single-pass-matrix-preflight/untimed-counter-gate.json",
+      "typed_ir_version": 437,
+      "reuse_driver": "/private/tmp/mech-polybench-optimization/round-92/slowest-first-durbin-profile/residence-driver",
+      "reuse_driver_sha256": "edcb8744748276146a73856970af8aa247c303c10652c273e58d9c7feeeb4df1"
+    },
+    "scalar_claims": {
+      "compiler_fingerprint": "7cadbc567ba20d7c04d63852911c05ae95aad0d704a00559bf869ab8824577df",
+      "profiled_driver": "/private/tmp/mech-polybench-optimization/round-109/unreified-scalar-constants/unreified-scalar-constants-complete-driver",
+      "profiled_driver_sha256": "eeb02848bdbcab26455972572d958f06276eac1379a55d6495feb8fde2d5cf87",
+      "object_census": "/private/tmp/mech-polybench-optimization/round-109/unreified-scalar-constants/emission-census.json",
+      "counter_gate": "/private/tmp/mech-polybench-optimization/round-109/unreified-scalar-constants/untimed-counter-gate.json",
+      "typed_ir_version": 454,
+      "runtime_library_manifest_sha256": "8ff24412576ad8c0f54115c101577db01995bff33363214bfa48d3c5a2ddd9db"
+    }
+  },
+  "C_diagnostics": {
+    "covariance": {
+      "schema": "mech.polybench.c-comparison-diagnostic.v1",
+      "created_at": "2026-11-29T08:25:35.200293+00:00",
+      "case": "covariance",
+      "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+      "c_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/covariance",
+      "c_binary_sha256": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+      "c_compile_manifest": {
+        "arrays": {
+          "data": [
+            "n",
+            "m"
+          ],
+          "cov": [
+            "m",
+            "m"
+          ],
+          "mean": [
+            "m"
+          ]
+        },
+        "array_types": {
+          "data": "DATA_TYPE",
+          "cov": "DATA_TYPE",
+          "mean": "DATA_TYPE"
+        },
+        "outputs": [
+          "cov"
+        ],
+        "source": "datamining/covariance/covariance.c",
+        "source_sha256": "a386edb7635c8d991413f38417b6c7cde8a2db75d95c3cf93f28440165cf710d",
+        "compile_command": [
+          "clang",
+          "-DDATA_TYPE_IS_DOUBLE",
+          "-O3",
+          "-ffp-contract=off",
+          "-fno-fast-math",
+          "-DMINI_DATASET",
+          "-DPOLYBENCH_TIME",
+          "-I",
+          "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+          "-I",
+          "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/datamining/covariance",
+          "/private/tmp/mech-polybench-optimization/rebuilt-c/covariance.c",
+          "-lm",
+          "-o",
+          "/private/tmp/mech-polybench-optimization/rebuilt-c/covariance"
+        ],
+        "binary_sha256": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+        "validation_count": 784,
+        "status": "ok"
+      },
+      "c_residence_copy": "/private/tmp/mech-polybench-optimization/round-110/representation-comparison/c-covariance/covariance-c-residence",
+      "c_residence_sha256": "78609ed5d34828c0692ee99e8d6490beeb091cdb2d04a378219603d1a414ef1f",
+      "diagnostic_iterations": 4000000,
+      "patch": {
+        "virtual_address": "0x100003560",
+        "branch_target": "0x100003598",
+        "bytes": 4,
+        "original_bytes": "00208052",
+        "replacement_bytes": "0e000014",
+        "purpose": "Skip the inlined cache flush OUTSIDE the timer, branch to original clock preparation. Only diagnostic copy re-signed. Original source, compile flags, binary, arithmetic and timer unchanged."
+      },
+      "byte_exact_kernel": {
+        "start": "0x100002858",
+        "end_exclusive": "0x10000302c",
+        "bytes": 2004,
+        "sha256": "48ef39c04f19cd458d6ababee346d3b39ff1d45eabc9f1fa13a6ec6068085896"
+      },
+      "instruction_section_differences_confined_to_patch": true,
+      "method": "One owned process and one3s/1ms CPU sample after kernel readiness; capture same-PID kernel bytes, wait natural exit0 and validate all finite C live-outs. No timing observations retained or performance ratio inferred. Diagnostic timing-array memory is excluded from kernel memory claims.",
+      "performance_observations": 0,
+      "holdout_observations": 0
+    },
+    "doitgen": {
+      "schema": "mech.polybench.c-comparison-diagnostic.v1",
+      "created_at": "2026-11-29T08:25:35.240231+00:00",
+      "case": "doitgen",
+      "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+      "c_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen",
+      "c_binary_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+      "c_compile_manifest": {
+        "arrays": {
+          "A": [
+            "nr",
+            "nq",
+            "np"
+          ],
+          "sum": [
+            "np"
+          ],
+          "C4": [
+            "np",
+            "np"
+          ]
+        },
+        "array_types": {
+          "A": "DATA_TYPE",
+          "sum": "DATA_TYPE",
+          "C4": "DATA_TYPE"
+        },
+        "outputs": [
+          "A"
+        ],
+        "source": "linear-algebra/kernels/doitgen/doitgen.c",
+        "source_sha256": "fb1aed52d0707a37eb557474703b9503b2b103fd9128cce6f125fbbabfe13a5e",
+        "compile_command": [
+          "clang",
+          "-DDATA_TYPE_IS_DOUBLE",
+          "-O3",
+          "-ffp-contract=off",
+          "-fno-fast-math",
+          "-DMINI_DATASET",
+          "-DPOLYBENCH_TIME",
+          "-I",
+          "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+          "-I",
+          "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/kernels/doitgen",
+          "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen.c",
+          "-lm",
+          "-o",
+          "/private/tmp/mech-polybench-optimization/rebuilt-c/doitgen"
+        ],
+        "binary_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+        "validation_count": 960,
+        "status": "ok"
+      },
+      "c_residence_copy": "/private/tmp/mech-polybench-optimization/round-110/representation-comparison/c-doitgen/doitgen-c-residence",
+      "c_residence_sha256": "cccc305ef123340b2f383508e36e26052fec4dad5c499b706e6cfbad42d7cf4c",
+      "diagnostic_iterations": 4000000,
+      "patch": {
+        "virtual_address": "0x100001cac",
+        "branch_target": "0x100001ce4",
+        "bytes": 4,
+        "original_bytes": "00208052",
+        "replacement_bytes": "0e000014",
+        "purpose": "Skip the inlined cache flush OUTSIDE the timer, branch to original clock preparation. Only diagnostic copy re-signed. Original source, compile flags, binary, arithmetic and timer unchanged."
+      },
+      "byte_exact_kernel": {
+        "start": "0x100001d90",
+        "end_exclusive": "0x100001f44",
+        "bytes": 436,
+        "sha256": "ce3056c9082a63bbe91b78e2add312dd1d4def7e864d6c69058ccda9e5394a25"
+      },
+      "instruction_section_differences_confined_to_patch": true,
+      "method": "One owned process and one3s/1ms CPU sample after kernel readiness; capture same-PID kernel bytes, wait natural exit0 and validate all finite C live-outs. No timing observations retained or performance ratio inferred. Diagnostic timing-array memory is excluded from kernel memory claims.",
+      "performance_observations": 0,
+      "holdout_observations": 0
+    }
+  },
+  "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "workspace_source_commit": "7fb26add53aa39bcc9e79bccfa69542bf0323e06",
+  "host_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+  "method": "One owned30s checked-call residence per actor and case, one3s/1ms sample each, same-PID complete executable-byte binding. Diagnostic only; no timing score, throughput inference, retry, H diagnosis or production source changes.",
+  "question": "R109 removed14 constant-owner allocations and improved Durbin1.0465x, but O0.99496x failed with covariance0.93696x and doitgen0.90517x. Locate remaining work versus C and changed runtime work versus R62 before choosing a general correction. Global SnapshotSlot layout/tag handling is a hypothesis, not an established regression cause.",
+  "control": "Same programs,inputs,caps,host source,qualified generated numeric bytes. RetainedR62 host reused unchanged;scalar_claims links exact frozenR109 libraries. Each Object SHA must match qualified census; all warm/final C outputs and source reports checked. Workspace remains R62 and is separately identified from profiled runtime.",
+  "C_comparison": "Original Clang15 C flags and binaries retained. Covariance timed work calls original kernel;Doitgen inlines ordered arithmetic in main. Diagnostic copies bypass only cache flush before timer. Actual sampled kernel bytes must equal originals.",
+  "target_policy": "Durbin remains slowest accepted O target. Covariance/doitgen inspected only to understand/fix failed O regressions;no H diagnosis or selection. Existing actual C Durbin R101 and matched Durbin R107 profiles remain controls.",
+  "source_contract": "All30 Mech programs/inputs/Cflags/caps/tolerances/O-Hsplit/timing/cache/weights unchanged. Cranelift-only and efficient native Bool/U64/I64/F64 retained. No Cargo or repository Rust edits during owned profiles.",
+  "interpretation_limits": "Disjoint self categories/phase contexts identify active code;inclusive stacks overlap. Sample percentage changes are not causal time deltas. No throughput inference,retired-instruction counts,RSS claim or official timing from residence diagnostics. No timing retry of R109 unchanged binary.",
+  "formal_history_entries": 65,
+  "accepted_round": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

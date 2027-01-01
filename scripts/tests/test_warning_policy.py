@@ -100,6 +100,46 @@ pub const OldName: usize = 1;
         contract.write_text(json.dumps(data))
         return root, path
 
+    def snapshot_fixture(self):
+        root, original = self.upstream_fixture()
+        folder = root / "hosts/gpu/tests/fixtures/polybench/qualification/example"
+        folder.mkdir(parents=True)
+        source = original.rename(folder / "worker.rs")
+        contract = root / "scripts/warning-exceptions.json"
+        data = json.loads(contract.read_text())
+        entry, = data.pop("upstream_attributes")
+        del entry["path"]
+        entry["paths"] = [source.relative_to(root).as_posix()]
+        data["polybench_snapshots"] = [entry]
+        contract.write_text(json.dumps(data))
+        return root, source, contract
+
+    def test_snapshot_pins_require_exact_bytes_path_and_presence(self):
+        root, path, _ = self.snapshot_fixture()
+        control = self.run_checker(root)
+        self.assertEqual(control.returncode, 0, control.stderr)
+        code = path.read_text()
+        path.write_text(code + "fn other() {}\n")
+        self.assertIn("pinned upstream source changed", self.run_checker(root).stderr)
+        path.write_text(code)
+        extra = path.with_name("other.rs")
+        extra.write_text(code)
+        self.assertIn("must name one lint", self.run_checker(root).stderr)
+        extra.unlink()
+        path.unlink()
+        self.assertIn("attribute inventory differs", self.run_checker(root).stderr)
+
+    def test_snapshot_pins_cannot_cover_maintained_code_or_other_attributes(self):
+        root, _, contract = self.snapshot_fixture()
+        data = json.loads(contract.read_text())
+        pin = data["polybench_snapshots"][0]
+        pin["paths"] = ["src/lib.rs"]
+        contract.write_text(json.dumps(data))
+        self.assertIn("PolyBench snapshot source", self.run_checker(root).stderr)
+        pin["attributes"] = ["#![allow(warnings)]"]
+        contract.write_text(json.dumps(data))
+        self.assertIn("unreviewed PolyBench", self.run_checker(root).stderr)
+
     def test_exact_upstream_policy_is_retained(self):
         root, _ = self.upstream_fixture()
         process = self.run_checker(root)

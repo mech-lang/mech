@@ -1,10 +1,12 @@
 //! One phased canonical CFG definition for JIT and Object emission.
 use crate::native_artifact::abi::{NO_NODE, NativeEntryFrame as Frame, STATUS_ABI};
 use crate::native_artifact::compiler::{
-    admit, backend, compiled_stack_bytes, frame_load, guard, host_supported, limit, offset,
-    set_origin_with_flags,
+    admit, backend, frame_load, guard, host_supported, limit, offset, set_origin_with_flags,
 };
 use crate::native_artifact::control_compiler::{emit_scalar_action, emit_scalar_terminator};
+#[cfg(feature = "canonical-native-program")]
+use crate::native_artifact::program::footprint::Activation;
+use crate::native_artifact::program::footprint::{MachineBodies, Measured};
 use crate::native_artifact::program::protocol::GlobalHelper;
 use crate::native_artifact::{NativeCompileError, NativeCompileLimits};
 use cranelift_codegen::ir::condcodes::IntCC;
@@ -73,7 +75,7 @@ pub(in crate::native_artifact) fn define_cfg<M: Module>(
     limits: NativeCompileLimits,
     options: &crate::native_artifact::codegen::options::OptimizationOptions,
     _compiler_inputs: &crate::native_artifact::codegen::compilation_inputs::CompilationInputs,
-) -> Result<(FuncId, u64, u64, CodegenReport), NativeCompileError> {
+) -> Result<(FuncId, Measured, CodegenReport), NativeCompileError> {
     let origin_flags = if plan.is_program() {
         crate::native_artifact::codegen::common::memory_regions::origin(*options)
     } else {
@@ -149,6 +151,7 @@ pub(in crate::native_artifact) fn define_cfg<M: Module>(
     offset(plan.output_count())?;
     plan.validate()?;
     let mut definition = CfgDefinition {
+        bodies: MachineBodies::default(),
         plan,
         #[cfg(feature = "canonical-native-program")]
         options,
@@ -192,6 +195,7 @@ pub(in crate::native_artifact) fn define_cfg<M: Module>(
 }
 
 struct CfgDefinition<'plan> {
+    bodies: MachineBodies,
     plan: crate::native_artifact::codegen::control::plan::CodePlan<'plan>,
     #[cfg(feature = "canonical-native-program")]
     options: &'plan crate::native_artifact::codegen::options::OptimizationOptions,
@@ -228,44 +232,34 @@ struct CfgDeclarations<'plan> {
     window_functions: Vec<(
         &'plan mech_engine::native_artifact::NativeWindowRegion,
         FuncId,
-        u64,
-        u64,
     )>,
     #[cfg(feature = "canonical-native-program")]
     map_functions: Vec<(
         &'plan mech_engine::native_artifact::NativeStringMapRegion,
         FuncId,
-        u64,
-        u64,
     )>,
     #[cfg(feature = "canonical-native-program")]
     word_functions: Vec<(
         &'plan crate::native_artifact::program::prepare::word_collections::Region,
         FuncId,
-        u64,
-        u64,
     )>,
     #[cfg(feature = "canonical-native-program")]
-    joined_functions: Vec<(u32, FuncId, u64, u64)>,
+    joined_functions: Vec<(u32, FuncId)>,
     #[cfg(feature = "canonical-native-program")]
     joined_maps: Vec<(u32, FuncId)>,
     #[cfg(feature = "canonical-native-program")]
-    histogram_function: Option<(FuncId, u64, u64)>,
+    histogram_function: Option<FuncId>,
     #[cfg(feature = "canonical-native-program")]
-    classified_histogram_function: Option<(FuncId, u64, u64)>,
+    classified_histogram_function: Option<FuncId>,
     #[cfg(feature = "canonical-native-program")]
-    packed_functions: Vec<(usize, FuncId, u64, u64)>,
+    packed_functions: Vec<(usize, FuncId)>,
     #[cfg(feature = "canonical-native-program")]
     numeric_functions: Vec<NumericFunction>,
-    #[cfg(feature = "canonical-native-program")]
-    bound_call_shim: Option<crate::native_artifact::program::codegen::bound_shim::Definition>,
 }
 #[cfg(feature = "canonical-native-program")]
 struct NumericFunction {
     header: usize,
     function: FuncId,
-    stack: u64,
-    code: u64,
     phase_abi: bool,
 }
 struct CfgPrologue {
@@ -307,6 +301,8 @@ impl<'plan> CfgDefinition<'plan> {
         #[cfg(feature = "canonical-native-program")]
         let report = &mut self.report;
         #[cfg(feature = "canonical-native-program")]
+        let bodies = &mut self.bodies;
+        #[cfg(feature = "canonical-native-program")]
         let histogram_function = if let plan::CodePlan::Program(program) = plan {
             let metadata = program.metadata();
             let sites = (0..metadata.plan.blocks().len())
@@ -332,13 +328,20 @@ impl<'plan> CfgDefinition<'plan> {
                         .any(|region| region.classification_site == Some(site as u32))
                 });
                 let symbol = format!("{entry_symbol}_utf8_histogram");
-                let (id, stack, code) =
-                    crate::native_artifact::program::codegen::utf8_histogram::define(
-                        module, &symbol, true,
-                        crate::native_artifact::program::codegen::utf8_histogram::Funding::Prepaid,
-                        controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::Utf8WordChunks),
-                        shared_classified,
-                    )?;
+                let body = crate::native_artifact::program::codegen::utf8_histogram::define(
+                    module,
+                    &symbol,
+                    true,
+                    crate::native_artifact::program::codegen::utf8_histogram::Funding::Prepaid,
+                    controls.enabled(
+                        crate::native_artifact::codegen::options::OptimizationPass::Utf8WordChunks,
+                    ),
+                    shared_classified,
+                )?;
+                let id = body.id;
+                let usage = bodies.retain(body, Activation::Ordinary)?;
+                let stack = usage.stack_bytes;
+                let code = usage.code_bytes;
                 report.utf8_histogram = Some(
                         crate::native_artifact::codegen::control::codegen_report::Utf8Histogram {
                             classified: shared_classified.then(|| crate::native_artifact::codegen::control::codegen_report::ClassifiedHistogram {
@@ -355,7 +358,7 @@ impl<'plan> CfgDefinition<'plan> {
                             halfword_equality: controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::Utf8WordChunks),
                         },
                     );
-                Some((id, stack, code))
+                Some(id)
             }
         } else {
             None
@@ -386,11 +389,20 @@ impl<'plan> CfgDefinition<'plan> {
                 None
             } else {
                 let symbol = format!("{entry_symbol}_utf8_classified_histogram");
-                let (id, stack, code) = crate::native_artifact::program::codegen::utf8_histogram::define(
-                    module, &symbol, true,
+                let body = crate::native_artifact::program::codegen::utf8_histogram::define(
+                    module,
+                    &symbol,
+                    true,
                     crate::native_artifact::program::codegen::utf8_histogram::Funding::Prepaid,
-                    controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::Utf8WordChunks), true,
+                    controls.enabled(
+                        crate::native_artifact::codegen::options::OptimizationPass::Utf8WordChunks,
+                    ),
+                    true,
                 )?;
+                let id = body.id;
+                let usage = bodies.retain(body, Activation::Ordinary)?;
+                let stack = usage.stack_bytes;
+                let code = usage.code_bytes;
                 report.utf8_histogram.as_mut().unwrap().classified = Some(
                     crate::native_artifact::codegen::control::codegen_report::ClassifiedHistogram {
                         symbol,
@@ -400,7 +412,7 @@ impl<'plan> CfgDefinition<'plan> {
                         shared_primary: false,
                     },
                 );
-                Some((id, stack, code))
+                Some(id)
             }
         } else {
             None
@@ -414,11 +426,12 @@ impl<'plan> CfgDefinition<'plan> {
                     .window_regions
                     .iter()
                     .map(|region| {
-                        let (function, _, stack, code) =
-                            crate::native_artifact::program::codegen::window::define(
-                                module, &region,
-                            )?;
-                        Ok((region, function, stack, code))
+                        let (body, _) = crate::native_artifact::program::codegen::window::define(
+                            module, &region,
+                        )?;
+                        let function = body.id;
+                        bodies.retain(body, Activation::Ordinary)?;
+                        Ok((region, function))
                     })
                     .collect::<Result<Vec<_>, NativeCompileError>>()?
             } else {
@@ -433,11 +446,11 @@ impl<'plan> CfgDefinition<'plan> {
                     .string_map_regions
                     .iter()
                     .map(|region| {
-                        let (function, stack, code) =
+                        let (function, _) =
                             crate::native_artifact::program::codegen::string_map::define(
-                                module, &region,
+                                module, bodies, &region,
                             )?;
-                        Ok((region, function, stack, code))
+                        Ok((region, function))
                     })
                     .collect::<Result<Vec<_>, NativeCompileError>>()?
             } else {
@@ -454,14 +467,16 @@ impl<'plan> CfgDefinition<'plan> {
                     .word_collections
                     .iter()
                     .map(|region| {
-                        let (function, stack, code) =
+                        let body =
                             crate::native_artifact::program::codegen::word_collections::define(
                                 module,
                                 plan,
                                 region,
                                 controls.options(),
                             )?;
-                        Ok((region, function, stack, code))
+                        let function = body.id;
+                        bodies.retain(body, Activation::Ordinary)?;
+                        Ok((region, function))
                     })
                     .collect::<Result<Vec<_>, NativeCompileError>>()?
             } else {
@@ -485,19 +500,20 @@ impl<'plan> CfgDefinition<'plan> {
                         .any(|proof| proof.collection == map.collection())
                 })
                 .map(|(region, ..)| {
-                    let (function, stack, code) =
-                        crate::native_artifact::program::codegen::join_map::define(module, region)?;
+                    let (function, code) =
+                        crate::native_artifact::program::codegen::join_map::define(module, bodies, region)?;
                     report.join_map_copies.push(codegen_report::JoinMapCopy {
                         collection: region.collection(),
                         symbol: crate::native_artifact::program::codegen::join_map::symbol(
                             region.collection(),
                         ),
-                        stack_bytes: stack,
+                        // Filled from the measured live path after all definitions.
+                        stack_bytes: 0,
                         code_bytes: code,
                         geometry_words: 6,
                         initialized_extent_word: crate::native_artifact::program::protocol::abi::JOIN_MAP_INITIALIZED_WORD,
                     });
-                    Ok((region.collection(), function, stack, code))
+                    Ok((region.collection(), function))
                 })
                 .collect::<Result<Vec<_>, NativeCompileError>>()?
             } else {
@@ -528,8 +544,9 @@ impl<'plan> CfgDefinition<'plan> {
             Vec::new()
         };
         #[cfg(feature = "canonical-native-program")]
-        let (packed_functions, bound_call_shim) =
+        let packed_functions =
             crate::native_artifact::program::codegen::packed_loop::define_functions(
+                bodies,
                 &controls,
                 module,
                 entry_symbol,
@@ -543,6 +560,7 @@ impl<'plan> CfgDefinition<'plan> {
         #[cfg(feature = "canonical-native-program")]
         let mut numeric_functions =
             crate::native_artifact::program::codegen::numeric_outlined::define_functions(
+                bodies,
                 controls,
                 module,
                 entry_symbol,
@@ -552,11 +570,9 @@ impl<'plan> CfgDefinition<'plan> {
                 report,
             )?
             .into_iter()
-            .map(|(header, function, stack, code)| NumericFunction {
+            .map(|(header, function)| NumericFunction {
                 header,
                 function,
-                stack,
-                code,
                 phase_abi: true,
             })
             .collect::<Vec<_>>();
@@ -568,6 +584,7 @@ impl<'plan> CfgDefinition<'plan> {
         #[cfg(feature = "canonical-native-program")]
         numeric_functions.extend(
             crate::native_artifact::program::codegen::readonly_numeric::outlined::define_functions(
+                bodies,
                 controls,
                 module,
                 entry_symbol,
@@ -578,11 +595,9 @@ impl<'plan> CfgDefinition<'plan> {
                 report,
             )?
             .into_iter()
-            .map(|(header, function, stack, code)| NumericFunction {
+            .map(|(header, function)| NumericFunction {
                 header,
                 function,
-                stack,
-                code,
                 phase_abi: false,
             }),
         );
@@ -618,8 +633,6 @@ impl<'plan> CfgDefinition<'plan> {
             packed_functions,
             #[cfg(feature = "canonical-native-program")]
             numeric_functions,
-            #[cfg(feature = "canonical-native-program")]
-            bound_call_shim,
         })
     }
     fn prologue<M: Module>(
@@ -709,6 +722,21 @@ impl<'plan> CfgDefinition<'plan> {
             user_context,
             error,
         )?;
+        #[cfg(feature = "canonical-native-program")]
+        let hooks = {
+            use crate::native_artifact::codegen::options::OptimizationPass;
+            if self
+                .controls
+                .enabled(OptimizationPass::NumericMatrixArithmetic)
+                && self.controls.enabled(OptimizationPass::ProductEpilogues)
+                && let plan::CodePlan::Program(program) = plan
+                && program.metadata().numeric_binary.has_product_tree()
+            {
+                hooks.map(|hooks| hooks.with_saved_library_capacity(b))
+            } else {
+                hooks
+            }
+        };
         #[cfg(feature = "canonical-native-program")]
         let parallel_entry = if plan.is_program() {
             let reference = module.declare_func_in_func(function, b.func);
@@ -877,6 +905,12 @@ impl<'plan> CfgDefinition<'plan> {
             prefix_facts,
         } = prologue;
         #[cfg(feature = "canonical-native-program")]
+        if !parallel.regions.is_empty()
+            && let (Some(entry), Some(hooks)) = (parallel_entry, &hooks)
+        {
+            self.bodies.scoped_entry = Some(hooks.scoped_entry(entry, frame));
+        }
+        #[cfg(feature = "canonical-native-program")]
         let window_functions = &declarations.window_functions;
         #[cfg(feature = "canonical-native-program")]
         let map_functions = &declarations.map_functions;
@@ -908,6 +942,31 @@ impl<'plan> CfgDefinition<'plan> {
             .iter()
             .map(|&used| used.then(|| b.create_block()))
             .collect::<Vec<_>>();
+        #[cfg(feature = "canonical-native-program")]
+        let mut projection_continuations = std::collections::BTreeMap::new();
+        #[cfg(feature = "canonical-native-program")]
+        if controls
+            .enabled(crate::native_artifact::codegen::options::OptimizationPass::NumericCollections)
+            && let plan::CodePlan::Program(program) = plan
+        {
+            for region in &program.metadata().numeric_maps.regions {
+                let site = region
+                    .reduction
+                    .as_ref()
+                    .map(|p| p.select)
+                    .or_else(|| region.transpose.as_ref().map(|p| p.transpose));
+                if let Some(site) = site {
+                    let block = b.create_block();
+                    b.append_block_param(block, types::I64);
+                    if projection_continuations
+                        .insert(site as usize, block)
+                        .is_some()
+                    {
+                        return Err(backend("numeric reductions share an extraction site"));
+                    }
+                }
+            }
+        }
         b.ins()
             .jump(blocks[plan.entry() as usize].expect("reachable entry"), &[]);
         if let Some(resume) = resume_block {
@@ -1069,8 +1128,8 @@ impl<'plan> CfgDefinition<'plan> {
                 )?;
                 let outlined = packed_functions
                     .iter()
-                    .find(|(site, _, _, _)| *site == index)
-                    .map(|(_, function, _, _)| module.declare_func_in_func(*function, b.func));
+                    .find(|(site, _)| *site == index)
+                    .map(|(_, function)| module.declare_func_in_func(*function, b.func));
                 crate::native_artifact::program::codegen::packed_loop::emit_entry(
                     &controls,
                     b,
@@ -1280,6 +1339,36 @@ impl<'plan> CfgDefinition<'plan> {
                     )?;
             }
             #[cfg(feature = "canonical-native-program")]
+            let generator_ir = if let crate::native_artifact::codegen::control::plan::CodePlan::Program(prepared) =
+                plan
+                && let NativeIterationTerminator::Header {
+                    iteration, exit, ..
+                } = block.terminator()
+                && controls.enabled(
+                    crate::native_artifact::codegen::options::OptimizationPass::NumericGenerators,
+                )
+                && controls.enabled(
+                    crate::native_artifact::codegen::options::OptimizationPass::ScalarLoops,
+                )
+                && let Some(selected) = prepared.metadata().numeric_generators.at_header(index)
+            {
+                crate::native_artifact::program::codegen::numeric_generator::emit_entry(
+                    b,
+                    *options,
+                    plan,
+                    selected,
+                    locals,
+                    hooks
+                        .as_ref()
+                        .ok_or_else(|| backend("numeric generator lacks owner hooks"))?,
+                    plan.value_count() + iteration as usize,
+                    blocks[exit as usize].expect("reachable numeric generator exit"),
+                    error,
+                )?
+            } else { 0 };
+            #[cfg(not(feature = "canonical-native-program"))]
+            let generator_ir = 0;
+            #[cfg(feature = "canonical-native-program")]
             if let crate::native_artifact::codegen::control::plan::CodePlan::Program(prepared) =
                 plan
                 && let NativeIterationTerminator::Header {
@@ -1300,6 +1389,15 @@ impl<'plan> CfgDefinition<'plan> {
                     region,
                     prepared.plan(),
                     plan.value_count() + iteration as usize,
+                    controls.enabled(
+                        crate::native_artifact::codegen::options::OptimizationPass::TypedMapFolds,
+                    ),
+                    controls.enabled(
+                        crate::native_artifact::codegen::options::OptimizationPass::OrderedMapDots,
+                    ),
+                    controls.enabled(
+                        crate::native_artifact::codegen::options::OptimizationPass::AffineMapCells,
+                    ),
                     blocks[exit as usize].expect("reachable numeric map exit"),
                     error,
                 )?;
@@ -1308,7 +1406,7 @@ impl<'plan> CfgDefinition<'plan> {
             if let NativeIterationTerminator::Header {
                 iteration, exit, ..
             } = block.terminator()
-                && let Some((region, function, _, _)) = window_functions
+                && let Some((region, function)) = window_functions
                     .iter()
                     .find(|(region, ..)| region.iteration() == iteration)
             {
@@ -1331,7 +1429,7 @@ impl<'plan> CfgDefinition<'plan> {
             if let NativeIterationTerminator::Header {
                 iteration, exit, ..
             } = block.terminator()
-                && let Some((region, function, _, _)) = map_functions
+                && let Some((region, function)) = map_functions
                     .iter()
                     .find(|(region, ..)| region.iteration() == iteration)
             {
@@ -1520,10 +1618,8 @@ impl<'plan> CfgDefinition<'plan> {
                     #[cfg(not(feature = "canonical-native-program"))]
                     let operation = 0;
                     #[cfg(feature = "canonical-native-program")]
-                    let histogram_done = if let (
-                        Some((function, _, _)),
-                        plan::CodePlan::Program(program),
-                    ) = (declarations.histogram_function, plan)
+                    let histogram_done = if let (Some(function), plan::CodePlan::Program(program)) =
+                        (declarations.histogram_function, plan)
                     {
                         if crate::native_artifact::program::codegen::utf8_histogram::selected(
                             program.metadata(),
@@ -1537,7 +1633,7 @@ impl<'plan> CfgDefinition<'plan> {
                             let function = if classified {
                                 declarations
                                     .classified_histogram_function
-                                    .map_or(function, |(id, _, _)| id)
+                                    .unwrap_or(function)
                             } else {
                                 function
                             };
@@ -1552,6 +1648,59 @@ impl<'plan> CfgDefinition<'plan> {
                     } else {
                         None
                     };
+                    #[cfg(feature = "canonical-native-program")]
+                    let numeric_binary_done = if controls.enabled(
+                        crate::native_artifact::codegen::options::OptimizationPass::NumericMatrixArithmetic,
+                    ) && operation == GlobalHelper::Library.raw() {
+                        if let plan::CodePlan::Program(program) = plan
+                            && let Some(proof) = program.metadata().numeric_binary.at(index)
+                        {
+                            if controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::NumericOutputRegions)
+                                && let Some(region)=program.metadata().numeric_binary.pack(index)
+                                && region.fields.iter().all(|field|field.nodes.len()==1 || controls.enabled(if field.transposed_left(){crate::native_artifact::codegen::options::OptimizationPass::TransposeProductEpilogues}else{crate::native_artifact::codegen::options::OptimizationPass::ProductEpilogues}))
+                                && let Some(target)=blocks.get(region.resume as usize).copied().flatten()
+                                && controls.reserve_packed_region() {
+                                crate::native_artifact::program::codegen::numeric_product_packs::emit_entry(b,hooks,index,region,locals,|operand|plan.kind(operand).is_some(),controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::ProductRowPairs),controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::ProductRowQuartets),target,error)?;
+                                report.numeric_output_regions.push(codegen_report::NumericOutputRegion {entry:region.entry,end:region.end,resume:region.resume,parent:region.parent,fields:region.fields.iter().map(|field|field.output.get()).collect(),field_order:region.field_order.clone(),operators:region.fields.iter().flat_map(|field|field.nodes.iter().map(|node|node.site)).collect(),sites:region.sites.clone(),external:region.external.iter().map(|value|value.get()).collect(),elided_values:region.elided_values.clone()});
+                            }
+                            let recipe = program.metadata().numeric_binary.epilogue(index).filter(|recipe| {
+                                use crate::native_artifact::codegen::options::OptimizationPass;
+                                let pass = if recipe.transposed_left() {
+                                    OptimizationPass::TransposeProductEpilogues
+                                } else if recipe.reduction_axis().is_some() {
+                                    OptimizationPass::ReductionProducers
+                                } else if recipe.reduction_broadcast().is_some() {
+                                    OptimizationPass::ReductionBroadcasts
+                                } else if recipe.pointwise() {
+                                    OptimizationPass::PointwiseExpressions
+                                } else {
+                                    OptimizationPass::ProductEpilogues
+                                };
+                                controls.enabled(pass)
+                            });
+                            if let Some(recipe) = recipe
+                                && let Some(target)=blocks.get(recipe.resume as usize).copied().flatten() {
+                                crate::native_artifact::program::codegen::numeric_product_epilogues::emit_entry(b,hooks,index,recipe,locals,|operand|plan.kind(operand).is_some(),controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::ProductRowPairs),controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::ProductRowQuartets),target,error)?;
+                                let record = codegen_report::ProductEpilogue {entry:recipe.entry,end:recipe.end,resume:recipe.resume,parent:recipe.parent,operators:recipe.nodes.iter().map(|n|n.site).collect(),sites:recipe.steps.iter().map(|s|s.site()).collect(),external:recipe.external.iter().map(|v|v.get()).collect(),elided_values:recipe.elided_values.clone()};
+                                if let Some(route) = recipe.reduction_broadcast() {
+                                    report.reduction_broadcasts.push(codegen_report::ReductionProducer {
+                                        axis: route.axis,
+                                        expression: record,
+                                    });
+                                } else if let Some(axis) = recipe.reduction_axis() {
+                                    report.reduction_producers.push(codegen_report::ReductionProducer {axis,expression:record});
+                                } else if recipe.pointwise() { report.pointwise_expressions.push(record); } else { report.product_epilogues.push(record); }
+                            }
+                            Some(crate::native_artifact::program::codegen::numeric_binary::emit_entry(
+                                b, hooks, index, proof, operands, locals,
+                                |operand| plan.kind(operand).is_some(),
+                                controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::ProductRowPairs),
+                                controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::ProductRowQuartets),
+                                controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::RowBroadcasts),
+                                error,
+                            )?)
+                        } else { None }
+                    } else { None };
                     hooks.library_operation(
                         b,
                         index,
@@ -1561,6 +1710,12 @@ impl<'plan> CfgDefinition<'plan> {
                         |operand| plan.kind(operand).is_some(),
                         error,
                     )?;
+                    #[cfg(feature = "canonical-native-program")]
+                    if let Some(done) = numeric_binary_done {
+                        b.ins().jump(done, &[]);
+                        b.switch_to_block(done);
+                    }
+
                     #[cfg(feature = "canonical-native-program")]
                     if let Some((_, function)) =
                         joined_maps.iter().find(|(site, _)| *site as usize == index)
@@ -1790,6 +1945,26 @@ impl<'plan> CfgDefinition<'plan> {
                         }
                         _ => zero,
                     };
+                    #[cfg(feature = "canonical-native-program")]
+                    if let plan::CodePlan::Program(program) = plan
+                        && let Some(region) =
+                            program.metadata().numeric_maps.at_reduction_finish(index)
+                        && let Some(reduction) = &region.reduction
+                        && let Some(&continuation) =
+                            projection_continuations.get(&(reduction.select as usize))
+                    {
+                        crate::native_artifact::program::codegen::numeric_map::emit_reduction_finish(b,locals,index,hooks,reduction,continuation,error)?;
+                    }
+                    #[cfg(feature = "canonical-native-program")]
+                    if let plan::CodePlan::Program(program) = plan
+                        && let Some(region) =
+                            program.metadata().numeric_maps.at_transpose_finish(index)
+                        && let Some(projection) = &region.transpose
+                        && let Some(&continuation) =
+                            projection_continuations.get(&(projection.transpose as usize))
+                    {
+                        crate::native_artifact::program::codegen::numeric_map::emit_projection_finish(b,locals,index,hooks,GlobalHelper::NumericTransposeFinish,projection.output,continuation,error)?;
+                    }
                     hooks.collection(b, index, [value, zero], error)?;
                     #[cfg(feature = "canonical-native-program")]
                     if let NativeIterationAction::HistogramQueryStep { collection, step } =
@@ -1826,7 +2001,7 @@ impl<'plan> CfgDefinition<'plan> {
             }
             #[cfg(feature = "canonical-native-program")]
             if let NativeIterationAction::Initialize { iteration } = block.action()
-                && let Some((region, function, _, _)) = word_functions
+                && let Some((region, function)) = word_functions
                     .iter()
                     .find(|(region, ..)| region.iteration == *iteration)
             {
@@ -1854,6 +2029,25 @@ impl<'plan> CfgDefinition<'plan> {
             if let Some(joined) = borrowed_join {
                 b.ins().jump(joined, &[]);
                 b.switch_to_block(joined);
+            }
+            #[cfg(feature = "canonical-native-program")]
+            let locals = if let Some(&joined) = projection_continuations.get(&index) {
+                b.ins().jump(joined, &[locals.into()]);
+                b.switch_to_block(joined);
+                b.block_params(joined)[0]
+            } else {
+                locals
+            };
+            #[cfg(feature = "canonical-native-program")]
+            if controls
+                .enabled(crate::native_artifact::codegen::options::OptimizationPass::ScalarLoops)
+                && controls.enabled(
+                    crate::native_artifact::codegen::options::OptimizationPass::NumericTrees,
+                )
+            {
+                crate::native_artifact::program::codegen::tail::tagged_transition(
+                    *options, b, locals, &closed, plan, index,
+                )?;
             }
             #[cfg(feature = "canonical-native-program")]
             if let Some(hooks) = &hooks {
@@ -1979,7 +2173,7 @@ impl<'plan> CfgDefinition<'plan> {
             // entry guard in this unchanged ordinary visit audit.
             // The entry-pointer reload precedes specialized region emission;
             // include it in this visit's unchanged conservative template.
-            let emitted = (b.func.dfg.num_insts() - before - segment_ir
+            let emitted = (b.func.dfg.num_insts() - before - segment_ir - generator_ir
                 + usize::from(locals_home.is_some())) as u64;
             let bound = emission_template_bound(plan, index)?;
             if emitted.checked_add(128).is_none_or(|total| total > bound) {
@@ -2016,7 +2210,7 @@ impl<'plan> CfgDefinition<'plan> {
         mut context: cranelift_codegen::Context,
         declarations: CfgDeclarations<'plan>,
         limits: NativeCompileLimits,
-    ) -> Result<(FuncId, u64, u64, CodegenReport), NativeCompileError> {
+    ) -> Result<(FuncId, Measured, CodegenReport), NativeCompileError> {
         #[cfg(feature = "canonical-native-program")]
         let plan = self.plan;
         #[cfg(feature = "canonical-native-program")]
@@ -2026,24 +2220,6 @@ impl<'plan> CfgDefinition<'plan> {
         #[cfg(not(feature = "canonical-native-program"))]
         let report = CodegenReport;
         let function = declarations.function;
-        #[cfg(feature = "canonical-native-program")]
-        let window_functions = declarations.window_functions;
-        #[cfg(feature = "canonical-native-program")]
-        let histogram_function = declarations.histogram_function;
-        #[cfg(feature = "canonical-native-program")]
-        let classified_histogram_function = declarations.classified_histogram_function;
-        #[cfg(feature = "canonical-native-program")]
-        let map_functions = declarations.map_functions;
-        #[cfg(feature = "canonical-native-program")]
-        let word_functions = declarations.word_functions;
-        #[cfg(feature = "canonical-native-program")]
-        let joined_functions = declarations.joined_functions;
-        #[cfg(feature = "canonical-native-program")]
-        let packed_functions = declarations.packed_functions;
-        #[cfg(feature = "canonical-native-program")]
-        let numeric_functions = declarations.numeric_functions;
-        #[cfg(feature = "canonical-native-program")]
-        let bound_call_shim = declarations.bound_call_shim;
         #[cfg(feature = "canonical-native-program")]
         if controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::BitCounts) {
             crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
@@ -2076,61 +2252,23 @@ impl<'plan> CfgDefinition<'plan> {
                 context.compute_domtree();
             }
         }
-        module
-            .define_function(function, &mut context)
-            .map_err(backend)?;
-        let compiled = context
-            .compiled_code()
-            .ok_or(NativeCompileError::StackMetadata {
-                reason: "Iteration compiled code missing",
-            })?;
-        let stack = compiled_stack_bytes(&compiled.buffer)?;
-        let code = compiled.code_info().total_size as u64;
+        let measured = self.bodies.finish_entry(
+            module,
+            function,
+            &mut context,
+            limits,
+            "Iteration stack",
+            "Iteration code",
+        )?;
         #[cfg(feature = "canonical-native-program")]
-        let (stack, code) = (
-            stack
-                .checked_add(
-                    window_functions
-                        .iter()
-                        .map(|(_, _, stack, _)| *stack)
-                        .chain(map_functions.iter().map(|(_, _, stack, _)| *stack))
-                        .chain(word_functions.iter().map(|(_, _, stack, _)| *stack))
-                        .chain(joined_functions.iter().map(|(_, _, stack, _)| *stack))
-                        .chain(packed_functions.iter().map(|(_, _, stack, _)| *stack))
-                        .chain(numeric_functions.iter().map(|function| function.stack))
-                        .chain(histogram_function.iter().map(|(_, stack, _)| *stack))
-                        .chain(
-                            classified_histogram_function
-                                .iter()
-                                .map(|(_, stack, _)| *stack),
-                        )
-                        .max()
-                        .unwrap_or(0),
-                )
-                .ok_or_else(|| backend("compiled region stack overflow"))?,
-            window_functions
-                .iter()
-                .map(|(_, _, _, code)| *code)
-                .chain(map_functions.iter().map(|(_, _, _, code)| *code))
-                .chain(word_functions.iter().map(|(_, _, _, code)| *code))
-                .chain(joined_functions.iter().map(|(_, _, _, code)| *code))
-                .chain(packed_functions.iter().map(|(_, _, _, code)| *code))
-                .chain(numeric_functions.iter().map(|function| function.code))
-                .chain(histogram_function.iter().map(|(_, _, code)| *code))
-                .chain(
-                    classified_histogram_function
-                        .iter()
-                        .map(|(_, _, code)| *code),
-                )
-                .try_fold(
-                    code + bound_call_shim.map_or(0, |shim| shim.code),
-                    |total, code| total.checked_add(code),
-                )
-                .ok_or_else(|| backend("compiled region code overflow"))?,
-        );
-        limit("Iteration stack", stack, limits.max_stack_bytes)?;
-        limit("Iteration code", code, limits.max_code_bytes)?;
-        Ok((function, stack, code, report))
+        for (row, (_, id)) in report
+            .join_map_copies
+            .iter_mut()
+            .zip(declarations.joined_functions)
+        {
+            row.stack_bytes = measured.peaks[&id];
+        }
+        Ok((function, measured, report))
     }
 }
 
@@ -2180,8 +2318,22 @@ fn emission_template_bound(
                 )
                 .and_then(|n| n.checked_add(metadata.closed_tails.extra_work(index)))
                 .and_then(|n| {
-                    n.checked_add(if metadata.utf8_reads.at_header(index).is_some() {
+                    n.checked_add(if metadata.numeric_generators.at_header(index).is_some() {
+                        crate::native_artifact::program::prepare::numeric_generators::HEADER_WORK
+                    } else {
+                        0
+                    })
+                })
+                .and_then(|n| {
+                    n.checked_add(if metadata.numeric_binary.at(index).is_some() {
+                        crate::native_artifact::program::prepare::numeric_binary::HEADER_WORK
+                    } else if metadata.utf8_reads.at_header(index).is_some() {
                         crate::native_artifact::program::prepare::utf8_reads::HEADER_WORK
+                    } else if metadata.numeric_maps.at_header(index).is_some() {
+                        // The same header debit is already present in both
+                        // visit tables. Audit the native map's emitted guards
+                        // and body against that admitted instruction envelope.
+                        crate::native_artifact::program::prepare::numeric_maps::HEADER_WORK
                     } else {
                         0
                     })

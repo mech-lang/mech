@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "outlined-wide-packed-bands-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-wide-packed-bands/physical-work.json",
+      "sha256": "5a11bbf6c1249dba65b8fb75338977a491db1764909c6daa399ca3fd1e379c16"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/edge-baseline/qualification.json",
+      "sha256": "c2d1fddf5d35120c6e2512117d5e44b4a901cc8a008f34d8a7082a19666d1614"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-wide-packed-bands/edge-candidate/qualification.json",
+      "sha256": "aaf1e3ea7b9a62cef32a8918195ff5f12c15a9811a52185665bd6da7181ac2c5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-wide-packed-bands/intent.md",
+      "sha256": "5857b10d36ca31803f77d885bd0f3519d1166960ea52a230a347c0371b94b8a3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-wide-packed-bands/measured.patch",
+      "sha256": "07cdd31d46109edd5623f8047bd6b228858afcac76e222effe455a2b21e861d1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-wide-packed-bands/focused-scope.json",
+      "sha256": "81c80f3a59ad8b9fcbec4b0af4be258564b719f1fbe2cc13ae226595209b64cc"
+    }
+  ],
+  "hypothesis": "Outline the admitted packed row-band kernel so its ordinary dynamic fallback keeps its own body. Share the packed reduction loads across eight output columns and retain exact two-, four- and six-column fringes. The two live packed bands need at most 2 KiB of physical scratch after the unchanged source-space checks. Preserve the order and lane of every original operation, including the scalar producer and matrix consumer epilogues.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

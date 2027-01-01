@@ -1,0 +1,46 @@
+{
+  "A": {
+    "ordinary": {
+      "private_publication": 1,
+      "normalization_loop_compare": 630,
+      "normalization_mask_reduction": 30,
+      "fallback_scalar_divide": 0,
+      "row_dispatch_sub": 600,
+      "scalar_divide": 600,
+      "packed_divide": 0
+    },
+    "zero_divisor": {
+      "private_publication": 0,
+      "normalization_loop_compare": 42,
+      "normalization_mask_reduction": 2,
+      "fallback_scalar_divide": 20,
+      "row_dispatch_sub": 40,
+      "scalar_divide": 40,
+      "packed_divide": 0
+    },
+    "Object_sha256": "b1a784893bdbe42ae0fe353a7746a2a44eff02b638fca964deef1b9ce5402f4e",
+    "zero_divisor_output_sha256": "602dfa687c9a397058ad7961981ed8414a090fe24c4db5fea610b3f07418ee2c",
+    "phase": {
+      "code_bytes": 4260,
+      "stack_bytes": 1280
+    }
+  },
+  "B": {
+    "ordinary": {
+      "private_publication": 1,
+      "packed_divide": 300,
+      "normalization_mask_reduction": 30
+    },
+    "zero_divisor": {
+      "private_publication": 0,
+      "packed_divide": 20,
+      "normalization_mask_reduction": 2
+    },
+    "Object_sha256": "fa8ee867a1eec74ec18539cb130e49621f6fc7d842edd678ed0621916ec0001c",
+    "zero_divisor_output_sha256": "602dfa687c9a397058ad7961981ed8414a090fe24c4db5fea610b3f07418ee2c",
+    "phase": {
+      "code_bytes": 3628,
+      "stack_bytes": 576
+    }
+  }
+}

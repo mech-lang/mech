@@ -1,0 +1,65 @@
+{
+  "recorded_grid": [
+    100,
+    10
+  ],
+  "guarded_period": 10,
+  "row_windows_per_map": 8,
+  "old_cell_selections_per_map": 1000,
+  "active_cells_per_map": 512,
+  "maps_per_call": 40,
+  "previous": {
+    "storage": {
+      "requests": 2,
+      "requested_bytes": 16000,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 16000
+    },
+    "phase": {
+      "code_bytes": 2928,
+      "stack_bytes": 17504,
+      "direct_private_maps": [
+        {
+          "bank": 0,
+          "cells": 1000,
+          "placement": "alternating",
+          "site": 115
+        }
+      ]
+    }
+  },
+  "current": {
+    "storage": {
+      "requests": 2,
+      "requested_bytes": 16000,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 16000
+    },
+    "phase": {
+      "code_bytes": 9960,
+      "stack_bytes": 17504,
+      "direct_private_maps": [
+        {
+          "bank": 1,
+          "cells": 1000,
+          "placement": "guarded-fixed-windows",
+          "site": 16
+        },
+        {
+          "bank": 0,
+          "cells": 1000,
+          "placement": "guarded-fixed-windows",
+          "site": 115
+        },
+        {
+          "bank": 0,
+          "cells": 1000,
+          "placement": "alternating",
+          "site": 115
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "private-bank-map-placement-recheck",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/intent.md",
+      "sha256": "6ec63a312ade77c9226bded015d46ed8bdefcc9f1908243361cbbab25a473f3d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/studies/private-bank-map-placement/confirm-whole/result.json",
+      "sha256": "2527fbcbbbc0be9eb8d4b8f12d1191289bde73dd34d8666ce7f7b0ddf3f5edd8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-facts/studies/private-bank-map-placement/confirm-entry/result.json",
+      "sha256": "244fa56bc8d330d555604396d093b33f94d89b462b1e593f8d51215be0b56fd7"
+    }
+  ],
+  "hypothesis": "Independent balanced schedule on the exact A/B/C actors. Confirm the compiled-entry gain and resolve the less precise complete-call comparison.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

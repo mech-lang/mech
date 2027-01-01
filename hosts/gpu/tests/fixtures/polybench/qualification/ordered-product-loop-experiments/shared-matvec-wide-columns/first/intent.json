@@ -1,0 +1,21 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-matvec-wide-columns",
+  "optimization_cases": [
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-wide-columns/intent.md",
+      "sha256": "106323ed0899346572a8808a8f52607fe5215a2c521652be9ddb1f0f77cf44ab"
+    }
+  ],
+  "hypothesis": "Larger ordered SIMD tiles avoid repeat passes through the forward output and the reverse factor.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

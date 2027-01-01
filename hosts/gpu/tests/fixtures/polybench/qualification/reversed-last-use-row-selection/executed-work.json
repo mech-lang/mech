@@ -1,0 +1,48 @@
+{
+  "syrk": {
+    "previous": {
+      "requests": 3,
+      "requested_bytes": 21600,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 14400
+    },
+    "current": {
+      "requests": 2,
+      "requested_bytes": 14400,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 14400
+    },
+    "copied_cells_previous": 900,
+    "copied_cells_current": 435,
+    "retained_prefix_cells": 465,
+    "entry_code_bytes": {
+      "previous": 12000,
+      "current": 12620
+    }
+  },
+  "syr2k": {
+    "previous": {
+      "requests": 6,
+      "requested_bytes": 38400,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 19200
+    },
+    "current": {
+      "requests": 5,
+      "requested_bytes": 31200,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 19200
+    },
+    "copied_cells_previous": 900,
+    "copied_cells_current": 435,
+    "retained_prefix_cells": 465,
+    "entry_code_bytes": {
+      "previous": 16204,
+      "current": 16848
+    }
+  }
+}

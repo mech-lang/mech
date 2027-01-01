@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "four-column-projection",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-column-blocks/intent.md",
+      "sha256": "4b092df1001eec0b11ae95f8c621589d2a789539f5858bc956d3b0f4caf1f6c6"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-column-blocks/profile/binding.json",
+      "sha256": "951c54589908cfb13a24a519cf561fe599f151dca1050bfcd09a499eea3e2904"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-column-blocks/profile/summary.json",
+      "sha256": "fc83c0adf5da8c6a9dc45b410425da5f54425752600e7c945da8cf3ee2d3733c"
+    }
+  ],
+  "hypothesis": "Schedule four independent projection columns per tile within the complete private phase, preserving both ordered dot products and checked exits.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

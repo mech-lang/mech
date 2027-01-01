@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.2301599287658311,
+        "new_ratio": 1.2466200422285922,
+        "speedup_percent": -1.320379338145028,
+        "interval95_percent": [
+          -3.308499218880556,
+          2.0082891623404597
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.2301599287658311,
+        "new_ratio": 1.2466200422285922,
+        "speedup_percent": -1.320379338145028,
+        "interval95_percent": [
+          -3.308499218880556,
+          2.0082891623404597
+        ]
+      }
+    },
+    "campaigns": [
+      "projection-proved-finite-normalization",
+      "projection-proved-finite-normalization-recheck",
+      "projection-proved-finite-normalization-confirm-three",
+      "projection-proved-finite-normalization-confirm-four"
+    ],
+    "observation_sha256": [
+      "7c8192dc83a2ce43b712a9044e2a9159367cd3ca2889b3d9d3a0ba94f91b05a3",
+      "23a71cb66a844dfa35c01f3043cb4fe22ca30ca31d285a414d8e3b2456e078b5",
+      "0cdeb4f920385c4d501aa70b34b5176c10ce05e4e1cc6e3489e8a5c28ac3428c",
+      "deea614a19c97a77e11bf5cec6227842a8b5b3ab1029746ec80835745862ed16"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.1540865338340969,
+        "new_ratio": 1.1550216866555036,
+        "speedup_percent": -0.0809640920348964,
+        "interval95_percent": [
+          -2.146183791140144,
+          2.427394464853805
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1540865338340969,
+        "new_ratio": 1.1550216866555036,
+        "speedup_percent": -0.0809640920348964,
+        "interval95_percent": [
+          -2.146183791140144,
+          2.427394464853805
+        ]
+      }
+    },
+    "campaigns": [
+      "projection-proved-finite-normalization",
+      "projection-proved-finite-normalization-recheck",
+      "projection-proved-finite-normalization-confirm-three",
+      "projection-proved-finite-normalization-confirm-four"
+    ],
+    "observation_sha256": [
+      "70d7ec5039a2d97c4b5bb37cf81ffe728b8cd06c6195e04fafd204c115d97edb",
+      "f76a031a7bd2a851552414b4934ba5ed905f4137a921c9bd714892a54a407967",
+      "bf612ea84754a1cc9a29582b28fffc7107a39278114737804a5b8139d17acf59",
+      "c26c51c0f9e2450ebfb436e595032003b3f4f6804806c090ddf9a831a921cb00"
+    ]
+  }
+}

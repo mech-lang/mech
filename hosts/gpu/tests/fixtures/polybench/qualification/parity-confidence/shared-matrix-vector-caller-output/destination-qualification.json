@@ -1,0 +1,58 @@
+{
+  "fixed-original": {
+    "result": "92 successful, refused, and retried calls checked",
+    "source_sha256": "dcdbc81b044cf721648a6527ed9f6c6c5d99304f9d65fca4b7590e615a2f1f83",
+    "object_sha256": "a4da560c8b7f562cb3b737461833edb8fe83add4b34cdaabb6bc7497c8ca6208",
+    "witness_sha256": "8b4b07cb153eb698dc439814f8bc35bdf29bb017793aefe4e61a7585f9660f6a",
+    "direct": {
+      "cells": 80,
+      "code_bytes": 3540,
+      "input_layout": "borrowed_f64_inputs",
+      "stack_bytes": 112,
+      "symbol": "mech_compact_f64_group_into_v1"
+    },
+    "call_count": 92
+  },
+  "fixed-decoded": {
+    "result": "92 successful, refused, and retried calls checked",
+    "source_sha256": "dcdbc81b044cf721648a6527ed9f6c6c5d99304f9d65fca4b7590e615a2f1f83",
+    "object_sha256": "a4da560c8b7f562cb3b737461833edb8fe83add4b34cdaabb6bc7497c8ca6208",
+    "witness_sha256": "8b4b07cb153eb698dc439814f8bc35bdf29bb017793aefe4e61a7585f9660f6a",
+    "direct": {
+      "cells": 80,
+      "code_bytes": 3540,
+      "input_layout": "borrowed_f64_inputs",
+      "stack_bytes": 112,
+      "symbol": "mech_compact_f64_group_into_v1"
+    },
+    "call_count": 92
+  },
+  "swapped-original": {
+    "result": "92 successful, refused, and retried calls checked",
+    "source_sha256": "f06f885a6d546cae79c73ec045fdf06bda9f4a471ca2f7e7deed71cbc3493561",
+    "object_sha256": "fa5bd784f2856be9ecf1e674f0e21fa6ff3be1ab984bb4a5e325494d9aa203c5",
+    "witness_sha256": "5e855cc572ed745279cbb57ee545dc583b2f1c191b393152e10103fa12fdf56c",
+    "direct": {
+      "cells": 72,
+      "code_bytes": 3500,
+      "input_layout": "borrowed_f64_inputs",
+      "stack_bytes": 80,
+      "symbol": "mech_compact_f64_group_into_v1"
+    },
+    "call_count": 92
+  },
+  "swapped-decoded": {
+    "result": "92 successful, refused, and retried calls checked",
+    "source_sha256": "f06f885a6d546cae79c73ec045fdf06bda9f4a471ca2f7e7deed71cbc3493561",
+    "object_sha256": "fa5bd784f2856be9ecf1e674f0e21fa6ff3be1ab984bb4a5e325494d9aa203c5",
+    "witness_sha256": "5e855cc572ed745279cbb57ee545dc583b2f1c191b393152e10103fa12fdf56c",
+    "direct": {
+      "cells": 72,
+      "code_bytes": 3500,
+      "input_layout": "borrowed_f64_inputs",
+      "stack_bytes": 80,
+      "symbol": "mech_compact_f64_group_into_v1"
+    },
+    "call_count": 92
+  }
+}

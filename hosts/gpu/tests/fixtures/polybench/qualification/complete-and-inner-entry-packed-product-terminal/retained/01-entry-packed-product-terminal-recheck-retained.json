@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the packed result reservation. Four matched confirmations move 3mm compiled entry from 2.009\u00d7 to 0.996\u00d7 C (+101.68%, 95% interval +79.30% to +142.07%) and complete call from 0.907\u00d7 to 0.746\u00d7 C (+21.46%, 95% interval +16.24% to +25.06%).",
+  "scope": [
+    "3mm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/deferred-triangle-and-shared-inputs/compiler",
+      "sha256": "e6e3764016eb82ec2ffe1317f09bfb8f915736284e7e78924949352350f078ce"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/compiler",
+      "sha256": "e6dea9f44aca9c6c0be99b04b4f417bf789e9b71aca5480bd90d30c70c46f7a5"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/studies/entry-packed-product-terminal-recheck/intent.json",
+    "sha256": "b32f8bda15d4e603d99ec5a1fb847653329a7698c3c9b5b27dad878028801c2c"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/studies/entry-packed-product-terminal-recheck/plan.json",
+    "sha256": "5c96690829c4ddb373b03d023eaa8d887d0fc01e608505a1417ff38129afcf41"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/studies/entry-packed-product-terminal-recheck/screen-whole/result.json",
+        "sha256": "52d02cbe3aa33605995a50580d5e078ee3b49a9e55ddda51eee3a4b1a7dc3016"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/studies/entry-packed-product-terminal-recheck/screen-whole/observations.jsonl",
+        "sha256": "da332ce9a43c6bc3a41ded2c5e576f475a9de8fab79fcea36319ee6cc2dcba69"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/studies/entry-packed-product-terminal-recheck/screen-entry/result.json",
+        "sha256": "8f73b2c337269d7c2df9255a24c63d942f514f16af292228f0e0db83ca04fe20"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/studies/entry-packed-product-terminal-recheck/screen-entry/observations.jsonl",
+        "sha256": "ee3ebc2dc175c924a11224484ff301ff3d8633b7e2ab2f6ed062cb42868a1103"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/studies/entry-packed-product-terminal-recheck/confirm-whole/result.json",
+        "sha256": "25da8861d7730f85a8c38066f8dbc5a1fb93d83ca07135f13fe05f5b22e8ce69"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/studies/entry-packed-product-terminal-recheck/confirm-whole/observations.jsonl",
+        "sha256": "1398bc5c2959edc19f917a4a31e27205395cf45544afc574fe28cbe9fb2030b1"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/studies/entry-packed-product-terminal-recheck/confirm-entry/result.json",
+        "sha256": "86dcdf0e3cac4c5118bc2f66fc4811979b4752201a14b7ecca4a034e411982ce"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/studies/entry-packed-product-terminal-recheck/confirm-entry/observations.jsonl",
+        "sha256": "a75f0cdf9b2011f592be05fd18bbfdc80b6b9f7c374468c6d15ab0f567ed94eb"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/focused-scope.json",
+      "sha256": "0ca6d4d0a20ed3d81eaeeda208ead26f7407e2289693a4c0cff35e1a582b6bb4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/allocation-A.json",
+      "sha256": "426d2b6471d449df053fcf4d034f85da3e36c8f56984d514f165d14577039d26"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/allocation-B.json",
+      "sha256": "5b390f704a2d5f67a5dd8f642831fdb9e96848b6fdf423c530703ca759fb363f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/edge-B/qualification.json",
+      "sha256": "cc62d75596e99056b7ac1be8ae7ed05bc1b670bddc7e328d1def700c85908cd0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/measured.patch",
+      "sha256": "34b8c6c349e3decb5d889bfd44d982b2f432b1799e9c941b42d528f4ac4c554f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/entry-packed-product-terminal-four-confirmations.json",
+      "sha256": "16e5e82bdbd0682c6d126d78a2fc459926c1f1f30f2afb46ec8c80562f950c96"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

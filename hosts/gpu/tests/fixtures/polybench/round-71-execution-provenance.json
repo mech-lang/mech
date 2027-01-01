@@ -1,0 +1,29 @@
+{
+  "schema": "mech.polybench.formal-execution-provenance.v1",
+  "created_at": "2026-11-30T07:55:38.421443+00:00",
+  "compiler_fingerprint": "82b67c06d9698f760e3e0c7ab915fef089d940a1056823449cdce849f8c63845",
+  "driver_sha256": "9cda8de05df9761ebaa788a89225094860518fc7f60e8162871692be5e2359a6",
+  "freeze_sha256": "eeabf23582900c2a4308e1abdd937b5eb87e77b1c52637052c3a1aaa154e7669",
+  "qualification_sha256": "c7d100a37a181734be031e0739e04f08404f8627d3c7cc5f8637d8f9ecc900ed",
+  "selection_sha256": "417dec16324b210595993f479e0c8cb07f8ab2aeb96772cac764292c0f86b614",
+  "probe_sha256": "e9d0a7bad781b37950b5823869f2b1746fcc3e8393d08eedeae2c63a3dea96ce",
+  "measurement_scripts": {
+    "measure-candidate.py": "39c4afc7681461dccb4fd4dc2e3b1c213a571baba91cc8d73d3007f635321b18",
+    "run-formal.py": "70226a7f8cbd0d8cb382a261c32c5c85bc75a9eecf55b8299ed69637ccf58593"
+  },
+  "outcome_scripts": {
+    "audit-results.py": "12e48d82ea650591a95c232263f9ba782c2e39b5b93ee09322bd7b6cc8bc7d8a",
+    "finalize-formal.py": "471f608ed631a2b089c7d5bf3bc743e9e7ae07da83125d70f8742c1218603b9e"
+  },
+  "canonical_evidence_sha256": {
+    "static_product_audit_sha256": "b70f2e77000547f09570979dbc7bdbaf8bd252cc6c70fbdff1960e232e403f43",
+    "dynamic_product_witness_sha256": "f33572eb9f2dc5328df10ee4f99d32ef0a667e760419b12e427f2c63250a58cd",
+    "physical_gate_sha256": "102d72b440293132546ddc3dda77e7c90078ea7cc628a789c01beb0d3544c414",
+    "emission_census_sha256": "65b4cedd1c4cd8e032085ccd74327ae9dedc9880d40afb33b944c462febae55e",
+    "counter_gate_sha256": "e2539d1665b95a805442ae3ecabbfa13e85ec2f850ef665644013c210624de96"
+  },
+  "source_attempt_sha256": "eedad3192ca42904c27e430d5bbc63dc8e5a6b9109440fc896088afc04042a76",
+  "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf",
+  "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+  "formal_observations": 0
+}

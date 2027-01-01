@@ -166,8 +166,11 @@ fn source_matrix_dimensions_are_checked_and_preserved() {
         vec![17.0, 39.0],
     );
 
-    let mismatch = evaluate("[1.0 2.0] + [1.0; 2.0]").unwrap_err();
-    assert_source_failure(&mismatch, "math/add");
+    // Opposite singleton axes broadcast. Two unequal, non-singleton
+    // lengths on the same axis must still fail at the source operation.
+    for source in ["[1.0 2.0] + [1.0 2.0 3.0]", "[1.0; 2.0; 3.0] + [1.0; 2.0]"] {
+        assert_source_failure(&evaluate(source).unwrap_err(), "math/add");
+    }
 
     let product_mismatch = evaluate("[1.0 2.0] ** [1.0; 2.0; 3.0]").unwrap_err();
     assert_source_failure(&product_mismatch, "matrix/matmul");
@@ -237,7 +240,7 @@ fn semantic_source_failures_retain_source_ranges() {
         "1<i64> + 2<f64>",
         "1<u8> === 1<u16>",
         "(1 + 2i) < (2 + 3i)",
-        "[1.0 2.0] + [1.0; 2.0]",
+        "[1.0 2.0; 3.0 4.0] + [1.0; 2.0; 3.0]",
     ] {
         let error = evaluate(source).expect_err("fixture must be rejected semantically");
         let error = error
@@ -391,4 +394,40 @@ fn source_rational_power_preserves_the_integral_exponent() {
             "{source}"
         );
     }
+}
+
+#[test]
+fn source_outer_broadcast_retains_both_vector_axes() {
+    for (source, columns, expected) in [
+        ("[1.0 2.0] + [1.0; 2.0]", 2, vec![2., 3., 3., 4.]),
+        (
+            "[1.0; 2.0] + [3.0 5.0 7.0]",
+            3,
+            vec![4., 6., 8., 5., 7., 9.],
+        ),
+        (
+            "[3.0 5.0 7.0] - [1.0; 2.0]",
+            3,
+            vec![2., 4., 6., 1., 3., 5.],
+        ),
+        (
+            "[1.0; 2.0] * [3.0 5.0 7.0]",
+            3,
+            vec![3., 5., 7., 6., 10., 14.],
+        ),
+    ] {
+        let value = evaluate(source).unwrap_or_else(|e| panic!("{source}: {e:?}"));
+        assert_eq!(current_extents(&value).as_ref(), &[2, columns]);
+        let ValueData::Matrix(matrix) = value.data() else {
+            panic!("matrix broadcast output")
+        };
+        let SequenceView::F64(elements) = matrix.elements() else {
+            panic!("F64 broadcast output")
+        };
+        assert_eq!(
+            elements.iter().map(|v| v.to_f64()).collect::<Vec<_>>(),
+            expected
+        );
+    }
+    assert!(evaluate("[1.0 2.0; 3.0 4.0] + [3.0 5.0 7.0]").is_err());
 }

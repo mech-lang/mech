@@ -1,0 +1,46 @@
+{
+  "schema": "mech.polybench.compiler-implementation-checkpoint.v1",
+  "created_at": "2026-11-30T00:02:21.915347+00:00",
+  "source_parent": "a331aaa5f0a040068f050bc92530a76882378dd8",
+  "compiler_fingerprint": "0b7d6928ebd85d2970b344b0950cbaabde344a5543b3a2f9c779ae1ff07f49e0",
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_binary.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_chains.rs",
+    "hosts/gpu/src/native_artifact/program/protocol/abi.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_chains.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs"
+  ],
+  "source_sha256": {
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_product_epilogues.rs": "b8e1782342a511c5feae3c298c1431a5640cbb1f7759d36776b1de83647011a8",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_binary.rs": "d7d26b47ffe4cd1b99da4aa7dec57eef74529eaa525dc88a360f323be9fd2245",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "7fe26fa0090021db2fd4a0facfb8fe3d4137b99cfd35930606d2deded94718ed",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs": "91120fb89fe7a5384e9c1ab4fd57f17e39367bfd7692ae600098a91300d42aef",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_epilogues.rs": "6b368bf0853626b2df2caf0d80b9ad8d47f3091fa41a6c3aa093a6906689237b",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_product_chains.rs": "eba1cf98fccddf05e316b9186132b5ae0b6c76ee03221e593701c389c7110918",
+    "hosts/gpu/src/native_artifact/program/protocol/abi.rs": "7357634a8cd5f4320ccf028522af9634094ee338697eb0c44fe448c9646c0927",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_epilogues.rs": "27bd606014b4bb48116c5381c1e75a6d4f2eb40a28cfcf81e224dc47b22fceff",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_chains.rs": "d93f0500752e95418d2deebf4c3e93b0bb051184610b888351dc70025ee12cb3",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "8476447bf36ed0532a60cb27a97aa9be5e1f549595e2a6b21edb819ff6aea673"
+  },
+  "versions": {
+    "ir": 470,
+    "work": 157,
+    "abi": 48
+  },
+  "scope": "Compile a source-closed transpose followed by two ordered products,including an intervening first product: X transpose ** (Y ** Z). All original roots must dominate the transpose and every produced intermediate must have only proved region uses. Preserve complete straight CFG/aliases/current context. Retain one private first-product buffer,consume X through exchanged strides in the second product,and publish only final output. No transpose allocation/traversal/canonical result or first-product canonical result. Do not reassociate the product tree or recompute first-product terms. Reuse existing shared strict ordered scalar/SIMD/two/four-row kernels and exact source factories/bounds;full input NaN scan initially retained once per actual external root,with intermediate/final nonfinite cancellation and ordinary source replay.",
+  "status": "Focused diagnostic build is pending;not release-qualified or timed",
+  "release_qualified": false,
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "accepted_round": 68,
+  "accepted_scores_unchanged": {
+    "optimization": 6.551108104336314,
+    "holdout": 20.14119163922744
+  },
+  "notes": "Implementation checkpoint only. Source snapshot frozen before owned first diagnostic Cargo build. No source edits during the build. All attempts retained privately for complete qualification archive;no accepted speedup claim."
+}

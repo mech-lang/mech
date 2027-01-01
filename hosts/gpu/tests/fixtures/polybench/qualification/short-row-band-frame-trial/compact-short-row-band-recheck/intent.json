@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "compact-short-row-band-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-product-band-tier/physical-work.json",
+      "sha256": "e3affb8999465516873fbb01a13c6493fd715777093e5c2f1381bc41f20bd0b2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-product-band-tier/edge-candidate/qualification.json",
+      "sha256": "e8cda7eec5e4f18c6aa5a4b2b48c5f782c732263c25a008df04cecf5a9a207d0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-product-band-tier/short-row-band-intent.md",
+      "sha256": "0fdadb68e25d6649f3f33b73a90fbf25a61374e2b0bb3cb3ebf87a87e215bcc7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-product-band-tier/measured-source.patch",
+      "sha256": "a64365ed6bf758e56a77134129da7d7922387373d736bfa43239d5f8307a2308"
+    }
+  ],
+  "hypothesis": "Select a smaller automatic stack frame when the admitted producer-column extent bounds all reached row bands.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

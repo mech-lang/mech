@@ -41,6 +41,13 @@ impl<'a> LoweredProgramCompilation<'a> {
         &self.plan
     }
 
+    /// The compact entry may loan phase banks. Keep that permission
+    /// separate from JIT and ordinary object preparation.
+    pub(super) fn prepare_compact(self) -> Result<PreparedNativeProgram, NativeCompileError> {
+        PreparedNativeProgram::prepare_compact(self.artifact, self.catalog, self.plan, self.inputs)
+            .map_err(backend)
+    }
+
     pub(super) fn prepare(self) -> Result<PreparedNativeProgram, NativeCompileError> {
         PreparedNativeProgram::prepare_with_inputs(
             self.artifact,

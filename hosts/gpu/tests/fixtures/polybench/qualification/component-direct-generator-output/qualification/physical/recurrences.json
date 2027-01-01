@@ -1,0 +1,141 @@
+{
+  "A": {
+    "object_sha256": "640f6f2698cd6b944a0fd3111b88bf247edd9edf67df4532ea73bd1a63cd0060",
+    "four_recurrences_floating_blocks": [
+      {
+        "start": 4992,
+        "end": 5044,
+        "instructions": 13,
+        "fp_ops": 7,
+        "stack_loads": 0,
+        "stack_stores": 0,
+        "executions": 4096
+      },
+      {
+        "start": 5408,
+        "end": 5424,
+        "instructions": 4,
+        "fp_ops": 4,
+        "stack_loads": 0,
+        "stack_stores": 0,
+        "executions": 4096
+      },
+      {
+        "start": 5424,
+        "end": 5452,
+        "instructions": 7,
+        "fp_ops": 3,
+        "stack_loads": 0,
+        "stack_stores": 0,
+        "executions": 4096
+      },
+      {
+        "start": 9868,
+        "end": 9920,
+        "instructions": 13,
+        "fp_ops": 7,
+        "stack_loads": 0,
+        "stack_stores": 0,
+        "executions": 4096
+      },
+      {
+        "start": 10284,
+        "end": 10336,
+        "instructions": 13,
+        "fp_ops": 7,
+        "stack_loads": 0,
+        "stack_stores": 0,
+        "executions": 4096
+      }
+    ],
+    "totals": {
+      "instructions": 204800,
+      "fp_ops": 114688,
+      "stack_loads": 0,
+      "stack_stores": 0
+    }
+  },
+  "B": {
+    "object_sha256": "83e698bc6ee5d2b0eb27ceb5d202bac2c6d10094a218ca255f2a8dae33b7417b",
+    "four_recurrences_floating_blocks": [
+      {
+        "start": 3984,
+        "end": 4004,
+        "instructions": 5,
+        "fp_ops": 4,
+        "stack_loads": 0,
+        "stack_stores": 0,
+        "executions": 4096
+      },
+      {
+        "start": 4004,
+        "end": 4036,
+        "instructions": 8,
+        "fp_ops": 3,
+        "stack_loads": 0,
+        "stack_stores": 0,
+        "executions": 4096
+      },
+      {
+        "start": 4416,
+        "end": 4460,
+        "instructions": 11,
+        "fp_ops": 7,
+        "stack_loads": 0,
+        "stack_stores": 0,
+        "executions": 4096
+      },
+      {
+        "start": 8028,
+        "end": 8036,
+        "instructions": 2,
+        "fp_ops": 1,
+        "stack_loads": 0,
+        "stack_stores": 0,
+        "executions": 4096
+      },
+      {
+        "start": 8036,
+        "end": 8048,
+        "instructions": 3,
+        "fp_ops": 3,
+        "stack_loads": 0,
+        "stack_stores": 0,
+        "executions": 4096
+      },
+      {
+        "start": 8048,
+        "end": 8064,
+        "instructions": 4,
+        "fp_ops": 3,
+        "stack_loads": 0,
+        "stack_stores": 0,
+        "executions": 4096
+      },
+      {
+        "start": 8420,
+        "end": 8440,
+        "instructions": 5,
+        "fp_ops": 5,
+        "stack_loads": 0,
+        "stack_stores": 0,
+        "executions": 4096
+      },
+      {
+        "start": 8440,
+        "end": 8460,
+        "instructions": 5,
+        "fp_ops": 2,
+        "stack_loads": 0,
+        "stack_stores": 0,
+        "executions": 4096
+      }
+    ],
+    "totals": {
+      "instructions": 176128,
+      "fp_ops": 114688,
+      "stack_loads": 0,
+      "stack_stores": 0
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schema": "mech.polybench.fresh-paired-formal-provenance.v1",
+  "created_at": "2026-12-01T08:31:50.490779+00:00",
+  "freeze_sha256": "71b663c8ccf5a87e948794ee65abb7d077c4e8da831a9512ddcc2f5288162de8",
+  "selection": "training-experiments/private-product-stage-liveness-screen.json",
+  "selection_sha256": "4020d7f80062a93177c8fb2f526f7169309ca0ad2fe0466ead9a337fc3724371",
+  "qualification": "training-experiments/private-product-stage-liveness-qualification.json",
+  "qualification_sha256": "a255403f584e263191eb31a5551eccc8da75277f029747962f52837773dfc91e",
+  "adapter_sha256": "b679b046e7feaed10f22359c13fc8397f89d7d82109e4e284310f36153730839",
+  "optimization_observations": 525,
+  "holdout_observations": 525,
+  "holdout_use": "reporting only"
+}

@@ -1,0 +1,60 @@
+{
+  "complete": true,
+  "caller": "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+  "restored_charges": [
+    {
+      "index": 4,
+      "preceding": 4248118,
+      "first_candidate": 4248126,
+      "corrected": 4248118
+    },
+    {
+      "index": 5,
+      "preceding": 4248377,
+      "first_candidate": 4248385,
+      "corrected": 4248377
+    },
+    {
+      "index": 6,
+      "preceding": 4246842,
+      "first_candidate": 4246850,
+      "corrected": 4246842
+    },
+    {
+      "index": 7,
+      "preceding": 4248381,
+      "first_candidate": 4248389,
+      "corrected": 4248381
+    },
+    {
+      "index": 8,
+      "preceding": 4248386,
+      "first_candidate": 4248394,
+      "corrected": 4248386
+    },
+    {
+      "index": 9,
+      "preceding": 4246845,
+      "first_candidate": 4246853,
+      "corrected": 4246845
+    },
+    {
+      "index": 10,
+      "preceding": 4248382,
+      "first_candidate": 4248390,
+      "corrected": 4248382
+    },
+    {
+      "index": 11,
+      "preceding": 4245312,
+      "first_candidate": 4245320,
+      "corrected": 4245312
+    }
+  ],
+  "all_inherited_signatures_unchanged": 8,
+  "compiler_fingerprint": "946a6803a6a3b74ee0c114afde2a54d514c23c4b40e38fb375b1f837e95f6bbd",
+  "tested_executable_sha256": "9557ac68fde3bb5363fe59c1fcda3284a3072b8cd6bfeaef2ba5929383362aba",
+  "previous_log_sha256": "a1ce6e2b7903e64c75af4b9f009124f9ca5e09399687c5b7a8a3df1b77fa7142",
+  "corrected_log_sha256": "3da3b70298ee5a7b7068acad5afbed3b9f9ec062400697ee82bb1870508a47be",
+  "earlier_diagnostic_sha256": "474b68ce1d0cb3a06be64fa8291dc20bd4e54252ce73b60bede1b811e8305cdd"
+}

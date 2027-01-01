@@ -1,0 +1,194 @@
+{
+  "measured": false,
+  "plan": {
+    "syr2k": {
+      "entry": {
+        "after-0400": {
+          "exe": "b18d3920e48df403cc57d18683068d01f49b27cdf0c6e6a41d17c71ebe669c79",
+          "expected": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+          "linked": [
+            246784,
+            1536,
+            "b9717ddad866a1d5b7595410b911a4e324af915ea47e4d9166267ddfdb194b5d"
+          ],
+          "object": "972e23a4a83b959382faf5d5c31b257426c414520a6fd93c4c59fc74437fe007",
+          "original": [
+            234240,
+            1536,
+            "b9717ddad866a1d5b7595410b911a4e324af915ea47e4d9166267ddfdb194b5d"
+          ],
+          "packet": "63bd41e8ed6efff09ab0faf3a54c7f3bea9e7fc2666740cdca0710a881176df7",
+          "relink": [
+            [
+              4096,
+              246528
+            ],
+            [
+              4352,
+              246784
+            ]
+          ],
+          "validation": {
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "status": 0,
+            "storage": {
+              "copied_bytes_runtime_counter": 0,
+              "peak_payload_bytes": 7200,
+              "requested_bytes": 7200,
+              "requests": 1,
+              "zeroed_bytes": 0
+            }
+          }
+        },
+        "after-0c00": {
+          "exe": "a5bd2799b02a10bae2bd13ac025bf84f506fca6d09e566a806d3c937d3d65e84",
+          "expected": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+          "linked": [
+            248832,
+            1536,
+            "b9717ddad866a1d5b7595410b911a4e324af915ea47e4d9166267ddfdb194b5d"
+          ],
+          "object": "972e23a4a83b959382faf5d5c31b257426c414520a6fd93c4c59fc74437fe007",
+          "original": [
+            234240,
+            1536,
+            "b9717ddad866a1d5b7595410b911a4e324af915ea47e4d9166267ddfdb194b5d"
+          ],
+          "packet": "63bd41e8ed6efff09ab0faf3a54c7f3bea9e7fc2666740cdca0710a881176df7",
+          "relink": [
+            [
+              4096,
+              246528
+            ],
+            [
+              6400,
+              248832
+            ]
+          ],
+          "validation": {
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "status": 0,
+            "storage": {
+              "copied_bytes_runtime_counter": 0,
+              "peak_payload_bytes": 7200,
+              "requested_bytes": 7200,
+              "requests": 1,
+              "zeroed_bytes": 0
+            }
+          }
+        },
+        "before-0400": {
+          "exe": "95be9da7ea2e159206c5d94296452c1c1a8615bd3612fc0b1ff0751a0d293619",
+          "expected": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+          "linked": [
+            234496,
+            1024,
+            "8717d80d4eead9e6cca683bec3db7c4d951bfe20b7c31cbc1307697564e8611d"
+          ],
+          "object": "a60500a04a79559482b022cc84b4426ddc2a8fbc16cc77c7d5a93d6b230c8b85",
+          "original": [
+            234752,
+            1024,
+            "8717d80d4eead9e6cca683bec3db7c4d951bfe20b7c31cbc1307697564e8611d"
+          ],
+          "packet": "63bd41e8ed6efff09ab0faf3a54c7f3bea9e7fc2666740cdca0710a881176df7",
+          "relink": [
+            [
+              4096,
+              230656
+            ],
+            [
+              7936,
+              234496
+            ]
+          ],
+          "validation": {
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "status": 0,
+            "storage": {
+              "copied_bytes_runtime_counter": 0,
+              "peak_payload_bytes": 7200,
+              "requested_bytes": 7200,
+              "requests": 1,
+              "zeroed_bytes": 0
+            }
+          }
+        },
+        "before-0c00": {
+          "exe": "0fa98d60b9cc473dbe6ec7de7e393cc9abbbb0ede5067015cc776ff150301635",
+          "expected": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+          "linked": [
+            232448,
+            1024,
+            "8717d80d4eead9e6cca683bec3db7c4d951bfe20b7c31cbc1307697564e8611d"
+          ],
+          "object": "a60500a04a79559482b022cc84b4426ddc2a8fbc16cc77c7d5a93d6b230c8b85",
+          "original": [
+            234752,
+            1024,
+            "8717d80d4eead9e6cca683bec3db7c4d951bfe20b7c31cbc1307697564e8611d"
+          ],
+          "packet": "63bd41e8ed6efff09ab0faf3a54c7f3bea9e7fc2666740cdca0710a881176df7",
+          "relink": [
+            [
+              4096,
+              230656
+            ],
+            [
+              5888,
+              232448
+            ]
+          ],
+          "validation": {
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "status": 0,
+            "storage": {
+              "copied_bytes_runtime_counter": 0,
+              "peak_payload_bytes": 7200,
+              "requested_bytes": 7200,
+              "requests": 1,
+              "zeroed_bytes": 0
+            }
+          }
+        }
+      }
+    }
+  },
+  "reason": "low 12 bits matched but image offsets differed, stopped before timing"
+}

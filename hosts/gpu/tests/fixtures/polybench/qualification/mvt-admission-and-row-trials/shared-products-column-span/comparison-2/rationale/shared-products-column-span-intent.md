@@ -1,0 +1,1 @@
+Reuse the checked nonempty matrix extents to bound each column pointer. For a positive byte span, base + bytes avoids unsigned wrapping exactly when base is less than unsigned -bytes. Compare against the reused limit and check shape and address in the same branch. Keep the full source replay and compare both ordinary MVT boundaries against strict C.

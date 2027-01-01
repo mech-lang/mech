@@ -18,8 +18,17 @@ pub(in crate::native_artifact) mod call_routes;
 pub(in crate::native_artifact) mod cleanup_effects;
 pub(in crate::native_artifact) mod composition;
 pub(in crate::native_artifact) mod constant_owners;
+mod empty_activation;
 pub(in crate::native_artifact) mod frame_retirement;
+pub(in crate::native_artifact) mod numeric_binary;
+pub(in crate::native_artifact) mod numeric_generators;
 pub(in crate::native_artifact) mod numeric_phase;
+pub(in crate::native_artifact) mod numeric_prefix;
+pub(in crate::native_artifact) mod numeric_product_epilogues;
+pub(in crate::native_artifact) mod numeric_product_packs;
+pub(in crate::native_artifact) mod numeric_product_shape;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod numeric_transaction;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod visit_predecessors;
 pub(in crate::native_artifact) mod worker_values;
@@ -73,15 +82,26 @@ pub(in crate::native_artifact) struct ProgramMetadata {
     pub(in crate::native_artifact) calls: Box<[Option<NativePreparedLibraryCall>]>,
     // Complete prepared-call inventory, independently rederived on image load.
     pub(in crate::native_artifact) call_cache: call_cache::Layout,
+    // Runtime storage is derived on prepare and restore, outside the wire format.
+    pub(in crate::native_artifact) call_cache_owners: call_cache::Owners,
     pub(in crate::native_artifact) compositions: composition::Layout,
     // Derived from these exact calls/proofs, including independent image load.
     pub(in crate::native_artifact) call_routes: Box<[call_routes::LibraryCallRoute]>,
     pub(in crate::native_artifact) types: Box<[NativeValueSlot]>,
     pub(in crate::native_artifact) visits: Box<[NativeIterationVisit]>,
+    pub(in crate::native_artifact) empty_activation_words: Option<Box<[(usize, u64)]>>,
+    // Nonserialized. If the fixed envelope overflows, the invocation computes
+    // the original error at the same point in its validation sequence.
+    pub(in crate::native_artifact) setup_geometry: Option<super::runtime::SetupGeometry>,
     pub(in crate::native_artifact) retirements: RetirementTables,
     // Zero only for constants with no all-path semantic runtime reader.
     // Independent image loading rederives the complete ownership inventory.
     pub(in crate::native_artifact) constant_bytes: Box<[u64]>,
+    pub(in crate::native_artifact) constant_scalar_claims:
+        Box<[Option<mech_core::snapshot::ScalarSnapshotImportWitness>]>,
+    pub(in crate::native_artifact) constant_scalar_runs: Box<[constant_owners::ScalarRun]>,
+    pub(in crate::native_artifact) constant_index_claims:
+        Box<[Option<mech_core::snapshot::ScalarSnapshotImportWitness>]>,
     // Derived cache, recomputed from the exact bounds when an image is loaded.
     // It grants no independent authority and adds no serialized field.
     pub(in crate::native_artifact) constant_admission_bytes: u64,
@@ -107,6 +127,13 @@ pub(in crate::native_artifact) struct ProgramMetadata {
         Box<[mech_engine::native_artifact::NativeUniformWordCollection]>,
     pub(in crate::native_artifact) utf8_reads: utf8_reads::Layout,
     pub(in crate::native_artifact) numeric_maps: numeric_maps::Layout,
+    // Pure source-derived cache, rebuilt independently on every image load.
+    pub(in crate::native_artifact) numeric_binary: numeric_binary::Layout,
+    pub(in crate::native_artifact) product_geometries: super::runtime::ProductGeometries,
+    // Complete source/bank/funding cache; independently rebuilt on image load.
+    pub(in crate::native_artifact) numeric_generators: numeric_generators::funding::Layout,
+    // Pure nonserialized source funds; rebuilt with exact selected calls.
+    pub(in crate::native_artifact) nested_numeric: numeric_maps::nested::Funding,
     pub(in crate::native_artifact) word_collections: Box<[word_collections::Region]>,
     pub(in crate::native_artifact) window_regions:
         Box<[mech_engine::native_artifact::NativeWindowRegion]>,
@@ -166,6 +193,7 @@ impl PreparedNativeProgram {
             artifact,
             catalog,
             plan,
+            false,
             #[cfg(feature = "canonical-native-program")]
             crate::native_artifact::codegen::compilation_inputs::CompilationInputs::capture([]),
         )
@@ -178,13 +206,26 @@ impl PreparedNativeProgram {
         plan: NativeProgramArtifactPlan,
         inputs: &crate::native_artifact::codegen::compilation_inputs::CompilationInputs,
     ) -> Result<Self, String> {
-        Self::prepare_inner(artifact, catalog, plan, inputs.clone())
+        Self::prepare_inner(artifact, catalog, plan, false, inputs.clone())
+    }
+
+    /// Only the compact ABI can loan fresh runtime-owned phase banks and
+    /// discard the entire invocation on a failed specialization guard.
+    #[cfg(feature = "canonical-native-program")]
+    pub(in crate::native_artifact) fn prepare_compact(
+        artifact: &ProgramArtifact,
+        catalog: &FunctionCatalog,
+        plan: NativeProgramArtifactPlan,
+        inputs: &crate::native_artifact::codegen::compilation_inputs::CompilationInputs,
+    ) -> Result<Self, String> {
+        Self::prepare_inner(artifact, catalog, plan, true, inputs.clone())
     }
 
     fn prepare_inner(
         artifact: &ProgramArtifact,
         catalog: &FunctionCatalog,
         plan: NativeProgramArtifactPlan,
+        private_banks: bool,
         #[cfg(feature = "canonical-native-program")]
         compiler_inputs: crate::native_artifact::codegen::compilation_inputs::CompilationInputs,
     ) -> Result<Self, String> {
@@ -218,6 +259,7 @@ impl PreparedNativeProgram {
         let line_matrices = native::program::prepare::line_matrix::Layout::derive(&plan)?;
         let utf8_reads = utf8_reads::Layout::derive(&plan).map_err(str::to_owned)?;
         let numeric_maps = numeric_maps::Layout::derive(&plan).map_err(str::to_owned)?;
+        let numeric_binary = numeric_binary::Layout::derive(&plan).map_err(str::to_owned)?;
         let mut analysis_visits = native::iteration_abi::control_visits(
             plan.blocks(),
             plan.iterations().iter().map(Into::into),
@@ -240,10 +282,14 @@ impl PreparedNativeProgram {
             &mut analysis_visits,
             &mut visits,
             |site| {
-                Ok(if utf8_reads.at_header(site).is_some() {
+                Ok(if numeric_binary.at(site).is_some() {
+                    numeric_binary::HEADER_WORK
+                } else if utf8_reads.at_header(site).is_some() {
                     utf8_reads::HEADER_WORK
                 } else if numeric_maps.at_header(site).is_some() {
                     numeric_maps::HEADER_WORK
+                } else if numeric_maps.at_transpose_finish(site).is_some() {
+                    numeric_maps::TRANSPOSE_FINISH_WORK
                 } else {
                     0
                 })
@@ -342,12 +388,37 @@ impl PreparedNativeProgram {
             &buffer_frames,
             &calls,
             &fixed_key_loops,
+            private_banks,
         )?;
+        let numeric_generator_candidates = numeric_generators::Layout::derive(
+            &plan,
+            &buffer_frames,
+            &scalar_aggregates,
+            &closed_tails,
+        )
+        .map_err(str::to_owned)?;
+        // Like Tail's own optional entry fee, this is added after deriving
+        // its complete child source prices. It never changes the child proof.
         compose_work(
             &mut analysis_visits,
             &mut visits,
-            |site| Ok(closed_tails.extra_work(site)),
-            "closed Tail work overflow",
+            |site| {
+                closed_tails
+                    .extra_work(site)
+                    .checked_add(
+                        if numeric_generator_candidates
+                            .regions
+                            .iter()
+                            .any(|r| r.header as usize == site)
+                        {
+                            numeric_generators::HEADER_WORK
+                        } else {
+                            0
+                        },
+                    )
+                    .ok_or("numeric generator header work overflow")
+            },
+            "closed Tail/generator work overflow",
         )?;
         let map_admission = native::program::prepare::map_admission::Layout::derive(
             &plan,
@@ -357,6 +428,8 @@ impl PreparedNativeProgram {
             &closed_tails,
         )?;
         let visits: Box<[NativeIterationVisit]> = visits.into();
+        let nested_numeric =
+            numeric_maps::nested::Funding::derive(&plan, &numeric_maps, &calls, &visits);
         let frame_retirements =
             frame_retirement::FrameRetirements::derive(&buffer_frames, plan.values().len())?;
         let cleanup_effects = cleanup_effects::Layout::derive(
@@ -428,7 +501,13 @@ impl PreparedNativeProgram {
                     .regions
                     .iter()
                     .filter_map(|r| r.numeric.as_ref())
-                    .map(|p| p.words + if p.writes() { 4 } else { 2 })
+                    .map(|p| {
+                        if p.writes() {
+                            p.write_argument_words()
+                        } else {
+                            p.words + 2
+                        }
+                    })
                     .max()
                     .unwrap_or(0),
             )
@@ -448,7 +527,8 @@ impl PreparedNativeProgram {
                 4
             })
             .max(compositions.argument_words())
-            .max(if word_collections.is_empty() { 0 } else { 3 });
+            .max(if word_collections.is_empty() { 0 } else { 3 })
+            .max(numeric_binary.epilogue_arguments());
         let types: Box<[_]> = plan
             .values()
             .iter()
@@ -500,19 +580,45 @@ impl PreparedNativeProgram {
             &calls,
             &borrowed_map_keys,
         );
+        let mut constant_scalar_claims = constant_owners::scalar_claims(&facts, &call_routes)?;
+        let mut constant_index_claims =
+            constant_owners::index_claims(&facts, &call_routes, &buffer_frames, &calls)?;
+        constant_owners::retain_uncaptured(
+            &facts,
+            &parallel,
+            &mut constant_scalar_claims,
+            &mut constant_index_claims,
+        )?;
+        let constant_scalar_runs =
+            constant_owners::scalar_runs(&facts, &constant_bytes, &constant_scalar_claims);
         let call_cache = call_cache::Layout::derive(&plan, &calls)?;
+        let numeric_generators = numeric_generators::funding::Layout::derive(
+            numeric_generator_candidates,
+            &plan,
+            &closed_tails,
+            &calls,
+            &visits,
+            scalar_bytes,
+            observation_schema_bytes,
+        );
         let (scalar_aggregates, line_retention_frontiers) = facts.into_preparation_inventories();
         let mut metadata = ProgramMetadata {
             plan,
             schemas: Arc::new(artifact.schemas().clone()),
             calls,
+            call_cache_owners: call_cache::Owners::derive(&call_cache),
             call_cache,
             compositions,
             call_routes,
             types,
             visits,
+            empty_activation_words: None,
+            setup_geometry: None,
             retirements,
             constant_bytes,
+            constant_scalar_claims,
+            constant_scalar_runs,
+            constant_index_claims,
             constant_admission_bytes,
             scalar_bytes,
             observation_schema_bytes,
@@ -521,6 +627,10 @@ impl PreparedNativeProgram {
             uniform_word_collections,
             utf8_reads,
             numeric_maps,
+            numeric_binary,
+            product_geometries: Default::default(),
+            numeric_generators,
+            nested_numeric,
             word_collections,
             unsigned_buffer_calls,
             buffer_frames,
@@ -547,6 +657,9 @@ impl PreparedNativeProgram {
             line_matrices,
             prefix,
         };
+        metadata.derive_empty_activation();
+        metadata.setup_geometry = super::runtime::SetupGeometry::derive(&metadata).ok();
+        metadata.product_geometries = super::runtime::ProductGeometries::derive(&metadata);
         utf8_reads::derive_replay_facts(&mut metadata).map_err(str::to_owned)?;
         metadata.worker_value_slots = worker_values::derive(&metadata)?;
         Ok(Self {
@@ -652,6 +765,10 @@ pub(in crate::native_artifact) fn frame_prefix_words(
         .and_then(|n| n.checked_add(closed.words))
 }
 impl ProgramMetadata {
+    pub(in crate::native_artifact) fn derive_empty_activation(&mut self) {
+        self.empty_activation_words = empty_activation::literal_words(self);
+    }
+
     pub(in crate::native_artifact) fn local_words(&self) -> Result<usize, &'static str> {
         let prefix = frame_prefix_words(
             &self.plan,
@@ -730,6 +847,7 @@ pub(in crate::native_artifact) mod window_histogram;
 pub(in crate::native_artifact) mod word_collections;
 
 pub(in crate::native_artifact) mod numeric_maps;
+pub(in crate::native_artifact) mod numeric_reduction_budget;
 pub(in crate::native_artifact) mod query_stages;
 pub(in crate::native_artifact) mod utf8_reads;
 

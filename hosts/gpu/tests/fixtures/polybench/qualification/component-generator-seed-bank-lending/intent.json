@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "generator-seed-bank-lending",
+  "optimization_cases": [
+    "deriche"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/generator-seed-bank-lending/intent.md",
+      "sha256": "21aebd91899a67611c4c446f4ab81f575236a6f83a98b38d265b3806196813b3"
+    }
+  ],
+  "hypothesis": "Reuse the generator-local sole-use seed bank and preserve the existing cloned-bank path for shared seeds.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

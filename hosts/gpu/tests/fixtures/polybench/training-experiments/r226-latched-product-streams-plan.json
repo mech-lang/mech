@@ -1,0 +1,5922 @@
+{
+  "schema": "mech.polybench.component-campaign-plan.v2",
+  "campaign_id": "r226-latched-product-streams",
+  "component_id": "latched-ordinary-product-streams",
+  "stage": "local",
+  "foundation": "round-103-integration-foundation.json",
+  "domain": {
+    "source_proof": "The checked row-tile path already admits both immutable operand rectangles and the private result. Reuse the wide epilogue's pointer-carried ordered tile for each existing ordinary one- or two-column pack.",
+    "types": "The existing checked F64 matrix-product and scalar/SIMD row-tile emitters.",
+    "geometry": "Carry each operand base through k by its admitted byte stride, with the same row pitch. A zero inner size yields +0.0 and performs no load. Row counts, transposed strides, pairs and odd tails keep their existing bounds.",
+    "effects": "Keep each original multiply, ordered addition, per-result NaN check, replay, output store and resource fee. SIMD lanes represent independent columns. The scheduler carries only operand addresses and a remaining-term counter.",
+    "affected": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "correlation",
+      "covariance",
+      "doitgen",
+      "gemm",
+      "mvt"
+    ],
+    "controls": {
+      "durbin": "Separate packed-term recurrence shares the checked entry and work accounting, and never reaches this row kernel.",
+      "seidel-2d": "Byte-identical generated stencil uses the same checked entry without a matrix product."
+    }
+  },
+  "implementations": {
+    "disabled": "Indexed ordinary product row tile reconstructs both stream addresses from the current reduction index.",
+    "enabled": "Existing register tile with one pack carries both stream pointers, sharing the same ordered accumulators."
+  },
+  "mechanism": "The reached checked 3mm call executes 76082 generated instructions with indexed streams and 70285 with carried streams. Both have identical native callback counts and allocation requests.",
+  "shared_runtime": [
+    "Checked numeric product frame and loan",
+    "Shared F64 ordered dot emission",
+    "Original checked result publication"
+  ],
+  "selector": {
+    "stage": "compile",
+    "variable": "MECH_DIAGNOSTIC_PRODUCT_STREAMS"
+  },
+  "actors": {
+    "A": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-220/invocation-matrix-loan/invocation-loan-driver",
+      "driver_sha256": "71172a1b017550ddcf329b7e32898e64d1af876fc419854e66c59a7e51d0a5b3",
+      "compiler_fingerprint": "ab6beb04601c52f7af1b613006400ad3681b4fc0ffe0b061c62402a97033e778",
+      "source_commit": "5884703e2967b00e80fac77ef6d106f63a849c75",
+      "source_patch_sha256": "cde45f6f21e5cda2e744be7039e40bc6c8e40c6f02996d32fd944de4e920f29c",
+      "build_log_sha256": "f3ce1e49a4a86576bf9b8464420c8088a47e462efb5da4af50b9ac2fc97a0556",
+      "setting": null,
+      "runtime_libraries": {
+        "/usr/lib/libiconv.2.dylib": "/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)",
+        "/usr/lib/libSystem.B.dylib": "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1345.100.2)"
+      }
+    },
+    "B": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-226/latched-product-streams/diagnostic-driver",
+      "driver_sha256": "708b03d45a70348ab5a9172fd36b6b5cbf29d0ad6476b05fac0307273bb2652a",
+      "compiler_fingerprint": "6b34b623dd920dc5e9b4375c612b06742d1bf21ab0fb2af0e33661f0bdc5b89d",
+      "source_commit": "a5c6dea61bccaaa5e8231f9d69d46e4c46eac6a5",
+      "source_patch_sha256": "d5a5585214729e819953be2cf1e1059b2d32fcff4b027feb72a850e0ac83a2d6",
+      "build_log_sha256": "7d091c06ae7c44e51dc24263c1375dc812e4535ee6bf9376e07ec61bca476b2e",
+      "setting": "indexed",
+      "runtime_libraries": {
+        "/usr/lib/libiconv.2.dylib": "/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)",
+        "/usr/lib/libSystem.B.dylib": "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1345.100.2)"
+      }
+    },
+    "C": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-226/latched-product-streams/diagnostic-driver",
+      "driver_sha256": "708b03d45a70348ab5a9172fd36b6b5cbf29d0ad6476b05fac0307273bb2652a",
+      "compiler_fingerprint": "6b34b623dd920dc5e9b4375c612b06742d1bf21ab0fb2af0e33661f0bdc5b89d",
+      "source_commit": "a5c6dea61bccaaa5e8231f9d69d46e4c46eac6a5",
+      "source_patch_sha256": "d5a5585214729e819953be2cf1e1059b2d32fcff4b027feb72a850e0ac83a2d6",
+      "build_log_sha256": "7d091c06ae7c44e51dc24263c1375dc812e4535ee6bf9376e07ec61bca476b2e",
+      "setting": "latched",
+      "runtime_libraries": {
+        "/usr/lib/libiconv.2.dylib": "/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)",
+        "/usr/lib/libSystem.B.dylib": "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1345.100.2)"
+      }
+    }
+  },
+  "local_results": [],
+  "created_at": "2026-12-02T14:14:46.165043+00:00",
+  "cases": [
+    "2mm",
+    "3mm",
+    "atax",
+    "bicg",
+    "correlation",
+    "covariance",
+    "doitgen",
+    "durbin",
+    "gemm",
+    "mvt",
+    "seidel-2d"
+  ],
+  "worktree": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech",
+  "case_evidence": {
+    "2mm": {
+      "A": {
+        "values_sha256": "aa9fc2eb3f099a456a10347d15fb437f88807e027f1fcb1aa41205a261e45d39",
+        "report": "NativeProgramExecutionReport { work: 18887754868, comparison_work: 791804433, visits: 5, transport_bytes: 1528, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "cff3e3d6978c7c015de4cafede13912ff24d3355897fbb62935a9455c10373f7",
+        "object_bytes": 39120
+      },
+      "B": {
+        "values_sha256": "aa9fc2eb3f099a456a10347d15fb437f88807e027f1fcb1aa41205a261e45d39",
+        "report": "NativeProgramExecutionReport { work: 18887754868, comparison_work: 791804433, visits: 5, transport_bytes: 1528, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "cff3e3d6978c7c015de4cafede13912ff24d3355897fbb62935a9455c10373f7",
+        "object_bytes": 39120
+      },
+      "C": {
+        "values_sha256": "aa9fc2eb3f099a456a10347d15fb437f88807e027f1fcb1aa41205a261e45d39",
+        "report": "NativeProgramExecutionReport { work: 18887754868, comparison_work: 791804433, visits: 5, transport_bytes: 1528, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "8babe165fab449cd17e79a3fea319794d0694e708842e97ab3e8ae4b8fcccaa3",
+        "object_bytes": 39496
+      }
+    },
+    "3mm": {
+      "A": {
+        "values_sha256": "13a5f9a61147c9036b0c16be31f6547ce16f0646cda650587d2f04e7ea3aa5e1",
+        "report": "NativeProgramExecutionReport { work: 11566785740, comparison_work: 485160103, visits: 4, transport_bytes: 1096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "4ef536cb8a9a7d599fad09f144fa4572946094f37ae828d4b9fc860ab0ebf752",
+        "object_bytes": 23672
+      },
+      "B": {
+        "values_sha256": "13a5f9a61147c9036b0c16be31f6547ce16f0646cda650587d2f04e7ea3aa5e1",
+        "report": "NativeProgramExecutionReport { work: 11566785740, comparison_work: 485160103, visits: 4, transport_bytes: 1096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "4ef536cb8a9a7d599fad09f144fa4572946094f37ae828d4b9fc860ab0ebf752",
+        "object_bytes": 23672
+      },
+      "C": {
+        "values_sha256": "13a5f9a61147c9036b0c16be31f6547ce16f0646cda650587d2f04e7ea3aa5e1",
+        "report": "NativeProgramExecutionReport { work: 11566785740, comparison_work: 485160103, visits: 4, transport_bytes: 1096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "a506b2b0b043ecc13e9786ab6a95da85a72c3f943fced7179de4555df3f80949",
+        "object_bytes": 24200
+      }
+    },
+    "atax": {
+      "A": {
+        "values_sha256": "870b7f31c227d0e45a0828d1136f426045f4f4b6ee6ef3b545cb0025d6e57fa4",
+        "report": "NativeProgramExecutionReport { work: 11003226492, comparison_work: 463744407, visits: 4, transport_bytes: 920, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "2a7e134dd213cc2ac44cd4acb73baf8c25ba95ab651b23cad7704dac1aea88a9",
+        "object_bytes": 20136
+      },
+      "B": {
+        "values_sha256": "870b7f31c227d0e45a0828d1136f426045f4f4b6ee6ef3b545cb0025d6e57fa4",
+        "report": "NativeProgramExecutionReport { work: 11003226492, comparison_work: 463744407, visits: 4, transport_bytes: 920, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "2a7e134dd213cc2ac44cd4acb73baf8c25ba95ab651b23cad7704dac1aea88a9",
+        "object_bytes": 20136
+      },
+      "C": {
+        "values_sha256": "870b7f31c227d0e45a0828d1136f426045f4f4b6ee6ef3b545cb0025d6e57fa4",
+        "report": "NativeProgramExecutionReport { work: 11003226492, comparison_work: 463744407, visits: 4, transport_bytes: 920, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "e3dc9ebe167c158246fabdb1d8f6e783c2fa4082f1d5ac26be5e296181ff5b99",
+        "object_bytes": 20336
+      }
+    },
+    "bicg": {
+      "A": {
+        "values_sha256": "11cbdbac1939e6cae42d1e4ea0fedcf1f5bf23e353d43cb68c21ce23dfa2873c",
+        "report": "NativeProgramExecutionReport { work: 15108011128, comparison_work: 635037140, visits: 4, transport_bytes: 1136, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "67fc0b4f24ebc8125875deecab8ed2697b513f4b79c2195b49224d57eaab169e",
+        "object_bytes": 32672
+      },
+      "B": {
+        "values_sha256": "11cbdbac1939e6cae42d1e4ea0fedcf1f5bf23e353d43cb68c21ce23dfa2873c",
+        "report": "NativeProgramExecutionReport { work: 15108011128, comparison_work: 635037140, visits: 4, transport_bytes: 1136, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "67fc0b4f24ebc8125875deecab8ed2697b513f4b79c2195b49224d57eaab169e",
+        "object_bytes": 32672
+      },
+      "C": {
+        "values_sha256": "11cbdbac1939e6cae42d1e4ea0fedcf1f5bf23e353d43cb68c21ce23dfa2873c",
+        "report": "NativeProgramExecutionReport { work: 15108011128, comparison_work: 635037140, visits: 4, transport_bytes: 1136, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "c3d5980756104a2b733581fee2c807df8d9e7cbaed45b5e8119d8e6f230eeb13",
+        "object_bytes": 33088
+      }
+    },
+    "correlation": {
+      "A": {
+        "values_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+        "report": "NativeProgramExecutionReport { work: 110930850912, comparison_work: 5210322203, visits: 22, transport_bytes: 8256, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "c31b8aab10308fe90228b2d340fe4d5c48d6e6e7dc46fbee872bab3d3ec3f29e",
+        "object_bytes": 90968
+      },
+      "B": {
+        "values_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+        "report": "NativeProgramExecutionReport { work: 110930850912, comparison_work: 5210322203, visits: 22, transport_bytes: 8256, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "c31b8aab10308fe90228b2d340fe4d5c48d6e6e7dc46fbee872bab3d3ec3f29e",
+        "object_bytes": 90968
+      },
+      "C": {
+        "values_sha256": "b596bf2d65736b991773726264ea4155b471a5a8d9f68c5b55ad214fe86c275f",
+        "report": "NativeProgramExecutionReport { work: 110930850912, comparison_work: 5210322203, visits: 22, transport_bytes: 8256, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "5f5bb3609d5e55fa47d64e5f6995f85112b296b51a60ff65d64aabbd95cb2714",
+        "object_bytes": 90928
+      }
+    },
+    "covariance": {
+      "A": {
+        "values_sha256": "24b1ea4429ec59aca6e6791e07bfe1cb493ad565627c187d76ae453489937de9",
+        "report": "NativeProgramExecutionReport { work: 21338086680, comparison_work: 897022306, visits: 5, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "6a41b2d57c62112f2a8c33bc003cef8c7e318f56b42c80f5229af7fd08526f79",
+        "object_bytes": 38256
+      },
+      "B": {
+        "values_sha256": "24b1ea4429ec59aca6e6791e07bfe1cb493ad565627c187d76ae453489937de9",
+        "report": "NativeProgramExecutionReport { work: 21338086680, comparison_work: 897022306, visits: 5, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "6a41b2d57c62112f2a8c33bc003cef8c7e318f56b42c80f5229af7fd08526f79",
+        "object_bytes": 38256
+      },
+      "C": {
+        "values_sha256": "24b1ea4429ec59aca6e6791e07bfe1cb493ad565627c187d76ae453489937de9",
+        "report": "NativeProgramExecutionReport { work: 21338086680, comparison_work: 897022306, visits: 5, transport_bytes: 1464, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "f49e8215c6929e08362231e7591c013bd990911d3e39b4c242f5faa89955c8f7",
+        "object_bytes": 38520
+      }
+    },
+    "doitgen": {
+      "A": {
+        "values_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+        "report": "NativeProgramExecutionReport { work: 3890892356, comparison_work: 164115741, visits: 4, transport_bytes: 664, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "3824089a05d8a35609b59e243b5e900fcdf0be1792de45606cf08ce7a3796a4b",
+        "object_bytes": 13712
+      },
+      "B": {
+        "values_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+        "report": "NativeProgramExecutionReport { work: 3890892356, comparison_work: 164115741, visits: 4, transport_bytes: 664, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "3824089a05d8a35609b59e243b5e900fcdf0be1792de45606cf08ce7a3796a4b",
+        "object_bytes": 13712
+      },
+      "C": {
+        "values_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87",
+        "report": "NativeProgramExecutionReport { work: 3890892356, comparison_work: 164115741, visits: 4, transport_bytes: 664, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "120a5e24c65061daa67ba61c3f250b44604e7689370dd2d9cb6f022d8bf57e2f",
+        "object_bytes": 13792
+      }
+    },
+    "durbin": {
+      "A": {
+        "values_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+        "report": "NativeProgramExecutionReport { work: 910634770216, comparison_work: 20662991317, visits: 6, transport_bytes: 16096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "f4b7050864baa9a6957a30c6baec70574b4302073bb533f932f1fb25306144fb",
+        "object_bytes": 148928
+      },
+      "B": {
+        "values_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+        "report": "NativeProgramExecutionReport { work: 910634770216, comparison_work: 20662991317, visits: 6, transport_bytes: 16096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "f4b7050864baa9a6957a30c6baec70574b4302073bb533f932f1fb25306144fb",
+        "object_bytes": 148928
+      },
+      "C": {
+        "values_sha256": "228c48a0705002c4af3da8a1fafc887ea0e0480cde493f6064d5a9bac22eee75",
+        "report": "NativeProgramExecutionReport { work: 910634770216, comparison_work: 20662991317, visits: 6, transport_bytes: 16096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "f4b7050864baa9a6957a30c6baec70574b4302073bb533f932f1fb25306144fb",
+        "object_bytes": 148928
+      }
+    },
+    "gemm": {
+      "A": {
+        "values_sha256": "412a31719edd11a60c16e5b4eb5b49d2b435a6c7a4650658235907d121511473",
+        "report": "NativeProgramExecutionReport { work: 15107392560, comparison_work: 634325700, visits: 4, transport_bytes: 1312, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "b2b9c90d0666369e0d1aad2ca50b00276f76aefb03d6e0d9245be2f79eba8a3f",
+        "object_bytes": 33632
+      },
+      "B": {
+        "values_sha256": "412a31719edd11a60c16e5b4eb5b49d2b435a6c7a4650658235907d121511473",
+        "report": "NativeProgramExecutionReport { work: 15107392560, comparison_work: 634325700, visits: 4, transport_bytes: 1312, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "b2b9c90d0666369e0d1aad2ca50b00276f76aefb03d6e0d9245be2f79eba8a3f",
+        "object_bytes": 33632
+      },
+      "C": {
+        "values_sha256": "412a31719edd11a60c16e5b4eb5b49d2b435a6c7a4650658235907d121511473",
+        "report": "NativeProgramExecutionReport { work: 15107392560, comparison_work: 634325700, visits: 4, transport_bytes: 1312, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "36073ed37a48989df1c189fb97d4bef78b35f77f16b4f4b832632e366a11f2b5",
+        "object_bytes": 33816
+      }
+    },
+    "mvt": {
+      "A": {
+        "values_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+        "report": "NativeProgramExecutionReport { work: 22746940448, comparison_work: 953988634, visits: 4, transport_bytes: 1568, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "99650fd8d8d8edfc35aa71a9c47c21045a1c7b53ea1fb2fb51439eb09df3a1b4",
+        "object_bytes": 59896
+      },
+      "B": {
+        "values_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+        "report": "NativeProgramExecutionReport { work: 22746940448, comparison_work: 953988634, visits: 4, transport_bytes: 1568, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "99650fd8d8d8edfc35aa71a9c47c21045a1c7b53ea1fb2fb51439eb09df3a1b4",
+        "object_bytes": 59896
+      },
+      "C": {
+        "values_sha256": "74d1166825940ce802de6f7b098b7e55d76bbb74984116b4ff50984dc14ab335",
+        "report": "NativeProgramExecutionReport { work: 22746940448, comparison_work: 953988634, visits: 4, transport_bytes: 1568, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "f50c6b949cd97f6473cd11cfab48c10d112bdc3aaf1ddf1a327656887340b1af",
+        "object_bytes": 60504
+      }
+    },
+    "seidel-2d": {
+      "A": {
+        "values_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+        "report": "NativeProgramExecutionReport { work: 2360655156, comparison_work: 29663, visits: 7, transport_bytes: 13544, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "e9e6347ed33e9dc485653af2721278a5e45975f88384251423d80ce36fbc9d5c",
+        "object_bytes": 127464
+      },
+      "B": {
+        "values_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+        "report": "NativeProgramExecutionReport { work: 2360655156, comparison_work: 29663, visits: 7, transport_bytes: 13544, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "e9e6347ed33e9dc485653af2721278a5e45975f88384251423d80ce36fbc9d5c",
+        "object_bytes": 127464
+      },
+      "C": {
+        "values_sha256": "91a5b9a1848c6e4938a983411100edd1bdf09c143e6f9bcc2db11e9fc33680b1",
+        "report": "NativeProgramExecutionReport { work: 2360655156, comparison_work: 29663, visits: 7, transport_bytes: 13544, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+        "object_sha256": "e9e6347ed33e9dc485653af2721278a5e45975f88384251423d80ce36fbc9d5c",
+        "object_bytes": 127464
+      }
+    }
+  },
+  "environment": {},
+  "machine": {
+    "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+    "processor": "arm64"
+  },
+  "pinned_files": {
+    "qualification": {
+      "path": "training-experiments/r226-latched-product-streams-qualification.json",
+      "sha256": "a0a9666602a1b385ca48eda2da3f75dcbcaa57124fa54b7d131a02a627a0252b"
+    },
+    "foundation": {
+      "path": "round-103-integration-foundation.json",
+      "sha256": "af39545b463bfbd201e9a1169600af71f25b0fa7f1ded114c05c099a2f997cb4"
+    },
+    "policy": {
+      "path": "component-retention-policy-v2.json",
+      "sha256": "b427d00d406df7f1033a231873d860690576f261d547c228a4d9042141bbe9d0"
+    },
+    "target": {
+      "path": "optimization-target-policy-v11.json",
+      "sha256": "bfb51108297fb23b87240338f46eaa1f58e940b8ff6f210dde813dfc00e2a8a0"
+    },
+    "protocol": {
+      "path": "optimization-protocol.json",
+      "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+    },
+    "cases": {
+      "path": "cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "evidence:qualified_source_and_live_objects": {
+      "path": "qualification/round-226-latched-product-streams/preflight.tar.gz",
+      "sha256": "beb55de25a89843dd91c3ea09f06ff168db4a970913cdb2ce50370d148a6332d"
+    },
+    "runner": {
+      "path": "scripts/probe-polybench-component.py",
+      "sha256": "e6286a49156c4be9083518c6f35e9ca8b0cfd5cec3f8ab2aca1a413c9734f40a"
+    },
+    "statistics": {
+      "path": "scripts/polybench_component.py",
+      "sha256": "2ff6f75e713564116a3078968df2782299a8abcd02b7e32bc6c1a74587871d8f"
+    }
+  },
+  "campaign_output": "/private/tmp/mech-polybench-optimization/round-226/latched-product-streams/r226.json",
+  "uncertainty": {
+    "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+    "replicates": 10000,
+    "seed": 142225,
+    "confidence": 0.95,
+    "resampling": "Within each of four epochs resample six complete actor blocks. The same block indices are used across all cases in each draw."
+  },
+  "schedule": [
+    {
+      "sequence": 0,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 1,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 2,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 3,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 4,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 5,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 6,
+      "case": "atax",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 7,
+      "case": "atax",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 8,
+      "case": "atax",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 9,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 10,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 11,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 12,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 13,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 14,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 15,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 16,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 17,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 18,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 19,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 20,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 21,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 22,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 23,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 24,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 25,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 26,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 27,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 28,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 29,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 30,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 31,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 32,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 33,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 34,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 35,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 36,
+      "case": "atax",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 37,
+      "case": "atax",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 38,
+      "case": "atax",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 39,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 40,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 41,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 42,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 43,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 44,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 45,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 46,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 47,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 48,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 49,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 50,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 51,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 52,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 53,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 54,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 55,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 56,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 57,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 58,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 59,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 60,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 61,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 62,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 63,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 64,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 65,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 66,
+      "case": "atax",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 67,
+      "case": "atax",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 68,
+      "case": "atax",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 69,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 70,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 71,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 72,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 73,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 74,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 75,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 76,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 77,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 78,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 79,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 80,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 81,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 82,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 83,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 84,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 85,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 86,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 87,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 88,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 89,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 90,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 91,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 92,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 93,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 94,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 95,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 96,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 97,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 98,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 99,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 100,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 101,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 102,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 103,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 104,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 105,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 106,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 107,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 108,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 109,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 110,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 111,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 112,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 113,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 114,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 115,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 116,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 117,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 118,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 119,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 120,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 121,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 122,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 123,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 124,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 125,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 126,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 127,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 128,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 129,
+      "case": "atax",
+      "epoch": 0,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 130,
+      "case": "atax",
+      "epoch": 0,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 131,
+      "case": "atax",
+      "epoch": 0,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 132,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 133,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 134,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 135,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 136,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 137,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 138,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 139,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 140,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 141,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 142,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 143,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 144,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 145,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 146,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 147,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 148,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 149,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 150,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 151,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 152,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 153,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 154,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 155,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 156,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 157,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 158,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 159,
+      "case": "atax",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 160,
+      "case": "atax",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 161,
+      "case": "atax",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 162,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 163,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 164,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 165,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 166,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 167,
+      "case": "covariance",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 168,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 169,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 170,
+      "case": "doitgen",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 171,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 172,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 173,
+      "case": "durbin",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 174,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 175,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 176,
+      "case": "gemm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 177,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 178,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 179,
+      "case": "mvt",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 180,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 181,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 182,
+      "case": "seidel-2d",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 183,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 184,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 185,
+      "case": "2mm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 186,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 187,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 188,
+      "case": "3mm",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 189,
+      "case": "atax",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 190,
+      "case": "atax",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 191,
+      "case": "atax",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 192,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 193,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 194,
+      "case": "bicg",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 195,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 196,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 197,
+      "case": "correlation",
+      "epoch": 0,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 198,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 199,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 200,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 201,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 202,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 203,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 204,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 205,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 206,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 207,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 208,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 209,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 210,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 211,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 212,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 213,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 214,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 215,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 216,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 217,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 218,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 219,
+      "case": "atax",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 220,
+      "case": "atax",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 221,
+      "case": "atax",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 222,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 223,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 224,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 225,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 226,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 227,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 228,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 229,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 230,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 231,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 232,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 233,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 234,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 235,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 236,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 237,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 238,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 239,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 240,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 241,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 242,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 243,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 244,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 245,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 246,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 247,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 248,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 249,
+      "case": "atax",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 250,
+      "case": "atax",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 251,
+      "case": "atax",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 252,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 253,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 254,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 255,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 256,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 257,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 258,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 259,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 260,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 261,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 262,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 263,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 264,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 265,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 266,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 267,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 268,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 269,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 270,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 271,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 272,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 273,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 274,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 275,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 276,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 277,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 278,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 279,
+      "case": "atax",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 280,
+      "case": "atax",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 281,
+      "case": "atax",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 282,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 283,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 284,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 285,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 286,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 287,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 288,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 289,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 290,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 291,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 292,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 293,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 294,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 295,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 296,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 297,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 298,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 299,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 300,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 301,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 302,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 303,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 304,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 305,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 306,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 307,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 308,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 309,
+      "case": "atax",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 310,
+      "case": "atax",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 311,
+      "case": "atax",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 312,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 313,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 314,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 315,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 316,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 317,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 318,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 319,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 320,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 321,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 322,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 323,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 324,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 325,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 326,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 327,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 328,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 329,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 330,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 331,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 332,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 333,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 334,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 335,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 336,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 337,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 338,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 339,
+      "case": "atax",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 340,
+      "case": "atax",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 341,
+      "case": "atax",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 342,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 343,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 344,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 345,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 346,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 347,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 348,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 349,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 350,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 351,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 352,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 353,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 354,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 355,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 356,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 357,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 358,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 359,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 360,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 361,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 362,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 363,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 364,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 365,
+      "case": "2mm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 366,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 367,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 368,
+      "case": "3mm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 369,
+      "case": "atax",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 370,
+      "case": "atax",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 371,
+      "case": "atax",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 372,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 373,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 374,
+      "case": "bicg",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 375,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 376,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 377,
+      "case": "correlation",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 378,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 379,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 380,
+      "case": "covariance",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 381,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 382,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 383,
+      "case": "doitgen",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 384,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 385,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 386,
+      "case": "durbin",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 387,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 388,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 389,
+      "case": "gemm",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 390,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 391,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 392,
+      "case": "mvt",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 393,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 394,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 395,
+      "case": "seidel-2d",
+      "epoch": 1,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 396,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 397,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 398,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 399,
+      "case": "atax",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 400,
+      "case": "atax",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 401,
+      "case": "atax",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 402,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 403,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 404,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 405,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 406,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 407,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 408,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 409,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 410,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 411,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 412,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 413,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 414,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 415,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 416,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 417,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 418,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 419,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 420,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 421,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 422,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 423,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 424,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 425,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 426,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 427,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 428,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 429,
+      "case": "atax",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 430,
+      "case": "atax",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 431,
+      "case": "atax",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 432,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 433,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 434,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 435,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 436,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 437,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 438,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 439,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 440,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 441,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 442,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 443,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 444,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 445,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 446,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 447,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 448,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 449,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 450,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 451,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 452,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 453,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 454,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 455,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 456,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 457,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 458,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 459,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 460,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 461,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 462,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 463,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 464,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 465,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 466,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 467,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 468,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 469,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 470,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 471,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 472,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 473,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 474,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 475,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 476,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 477,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 478,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 479,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 480,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 481,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 482,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 483,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 484,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 485,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 486,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 487,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 488,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 489,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 490,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 491,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 492,
+      "case": "atax",
+      "epoch": 2,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 493,
+      "case": "atax",
+      "epoch": 2,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 494,
+      "case": "atax",
+      "epoch": 2,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 495,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 496,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 497,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 498,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 499,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 500,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 501,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 502,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 503,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 504,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 505,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 506,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 507,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 508,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 509,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 510,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 511,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 512,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 513,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 514,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 515,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 516,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 517,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 518,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 519,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 520,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 521,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 522,
+      "case": "atax",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 523,
+      "case": "atax",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 524,
+      "case": "atax",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 525,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 526,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 527,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 528,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 529,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 530,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 531,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 532,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 533,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 534,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 535,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 536,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 537,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 538,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 539,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 540,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 541,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 542,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 543,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 544,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 545,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 546,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 547,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 548,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 549,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 550,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 551,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 552,
+      "case": "atax",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 553,
+      "case": "atax",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 554,
+      "case": "atax",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 555,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 556,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 557,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 558,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 559,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 560,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 561,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 562,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 563,
+      "case": "doitgen",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 564,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 565,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 566,
+      "case": "durbin",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 567,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 568,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 569,
+      "case": "gemm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 570,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 571,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 572,
+      "case": "mvt",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 573,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 574,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 575,
+      "case": "seidel-2d",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 576,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 577,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 578,
+      "case": "2mm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 579,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 580,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 581,
+      "case": "3mm",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 582,
+      "case": "atax",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 583,
+      "case": "atax",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 584,
+      "case": "atax",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 585,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 586,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 587,
+      "case": "bicg",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 588,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 589,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 590,
+      "case": "correlation",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 591,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 592,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 593,
+      "case": "covariance",
+      "epoch": 2,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 594,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 595,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 596,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 597,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 598,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 599,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 600,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 601,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 602,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 603,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 604,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 605,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 606,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 607,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 608,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 609,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 610,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 611,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 612,
+      "case": "atax",
+      "epoch": 3,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 613,
+      "case": "atax",
+      "epoch": 3,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 614,
+      "case": "atax",
+      "epoch": 3,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 615,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 616,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 617,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 618,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 619,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 620,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 621,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 622,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 623,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 624,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 0,
+      "actor": "B"
+    },
+    {
+      "sequence": 625,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 0,
+      "actor": "C"
+    },
+    {
+      "sequence": 626,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 0,
+      "actor": "A"
+    },
+    {
+      "sequence": 627,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 628,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 629,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 630,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 631,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 632,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 633,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 634,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 635,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 636,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 637,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 638,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 639,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 640,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 641,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 642,
+      "case": "atax",
+      "epoch": 3,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 643,
+      "case": "atax",
+      "epoch": 3,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 644,
+      "case": "atax",
+      "epoch": 3,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 645,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 646,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 647,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 648,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 649,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 650,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 651,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 652,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 653,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 654,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 655,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 656,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 657,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 1,
+      "actor": "C"
+    },
+    {
+      "sequence": 658,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 1,
+      "actor": "B"
+    },
+    {
+      "sequence": 659,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 1,
+      "actor": "A"
+    },
+    {
+      "sequence": 660,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 661,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 662,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 663,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 664,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 665,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 666,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 667,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 668,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 669,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 670,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 671,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 672,
+      "case": "atax",
+      "epoch": 3,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 673,
+      "case": "atax",
+      "epoch": 3,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 674,
+      "case": "atax",
+      "epoch": 3,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 675,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 676,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 677,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 678,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 679,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 680,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 681,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 682,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 683,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 684,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 685,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 686,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 687,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 688,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 689,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 690,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 2,
+      "actor": "A"
+    },
+    {
+      "sequence": 691,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 2,
+      "actor": "C"
+    },
+    {
+      "sequence": 692,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 2,
+      "actor": "B"
+    },
+    {
+      "sequence": 693,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 694,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 695,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 696,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 697,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 698,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 699,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 700,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 701,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 702,
+      "case": "atax",
+      "epoch": 3,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 703,
+      "case": "atax",
+      "epoch": 3,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 704,
+      "case": "atax",
+      "epoch": 3,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 705,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 706,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 707,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 708,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 709,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 710,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 711,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 712,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 713,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 714,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 715,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 716,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 717,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 718,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 719,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 720,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 721,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 722,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 723,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 3,
+      "actor": "B"
+    },
+    {
+      "sequence": 724,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 3,
+      "actor": "C"
+    },
+    {
+      "sequence": 725,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 3,
+      "actor": "A"
+    },
+    {
+      "sequence": 726,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 727,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 728,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 729,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 730,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 731,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 732,
+      "case": "atax",
+      "epoch": 3,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 733,
+      "case": "atax",
+      "epoch": 3,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 734,
+      "case": "atax",
+      "epoch": 3,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 735,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 736,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 737,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 738,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 739,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 740,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 741,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 742,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 743,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 744,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 745,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 746,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 747,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 748,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 749,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 750,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 751,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 752,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 753,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 754,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 755,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 756,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 4,
+      "actor": "C"
+    },
+    {
+      "sequence": 757,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 4,
+      "actor": "B"
+    },
+    {
+      "sequence": 758,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 4,
+      "actor": "A"
+    },
+    {
+      "sequence": 759,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 760,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 761,
+      "case": "3mm",
+      "epoch": 3,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 762,
+      "case": "atax",
+      "epoch": 3,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 763,
+      "case": "atax",
+      "epoch": 3,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 764,
+      "case": "atax",
+      "epoch": 3,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 765,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 766,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 767,
+      "case": "bicg",
+      "epoch": 3,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 768,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 769,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 770,
+      "case": "correlation",
+      "epoch": 3,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 771,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 772,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 773,
+      "case": "covariance",
+      "epoch": 3,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 774,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 775,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 776,
+      "case": "doitgen",
+      "epoch": 3,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 777,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 778,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 779,
+      "case": "durbin",
+      "epoch": 3,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 780,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 781,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 782,
+      "case": "gemm",
+      "epoch": 3,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 783,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 784,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 785,
+      "case": "mvt",
+      "epoch": 3,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 786,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 787,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 788,
+      "case": "seidel-2d",
+      "epoch": 3,
+      "block": 5,
+      "actor": "C"
+    },
+    {
+      "sequence": 789,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 5,
+      "actor": "B"
+    },
+    {
+      "sequence": 790,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 5,
+      "actor": "A"
+    },
+    {
+      "sequence": 791,
+      "case": "2mm",
+      "epoch": 3,
+      "block": 5,
+      "actor": "C"
+    }
+  ],
+  "observation_counts": {
+    "optimization": 792,
+    "holdout": 0
+  }
+}

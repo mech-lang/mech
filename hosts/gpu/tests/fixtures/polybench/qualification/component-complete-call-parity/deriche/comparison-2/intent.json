@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "deriche-first-write-scratch-recheck",
+  "optimization_cases": [
+    "deriche"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/intent.md",
+      "sha256": "15f6a7740afe53d58da72f4167fc704a0840131dcb3914741405744d992abd78"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/candidate.patch",
+      "sha256": "f7a87666971992c04817f984891ae5f42a98e3e713fd3e8a4e87114e9935f614"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/deriche-first-write-scratch/changed-input/qualification.json",
+      "sha256": "144b6c34699881f3827a83aced437316dc928395dca0f9a38fbda78510caf003"
+    }
+  ],
+  "hypothesis": "Paired generator admission proves the children fully overwrite their private seed banks before consumption and all other reads use borrowed rows or completed results. Omit the two reached scratch clears, a total of 1,792 scalar stores, while retaining the exact initialized path without that proof.\n",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1370,14 +1370,8 @@ fn compute_use_states(
 /// prevents propagating `Multiple`-used results of the `inst` here to the
 /// operands of the instruction.
 ///
-/// Currently this is defined as multi-result instructions. That means that
-/// lowerings are never allowed to look through a multi-result instruction to
-/// generate patterns. Note that this isn't possible in ISLE today anyway so
-/// this isn't currently much of a loss.
-///
-/// The main purpose of this function is to prevent the operands of a
-/// multi-result instruction from being forcibly considered `Multiple`-used
-/// regardless of circumstances.
+/// A placement hint fixes an instruction's IR position. Its operands still
+/// participate in use counting so a reused scalar is available in a register.
 fn is_value_use_root(f: &Function, inst: Inst) -> bool {
     f.dfg.inst_results(inst).len() > 1
 }
@@ -1438,7 +1432,8 @@ impl<'func, I: VCodeInst> Lower<'func, I> {
             &InstructionData::AtomicRmw { flags, .. } => Some(flags),
             &InstructionData::Load { flags, .. }
             | &InstructionData::LoadNoOffset { flags, .. }
-            | &InstructionData::Store { flags, .. } => Some(flags),
+            | &InstructionData::Store { flags, .. }
+            | &InstructionData::StorePair { flags, .. } => Some(flags),
             &InstructionData::StoreNoOffset { flags, .. } => Some(flags),
             _ => None,
         }

@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.training-selection.v5",
+  "created_at": "2026-11-30T11:12:41.524071+00:00",
+  "compiler_fingerprint": "6bc18f61416f67f23d457ec464252498cd65e83f0e1701edda5a724941de660d",
+  "driver_sha256": "e621712de9295a703d25d560af9ca5065012505fc29360d21d9f4f3f3bd8a509",
+  "selected": false,
+  "summary": {
+    "count": 15,
+    "geomean_raw_speedup_vs_accepted70": 0.9482445139502692,
+    "regressions_over_five_percent": 7,
+    "all_counters_match": true,
+    "all_work_not_reduced": true,
+    "all_other_counters_match": true,
+    "all_source_visits_proved": true,
+    "chosen_case_raw_speedups": {
+      "2mm": 0.920568122041031,
+      "3mm": 1.0833333333333333
+    },
+    "selected": false
+  },
+  "observations": 210,
+  "gate_passed": true,
+  "physical_gate_passed": true,
+  "formal_gate": "At most one fixed 210-observation seven-per-actor-per-case O probe; only raw O GM >1 selects. A selected candidate may proceed to one 975-observation formal index72 under unchanged v5 matched controls. H is report-only; no H diagnosis, retries, exclusions, per-case veto or new policy.",
+  "decision": "Unselected solely because the sole raw O15 median geometric-mean speedup did not exceed1. Preserve all210 observations and regressions, then restore exactaccepted70; no H observation, formal run, retry or exclusion.",
+  "accepted_round": 70,
+  "history_entries": 72
+}

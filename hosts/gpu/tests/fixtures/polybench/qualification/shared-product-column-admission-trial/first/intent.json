@@ -1,0 +1,37 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-product-column-admission",
+  "optimization_cases": [
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-product-column-admission/physical-work.json",
+      "sha256": "5426471d04b7778d79f54fb539ed6e7a34980b1c2e21c9782d6ce4311b4902d7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-product-column-admission/edge-candidate/qualification.json",
+      "sha256": "00575dfa22b650cb76e2f3bb48cda0595cce6f5ce75445bdd6a3ccf8fb3a7ae1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-product-column-admission/focused-scope.json",
+      "sha256": "5331550dd69ffb57466ba0345f55d4c91c9bf838ecd9c70937df583bb3858002"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-product-column-admission/intent.md",
+      "sha256": "72ef20cba9ccc174227ba4e144c2a5d58a3ecf5b57ae922243439a997782d934"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-product-column-admission/measured.patch",
+      "sha256": "dd668106b91061c3063b2b037c312eeb684adb7f407a2893e1217636f55b9944"
+    }
+  ],
+  "hypothesis": "Use the checked nonempty matrix geometry to admit borrowed column operands and their exact-length biases. Retain shape, capacity, owner, address and overflow checks and use the same ordinary continuation for refusal.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

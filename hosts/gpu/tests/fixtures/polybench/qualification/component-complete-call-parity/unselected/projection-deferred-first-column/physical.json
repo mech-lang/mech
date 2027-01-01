@@ -1,0 +1,66 @@
+{
+  "A": {
+    "original": {
+      "object_sha256": "bf4fc7b267ef48e7bc806f946e635be08088ed3820ab91f0754a882bf5827a24",
+      "phase_instructions": 819,
+      "phase_call_offset": "000000000000afc8",
+      "inherited_copy": [
+        "000000000000af1c\tldr\tx1, [x1, x0]",
+        "000000000000af20\tstr\tx1, [x23, x0]",
+        "000000000000af24\tadd\tx0, x0, #0xf0",
+        "000000000000af28\tmov\tx1, #0x12c0",
+        "000000000000af2c\tcmp\tx0, x1",
+        "000000000000af30\tb.hs\t0xaf3c"
+      ],
+      "first_column_stores_before_phase": 20,
+      "first_column_stores_after_phase": 0
+    },
+    "decoded": {
+      "object_sha256": "bf4fc7b267ef48e7bc806f946e635be08088ed3820ab91f0754a882bf5827a24",
+      "phase_instructions": 819,
+      "phase_call_offset": "000000000000afc8",
+      "inherited_copy": [
+        "000000000000af1c\tldr\tx1, [x1, x0]",
+        "000000000000af20\tstr\tx1, [x23, x0]",
+        "000000000000af24\tadd\tx0, x0, #0xf0",
+        "000000000000af28\tmov\tx1, #0x12c0",
+        "000000000000af2c\tcmp\tx0, x1",
+        "000000000000af30\tb.hs\t0xaf3c"
+      ],
+      "first_column_stores_before_phase": 20,
+      "first_column_stores_after_phase": 0
+    }
+  },
+  "B": {
+    "original": {
+      "object_sha256": "494a8460c9d085c08daae84e6f68cdefd7e94611c414272c0051fb52090efcee",
+      "phase_instructions": 819,
+      "phase_call_offset": "000000000000af98",
+      "inherited_copy": [
+        "000000000000b034\tldr\tx3, [x19, x0]",
+        "000000000000b038\tstr\tx3, [x24, x0]",
+        "000000000000b03c\tadd\tx0, x0, #0xf0",
+        "000000000000b040\tmov\tx3, #0x12c0",
+        "000000000000b044\tcmp\tx0, x3",
+        "000000000000b048\tb.lo\t0xb034"
+      ],
+      "first_column_stores_before_phase": 0,
+      "first_column_stores_after_phase": 20
+    },
+    "decoded": {
+      "object_sha256": "494a8460c9d085c08daae84e6f68cdefd7e94611c414272c0051fb52090efcee",
+      "phase_instructions": 819,
+      "phase_call_offset": "000000000000af98",
+      "inherited_copy": [
+        "000000000000b034\tldr\tx3, [x19, x0]",
+        "000000000000b038\tstr\tx3, [x24, x0]",
+        "000000000000b03c\tadd\tx0, x0, #0xf0",
+        "000000000000b040\tmov\tx3, #0x12c0",
+        "000000000000b044\tcmp\tx0, x3",
+        "000000000000b048\tb.lo\t0xb034"
+      ],
+      "first_column_stores_before_phase": 0,
+      "first_column_stores_after_phase": 20
+    }
+  }
+}

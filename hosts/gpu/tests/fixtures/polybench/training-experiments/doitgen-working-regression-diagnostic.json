@@ -1,0 +1,480 @@
+{
+  "schema": "mech.polybench.doitgen-working-regression-diagnostic.v1",
+  "created_at": "2026-11-30T23:12:03.926829+00:00",
+  "case": "doitgen",
+  "source_screen": "training-experiments/relative-tile-rows-screen.json",
+  "selection": {
+    "created_at": "2026-11-30T23:05:04.982900+00:00",
+    "case": {
+      "program": "doitgen",
+      "previous_mech_over_c": 3.999388325642954,
+      "new_mech_over_c": 4.231169062794222,
+      "speedup_percent": -5.477936090745617,
+      "candidate_faster_blocks": 2,
+      "tied_blocks": 0,
+      "jit_bytes_identical_to_working": false
+    },
+    "basis": "training-experiments/relative-tile-rows-screen.json",
+    "baseline": "Freshly observed working and candidate binaries with the same original C kernel. One complete dynamic instruction census and three full versus one-instruction process-counter blocks per actor. No new latency sample.",
+    "timing_observations": 0,
+    "holdout_observations": 0
+  },
+  "independent_optimization_comparison": {
+    "baseline": "Fresh round 70 in the separate formal round 73 campaign",
+    "case": {
+      "program": "doitgen",
+      "previous_mech_over_c": 3.489660928,
+      "new_mech_over_c": 4.160203967479675,
+      "speedup_percent": -16.11803278688525
+    }
+  },
+  "actors": {
+    "C": {
+      "pid": 91240,
+      "binding": {
+        "complete_C_kernel_sha256": "ce3056c9082a63bbe91b78e2add312dd1d4def7e864d6c69058ccda9e5394a25"
+      },
+      "exact_native_instructions": 65096,
+      "by_family": {
+        "other": 1144,
+        "floating_arithmetic": 23042,
+        "integer_arithmetic_and_shifts": 2420,
+        "loads_and_stores": 37440,
+        "control_transfers": 1050
+      },
+      "entries": 1,
+      "whole_call": {
+        "ri_instructions": {
+          "call": [
+            101691,
+            102777,
+            104710
+          ],
+          "one_instruction": [
+            36567,
+            37199,
+            37725
+          ],
+          "control_subtracted": [
+            65124,
+            65578,
+            66985
+          ],
+          "median": 65578,
+          "range": [
+            65124,
+            66985
+          ]
+        },
+        "ri_cycles": {
+          "call": [
+            55326,
+            42825,
+            46880
+          ],
+          "one_instruction": [
+            28702,
+            25550,
+            29050
+          ],
+          "control_subtracted": [
+            26624,
+            17275,
+            17830
+          ],
+          "median": 17830,
+          "range": [
+            17275,
+            26624
+          ]
+        }
+      }
+    },
+    "working72": {
+      "pid": 91275,
+      "binding": {
+        "object_sha256": "519f17a696d2ab3d093d07e8d161d57d3f686e1e7dcfa199c7f48a49f6fa1c91",
+        "functions": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 2256,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      },
+      "exact_native_instructions": 55912,
+      "by_family": {
+        "other": 5499,
+        "loads_and_stores": 7752,
+        "integer_arithmetic_and_shifts": 27166,
+        "control_transfers": 3975,
+        "floating_arithmetic": 11520
+      },
+      "entries": 2,
+      "whole_call": {
+        "ri_instructions": {
+          "call": [
+            130562,
+            137583,
+            132346
+          ],
+          "one_instruction": [
+            37767,
+            39076,
+            36472
+          ],
+          "control_subtracted": [
+            92795,
+            98507,
+            95874
+          ],
+          "median": 95874,
+          "range": [
+            92795,
+            98507
+          ]
+        },
+        "ri_cycles": {
+          "call": [
+            92220,
+            114960,
+            125295
+          ],
+          "one_instruction": [
+            33233,
+            35447,
+            26491
+          ],
+          "control_subtracted": [
+            58987,
+            79513,
+            98804
+          ],
+          "median": 79513,
+          "range": [
+            58987,
+            98804
+          ]
+        }
+      },
+      "outside_generated_instruction_estimate": 39962
+    },
+    "candidate73": {
+      "pid": 91410,
+      "binding": {
+        "object_sha256": "204b4768e59f7cd67d496c375039b0a2f1a4c5447c3f8a1be86b3952b2424928",
+        "functions": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 2172,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      },
+      "exact_native_instructions": 42951,
+      "by_family": {
+        "other": 5498,
+        "loads_and_stores": 7752,
+        "integer_arithmetic_and_shifts": 14206,
+        "control_transfers": 3975,
+        "floating_arithmetic": 11520
+      },
+      "entries": 2,
+      "whole_call": {
+        "ri_instructions": {
+          "call": [
+            117615,
+            135425,
+            116722
+          ],
+          "one_instruction": [
+            37766,
+            39379,
+            36379
+          ],
+          "control_subtracted": [
+            79849,
+            96046,
+            80343
+          ],
+          "median": 80343,
+          "range": [
+            79849,
+            96046
+          ]
+        },
+        "ri_cycles": {
+          "call": [
+            111841,
+            91815,
+            108589
+          ],
+          "one_instruction": [
+            32145,
+            30606,
+            48782
+          ],
+          "control_subtracted": [
+            79696,
+            61209,
+            59807
+          ],
+          "median": 61209,
+          "range": [
+            59807,
+            79696
+          ]
+        }
+      },
+      "outside_generated_instruction_estimate": 37392
+    }
+  },
+  "allocations": {
+    "working72": {
+      "allocation_requests": 18,
+      "operations": {
+        "alloc": 16,
+        "dealloc": 12,
+        "realloc": 0,
+        "zeroed": 2
+      },
+      "requested_bytes": 9584,
+      "by_visible_host_function": {
+        "other_checked_runtime": {
+          "operations": {
+            "alloc": 9,
+            "dealloc": 9
+          },
+          "requested_bytes": 1032,
+          "requests": 9
+        },
+        "ordinary_library": {
+          "operations": {
+            "alloc": 1,
+            "dealloc": 1
+          },
+          "requested_bytes": 24,
+          "requests": 1
+        },
+        "ordinary_matrix_boundary": {
+          "operations": {
+            "zeroed": 2,
+            "dealloc": 2,
+            "alloc": 6
+          },
+          "requested_bytes": 8528,
+          "requests": 8
+        }
+      },
+      "by_generated_return_pc": {
+        "no_visible_generated_entry": {
+          "operations": {
+            "alloc": 10,
+            "dealloc": 10
+          },
+          "requested_bytes": 1056,
+          "requests": 10
+        },
+        "0x1cc": {
+          "operations": {
+            "zeroed": 2,
+            "dealloc": 1,
+            "alloc": 2
+          },
+          "requested_bytes": 8120,
+          "requests": 4
+        },
+        "0x24c": {
+          "operations": {
+            "alloc": 4,
+            "dealloc": 1
+          },
+          "requested_bytes": 408,
+          "requests": 4
+        }
+      },
+      "request_size_histogram": {
+        "16": 2,
+        "24": 1,
+        "32": 2,
+        "72": 1,
+        "80": 4,
+        "104": 1,
+        "112": 1,
+        "128": 1,
+        "160": 1,
+        "224": 1,
+        "256": 1,
+        "408": 1,
+        "7680": 1
+      },
+      "object_binding": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 2256,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ],
+      "pid": 92067,
+      "code_captured_and_verified": true,
+      "checked_session_setup": {
+        "requests": 10,
+        "requested_bytes": 1056
+      }
+    },
+    "candidate73": {
+      "allocation_requests": 18,
+      "operations": {
+        "alloc": 16,
+        "dealloc": 12,
+        "realloc": 0,
+        "zeroed": 2
+      },
+      "requested_bytes": 9584,
+      "by_visible_host_function": {
+        "other_checked_runtime": {
+          "operations": {
+            "alloc": 9,
+            "dealloc": 9
+          },
+          "requested_bytes": 1032,
+          "requests": 9
+        },
+        "ordinary_library": {
+          "operations": {
+            "alloc": 1,
+            "dealloc": 1
+          },
+          "requested_bytes": 24,
+          "requests": 1
+        },
+        "ordinary_matrix_boundary": {
+          "operations": {
+            "zeroed": 2,
+            "dealloc": 2,
+            "alloc": 6
+          },
+          "requested_bytes": 8528,
+          "requests": 8
+        }
+      },
+      "by_generated_return_pc": {
+        "no_visible_generated_entry": {
+          "operations": {
+            "alloc": 10,
+            "dealloc": 10
+          },
+          "requested_bytes": 1056,
+          "requests": 10
+        },
+        "0x1c8": {
+          "operations": {
+            "zeroed": 2,
+            "dealloc": 1,
+            "alloc": 2
+          },
+          "requested_bytes": 8120,
+          "requests": 4
+        },
+        "0x248": {
+          "operations": {
+            "alloc": 4,
+            "dealloc": 1
+          },
+          "requested_bytes": 408,
+          "requests": 4
+        }
+      },
+      "request_size_histogram": {
+        "16": 2,
+        "24": 1,
+        "32": 2,
+        "72": 1,
+        "80": 4,
+        "104": 1,
+        "112": 1,
+        "128": 1,
+        "160": 1,
+        "224": 1,
+        "256": 1,
+        "408": 1,
+        "7680": 1
+      },
+      "object_binding": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 2172,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ],
+      "pid": 92077,
+      "code_captured_and_verified": true,
+      "checked_session_setup": {
+        "requests": 10,
+        "requested_bytes": 1056
+      }
+    }
+  },
+  "counter_ratios": {
+    "exact_generated_instructions": {
+      "previous_mech_over_c": 0.8589160624308714,
+      "new_mech_over_c": 0.6598101265822784,
+      "previous_over_new": 1.3017624735163327
+    },
+    "estimated_complete_call_instructions": {
+      "previous_mech_over_c": 1.4619842020189697,
+      "new_mech_over_c": 1.2251517277135624,
+      "previous_over_new": 1.19330868899593
+    },
+    "estimated_complete_call_cycles": {
+      "previous_mech_over_c": 4.459506449803702,
+      "new_mech_over_c": 3.4329220415030846,
+      "previous_over_new": 1.2990409907039815
+    }
+  },
+  "outside_generated_instruction_share_estimate": 0.4654045778723722,
+  "findings": [
+    "Both timed optimization comparisons observed a slowdown in this program. Their baselines differ. The numerical instruction counts compare the working and candidate builds.",
+    "The generated Mech inner arithmetic executes 11520 floating instructions in both builds. Row-relative addressing removes 12960 integer arithmetic and shift instructions, and one other instruction. The generated span is smaller than C by executed instruction count in both builds.",
+    "The complete checked call has costs beyond arithmetic. The post-flush call makes 18 allocation requests in both builds, including 10 for session setup and 8 in matrix preparation or result construction. The largest single request is the required 7680-byte result buffer.",
+    "Both hardware-counter medians fell between the working and candidate binaries. The three cycle-sample ranges overlap. These measurements identify recurring overhead and leave the cause of the measured latency loss unresolved."
+  ],
+  "measurement_scope": "The pinned C driver inlines the timed kernel in main. The captured C interval begins on the non-fresh edge after the first clock read, includes five timestamp conversion instructions interleaved with setup, and ends just before the second clock call setup. The named standalone C function was never entered. Mech uses the complete checked call after warmup. Native spans were separately bound to the executing bytes and each block entry was counted. Hardware estimates subtract the paired one-instruction debugger bracket. The three interleaved cycle samples remain sensitive to debugging and scheduling.",
+  "performance_observations": 0,
+  "counter_brackets": 18,
+  "instruction_censuses": 3,
+  "allocation_censuses": 2,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-168-doitgen-counters/diagnostics.tar.gz",
+    "sha256": "d05d9fb509cca751430377a4d8f392e40adacdf1b8bc22dd99849263a3a98c22",
+    "bytes": 90006
+  },
+  "formal_optimization_contribution": {
+    "source": "round-73-optimization.json",
+    "measure": "Fraction of the formal incumbent-to-candidate net reduction in the sum of kernel medians. A negative share subtracts from the net reduction.",
+    "programs_faster": 7,
+    "programs_slower": 8,
+    "shares": {
+      "deriche": 1.0563961485557083,
+      "gramschmidt": 0.05135625859697388,
+      "bicg": 0.024308115543328773,
+      "nussinov": 0.022470426409903772,
+      "seidel-2d": 0.007790921595598432,
+      "mvt": 0.004126547455295724,
+      "gemm": 0.001375515818431908,
+      "atax": -0.0036753782668500746,
+      "3mm": -0.004137551581843166,
+      "correlation": -0.011917469050894119,
+      "2mm": -0.01283081155433286,
+      "cholesky": -0.020632737276478734,
+      "covariance": -0.026134800550206328,
+      "doitgen": -0.02704814305364511,
+      "durbin": -0.0614470426409904
+    }
+  }
+}

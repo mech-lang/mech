@@ -6,6 +6,7 @@ use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::compiler::backend;
 use crate::native_artifact::program::codegen::ascii_map as ascii_map_codegen;
 use crate::native_artifact::program::codegen::ascii_map::{ScalarTable, Tables};
+use crate::native_artifact::program::footprint::{CompiledBody, MachineBodies};
 use crate::native_artifact::program::runtime::maps::ascii::MappingKind;
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{AbiParam, Endianness, InstBuilder, MemFlags, types};
@@ -19,21 +20,29 @@ pub(in crate::native_artifact) fn symbol(collection: u32) -> String {
 
 pub(in crate::native_artifact) fn define<M: Module>(
     module: &mut M,
+    bodies: &mut MachineBodies,
     region: &NativeStringMapRegion,
-) -> Result<(FuncId, u64, u64), NativeCompileError> {
+) -> Result<(FuncId, u64), NativeCompileError> {
     let vectorized =
         module.isa().name() == "aarch64" && module.isa().endianness() == Endianness::Little;
-    define_impl(module, region, vectorized)
+    define_impl(module, bodies, region, vectorized)
 }
 
 fn define_impl<M: Module>(
     module: &mut M,
+    bodies: &mut MachineBodies,
     region: &NativeStringMapRegion,
     vectorized: bool,
-) -> Result<(FuncId, u64, u64), NativeCompileError> {
+) -> Result<(FuncId, u64), NativeCompileError> {
     let full = define_leaf(module, region, vectorized, MappingKind::Full)?;
     let projected = define_leaf(module, region, vectorized, MappingKind::Projected)?;
-    ascii_map_codegen::dispatch(module, &symbol(region.collection()), full, projected)
+    ascii_map_codegen::dispatch(
+        module,
+        bodies,
+        &symbol(region.collection()),
+        full,
+        projected,
+    )
 }
 
 fn define_leaf<M: Module>(
@@ -41,7 +50,7 @@ fn define_leaf<M: Module>(
     region: &NativeStringMapRegion,
     vectorized: bool,
     kind: MappingKind,
-) -> Result<(FuncId, u64, u64), NativeCompileError> {
+) -> Result<CompiledBody, NativeCompileError> {
     let mut signature = module.make_signature();
     // Owned geometry, exact output extent, immutable map table, output spare
     // capacity, and whether this chunk still precedes any missing key.
@@ -377,14 +386,7 @@ fn define_leaf<M: Module>(
         b.seal_all_blocks();
         b.finalize();
     }
-    module
-        .define_function(function, &mut context)
-        .map_err(backend)?;
-    let compiled = context
-        .compiled_code()
-        .ok_or_else(|| backend("joined String copy code missing"))?;
-    let stack = crate::native_artifact::compiler::compiled_stack_bytes(&compiled.buffer)?;
-    Ok((function, stack, compiled.code_info().total_size as u64))
+    CompiledBody::compile(module, function, &mut context)
 }
 
 #[cfg(all(test, feature = "canonical-native-program-host"))]

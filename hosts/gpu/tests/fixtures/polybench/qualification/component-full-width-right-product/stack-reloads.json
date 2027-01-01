@@ -1,0 +1,31 @@
+{
+  "A": {
+    "original": {
+      "object": "bc857f200f9fb0874096cbd98066bdb2b7b1ec3488dc680b273e19a17e8fccf6",
+      "stack_vector_loads": 0,
+      "loaded_slots": []
+    },
+    "decoded": {
+      "object": "bc857f200f9fb0874096cbd98066bdb2b7b1ec3488dc680b273e19a17e8fccf6",
+      "stack_vector_loads": 0,
+      "loaded_slots": []
+    }
+  },
+  "B": {
+    "original": {
+      "object": "a274e6f2f159f2f8887ba5f0b0733384679587eb93c6b102b25f615f9b02f3b1",
+      "stack_vector_loads": 518,
+      "loaded_slots": [
+        "[sp, #8208]"
+      ]
+    },
+    "decoded": {
+      "object": "a274e6f2f159f2f8887ba5f0b0733384679587eb93c6b102b25f615f9b02f3b1",
+      "stack_vector_loads": 518,
+      "loaded_slots": [
+        "[sp, #8208]"
+      ]
+    }
+  },
+  "B_zero_store_instructions": "    2284: 3caa69a3     \tstr\tq3, [x13, x10]\n    2288: 4e080421     \tdup.2d\tv1, v1[0]\n    228c: 6e180401     \tmov.d\tv1[1], v0[0]\n    2290: 910041ad     \tadd\tx13, x13, #16\n    2294: 3caa69a1     \tstr\tq1, [x13, x10]\n    2298: d280000e     \tmov\tx14, #0\n    229c: 4f00e411     \tmovi.16b\tv17, #0\n    22a0: 3d8807f1     \tstr\tq17, [sp, #8208]"
+}

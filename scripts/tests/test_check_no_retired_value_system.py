@@ -122,6 +122,80 @@ class RetiredValueSystemAbsenceTests(unittest.TestCase):
         surface.write_text(json.dumps(inventory), encoding="utf-8")
         return root, path
 
+    def test_frozen_driver_binds_its_path_contents_and_generated_sibling(self):
+        root = self.fixture()
+        pin = next(
+            row for row in CHECKER.retired_surface(root)["generated_include_sources"]
+            if row.get("generated_siblings") == ["layout.rs"]
+        )
+        driver = root / pin["path"]
+        driver.parent.mkdir(parents=True)
+        data = (CHECKER.ROOT / pin["path"]).read_bytes()
+        driver.write_bytes(data)
+        self.assertEqual(CHECKER.failures(root), [])
+
+        copy = driver.with_name("copy.rs")
+        copy.write_bytes(data)
+        self.assertTrue(any("copy.rs" in f and "missing" in f for f in CHECKER.failures(root)))
+        copy.unlink()
+        driver.write_bytes(data + b"\n// changed\n")
+        self.assertTrue(any("target is missing" in f for f in CHECKER.failures(root)))
+        driver.write_bytes(data.replace(b'"layout.rs"', b'"other.rs"'))
+        self.assertTrue(any("missing: other.rs" in f for f in CHECKER.failures(root)))
+        driver.write_bytes(data)
+        driver.with_name("layout.rs").write_text("pub struct LegacyValue;")
+        self.assertTrue(any("LegacyValue" in f for f in CHECKER.failures(root)))
+
+    def test_reviewed_adapter_binds_statement_to_its_generator(self):
+        root = self.fixture()
+        inputs = CHECKER.retired_surface(root)["generated_adapter_inputs"]
+        for relative, entry in inputs.items():
+            with self.subTest(path=relative):
+                adapter = root / relative
+                generator = root / entry["generator"]
+                adapter.parent.mkdir(parents=True, exist_ok=True)
+                generator.parent.mkdir(parents=True, exist_ok=True)
+                adapter.write_text(entry["statement"])
+                self.assertTrue(CHECKER.failures(root))
+                generator.write_bytes((CHECKER.ROOT / entry["generator"]).read_bytes())
+                self.assertEqual(CHECKER.failures(root), [])
+                generator.write_text("// altered generator")
+                self.assertTrue(CHECKER.failures(root))
+                generator.write_bytes((CHECKER.ROOT / entry["generator"]).read_bytes())
+                adapter.write_text(entry["statement"] + '\ninclude!("unreviewed.rs");')
+                self.assertTrue(CHECKER.failures(root))
+                adapter.write_text(entry["statement"] + "\npub struct LegacyValue;")
+                self.assertTrue(CHECKER.failures(root))
+                adapter.unlink()
+                generator.unlink()
+
+    def test_generated_host_templates_are_scanned_as_executable_rust(self):
+        root = self.fixture()
+        template = root / "src/cli/commands/templates/thin_main.rs.in"
+        template.parent.mkdir(parents=True)
+        template.write_text("pub enum Kind { Any }")
+        self.assertTrue(CHECKER.failures(root))
+
+    def test_canonical_kind_admission_is_declaration_and_path_specific(self):
+        root = self.fixture()
+        generator = Path("src/cli/commands/build_compact.rs")
+        (root / generator).parent.mkdir(parents=True)
+        (root / generator).write_bytes((CHECKER.ROOT / generator).read_bytes())
+        for relative in CHECKER.retired_surface(root)["canonical_kind_declarations"]:
+            with self.subTest(path=relative):
+                original = (CHECKER.ROOT / relative).read_text()
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(original)
+                self.assertEqual(CHECKER.failures(root), [])
+                path.write_text(original + "\npub enum Kind { Any }")
+                self.assertTrue(CHECKER.failures(root))
+                path.write_text(original + "\nmod kind;")
+                self.assertTrue(CHECKER.failures(root))
+                path.write_text("mod kind {}")
+                self.assertTrue(CHECKER.failures(root))
+                path.unlink()
+
     def test_pinned_upstream_generated_include_passes(self):
         root, _ = self.pinned_generated_fixture(
             'include!(concat!(env!("OUT_DIR"), "/generated.rs"));\n'

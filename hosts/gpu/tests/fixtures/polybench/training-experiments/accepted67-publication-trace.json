@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.accepted67-publication-event-trace.v1",
+  "complete": true,
+  "compiler_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+  "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+  "checked_invocations_traced": 1,
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "live_outs": {
+    "count": 2100,
+    "finite": true,
+    "max_absolute_error": 0.0
+  },
+  "all_execution_counters_exact_accepted67": true,
+  "all_code_byte_exact_before_and_after_trace": true,
+  "actual_A_publication": {
+    "full_entries": 1,
+    "full_copied_cells": 600,
+    "selected_entries": 29,
+    "selected_copied_cells": 8120,
+    "total_copied_cells": 8720,
+    "payload_bytes_written": 69760,
+    "payload_bytes_read": 69760,
+    "note": "Publication only. Does not include arithmetic scratch stores, initial scratch copy, Q/R maps or any runtime publication."
+  },
+  "instruction_path_derivation": {
+    "selected_per_cell": 23,
+    "selected_cells": 8120,
+    "selected_cell_loop_instructions": 186760,
+    "basis": "The observed selected entries execute cmp/b.lo at0x40c0/40c4 and21 straight-line instructions0x414c..419c for each copied cell. This is code-path arithmetic from observed counts,not a PMU retired-instruction measurement or latency forecast.",
+    "full_per_cell": 7,
+    "full_cells": 600,
+    "full_cell_loop_instructions": 4200
+  },
+  "finding": "The neighboring scalar4800B copy is full publication,not scratch initialization. It runs once;selected publication runs29times,including final zero-cell entry. Current arithmetic already uses contiguous rows and paired independent outputs."
+}

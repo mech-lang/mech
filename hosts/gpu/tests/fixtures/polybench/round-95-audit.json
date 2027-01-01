@@ -1,0 +1,63 @@
+{
+  "complete": true,
+  "reconciled_observations": 1050,
+  "source_frozen_for_both_sets": true,
+  "selection_partition": "optimization",
+  "holdout_used_for_selection": false,
+  "compiler_fingerprint": "289b145f178686c2b0a95b3d2c0a82602e6aedac93564fe55013c5ed669a6e28",
+  "driver_sha256": "317c9921444e8187dda054c175796b4012aca311ed086fb1ea00944f591ba071",
+  "accepted_index": 89,
+  "classification": "inconclusive",
+  "confirmation": {
+    "schema": "mech.polybench.matched-confirmation.v1",
+    "partition": "optimization",
+    "count": 15,
+    "samples_per_actor_case": 5,
+    "optimization_observations": 525,
+    "geomean_incumbent_over_candidate_kernel": 1.039060127652801,
+    "case_speedups": {
+      "2mm": 1.0272727272727271,
+      "3mm": 1.1247428464559566,
+      "atax": 0.8498809600411814,
+      "bicg": 1.1728311123198258,
+      "cholesky": 0.9830862944162437,
+      "correlation": 0.9245464579854525,
+      "covariance": 1.273210861631719,
+      "deriche": 0.9927864936966091,
+      "doitgen": 0.9310601671770257,
+      "durbin": 1.1047120418848166,
+      "gemm": 0.9369412735524687,
+      "gramschmidt": 1.0730994152046782,
+      "mvt": 1.3561272293909756,
+      "nussinov": 0.9825984960473038,
+      "seidel-2d": 0.9744181158458338
+    },
+    "interval": [
+      0.9968961306320852,
+      1.082645812146658
+    ],
+    "classification": "inconclusive",
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142071,
+      "confidence": 0.95,
+      "resampling": "Resample five whole actor blocks with replacement independently within each fixed optimization case; retain all fifteen cases with equal weight.",
+      "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+    },
+    "holdout_used": false,
+    "incumbent": {
+      "history_index": 89,
+      "label": "round-89-matrix-result-shapes",
+      "compiler_fingerprint": "b37cd6e6e70f4ea1072c2451c2c13ee0cd2e3f550feac6af542dbc9accc624f8",
+      "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257"
+    },
+    "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf"
+  },
+  "archive": {
+    "path": "qualification/round-203-numeric-output-handoff/formal-raw-observations.tar.gz",
+    "sha256": "523b1d7fc759963f06364eabd64f2e520a760414367efc81c54131db8aa06927"
+  },
+  "matched_comparisons": "round-95-progress.json"
+}

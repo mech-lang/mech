@@ -556,6 +556,8 @@ fn decode_inner<
             derived
         }
     };
+    let numeric_binary =
+        native::program::prepare::numeric_binary::Layout::derive(&plan).map_err(str::to_owned)?;
     // Keep the zero-completion base prices intact for funding validation below.
     // Final charges (including completion) overlay a separate eagerly built box.
     let base_visits = native::iteration_abi::control_visits(
@@ -621,6 +623,29 @@ fn decode_inner<
         }
     };
 
+    // Reconstruct generator source closure and the original header fee even
+    // on the verified Object path. No serialized generator grants authority.
+    let numeric_generator_candidates =
+        native::program::prepare::numeric_generators::Layout::derive(
+            &plan,
+            &buffer_frames,
+            &w.scalar_aggregates,
+            &closed_tails,
+        )
+        .map_err(str::to_owned)?;
+    for region in &numeric_generator_candidates.regions {
+        let site = region.header as usize;
+        let required = base_visits
+            .get(site)
+            .and_then(|v| {
+                v.work
+                    .checked_add(native::program::prepare::numeric_generators::HEADER_WORK)
+            })
+            .ok_or("numeric generator header price overflows")?;
+        if visits.get(site).is_none_or(|v| v.work < required) {
+            return Err("numeric generator header template is not funded".into());
+        }
+    }
     for region in &utf8_reads.regions {
         let site = region.header as usize;
         let required = base_visits
@@ -656,6 +681,22 @@ fn decode_inner<
             return Err("guarded dictionary publication template is not funded".into());
         }
     }
+    for site in 0..plan.blocks().len() {
+        if numeric_binary.at(site).is_none() {
+            continue;
+        }
+        let required = base_visits
+            .get(site)
+            .and_then(|visit| {
+                visit
+                    .work
+                    .checked_add(native::program::prepare::numeric_binary::HEADER_WORK)
+            })
+            .ok_or("numeric arithmetic header price overflows")?;
+        if visits.get(site).is_none_or(|visit| visit.work < required) {
+            return Err("numeric arithmetic header template is not funded".into());
+        }
+    }
     for region in &numeric_maps.regions {
         let required = base_visits
             .get(region.header as usize)
@@ -670,6 +711,21 @@ fn decode_inner<
             .is_none_or(|visit| visit.work < required)
         {
             return Err("numeric map header template is not funded".into());
+        }
+    }
+    for region in &numeric_maps.regions {
+        if let Some(projection) = &region.transpose {
+            let site = projection.finish as usize;
+            let required = base_visits
+                .get(site)
+                .and_then(|v| {
+                    v.work
+                        .checked_add(native::program::prepare::numeric_maps::TRANSPOSE_FINISH_WORK)
+                })
+                .ok_or("numeric transpose finish price overflows")?;
+            if visits.get(site).is_none_or(|v| v.work < required) {
+                return Err("numeric transpose finish template is not funded".into());
+            }
         }
     }
     let word_collections =
@@ -806,6 +862,9 @@ fn decode_inner<
             )
         }
     };
+    if w.max_library_inputs < numeric_binary.epilogue_arguments() {
+        return Err("restored product epilogue arguments exceed admitted backing".into());
+    }
     if w.max_library_inputs < compositions.argument_words() {
         return Err("restored parent native argument bank is too small".into());
     }
@@ -831,22 +890,69 @@ fn decode_inner<
             return Err("worker import recipe differs from source capture proof".into());
         }
     }
+    // These funds are not a serialized grant, including on the verified Object
+    // path. Rebuild them from this exact source, calls and final visit prices.
+    let nested_numeric = native::program::prepare::numeric_maps::nested::Funding::derive(
+        &plan,
+        &numeric_maps,
+        &calls,
+        &visits,
+    );
+    let numeric_generators = native::program::prepare::numeric_generators::funding::Layout::derive(
+        numeric_generator_candidates,
+        &plan,
+        &closed_tails,
+        &calls,
+        &visits,
+        w.scalar_bytes,
+        w.observation_schema_bytes,
+    );
+    let mut constant_scalar_claims =
+        native::program::prepare::constant_owners::scalar_claims(&plan.facts(), &call_routes)?;
+    let mut constant_index_claims = native::program::prepare::constant_owners::index_claims(
+        &plan.facts(),
+        &call_routes,
+        &buffer_frames,
+        &calls,
+    )?;
+    // Even verified build-owned images rederive the canonical capture reader
+    // for literal claims; a serialized capture list grants no omission right.
+    let literal_captures =
+        native::program::prepare::parallel::Layout::derive(&plan.facts(), &w.scalar_aggregates)
+            .map_err(str::to_owned)?;
+    native::program::prepare::constant_owners::retain_uncaptured(
+        &plan.facts(),
+        &literal_captures,
+        &mut constant_scalar_claims,
+        &mut constant_index_claims,
+    )?;
+    let constant_scalar_runs = native::program::prepare::constant_owners::scalar_runs(
+        &plan.facts(),
+        &w.constant_bytes,
+        &constant_scalar_claims,
+    );
     let mut descriptor = NativeProgramDescriptor {
         metadata: native::program::prepare::ProgramMetadata {
             plan,
             schemas,
             calls,
+            call_cache_owners: native::program::prepare::call_cache::Owners::derive(&call_cache),
             call_cache,
             compositions,
             call_routes,
             types,
             visits,
+            empty_activation_words: None,
+            setup_geometry: None,
             retirements: w.retirements,
             constant_admission_bytes:
                 crate::native_artifact::program::prepare::constant_admission_total(
                     &w.constant_bytes,
                 )?,
             constant_bytes: w.constant_bytes,
+            constant_scalar_claims,
+            constant_scalar_runs,
+            constant_index_claims,
             scalar_bytes: w.scalar_bytes,
             observation_schema_bytes: w.observation_schema_bytes,
             max_library_inputs: w.max_library_inputs,
@@ -870,6 +976,10 @@ fn decode_inner<
             fixed_key_loops,
             utf8_reads,
             numeric_maps,
+            numeric_binary,
+            product_geometries: Default::default(),
+            numeric_generators,
+            nested_numeric,
             frozen_maps,
             map_admission: w.map_admission,
             parallel: w.parallel,
@@ -880,12 +990,17 @@ fn decode_inner<
             line_matrices: w.line_matrices.into(),
             prefix: w.prefix.map(Into::into),
         },
-        footprint: native::program::image::NativeCodeFootprint {
+        footprint: native::program::NativeCodeFootprint {
             stack_bytes: w.stack,
             code_bytes: w.code,
         },
         identity: w.identity,
     };
+    descriptor.metadata.derive_empty_activation();
+    descriptor.metadata.setup_geometry =
+        native::program::runtime::SetupGeometry::derive(&descriptor.metadata).ok();
+    descriptor.metadata.product_geometries =
+        native::program::runtime::ProductGeometries::derive(&descriptor.metadata);
     native::program::prepare::utf8_reads::derive_replay_facts(&mut descriptor.metadata)
         .map_err(str::to_owned)?;
     descriptor.metadata.worker_value_slots =

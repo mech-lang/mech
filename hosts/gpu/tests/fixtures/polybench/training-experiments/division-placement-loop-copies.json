@@ -1,0 +1,409 @@
+{
+  "schema": "mech.polybench.captured-division-loop-copies.v1",
+  "created_at": "2026-12-01T05:36:22.353868+00:00",
+  "compiler_fingerprint": "9bf57bc0345c58403f1386c7edacb309eb6e5fb8f6873f1b614cc4409187028f",
+  "training_only": true,
+  "source": "training-experiments/division-placement-executed.json",
+  "screen": "training-experiments/division-placement-screen.json",
+  "training_case_vs_previous_working": {
+    "program": "durbin",
+    "previous_mech_over_c": 16.900521717593495,
+    "new_mech_over_c": 18.433191522118467,
+    "speedup_percent": -8.314728367498814,
+    "candidate_faster_blocks": 4,
+    "tied_blocks": 0
+  },
+  "register_moves": {
+    "working174": 164,
+    "candidate": 2902,
+    "additional": 2738,
+    "at_three_identified_blocks": 2379
+  },
+  "blocks": {
+    "working174": [
+      {
+        "role": "update path selection",
+        "offset": "0x1954",
+        "visits": 780,
+        "register_moves_per_visit": 0,
+        "dynamic_register_moves": 0,
+        "instructions": [
+          [
+            6484,
+            "sub",
+            "x6, x24, x2"
+          ],
+          [
+            6488,
+            "cmp",
+            "x6, #2"
+          ],
+          [
+            6492,
+            "ccmp",
+            "x0, x5, #0, hs"
+          ],
+          [
+            6496,
+            "ccmp",
+            "x12, x5, #0, eq"
+          ],
+          [
+            6500,
+            "b.eq",
+            "0x19a8 <_mech_canonical_program_entry_v1_numeric_4+0x19a8>"
+          ]
+        ],
+        "move_sites": []
+      },
+      {
+        "role": "reflected prefix arithmetic",
+        "offset": "0x1968",
+        "visits": 780,
+        "register_moves_per_visit": 0,
+        "dynamic_register_moves": 0,
+        "instructions": [
+          [
+            6504,
+            "mul",
+            "x6, x2, x0"
+          ],
+          [
+            6508,
+            "ldr",
+            "d4, [x1, x6]"
+          ],
+          [
+            6512,
+            "mul",
+            "x6, x2, x12"
+          ],
+          [
+            6516,
+            "ldr",
+            "d5, [x11, x6]"
+          ],
+          [
+            6520,
+            "fmul",
+            "d5, d1, d5"
+          ],
+          [
+            6524,
+            "fadd",
+            "d4, d4, d5"
+          ],
+          [
+            6528,
+            "madd",
+            "x6, x8, x21, x2"
+          ],
+          [
+            6532,
+            "str",
+            "d4, [x25, x6, lsl #3]"
+          ],
+          [
+            6536,
+            "add",
+            "x2, x2, #1"
+          ],
+          [
+            6540,
+            "mov.d",
+            "x6, v4[0]"
+          ],
+          [
+            6544,
+            "and",
+            "x6, x6, #0x7ff0000000000000"
+          ],
+          [
+            6548,
+            "mov",
+            "x22, #9218868437227405312"
+          ],
+          [
+            6552,
+            "cmp",
+            "x6, x22"
+          ],
+          [
+            6556,
+            "cset",
+            "x6, eq"
+          ],
+          [
+            6560,
+            "orr",
+            "w23, w23, w6"
+          ],
+          [
+            6564,
+            "b",
+            "0x12bc <_mech_canonical_program_entry_v1_numeric_4+0x12bc>"
+          ]
+        ],
+        "move_sites": []
+      },
+      {
+        "role": "selected result publication",
+        "offset": "0x162c",
+        "visits": 819,
+        "register_moves_per_visit": 0,
+        "dynamic_register_moves": 0,
+        "instructions": [
+          [
+            5676,
+            "sub",
+            "x5, x0, x10"
+          ],
+          [
+            5680,
+            "cmp",
+            "x0, x10"
+          ],
+          [
+            5684,
+            "csel",
+            "x5, x0, x5, lo"
+          ],
+          [
+            5688,
+            "ldr",
+            "x6, [sp, #1720]"
+          ],
+          [
+            5692,
+            "ldr",
+            "x6, [x6, x5, lsl #3]"
+          ],
+          [
+            5696,
+            "str",
+            "x6, [x1, x5, lsl #3]"
+          ],
+          [
+            5700,
+            "add",
+            "x0, x0, #1"
+          ],
+          [
+            5704,
+            "b",
+            "0x159c <_mech_canonical_program_entry_v1_numeric_4+0x159c>"
+          ]
+        ],
+        "move_sites": []
+      }
+    ],
+    "candidate": [
+      {
+        "role": "update path selection",
+        "offset": "0x1864",
+        "visits": 780,
+        "register_moves_per_visit": 1,
+        "dynamic_register_moves": 780,
+        "instructions": [
+          [
+            6244,
+            "mov",
+            "x14, x2"
+          ],
+          [
+            6248,
+            "sub",
+            "x2, x26, x1"
+          ],
+          [
+            6252,
+            "cmp",
+            "x2, #2"
+          ],
+          [
+            6256,
+            "ccmp",
+            "x11, x0, #0, hs"
+          ],
+          [
+            6260,
+            "ccmp",
+            "x27, x0, #0, eq"
+          ],
+          [
+            6264,
+            "b.eq",
+            "0x18c0 <_mech_canonical_program_entry_v1_numeric_4+0x18c0>"
+          ]
+        ],
+        "move_sites": [
+          {
+            "offset": "0x1864",
+            "op": "mov",
+            "operands": "x14, x2"
+          }
+        ]
+      },
+      {
+        "role": "reflected prefix arithmetic",
+        "offset": "0x187c",
+        "visits": 780,
+        "register_moves_per_visit": 1,
+        "dynamic_register_moves": 780,
+        "instructions": [
+          [
+            6268,
+            "mul",
+            "x2, x1, x11"
+          ],
+          [
+            6272,
+            "ldr",
+            "d5, [x21, x2]"
+          ],
+          [
+            6276,
+            "mul",
+            "x2, x1, x27"
+          ],
+          [
+            6280,
+            "ldr",
+            "d6, [x22, x2]"
+          ],
+          [
+            6284,
+            "fmul",
+            "d6, d0, d6"
+          ],
+          [
+            6288,
+            "fadd",
+            "d5, d5, d6"
+          ],
+          [
+            6292,
+            "madd",
+            "x2, x5, x8, x1"
+          ],
+          [
+            6296,
+            "str",
+            "d5, [x23, x2, lsl #3]"
+          ],
+          [
+            6300,
+            "add",
+            "x1, x1, #1"
+          ],
+          [
+            6304,
+            "mov.d",
+            "x2, v5[0]"
+          ],
+          [
+            6308,
+            "and",
+            "x6, x2, #0x7ff0000000000000"
+          ],
+          [
+            6312,
+            "mov",
+            "x2, #9218868437227405312"
+          ],
+          [
+            6316,
+            "cmp",
+            "x6, x2"
+          ],
+          [
+            6320,
+            "cset",
+            "x2, eq"
+          ],
+          [
+            6324,
+            "orr",
+            "w25, w25, w2"
+          ],
+          [
+            6328,
+            "mov",
+            "x2, x14"
+          ],
+          [
+            6332,
+            "b",
+            "0x1290 <_mech_canonical_program_entry_v1_numeric_4+0x1290>"
+          ]
+        ],
+        "move_sites": [
+          {
+            "offset": "0x18b8",
+            "op": "mov",
+            "operands": "x2, x14"
+          }
+        ]
+      },
+      {
+        "role": "selected result publication",
+        "offset": "0x1588",
+        "visits": 819,
+        "register_moves_per_visit": 1,
+        "dynamic_register_moves": 819,
+        "instructions": [
+          [
+            5512,
+            "mov",
+            "x14, x2"
+          ],
+          [
+            5516,
+            "sub",
+            "x5, x1, x13"
+          ],
+          [
+            5520,
+            "cmp",
+            "x1, x13"
+          ],
+          [
+            5524,
+            "csel",
+            "x5, x1, x5, lo"
+          ],
+          [
+            5528,
+            "ldr",
+            "x6, [x12, x5, lsl #3]"
+          ],
+          [
+            5532,
+            "str",
+            "x6, [x0, x5, lsl #3]"
+          ],
+          [
+            5536,
+            "add",
+            "x1, x1, #1"
+          ],
+          [
+            5540,
+            "b",
+            "0x1534 <_mech_canonical_program_entry_v1_numeric_4+0x1534>"
+          ]
+        ],
+        "move_sites": [
+          {
+            "offset": "0x1588",
+            "op": "mov",
+            "operands": "x14, x2"
+          }
+        ]
+      }
+    ]
+  },
+  "interpretation": "In the candidate, the prefix selection saves x2 to x14 and its scalar arithmetic backedge copies x14 into x2. Selected publication copies x2 to x14 on each visit. These three register copies account for 2,379 executions. The division result resides in d0 in the prefix multiply. The copies and the lower stack traffic are established by the trace; attributing the elapsed difference to any one cost requires a separate controlled change.",
+  "new_elapsed_samples": 0,
+  "holdout_observations_read": 0
+}

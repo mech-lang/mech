@@ -1,0 +1,138 @@
+{
+  "cases": [
+    "bicg",
+    "mvt"
+  ],
+  "decision": "Retain the shared seed rule for both output axes. MVT confirmation supports a speedup at both boundaries. BiCG confirmation has positive estimates and overlapping uncertainty. Reached code confirms fewer loads and the automatic heap no longer clears either forward result.",
+  "retained_for_suite": true,
+  "measured_source": "675eacaf8dca95bec303bb2c274c5475311d30fc",
+  "previous_source": "18790529a421917849ba2b4c1f831b118aab0a5b",
+  "physical_compatibility": {
+    "bicg": {
+      "forms": {
+        "A": {
+          "original": {
+            "object": "51666576846dec3fd638a17123beb1430cb3fc78984553cbdd13a8f755d61083",
+            "memory": {
+              "requests": 2,
+              "requested_bytes": 640,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 336,
+              "peak_payload_bytes": 640
+            },
+            "forward_load": 294,
+            "continued_store": 294,
+            "first_store": 0
+          },
+          "decoded": {
+            "object": "51666576846dec3fd638a17123beb1430cb3fc78984553cbdd13a8f755d61083",
+            "memory": {
+              "requests": 2,
+              "requested_bytes": 640,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 336,
+              "peak_payload_bytes": 640
+            },
+            "forward_load": 294,
+            "continued_store": 294,
+            "first_store": 0
+          }
+        },
+        "B": {
+          "original": {
+            "object": "85c3e66d076d062c8de89adbf4640f4918a47d14a915345232a1b42c7134fd23",
+            "memory": {
+              "requests": 2,
+              "requested_bytes": 640,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 640
+            },
+            "forward_load": 252,
+            "continued_store": 252,
+            "first_store": 42
+          },
+          "decoded": {
+            "object": "85c3e66d076d062c8de89adbf4640f4918a47d14a915345232a1b42c7134fd23",
+            "memory": {
+              "requests": 2,
+              "requested_bytes": 640,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 640
+            },
+            "forward_load": 252,
+            "continued_store": 252,
+            "first_store": 42
+          }
+        }
+      },
+      "removed_forward_loads": 42,
+      "removed_zero_bytes": 336
+    },
+    "mvt": {
+      "forms": {
+        "A": {
+          "original": {
+            "object": "81d00f9b474c937fbb9f08a97052db6aadd416159c22a9d8ea9744e56d331d5d",
+            "memory": {
+              "requests": 2,
+              "requested_bytes": 640,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 320,
+              "peak_payload_bytes": 640
+            },
+            "forward_load": 200,
+            "continued_store": 200,
+            "first_store": 0
+          },
+          "decoded": {
+            "object": "81d00f9b474c937fbb9f08a97052db6aadd416159c22a9d8ea9744e56d331d5d",
+            "memory": {
+              "requests": 2,
+              "requested_bytes": 640,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 320,
+              "peak_payload_bytes": 640
+            },
+            "forward_load": 200,
+            "continued_store": 200,
+            "first_store": 0
+          }
+        },
+        "B": {
+          "original": {
+            "object": "fdcada0553c2f529050c88796893969571b9b760ec3ee6f7de62f817a0ef0c35",
+            "memory": {
+              "requests": 2,
+              "requested_bytes": 640,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 640
+            },
+            "forward_load": 160,
+            "continued_store": 160,
+            "first_store": 40
+          },
+          "decoded": {
+            "object": "fdcada0553c2f529050c88796893969571b9b760ec3ee6f7de62f817a0ef0c35",
+            "memory": {
+              "requests": 2,
+              "requested_bytes": 640,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 640
+            },
+            "forward_load": 160,
+            "continued_store": 160,
+            "first_store": 40
+          }
+        }
+      },
+      "removed_forward_loads": 40,
+      "removed_zero_bytes": 320
+    }
+  },
+  "matched_component_plan": "f2d15aec45030c9baecb0b90e9ecd55d32c18f50a51ba8eb7f0cd72ca1fd0913",
+  "physical_evidence_sha256": "959dab2106c706f0bc708af144494af066ff19853dfa46725732b7c7e1598c22"
+}

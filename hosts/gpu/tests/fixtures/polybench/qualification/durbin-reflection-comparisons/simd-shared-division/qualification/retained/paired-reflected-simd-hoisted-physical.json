@@ -1,0 +1,58 @@
+{
+  "forms": {
+    "original": {
+      "A": {
+        "object_sha256": "1975346490db59ccd41e29b6046123ce6fe0928df143a285cf90fe29a313f675",
+        "phase_code_bytes": 2376,
+        "phase_stack_bytes": 832,
+        "phase_division_addresses": [
+          "6ac",
+          "6f0",
+          "75c",
+          "8a4"
+        ]
+      },
+      "B": {
+        "object_sha256": "f077ec8a73216641e219999ca7c5eca1f3d4f5889d9455352a31ebde9afae98d",
+        "phase_code_bytes": 2300,
+        "phase_stack_bytes": 832,
+        "phase_division_addresses": [
+          "680"
+        ]
+      }
+    },
+    "decoded": {
+      "A": {
+        "object_sha256": "1975346490db59ccd41e29b6046123ce6fe0928df143a285cf90fe29a313f675",
+        "phase_code_bytes": 2376,
+        "phase_stack_bytes": 832,
+        "phase_division_addresses": [
+          "6ac",
+          "6f0",
+          "75c",
+          "8a4"
+        ]
+      },
+      "B": {
+        "object_sha256": "f077ec8a73216641e219999ca7c5eca1f3d4f5889d9455352a31ebde9afae98d",
+        "phase_code_bytes": 2300,
+        "phase_stack_bytes": 832,
+        "phase_division_addresses": [
+          "680"
+        ]
+      }
+    }
+  },
+  "pivots": 39,
+  "scalar_pair_iterations_before": 380,
+  "two_pair_simd_iterations": 180,
+  "scalar_tail_pairs": 20,
+  "cell_stores": 819,
+  "centers": 20,
+  "coefficient_divisions_before": 439,
+  "coefficient_divisions_after": 39,
+  "eliminated_coefficient_divisions": 400,
+  "identical_source_work_ledger": true,
+  "linked_checks": 276,
+  "edge_receipt_sha256": "7a6fce4c92679bed262f5f471ce159be9fbc6bc33f5e502cd36d0a920af4c67c"
+}

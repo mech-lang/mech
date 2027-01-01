@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the source-derived window after both boundaries improved in screening and independent confirmation, the successful cell trace lost 35 instructions, and the edge witnesses preserved first failure and committed values.",
+  "scope": [
+    "seidel-2d"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/segmented-products/combined-compiler",
+      "sha256": "b1530502d9e22f956e1bf6a3ea8b717601535c337322afa8ee03f877350c76b3"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/compact-cell-windows/joined-compiler",
+      "sha256": "23ef7416e15a316c007ddf8430b2663d5825d66583eef7ba4a1874618a6d087c"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/joined-seidel-study/intent.json",
+    "sha256": "50a070fe7c6c116af7135d806c50721386323a925e48fc4813b6f8b1cbcd2bfb"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/joined-seidel-study/plan.json",
+    "sha256": "06b04963b4223a9a744919c95b8cf81fa89bdb970eb387bdcf0b1b92dcac2b30"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/joined-seidel-study/screen-whole/result.json",
+        "sha256": "58e222dbd76a7d03110824eb2a14303139b3417085aba6bc4eb857f3f4ef10d7"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/joined-seidel-study/screen-whole/observations.jsonl",
+        "sha256": "8c8d3b6a30cd5c78d754cdb662ca9782ac36b4b3c7d047b628cac0d43326b5cd"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/joined-seidel-study/screen-entry/result.json",
+        "sha256": "a294fad341e00b5ec9abde50ae3f675dc10e0deb962a017b1e259626e6b0a7e3"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/joined-seidel-study/screen-entry/observations.jsonl",
+        "sha256": "e5626c1da279ea76631314fccaac3383f9011bcc7addcb4024880e36f00a5a3b"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/joined-seidel-study/confirm-whole/result.json",
+        "sha256": "0094336d7648c4a7687200406c4cf753a41d17581b072281631327475fef52f2"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/joined-seidel-study/confirm-whole/observations.jsonl",
+        "sha256": "06b9898f6d8ad56d693cf475793282ccb7c5e099d729239071d46f6bda4c3bd7"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/joined-seidel-study/confirm-entry/result.json",
+        "sha256": "59a55de082942e076d9330b4f527b20b4bec843c776ea1940379c7e6fdf8b498"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/joined-seidel-study/confirm-entry/observations.jsonl",
+        "sha256": "9fafa001e82435700a509d3e70536a806853af202bf4de861bfe9eccae69b338"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/seidel-workload/workload.json",
+      "sha256": "41018a0886176f4c2e71f3ec9f4a92052a037f43184cf6b542bc551084c4649c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/pivot-stencil-next/seidel-actor-equivalence.json",
+      "sha256": "d48e28ea459b6a5a0d4c04755c5f1bd45c186982bc845aaaee5e9574937d3059"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-cell-windows/edge-joined/report.json",
+      "sha256": "9eac599a537bc5cd62642be3ac3ec52b836ee84113477618e1b2e119b9a8dc85"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-cell-windows/joined-scope/result.json",
+      "sha256": "b8c1b9fce009aba37e35b5a1c29c323a24c1b562c9086a7e40074a01c478a092"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

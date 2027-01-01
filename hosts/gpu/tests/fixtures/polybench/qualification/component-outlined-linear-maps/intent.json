@@ -1,0 +1,31 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "outlined-linear-maps",
+  "optimization_cases": [
+    "correlation",
+    "deriche",
+    "durbin",
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-linear-maps/intent.md",
+      "sha256": "5c79b956012556ae120d24ef1ce01aff9a83cc57a99f005610f76d6af74a577f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/outlined-linear-maps/work-evidence.json",
+      "sha256": "f79cd0b3f331c9dbe17a0465c004737edc2306c6cd1d1703e6409b8d6fba023c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-linear-maps/changed-optimization-work.json",
+      "sha256": "6de4cb6b839a595ef197f3d0f93cda7a47b26eded85f7dd0b80df6412af6a84e"
+    }
+  ],
+  "hypothesis": "Preserve the shared scalar-map lowering while outlining its checked body through one reused packet.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

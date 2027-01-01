@@ -1,0 +1,39 @@
+{
+  "A": {
+    "object_sha256": "0f5b32b43de53525a542e739e2a2ab502e9f4f649e5b062df2fb3168d22183a1",
+    "private_code_bytes": 7572,
+    "private_stack_bytes": 7776,
+    "direct_placements": [],
+    "disassembly_sha256": "1203419664c5dc1351337dc8700414d939e0345b46de76b8f3fed5bdeae7bba2"
+  },
+  "B": {
+    "object_sha256": "ac99c6befad66c91dec7326c480d2d16faff0528e1c93e3b789acb1d9157f0a5",
+    "private_code_bytes": 6716,
+    "private_stack_bytes": 2816,
+    "direct_placements": [
+      {
+        "bank": 3,
+        "cells": 20,
+        "placement": "complete",
+        "site": 34
+      },
+      {
+        "bank": 2,
+        "cells": 600,
+        "placement": "same-cell",
+        "site": 84
+      }
+    ],
+    "disassembly_sha256": "471f65d9d740051351c37eb4bc3eceb993148c84dcebd4223ee20eaee8fe5f76"
+  },
+  "source_derived_copy_counts": {
+    "verified_successful_pivots": 30,
+    "old_f64_cells_copied_at_each_pivot": {
+      "normalized_column": 20,
+      "selected_q_column": 20
+    },
+    "total_old_scratch_to_bank_copy_bytes": 9600,
+    "current_scratch_to_bank_copy_bytes_for_these_maps": 0,
+    "qualifier": "Counts cover the two scratch publication loops and exclude ordinary bank initialization and final results."
+  }
+}

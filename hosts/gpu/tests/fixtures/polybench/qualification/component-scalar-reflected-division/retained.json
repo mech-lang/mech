@@ -1,0 +1,82 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Sharing the captured quotient on the existing reflected scalar schedule removes 400 reached divisions and supports a 7.03% pooled complete-call estimate. The entry estimate is uncertain. All other optimization actors, including the eight prior winners, match their accepted bytes.",
+  "scope": [
+    "durbin"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/streamed-product-register-seed/compiler",
+      "sha256": "33c7a57c9a31898c1b984a6ddf78c97bd00d554e4487d6582730cf5bdf312cb8"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/compiler",
+      "sha256": "2f716a8826c82fe7cdeab78b8b193c26baf12cbca16b28fcbd61b7eb3cdb0375"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/studies/scalar-reflected-division/intent.json",
+    "sha256": "091be4c5f8ef9b5d75c74269ed0660a2d414bbbb475367fd13986e26f3fd6e88"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/studies/scalar-reflected-division/plan.json",
+    "sha256": "96bbff5794403aa1ab8eba706da617706846b9c650b7c5493fddfbbcbeb7b590"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/studies/scalar-reflected-division/screen-whole/result.json",
+        "sha256": "e004849b7a701aaf26f196e3f0911a7489d1e317258a78df9f34ca4b11b2aaa2"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/studies/scalar-reflected-division/screen-whole/observations.jsonl",
+        "sha256": "a501772adc25e0be198f7a5258503bd13a0f09438751df00600997e5426c457f"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/studies/scalar-reflected-division/screen-entry/result.json",
+        "sha256": "bce6ba6a3891db88e8ec56189c1bd1f7a8c44d529be60de295bdb008ac99c8f0"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/studies/scalar-reflected-division/screen-entry/observations.jsonl",
+        "sha256": "a261904c88d5e21436cc13c2ab5b05f25ee8670f92e23e2394a2755dfd0cb42c"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/studies/scalar-reflected-division/confirm-whole/result.json",
+        "sha256": "2656406031caae13ed46414bb6fe34b97053aa009fa7b13b0dc5c5feadf5e071"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/studies/scalar-reflected-division/confirm-whole/observations.jsonl",
+        "sha256": "00c7563aca08aa8969a3e9ce84ebf427fa1fbd06fc5c55b0dee3b6cf071178dd"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/studies/scalar-reflected-division/confirm-entry/result.json",
+        "sha256": "bf04085843199e02792342684b9f2f9767366ebfb7b5db5836e0ab332d6c5343"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/studies/scalar-reflected-division/confirm-entry/observations.jsonl",
+        "sha256": "6737762ac695abcdb4a16eb2fa088b3e2c556012547637404f3af7c91a031435"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/physical.json",
+      "sha256": "8986529f61d81e73bbf746f405a0d91defe1e24002d99a7471266af06d96b691"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/pooled-confirmations.json",
+      "sha256": "a84b93d4736a8fb79aeb463198bdd1e5d46bc787cd81d5965699bcc4f07129e7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-division-placement/scope.json",
+      "sha256": "5341174864d68987a41c624777e40349e9ba4c60a7f49ad6ab694df7c8bd9e1c"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

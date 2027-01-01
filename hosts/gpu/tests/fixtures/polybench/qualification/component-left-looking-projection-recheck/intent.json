@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "left-looking-projection-recheck",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/cross-pivot-residency/split-lifetimes/left-looking-projection-intent.md",
+      "sha256": "ae4cb5a5763eb4e7f50cc31eba42dc9c2d3e1710ef1ef8b16387090a35c90ffd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/cross-pivot-residency/split-lifetimes/left-looking-projection-physical.json",
+      "sha256": "ff2809342c26b8d28d8c6e678a5e8c0c260c2b9c07e4e12e633b41dad9321d37"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/cross-pivot-residency/split-lifetimes/gram-replay/receipt.json",
+      "sha256": "71b2d9b1dc3bdc273a3577bccb0ceaa2277df0b687e23c98c056a0b774d6efd3"
+    }
+  ],
+  "hypothesis": "Keep each destination column pair in SSA across its earlier ordered pivots. Each earlier pivot reads the aligned normalized columns, stores its ordered coefficient, and updates the resident residual pair. End that live range at the private bank before the optional normalization. The source proof confines the transform to a complete staged recurrence with exact guarded exits. Compare both primary boundaries after confirming the reached spill count.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

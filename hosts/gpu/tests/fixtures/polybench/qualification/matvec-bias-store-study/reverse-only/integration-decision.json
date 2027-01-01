@@ -1,0 +1,107 @@
+{
+  "cases": [
+    "mvt"
+  ],
+  "decision": "The reverse-only transformation removed 40 result loads and 40 stores with the same 40 SIMD bias-add instructions. Complete-call confirmation reached 2.129\u00d7 from 1.984\u00d7 (\u22126.80%). Compiled-entry confirmation reached 1.508\u00d7 from 1.475\u00d7 (\u22122.19%). The paired intervals span zero and the two complete-call probes favor the register seed. The accepted compiler is the register-seeded revision.",
+  "retained_for_suite": false,
+  "measured_source": "patch over 675eacaf8dca95bec303bb2c274c5475311d30fc",
+  "previous_source": "675eacaf8dca95bec303bb2c274c5475311d30fc",
+  "physical_compatibility": {
+    "case": "mvt",
+    "forms": {
+      "A": {
+        "original": {
+          "site_counts": {
+            "bias_add": 80,
+            "bias_input_load": 80,
+            "bias_result_load": 80,
+            "bias_result_write": 80,
+            "partial_load": 160,
+            "product_write": 240
+          },
+          "bias_add_instructions": 40,
+          "result_bank_loads": 240,
+          "result_bank_stores": 320,
+          "storage": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "object_sha256": "fdcada0553c2f529050c88796893969571b9b760ec3ee6f7de62f817a0ef0c35"
+        },
+        "decoded": {
+          "site_counts": {
+            "bias_add": 80,
+            "bias_input_load": 80,
+            "bias_result_load": 80,
+            "bias_result_write": 80,
+            "partial_load": 160,
+            "product_write": 240
+          },
+          "bias_add_instructions": 40,
+          "result_bank_loads": 240,
+          "result_bank_stores": 320,
+          "storage": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "object_sha256": "fdcada0553c2f529050c88796893969571b9b760ec3ee6f7de62f817a0ef0c35"
+        }
+      },
+      "B": {
+        "original": {
+          "site_counts": {
+            "bias_add": 80,
+            "bias_input_load": 80,
+            "bias_result_load": 40,
+            "bias_result_write": 40,
+            "partial_load": 160,
+            "product_write": 240
+          },
+          "bias_add_instructions": 40,
+          "result_bank_loads": 200,
+          "result_bank_stores": 280,
+          "storage": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "object_sha256": "1b2cba5fdd09438a984678c94b7662a0e8e0c82784df232510f796078d11fee8"
+        },
+        "decoded": {
+          "site_counts": {
+            "bias_add": 80,
+            "bias_input_load": 80,
+            "bias_result_load": 40,
+            "bias_result_write": 40,
+            "partial_load": 160,
+            "product_write": 240
+          },
+          "bias_add_instructions": 40,
+          "result_bank_loads": 200,
+          "result_bank_stores": 280,
+          "storage": {
+            "requests": 2,
+            "requested_bytes": 640,
+            "copied_bytes_runtime_counter": 0,
+            "zeroed_bytes": 0,
+            "peak_payload_bytes": 640
+          },
+          "object_sha256": "1b2cba5fdd09438a984678c94b7662a0e8e0c82784df232510f796078d11fee8"
+        }
+      }
+    },
+    "removed_result_word_loads": 40,
+    "removed_result_word_stores": 40,
+    "change_in_bias_add_instructions": 0
+  },
+  "matched_component_plan": "ba3ca11bc2be269c660f4dd9a7af892d086df1427b948b31369da99f93d06d88",
+  "physical_evidence_sha256": "dc5500b14e6cf5724d489a6eba79d5ac3f4f91d86d95b1cdc00ba2cd2c2b27d9"
+}

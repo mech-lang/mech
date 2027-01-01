@@ -1,0 +1,48 @@
+{
+  "purpose": "Confirm all 15 optimization programs on both clocks using frozen actors and schedules",
+  "pooling": "Equal weight geometric mean of the nine fresh ratios of medians per case and boundary",
+  "sample_resolution": "Timings read at the clocks' recorded nanosecond resolution",
+  "threshold": "Strictly below 1.0 per program at each boundary",
+  "driver": {
+    "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/confirm-parity.py",
+    "sha256": "0492620cd13a2661f0546fc5c0e6a63c2a86df650d83a0dc91bef36dc0b3d1ac"
+  },
+  "plans": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-01/plan.json",
+      "sha256": "6d5a4e2c7391d2110190fe15089fa56194a8d339c090119fc1041345518b73f5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-02/plan.json",
+      "sha256": "c8584ca8749110be4eb8440f6b88435905e72e22a34ed23dbba7254398d39056"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-03/plan.json",
+      "sha256": "f321aff90f53fe31261b7b6724176972aa58d5b38931c09125b6c4e7ed11d759"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-04/plan.json",
+      "sha256": "50607c15526dd25cea3fa0f2f86f74919fd11ea0c04de723852c43c73565b19a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-05/plan.json",
+      "sha256": "a7c82d4e93ae67c7676b05ea14c88e3a6538e3e7d21479dc00ee058104b9c59a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-06/plan.json",
+      "sha256": "9745a7463be98bed751eb1563a4015591cfbf48c6acc7c0827f25288a80fc211"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-07/plan.json",
+      "sha256": "151ce73ec93ac55a5a20d0bf8a28419856a8990d9754081971e360a0e8bab00c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-08/plan.json",
+      "sha256": "13814fd646e866b97bf4d47d90d8ad1779c9b91546f603b9cdf5a9325d06229d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/parity-confirmation/sweep-09/plan.json",
+      "sha256": "698b391e7e355237d2d6b056657ca22ba19afbd9cd27e23d741987884e3283c8"
+    }
+  ]
+}

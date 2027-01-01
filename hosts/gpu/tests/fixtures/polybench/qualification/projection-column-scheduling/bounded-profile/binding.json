@@ -1,0 +1,30 @@
+{
+  "compact_object": "657cb5fbb80942741532e8137ebff16b14db0d53a98dc9eab39f1034cf287024",
+  "strict_c_executable": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+  "strict_c_kernel": "0976a0ef7a5d78df1c36c984dbc35b1887fd8a0095adf14439268dfb399e3445",
+  "regions": {
+    "compact": [
+      [
+        "mech_compact_numeric_5",
+        4295188096,
+        7264
+      ],
+      [
+        "entry",
+        4295195392,
+        42176
+      ]
+    ],
+    "strict": [
+      [
+        "C",
+        4295182616,
+        2664
+      ]
+    ]
+  },
+  "diagnostic_executables": {
+    "compact": "1945002d8434a08ce2c324ee65a370930f60b1f8fb331f09dbba474983d53f9c",
+    "strict": "fe94adf6afa14b4123f12ec42a8cf083f0e93f3c274664f6feec89a557aa5c53"
+  }
+}

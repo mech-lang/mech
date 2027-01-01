@@ -1,0 +1,25 @@
+{
+  "schema": "mech.polybench.paired-affine-rows-plan.v1",
+  "created_at": "2026-12-01T13:36:11.364254+00:00",
+  "foundation": {
+    "working": 188,
+    "compiler_fingerprint": "7bf18913880290eaa45fca3cf6d59a3324e7e72639b0d9ed56f762da40a7a674",
+    "source": "1f4f384390caf1d2834c9ee4c092b6ab2410adfd"
+  },
+  "source_diagnosis": "training-experiments/gramschmidt-executed-computation.json",
+  "source_diagnosis_sha256": "3364a8a3b111403ceac5abcd00d8bac111caaed169851be210d7b5a17591d797",
+  "subject": "Rectangular independent F64 maps with source operands varying along opposite axes.",
+  "proposed_change": "After the existing window, range, span and alias checks, compute two adjacent output rows by two columns using one packed load for the operand shared by both rows. Calculate row bases once and address packed inputs and outputs with a single checked byte offset. The scalar tail handles odd columns. The existing row path handles every unpaired row and every non-unit inner stride.",
+  "prior_mechanisms": [
+    "The old map-loop-dispatch experiment moved the SIMD test outside individual cells and retained one row of independent results. It did not share any column operand across rows.",
+    "Ordered-stream-induction changed the addressing of terms in dot reductions. It did not change affine rectangular update traversal. Earlier unrolling expanded the ordered dot, whose arithmetic is a different loop."
+  ],
+  "physical_qualification": [
+    "Prove the original 8,700 source update results are covered with identical FP operation counts/shape/resource reports and the same transaction/replay semantics.",
+    "Trace actual reached packed updates in the current and candidate Objects, count load reuse, address arithmetic, loop instructions and whole numeric-body instructions. Check code/stack and unrelated code generation. Elapsed-time selection uses a separate fresh optimization comparison."
+  ],
+  "qualification": "Direct edge/odd/even/empty/strided/alias and nonfinite fallback checks, existing original/decoded/restored suites, all 30 finite values and matching original work reports. Training data only for performance choices. Compare current, previous working and accepted releases with fresh C and retained winning controls before formal evaluation.",
+  "candidate_selected": false,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

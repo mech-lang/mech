@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.confidence-campaign.v1",
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-unrolled-consumer-tiles/matched-unrolled-consumer-tiles/sweep-01/plan.json",
+      "sha256": "6e5f86ed09260dd505f0ac1ff0d5a63a337ce7709119bf7c149ee32e947d8305"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-unrolled-consumer-tiles/matched-unrolled-consumer-tiles/sweep-02/plan.json",
+      "sha256": "1b57b77f64bdaa61b654b59dda6496a1dc4fcf1790f27192b39ebc695666bb6a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-unrolled-consumer-tiles/matched-unrolled-consumer-tiles/sweep-03/plan.json",
+      "sha256": "dfa4d2ac5a14f10a857b517df620adfb032cbefc5b7d1b5fb4ad75130aee0613"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-unrolled-consumer-tiles/matched-unrolled-consumer-tiles/sweep-04/plan.json",
+      "sha256": "25ae3932f07a8a90aa91658c1e3e6c2b20e7382d2b0ed1c582f88943faf7eecf"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-unrolled-consumer-tiles/matched-unrolled-consumer-tiles/sweep-05/plan.json",
+      "sha256": "ebfb0151519aeb18f3e19d19f34a8978e8e284f9772fec9a08b897a6885f8b14"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-unrolled-consumer-tiles/matched-unrolled-consumer-tiles/sweep-06/plan.json",
+      "sha256": "24e87d08678bd53856b940283b532d389a9d9cb70968f63588f58b3c79bc7566"
+    }
+  ],
+  "blocks_per_sweep": 24,
+  "confidence": "Two-sided 95% paired bootstrap over sweeps and matched blocks",
+  "gate": "Upper endpoint of each benchmark against C is below 1.0"
+}

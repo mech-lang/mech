@@ -254,7 +254,7 @@ fn query_stage_preparation_rejects_factory_key_and_memory_replacements_before_bi
                     )
                     .map(|prepared| NativeProgramDescriptor::from_prepared(
                         prepared,
-                        crate::native_artifact::program::image::NativeCodeFootprint {
+                        crate::native_artifact::program::NativeCodeFootprint {
                             stack_bytes: descriptor.stack_bytes(),
                             code_bytes: descriptor.code_bytes()
                         }

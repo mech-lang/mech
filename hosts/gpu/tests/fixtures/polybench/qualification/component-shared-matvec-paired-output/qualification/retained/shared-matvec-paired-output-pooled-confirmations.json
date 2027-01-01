@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.158909270807862,
+        "new_ratio": 1.0452913127790877,
+        "speedup_percent": 10.86950179722641,
+        "interval95_percent": [
+          2.7006099497891345,
+          18.231838996501224
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 2.097391859480451,
+        "new_ratio": 1.7216220084431568,
+        "speedup_percent": 21.826501357118367,
+        "interval95_percent": [
+          13.127289753443128,
+          27.786836971517094
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.5590660250511637,
+        "new_ratio": 1.3414904134263939,
+        "speedup_percent": 16.218946438017756,
+        "interval95_percent": [
+          10.177885999050318,
+          20.852270594754387
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-paired-output",
+      "shared-matvec-paired-output-recheck"
+    ],
+    "observation_sha256": [
+      "03987a314716b90460352d55fd3f3f6c1a1d306f93ec4b0f496116fad9404683",
+      "16c0d16caf1a06f6ce9552d8bd5faed26052f615330a07472464c8352adaec7f"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.1202257489744853,
+        "new_ratio": 0.9643237102949305,
+        "speedup_percent": 16.166981794098323,
+        "interval95_percent": [
+          10.51419578357018,
+          23.802166642226986
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.3234697348099385,
+        "new_ratio": 1.0883901613334248,
+        "speedup_percent": 21.59883301301708,
+        "interval95_percent": [
+          11.644021176180598,
+          28.532040806392335
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.2176144196429866,
+        "new_ratio": 1.0244805701552109,
+        "speedup_percent": 18.851880173629397,
+        "interval95_percent": [
+          13.23393053804709,
+          23.86878361732876
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-paired-output",
+      "shared-matvec-paired-output-recheck"
+    ],
+    "observation_sha256": [
+      "d39912c8a2201d1b43c71173ce41873e3cf04744dd3643562ba8402dea7328d4",
+      "68d292076643633d5fe69089ab047a55a6f07e8c21097df493b972acd8b1bb04"
+    ]
+  }
+}

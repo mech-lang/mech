@@ -1,0 +1,179 @@
+{
+  "schema": "mech.polybench.consumed-tree-producers-preflight.v1",
+  "complete": true,
+  "case_reports_identical": 30,
+  "changed_optimization_objects": [
+    "3mm"
+  ],
+  "reached_routes": {
+    "complete": true,
+    "cases": {
+      "working": {
+        "jit": 76082,
+        "host": 17836,
+        "total": 93918,
+        "productive_callbacks": 2,
+        "allocations": [
+          224,
+          200,
+          592,
+          144,
+          208,
+          16,
+          256,
+          5472,
+          48,
+          2816,
+          696,
+          32,
+          104,
+          160,
+          112
+        ],
+        "driver_sha256": "71172a1b017550ddcf329b7e32898e64d1af876fc419854e66c59a7e51d0a5b3",
+        "object_sha256": "4ef536cb8a9a7d599fad09f144fa4572946094f37ae828d4b9fc860ab0ebf752",
+        "pid": 75782,
+        "trace_sha256": "de64b23a06fbe0d4f84b980d9d37049c895d8e08696c25ba2f738a3d592efd3a",
+        "matched_jit": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 8756,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      },
+      "candidate": {
+        "jit": 73688,
+        "host": 17836,
+        "total": 91524,
+        "productive_callbacks": 2,
+        "allocations": [
+          224,
+          200,
+          592,
+          144,
+          208,
+          16,
+          256,
+          5472,
+          48,
+          2816,
+          696,
+          32,
+          104,
+          160,
+          112
+        ],
+        "driver_sha256": "ca5998cbdb382dc545afe869d661eed2dc70f86e38fef876e591cf132cd25376",
+        "object_sha256": "ea736d5f14404cc51fa182442918f6bcc3c4b93d3f79441a87c2b25a74b6a53f",
+        "pid": 88852,
+        "trace_sha256": "55e3a6b1155349797a3c899741484c043073d73c9a7f768886c01298579d4255",
+        "matched_jit": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 8252,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      }
+    },
+    "scope": "Whole second checked 3mm call. Retired-count census for its Mech host executable and live JIT.",
+    "holdout_observations": 0,
+    "elapsed_observations": 0
+  },
+  "tests": {
+    "compiler_fingerprint": "a24015bb6ddb7e6fdb799c8c537fff4f0e83a1d0d35dac8c641ef635d0cd49e0",
+    "stages": {
+      "build": {
+        "command": [
+          "cargo",
+          "build",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--example",
+          "polybench_qualification"
+        ],
+        "tests": 0,
+        "log_sha256": "c1afcef7e620ce21d47f8c3b8e415d9c6b7fa0bcef21fab07c8093f96cc68b45"
+      },
+      "focused": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--lib",
+          "--",
+          "numeric_binary",
+          "numeric_reduction_producers",
+          "numeric_unary",
+          "numeric_product_epilogues",
+          "numeric_matrix_sums",
+          "numeric_product_tiles",
+          "numeric_product_views",
+          "numeric_product_checked",
+          "numeric_product_packs",
+          "numeric_product_input_coverage",
+          "--test-threads=1"
+        ],
+        "tests": 82,
+        "log_sha256": "ac4dd72dc5904aba3858c13be597d2249bcb501f08e207af51c9de56a1188e61"
+      },
+      "polybench": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--test",
+          "canonical_artifact_polybench",
+          "--",
+          "--test-threads=1"
+        ],
+        "tests": 30,
+        "log_sha256": "46b35436d3591937a2891a5d00dfa86bbbe2273add73f14f45dc039a31b36a48"
+      },
+      "runtime-only": {
+        "command": [
+          "cargo",
+          "check",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program-runtime"
+        ],
+        "tests": 0,
+        "log_sha256": "03f5877b58f299851cf2b95ebd707ea44b571e14b34fb13e7de5577abe1bcf58"
+      }
+    }
+  },
+  "timing_plan_sha256": "a0bee49ac721c84858521618fa203a00c7f903afb652005736282bf05b403a31",
+  "archive": {
+    "path": "qualification/round-223-consumed-tree-producers/preflight.tar.gz",
+    "sha256": "32e43d21ecc303f3b907a6979da0f24f30435209832d8398756c0b5d7d9dfa08"
+  }
+}

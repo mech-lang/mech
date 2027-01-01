@@ -1,0 +1,40 @@
+{
+  "object_sha256": "364d0be1350624d8067e887f0a42aebbce382c56f1f38d25125a9c5d6937c49c",
+  "unmodified_worker_sha256": "45488963dde9ef0e6ec2ca64b41dcbbce80a97694cac71cb95f09db6c9104513",
+  "instrumented_worker_sha256": "07ef4f4b2b5808546484718831745b330f1a35fe8738bb10db8fe23218ef7f69",
+  "full_output_sha256": "fa0d015a8b033d03228d71645d17052b5964803e52f24df1f71e44264edd5500",
+  "both_calls_match_uninstrumented_stdout": true,
+  "untouched_text_outside_sites": true,
+  "consecutive_identical_calls": 2,
+  "timings": 0,
+  "sites": [
+    {
+      "object_offset": 580,
+      "group": "term-pairs-0",
+      "word": 1035993410,
+      "op": "ldr",
+      "args": "q2, [x10]",
+      "hits_two_calls": 816,
+      "hits_per_call": 408
+    },
+    {
+      "object_offset": 732,
+      "group": "term-pairs-1",
+      "word": 3506439361,
+      "op": "sub",
+      "args": "x1, x6, #1",
+      "hits_two_calls": 324,
+      "hits_per_call": 162
+    },
+    {
+      "object_offset": 744,
+      "group": "term-pairs-2",
+      "word": 1035993410,
+      "op": "ldr",
+      "args": "q2, [x10]",
+      "hits_two_calls": 324,
+      "hits_per_call": 162
+    }
+  ],
+  "matrix_scratch_store_offsets": []
+}

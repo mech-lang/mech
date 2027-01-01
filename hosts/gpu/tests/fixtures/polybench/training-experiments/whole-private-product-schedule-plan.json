@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.whole-private-product-schedule-plan.v1",
+  "created_at": "2026-12-01T06:33:54.130691+00:00",
+  "source": "A closed tree of three source-proved matrix products, with independent nonescaping producers and one final consumer. Keep ordinary replay and the private row-tiled implementation. Retain the full left product when its incremental storage is bounded by the mandatory right product and admitted by both the source temporary budget and the actual live memory account. A failed reservation growth leaves the existing paid tile intact. Pass the admitted working height from the sealed loan to the existing ordered product kernel.",
+  "evidence": {
+    "previous_qualification": "tiled-product-tree-qualification.json",
+    "sha256": "fe30d0a1811faeee568f5f74357864caf1df078622ce449b0046b3258cbdae89",
+    "previous_instruction_cost": "tiled-product-tree-cost.json",
+    "cost_sha256": "5e03f3f7a864070dcda3db987a708eac6e004c5352fe800ad88ed7187c618a14",
+    "prior_tree": {
+      "old_full_left_cells": 288,
+      "new_tile_cells": 72,
+      "right_cells": 396,
+      "final_cells": 352,
+      "combined_scratch_bytes": 3744,
+      "earlier_matrix_constructor_allocations": 9,
+      "new_matrix_constructor_allocations": 3
+    }
+  },
+  "optimization_geometry": {
+    "rows": 16,
+    "inner": 18,
+    "columns": 22,
+    "old_schedule_stages": 9,
+    "whole_schedule_stages": 3,
+    "incremental_private_bytes": 1728,
+    "additional_result_publications": 0
+  },
+  "physical": "Count dynamically reached product starts and finish boundaries. Compare the whole checked call and the internal ordered product separately to the tiled control, original C and ordinary-product executable. Require the same F64 term order and count. Report reservation and allocation changes, memory-tight fallback, output bits, late NaN replay, static code and stack. Retain the schedule only where justified by the joint evidence.",
+  "scope": "Optimization set only for research and selection. Holdouts for reporting after a compiler freeze.",
+  "elapsed_observations": 0
+}

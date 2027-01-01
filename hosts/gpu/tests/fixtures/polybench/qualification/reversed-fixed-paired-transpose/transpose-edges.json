@@ -1,0 +1,682 @@
+{
+  "2x4": {
+    "original": {
+      "previous": {
+        "object_sha256": "15d5017a80b6280e0d0b4c869877ee72417d30b063e0f6f5a36f629e971c2ee6",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          },
+          "denied": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "1cb64a72e684193f3ada7ae690f0338cfcaf5ef40498b596428e215599505bc7",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          },
+          "denied": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object_sha256": "15d5017a80b6280e0d0b4c869877ee72417d30b063e0f6f5a36f629e971c2ee6",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          },
+          "denied": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "1cb64a72e684193f3ada7ae690f0338cfcaf5ef40498b596428e215599505bc7",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          },
+          "denied": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "4740554c8b2ae0d25d979cb4dc3ea2c4bba6f1dec85ef41bc0a3c33819ecaad0"
+          }
+        }
+      }
+    }
+  },
+  "8x6": {
+    "original": {
+      "previous": {
+        "object_sha256": "c2317a93b447e4fc23449de269a3c6105a44ddf4c7a63f5fc7b501d0f651e69f",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "cdcd3f2bbc41ed9ed28a899963781538e7a720ffb1882dd382f80a50ffa59c61"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "cdcd3f2bbc41ed9ed28a899963781538e7a720ffb1882dd382f80a50ffa59c61"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "cdcd3f2bbc41ed9ed28a899963781538e7a720ffb1882dd382f80a50ffa59c61"
+          },
+          "denied": {
+            "status": [
+              "status bits0 103426 2",
+              "status bits3 103426 2",
+              "status bits6 103426 2",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "9f846c5e8f3953510aac6889a5b5b48d7f2aea19b1640692f7f889cdc26ee965"
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "19e2cb80b23fcbdcfe4bafa623a3e94c3543417fe30601047eb556b7c51cc6b7",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "cdcd3f2bbc41ed9ed28a899963781538e7a720ffb1882dd382f80a50ffa59c61"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "cdcd3f2bbc41ed9ed28a899963781538e7a720ffb1882dd382f80a50ffa59c61"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "cdcd3f2bbc41ed9ed28a899963781538e7a720ffb1882dd382f80a50ffa59c61"
+          },
+          "denied": {
+            "status": [
+              "status bits0 103426 2",
+              "status bits3 103426 2",
+              "status bits6 103426 2",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "9f846c5e8f3953510aac6889a5b5b48d7f2aea19b1640692f7f889cdc26ee965"
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object_sha256": "c2317a93b447e4fc23449de269a3c6105a44ddf4c7a63f5fc7b501d0f651e69f",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "cdcd3f2bbc41ed9ed28a899963781538e7a720ffb1882dd382f80a50ffa59c61"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "cdcd3f2bbc41ed9ed28a899963781538e7a720ffb1882dd382f80a50ffa59c61"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "cdcd3f2bbc41ed9ed28a899963781538e7a720ffb1882dd382f80a50ffa59c61"
+          },
+          "denied": {
+            "status": [
+              "status bits0 103426 2",
+              "status bits3 103426 2",
+              "status bits6 103426 2",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "9f846c5e8f3953510aac6889a5b5b48d7f2aea19b1640692f7f889cdc26ee965"
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "19e2cb80b23fcbdcfe4bafa623a3e94c3543417fe30601047eb556b7c51cc6b7",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "cdcd3f2bbc41ed9ed28a899963781538e7a720ffb1882dd382f80a50ffa59c61"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "cdcd3f2bbc41ed9ed28a899963781538e7a720ffb1882dd382f80a50ffa59c61"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "cdcd3f2bbc41ed9ed28a899963781538e7a720ffb1882dd382f80a50ffa59c61"
+          },
+          "denied": {
+            "status": [
+              "status bits0 103426 2",
+              "status bits3 103426 2",
+              "status bits6 103426 2",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "9f846c5e8f3953510aac6889a5b5b48d7f2aea19b1640692f7f889cdc26ee965"
+          }
+        }
+      }
+    }
+  },
+  "3x5": {
+    "original": {
+      "previous": {
+        "object_sha256": "530bdb05276668789dd59b6819d72cc2faff9dc15f1852a439f170944241e445",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "a5744c4e8d762dc34cdb88695c78b92ef887c7fce2304805d2ad1e1f9898facf"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "a5744c4e8d762dc34cdb88695c78b92ef887c7fce2304805d2ad1e1f9898facf"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "a5744c4e8d762dc34cdb88695c78b92ef887c7fce2304805d2ad1e1f9898facf"
+          },
+          "denied": {
+            "status": [
+              "status bits0 103426 2",
+              "status bits3 103426 2",
+              "status bits6 103426 2",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "9f846c5e8f3953510aac6889a5b5b48d7f2aea19b1640692f7f889cdc26ee965"
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "530bdb05276668789dd59b6819d72cc2faff9dc15f1852a439f170944241e445",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "a5744c4e8d762dc34cdb88695c78b92ef887c7fce2304805d2ad1e1f9898facf"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "a5744c4e8d762dc34cdb88695c78b92ef887c7fce2304805d2ad1e1f9898facf"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "a5744c4e8d762dc34cdb88695c78b92ef887c7fce2304805d2ad1e1f9898facf"
+          },
+          "denied": {
+            "status": [
+              "status bits0 103426 2",
+              "status bits3 103426 2",
+              "status bits6 103426 2",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "9f846c5e8f3953510aac6889a5b5b48d7f2aea19b1640692f7f889cdc26ee965"
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object_sha256": "530bdb05276668789dd59b6819d72cc2faff9dc15f1852a439f170944241e445",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "a5744c4e8d762dc34cdb88695c78b92ef887c7fce2304805d2ad1e1f9898facf"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "a5744c4e8d762dc34cdb88695c78b92ef887c7fce2304805d2ad1e1f9898facf"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "a5744c4e8d762dc34cdb88695c78b92ef887c7fce2304805d2ad1e1f9898facf"
+          },
+          "denied": {
+            "status": [
+              "status bits0 103426 2",
+              "status bits3 103426 2",
+              "status bits6 103426 2",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "9f846c5e8f3953510aac6889a5b5b48d7f2aea19b1640692f7f889cdc26ee965"
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "530bdb05276668789dd59b6819d72cc2faff9dc15f1852a439f170944241e445",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "a5744c4e8d762dc34cdb88695c78b92ef887c7fce2304805d2ad1e1f9898facf"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "a5744c4e8d762dc34cdb88695c78b92ef887c7fce2304805d2ad1e1f9898facf"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "a5744c4e8d762dc34cdb88695c78b92ef887c7fce2304805d2ad1e1f9898facf"
+          },
+          "denied": {
+            "status": [
+              "status bits0 103426 2",
+              "status bits3 103426 2",
+              "status bits6 103426 2",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "9f846c5e8f3953510aac6889a5b5b48d7f2aea19b1640692f7f889cdc26ee965"
+          }
+        }
+      }
+    }
+  },
+  "1x9": {
+    "original": {
+      "previous": {
+        "object_sha256": "30c5236f8b0a3cf257c196937cc16c3b9b209811e000ce50b9bb57500f3b7460",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          },
+          "denied": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "30c5236f8b0a3cf257c196937cc16c3b9b209811e000ce50b9bb57500f3b7460",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          },
+          "denied": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object_sha256": "30c5236f8b0a3cf257c196937cc16c3b9b209811e000ce50b9bb57500f3b7460",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          },
+          "denied": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "30c5236f8b0a3cf257c196937cc16c3b9b209811e000ce50b9bb57500f3b7460",
+        "scopes": {
+          "system": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          },
+          "bounded": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          },
+          "tight": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          },
+          "denied": {
+            "status": [
+              "status bits0 0 0",
+              "status bits3 0 0",
+              "status bits6 0 0",
+              "status wrong 103427 2"
+            ],
+            "stdout_sha256": "0ed36c6612f5efd94271cde1ea5208b7243d51228b217e011f66e532de684705"
+          }
+        }
+      }
+    }
+  }
+}

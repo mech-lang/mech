@@ -1,0 +1,125 @@
+{
+  "schema": "mech.polybench.prospective-coverage-refinement.v1",
+  "created_at": "2026-11-30T06:04:32.469292+00:00",
+  "compiler_fingerprint": "a977a03fd3bd7e42f4c65b7e5eb409492949e963315761ac00af46c00c2d1cfb",
+  "original_plan": "training-experiments/composable-product-regions-plan.json",
+  "original_plan_sha256": "5597b5ce19fabea6482d5434ba2575a9864bbb88a6fbec0ac3c6b112efa50451",
+  "reason": "The original two-target census assumption missed a valid use of the unchanged general compiler rule. Earlier E=A**B is immutable before F=C**D;E**F,so the latter two products may share one private producer bank. Cover that path prospectively before any performance observation. Do not add benchmark-specific exclusions.",
+  "source_proof": {
+    "source": "3mm.mec",
+    "source_sha256": "8b044fe251822fd8b585b1accfe084d4c322af5abd48601aa04b578994418646",
+    "composition_derivation": "program/prepare/numeric_product_epilogues.rs:112",
+    "external_source_rule": "program/prepare/numeric_product_epilogues.rs:304",
+    "immutable_dominance": "program/prepare/numeric_maps.rs:106",
+    "expected_lowered_path": "E remains separately materialized; F=C**D then E**F share the composed loan. The ordinary immutable-source,closure,liveness,owner,geometry and fallback checks still apply.",
+    "execution_status": "Static source reasoning only;object metadata and actual same-PID route must confirm selection."
+  },
+  "prospective_affected_optimization_cases": [
+    "atax",
+    "2mm",
+    "3mm"
+  ],
+  "other_optimization_native_functions_required_exact": 12,
+  "added_physical_evidence_required": [
+    "Actual generated E bank and owner/current input binding",
+    "Independent actual-root-bit ordered E,F,G results",
+    "Canonical E retained and F publication absent",
+    "One ordinary binary loan plus one composed product loan in successful candidate",
+    "All selected native bytes bound to genuine same-PID Objects",
+    "Complete allocation/helper/copy/arena-put/source-fee/counter evidence"
+  ],
+  "unchanged": [
+    "Compiler Rust bytes and fingerprint",
+    "All30Mech/C programs,inputs,flags,outputs,tolerances and caps",
+    "Fixed15/15split,weights,objective,timers,cache and control boundaries",
+    "Sole210Oprobe then ifselected sole975formal,withHreportonly",
+    "Existing source replay,resource/error/ownership guarantees"
+  ],
+  "optimized_focused_checks": 47,
+  "optimized_focused_evidence": {
+    "command": [
+      "cargo",
+      "test",
+      "--release",
+      "-p",
+      "mech-gpu",
+      "--no-default-features",
+      "--features",
+      "canonical-native-program",
+      "--lib",
+      "--",
+      "numeric_product",
+      "native_runtime_consolidation_preserves_the_charged_layout_envelope",
+      "--test-threads=1"
+    ],
+    "compiler_fingerprint": "a977a03fd3bd7e42f4c65b7e5eb409492949e963315761ac00af46c00c2d1cfb",
+    "source_unchanged": true,
+    "exit_code": 0,
+    "passed_tests": [
+      47
+    ],
+    "scope": "Checks only;no timing",
+    "wall_seconds_checks_only": 1582.7617090418935,
+    "performance_observations": 0,
+    "holdout_observations": 0
+  },
+  "effective_private_plan": {
+    "schema": "mech.polybench.prospective-compiler-experiment.v1",
+    "created_at": "2026-11-30T04:58:02.160724+00:00",
+    "name": "composable-product-regions",
+    "source_parent": "f9ad332e006c2af768e380f60d9d71b2c27e9823",
+    "accepted_round": 70,
+    "accepted_compiler_fingerprint": "ddd342dd5969d41d59bf8a9a9b872b5aafced249f20c967e02ada7661804ad11",
+    "accepted_driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+    "accepted_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+    "target_policy": "optimization-target-policy-v9.json",
+    "versions": {
+      "ir": 474,
+      "work": 157,
+      "abi": 48
+    },
+    "optimization_shapes": [
+      "atax",
+      "2mm",
+      "3mm"
+    ],
+    "hypothesis": "Compose two ordered product stages, their existing pointwise epilogues and an optional immutable transpose through one checked synchronous loan. Remove the complete intermediate canonical construction/arena publication/copy/retirement and second prepare/finish boundary. Retain one initialized private producer bank and the final bank, existing ordered 4x2 output schedule, all source fees/current geometry/owners/first-error replay. Transfer consumed-input coverage across both stages rather than introduce separate bank scans.",
+    "bounded_sequence": [
+      "Derive a private source-only two-stage contract from current typed operators, unique continuation, liveness and immutable inputs.",
+      "Use the contract to eliminate complete publication/validation boundaries with existing kernels; preserve cancellation and ordinary source replay.",
+      "Demonstrate reuse on transpose-plus-two-products (ATAX) and two product epilogues (2mm) before one campaign."
+    ],
+    "replacement_costs": [
+      "One private producer bank remains; no recomputation of either product. Both bank lifetimes and metadata must fit the full admitted source envelope.",
+      "Stage frame/scratch ownership adds bounded metadata and a private host allocation; count all live nodes/bytes explicitly. No new global data cache or helper dispatch.",
+      "Each completed stage cell receives a NaN guard; no separate complete finite-result pass. Full input scans remain when either stage has empty/uncovered geometry or source coverage is not proved.",
+      "Code/stack, all guards, helper/publication counts, allocation requests/bytes, ordered reduction terms/iterations/independent accumulators and actual bank traversal counts will be compared before timing."
+    ],
+    "invariants": [
+      "No changes to the thirty idiomatic programs, inputs, C binaries/flags, split, weights, timer/cache boundaries, limits or numeric tolerance.",
+      "Cranelift sole Mech generator; existing resident/JIT shared kernels and direct scalar Bool/U64/I64/F64 paths retained. No benchmark names, dimensions or values in compiler rules.",
+      "Strict operation trees and each dot-product accumulation order; no reassociation/FMA. NaN/Inf, aliases, first errors, resource admission, cancellation/replay, output atomicity and restored original/decoded behavior retained.",
+      "No Rust edits while owned builds/tests/profiles/timings run. Preserve all attempts and observations. Unaffected optimization native kernels, including exact Seidel16392B/288B, retained.",
+      "Only optimization cases select/diagnose/tune; holdout independently report-only. At most two architectural directions: composed regions and a separate parent-activation observer inventory."
+    ],
+    "qualification": "Focused shared contract, both stage orientations, epilogues, current owner/geometry, original/decoded/restored, NaN/Inf/empty/odd extents, resource/first-error/cancel/alias/forgery/cleanup/retry. Broad maintained numeric/scalar/compression/memory/source and all30finiteC; four native features. Current own Objects and same-PID physical route prove complete removed work and replacement costs.",
+    "measurement": {
+      "training_probe_observations": 210,
+      "samples_per_actor_case": 7,
+      "selection": "One O15 interleaved current accepted/candidate probe,GM median ratios>1,no case veto/retries/exclusions.",
+      "formal_history_index": 71,
+      "formal_observations": 975,
+      "promotion": "Independent matched O15 confirmation per committed performance-selection-policy-v5; both C ratios reported,holdout never selection/veto/rollback/retry."
+    },
+    "prior_evidence": "R135 removed ATAX transpose/publications but forced full input/result scans;target1.11249x,O0.98214x,unselected. Reuse qualified source facts where useful,not the old conservative scan schedule. Accepted70 ordinary product consumption guards now supply transferable coverage. R139 removed tuple construction overhead but O0.98909x;unselected,unaffected-case cause unresolved. No old fingerprint retimed.",
+    "performance_observations": 0,
+    "holdout_observations": 0,
+    "source_coverage_refinement": {
+      "evidence": "training-experiments/composable-product-regions-coverage-refinement.json",
+      "reason": "The unchanged generic source proof also admits 3mm suffix F=C**D;E**F with earlier immutable E=A**B. Include this affected shape in the prospective untimed census/counter/physical gates;keep every other optimization function unchanged. No compiler rule or timing change.",
+      "performance_observations": 0
+    }
+  },
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

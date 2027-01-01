@@ -1,0 +1,77 @@
+{
+  "schema": "mech.polybench.prospective-compiler-experiment.v1",
+  "created_at": "2026-11-28T22:34:45.871790+00:00",
+  "name": "ordered-stream-induction",
+  "source_parent": "c38c4b1dc561290409509b3f3c3ba9fc604f239f",
+  "foundation_commit": "648fb85ae7db84c4cefb122aaad72ec2da06d9dd",
+  "foundation_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "accepted_round": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "accepted_compiler_fingerprint": "5f852e1540d271e5161ea6afae5da28ed4f01066bedee152436b211b51ff987f",
+  "accepted_driver": "/private/tmp/mech-polybench-optimization/round-69/closed-map-result-validation/closed-map-result-validation-complete-driver",
+  "accepted_driver_sha256": "fd5cc466e803c5edcd8fa91065f39a3ad44386d8c568ffbec355568f32359c40",
+  "formal_history_index": 63,
+  "versions": {
+    "ir": 445,
+    "work": 157,
+    "abi": 48
+  },
+  "source_paths": [
+    "hosts/gpu/src/native_artifact/codegen/options.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_cell_prefix_tests.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/cell_prefix.rs",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_read_packs.rs",
+    "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core.rs",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_dot_core_tests.rs"
+  ],
+  "active_target": {
+    "case": "durbin",
+    "mech_over_c": 20.321357519826964,
+    "mech_median_seconds": 2.625e-05,
+    "c_median_seconds": 1.2917444109916687e-06
+  },
+  "user_direction": "User returned to slowest optimization benchmark first, picking lowest hanging general compiler work. Active Durbin20.321357519826964x C. Retain exactR62 Seidel1.62 lowering, O-only selection/strict aggregate promotion, H report-only.",
+  "profiling_basis": "Bound R92 Durbin1737 execution samples:37.59percent generated, mostly numeric helper. Hottest ordered-dot header+0xa30 has102 samples; body+0xbb4..+0xbd8 still performs two dynamic index*byte-step multiplications and two address-base reconstructions per term. Source numeric_dot_core::Stream::load uses pointer+at*step. Current prefix-domain, map/reduction fusion and affine SIMD already apply. Host costs remain substantial; warm profile shares are not frozen timer attribution.",
+  "transformation": "Keep one strict original ordered term per loop. Seed private I64 SSA input pointers from existing proved Stream pointers once in the preheader, load through those current pointers, then advance each by its exact signed byte step. Keep original cursor/count gate, shared right load,1..4 independent left sums, scalar/two-output SIMD geometry, original+0 and separate rounded multiply/add. No two-term unrolling, additional simultaneous terms or floating homes. No new buffers, runtime data/helper/frame/cache/ABI or source facts/guards changed.",
+  "invariants": [
+    "Unchanged30 source ports,inputs,C flags/binaries,tolerances/limits/split/timer/cache and objective. O15 only target/diagnosis/selection; H independent report-only. No benchmark-name,MINI extent or input-value compiler rules.",
+    "Cranelift sole Mech generator; reuse shared strict F64 arithmetic and existing source-proved stream bounds/immutable current loan. No interpreter/runtime dispatch,extra source assumption,cache/frame/helper/per-operation allocation or weakening of efficient scalar/compression paths.",
+    "For every reached term k, pointer induction equals original base+k*step modulo2^64; full existing caller bounds/span proof already certifies the exact loaded address. Steps may be positive,negative,nonunit orzero. Explicit I64 addition wraps; an unused post-final pointer may wrap without any load. Empty count executes no load and preserves+0, including null inputs.",
+    "Original RHS-load then ordered left-load/multiply/add sequence remains for every independent output. One term perloop,no reassociation,FMA,partial/horizontal reduction or numerical conversion. Source physical read order/rounding/NaN payload behavior and source/cap/replay/ownership/publication guarantees remain.",
+    "Keep exactR62 point-prefix,host matrix preflight and Seidel generated native functions/code16392B/stack288B. DeferredR91 generator floating homes and rejectedR88/R90 generator changes remain absent. All source execution counters exactly match accepted59; no source bill/visit reduction or padding.",
+    "No Rust edits while any owned build/test/profile/timing lives. Preserve all attempts/source/logs/observations; exactly one210 O probe per fully qualified materially changed FP, one900 formal63 if selected, no retries/exclusions."
+  ],
+  "qualification": "Maintained direct executable shared-dot tests with3 independent row counts and5 scalar/SIMD/splat modes, extended zero/negative/nonunit strides and empty/null,odd/even lengths,cancellation-sensitive exact output bits,immutable inputs/canaries. SSA proof has one ordered term peroutput,shared RHS load and no per-term I64 multiply. Full focused point-prefix groups plus broad scalar/compression/matrix/all30 original/decoded/restored and both features,17002 finite O C values/exact all counters. Genuine Objects retain exactR62 Seidel and show actual Durbin ordered-loop address multiplications removed. Record code/stack/metadata.",
+  "untimed_gate": "O15 exact accepted59 counters and17002 finite C values; zero performance observations.",
+  "training_probe": {
+    "actors": [
+      "accepted59",
+      "candidate"
+    ],
+    "samples_per_actor_case": 7,
+    "observations": 210,
+    "selection": "One prospective fresh-process O15 probe. Select iff equal-weight raw GM accepted59/candidate medians>1 AND active Durbin raw speedup>1,all source counters exact and retained Seidel native lowering verified. No H use or fingerprint retry."
+  },
+  "formal_acceptance": "If selected commit/push clean exact source/driver then one frozen900-observation formal63/29482 finite C liveouts,immutable history append. Promote solely O15 Mech/C<7.852513248471486,maintaining attained parity wins(currentlynone); H independently report-only. Report raw Mech,C/reference drift separately; all observations retained.",
+  "performance_observations": 0,
+  "static_gate": "Shared dot SSA retains one Fmul/Fadd peroutput and exact load order,with carried pointer phis and no I64 multiply in term loop. Genuine active Durbin ordered-dot loop loses two per-term index*step multiplications; caller guards/finite fallback/source fees remain. Seidel all native functions/code/stack exactR62. No new FMA; code/stack effects recorded. Static evidence is not latency.",
+  "scope_correction": {
+    "created_at": "2026-11-28T19:08:52.004892+00:00",
+    "basis": "Verified SchemaTable::clone_allocation_bound_bytes returns an already cached bound. The duplicate resource methods read that cached scalar; they do not walk schemas.",
+    "work_removed": "The second pure checked-arithmetic/template-classification pass and duplicate geometry reconstruction disappear. The exact final output ShapeInstance also moves into the loan instead of being constructed again. No claim of schema-traversal removal or speedup forecast.",
+    "source": "src/core/src/schema/table.rs:1046 and src/engine/src/resident/general/native_collection_numeric_binary.rs:297"
+  },
+  "target_policy": "optimization-target-policy-v2.json",
+  "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+  "prior_related_work": "Failed formal61 combined carried stream addresses with two-term unrolling and other source-prefix changes, yielding O10.252962229540335x C and restoration. This candidate isolates single-term address induction; it keeps original one-term schedule and FP live ranges, not the rejected paired/tail schedule. This is a new material FP, not a retry. No speedup forecast or regression-cause claim.",
+  "reporting": "Report active Durbin raw speedup and Mech/C, O15 raw speedup and Mech/C, H15 aggregate independently, controls and every regression. Keep per-case tables sorted by Mech/C."
+}

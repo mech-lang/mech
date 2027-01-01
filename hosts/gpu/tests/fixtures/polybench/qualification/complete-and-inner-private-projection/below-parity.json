@@ -1,0 +1,79 @@
+{
+  "optimization": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "atax": 0.8857837181044957,
+        "bicg": 0.9776,
+        "correlation": 0.948937908496732,
+        "covariance": 0.7682285714285715,
+        "deriche": 0.9792595896520963,
+        "doitgen": 0.7710773680404917,
+        "gemm": 0.8483636363636363,
+        "nussinov": 0.9676925065076523,
+        "seidel-2d": 0.9891314660897945
+      },
+      "current": {
+        "atax": 0.9744835965978128,
+        "correlation": 0.944750816993464,
+        "covariance": 0.7587047619047619,
+        "deriche": 0.9957112468263225,
+        "doitgen": 0.7892986261749818,
+        "gemm": 0.8384242424242424,
+        "nussinov": 0.9600125537689,
+        "seidel-2d": 0.993472238035599
+      }
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "doitgen": 0.7122117601824722,
+        "gemm": 0.9901542709750891,
+        "nussinov": 0.9571101168511899,
+        "seidel-2d": 0.9891127918992912
+      },
+      "current": {
+        "doitgen": 0.719279635947034,
+        "gemm": 0.9951695241565837,
+        "nussinov": 0.9578963980229797,
+        "seidel-2d": 0.9895163525011741
+      }
+    },
+    "direct": {
+      "population": 15,
+      "measured": 5,
+      "previous": {
+        "atax": 0.8966468333749518,
+        "doitgen": 0.6368819176488597,
+        "gemm": 0.6311947325673358
+      },
+      "current": {
+        "atax": 0.9140253137633911,
+        "doitgen": 0.6437848958530538,
+        "gemm": 0.6313112536551274
+      }
+    }
+  },
+  "holdout": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "direct": {
+      "population": 15,
+      "measured": 0,
+      "previous": {},
+      "current": {}
+    }
+  }
+}

@@ -1,0 +1,69 @@
+diff --git a/hosts/gpu/src/native_artifact/program/codegen/projection_schedule.rs b/hosts/gpu/src/native_artifact/program/codegen/projection_schedule.rs
+index 74357b8999..a5a2198d7b 100644
+--- a/hosts/gpu/src/native_artifact/program/codegen/projection_schedule.rs
++++ b/hosts/gpu/src/native_artifact/program/codegen/projection_schedule.rs
+@@ -157,6 +157,33 @@ impl AdmittedProjection {
+         if fixed_offsets && self.a_output.is_some() {
+             b.func.preserve_value_placement(write_column);
+         }
++        // Both vectors in a wide tile are in the same admitted row.
++        // Share a base for offsets in each AArch64 LDP displacement band.
++        let paired_rows = (GROUPS == 2 && vector && fixed_offsets && !check_tile)
++            .then(|| {
++                let mut band = 0;
++                let mut address = a_column;
++                (0..self.rows)
++                    .map(|row| {
++                        let offset = (row * row_bytes) as i64;
++                        let next_band = offset & !1023;
++                        if band != next_band {
++                            band = next_band;
++                            address = b.ins().iadd_imm(a_column, band);
++                            b.func.preserve_value_placement(address);
++                        }
++                        (address, (offset - band) as i32)
++                    })
++                    .collect::<Vec<_>>()
++            });
++        let load_pair = |b: &mut FunctionBuilder<'_>, row| {
++            paired_rows.as_ref().map(|addresses| {
++                let (address, offset) = addresses[row];
++                let (left, right) =
++                    b.ins().load_f64x2_pair(types::F64X2, MemFlags::new(), address, offset);
++                [left, right]
++            })
++        };
+         let old_bits = journal.map(|j| Self::advance(b, j.bits, column));
+         let upper = Self::advance(b, r_row, column);
+         let kind = if vector { types::F64X2 } else { types::F64 };
+@@ -175,8 +202,12 @@ impl AdmittedProjection {
+             .collect();
+         for (row, &q) in factors.iter().enumerate() {
+             let offset = (row as u64 * self.columns * 8) as i32;
+-            for (sum, displacement) in sums.iter_mut().zip(displacements) {
+-                let old = b.ins().load(kind, MemFlags::new(), a_column, offset + displacement);
++            let pair = load_pair(b, row);
++            for (group, (sum, displacement)) in sums.iter_mut().zip(displacements).enumerate() {
++                let old = pair.map_or_else(
++                    || b.ins().load(kind, MemFlags::new(), a_column, offset + displacement),
++                    |words| words[group],
++                );
+                 let (left, right) = if self.q_is_left_operand && !scalar_on_right {
+                     (q, old)
+                 } else {
+@@ -211,9 +242,13 @@ impl AdmittedProjection {
+         });
+         for (row, q) in factors.into_iter().enumerate() {
+             let offset = (row as u64 * self.columns * 8) as i32;
+-            for (sum, displacement) in sums.into_iter().zip(displacements) {
++            let pair = load_pair(b, row);
++            for (group, (sum, displacement)) in sums.into_iter().zip(displacements).enumerate() {
+                 let offset = offset + displacement;
+-                let old = b.ins().load(kind, MemFlags::new(), a_column, offset);
++                let old = pair.map_or_else(
++                    || b.ins().load(kind, MemFlags::new(), a_column, offset),
++                    |words| words[group],
++                );
+                 if let Some(log) = old_bits {
+                     // Log the exact word loaded for subtraction, before the store.
+                     b.ins().store(MemFlags::new(), old, log, offset);

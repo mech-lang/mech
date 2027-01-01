@@ -1,0 +1,163 @@
+{
+  "schema": "mech.polybench.relative-row-instruction-comparison.v1",
+  "created_at": "2026-11-30T22:52:37.275466+00:00",
+  "source_revision": "782d1beaaecf5d60a10fef064782ed2ab18e3977",
+  "driver_sha256": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e",
+  "compiler_fingerprint": "68e10f726abb5189c645c9a56fac107233d0bf7b7b89f6eb8f431151576c0f5b",
+  "basis": "training-experiments/matrix-block-instructions.json",
+  "case_evidence": {
+    "3mm": {
+      "working_instructions": 100143,
+      "candidate_instructions": 76239,
+      "C_instructions": 40412,
+      "working_integer_arithmetic_and_shifts": 50206,
+      "candidate_by_instruction_family": {
+        "other": 7231,
+        "loads_and_stores": 14252,
+        "integer_arithmetic_and_shifts": 26302,
+        "control_transfers": 6854,
+        "floating_arithmetic": 21600
+      },
+      "by_opcode": {
+        "pacibsp": 2,
+        "stp": 10,
+        "mov": 266,
+        "sub": 150,
+        "cmp": 3332,
+        "b.eq": 23,
+        "str": 534,
+        "ldr": 2896,
+        "b.ne": 26,
+        "stur": 2,
+        "b.hi": 2,
+        "blr": 13,
+        "b.lo": 3132,
+        "cbz": 6,
+        "udiv": 3,
+        "lsl": 521,
+        "movi.16b": 3,
+        "b": 2983,
+        "b.hs": 149,
+        "add": 19829,
+        "movi.2s": 2,
+        "madd": 135,
+        "mul": 5664,
+        "mov.16b": 518,
+        "fcmeq.2d": 1036,
+        "and.16b": 518,
+        "mvn.16b": 518,
+        "umaxp.4s": 518,
+        "mov.d": 518,
+        "cbnz": 518,
+        "ld1r.2d": 10800,
+        "fmul.2d": 10800,
+        "fadd.2d": 10800,
+        "ldp": 10,
+        "retab": 2
+      },
+      "bindings": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 4964,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    },
+    "covariance": {
+      "working_instructions": 115904,
+      "candidate_instructions": 97091,
+      "C_instructions": 73768,
+      "working_integer_arithmetic_and_shifts": 50266,
+      "candidate_by_instruction_family": {
+        "other": 10432,
+        "loads_and_stores": 18829,
+        "integer_arithmetic_and_shifts": 31450,
+        "control_transfers": 9989,
+        "floating_arithmetic": 26391
+      },
+      "by_opcode": {
+        "pacibsp": 2,
+        "stp": 10,
+        "mov": 828,
+        "str": 1284,
+        "sub": 1009,
+        "cmp": 5880,
+        "b.eq": 26,
+        "ldr": 4976,
+        "b.ne": 41,
+        "stur": 2,
+        "b.hi": 4,
+        "blr": 20,
+        "b": 4591,
+        "cbnz": 398,
+        "mul": 3137,
+        "umulh": 1,
+        "cset": 13,
+        "uxtb": 8,
+        "orr": 5,
+        "cbz": 5,
+        "and": 2,
+        "lsl": 1712,
+        "adds": 2,
+        "b.lo": 3825,
+        "ldur": 3,
+        "ccmp": 3,
+        "b.ls": 3,
+        "b.hs": 1074,
+        "csel": 896,
+        "add": 21909,
+        "fdiv.2d": 406,
+        "fmov": 408,
+        "dup.2d": 407,
+        "fsub": 1,
+        "fsub.2d": 448,
+        "udiv": 1,
+        "movi.2s": 1,
+        "movi.16b": 15,
+        "mov.16b": 392,
+        "mov.d": 393,
+        "madd": 3682,
+        "and.16b": 392,
+        "cmeq.2d": 392,
+        "umaxp.4s": 392,
+        "ld1r.2d": 12544,
+        "fmul.2d": 12544,
+        "fadd.2d": 12992,
+        "ldp": 10,
+        "retab": 2
+      },
+      "bindings": [
+        {
+          "symbol": "mech_canonical_program_entry_v1",
+          "bytes": 8868,
+          "all_nonrelocation_bytes_identical": true,
+          "call_bindings": []
+        }
+      ]
+    }
+  },
+  "comparisons": {
+    "3mm": {
+      "working_over_C_instructions": 2.4780510739384343,
+      "candidate_over_C_instructions": 1.8865436009106207,
+      "instruction_count_reduction_percent": 23.86986609148917,
+      "integer_arithmetic_and_shifts_removed": 23904
+    },
+    "covariance": {
+      "working_over_C_instructions": 1.5711961826266132,
+      "candidate_over_C_instructions": 1.3161669016375663,
+      "instruction_count_reduction_percent": 16.23153644395362,
+      "integer_arithmetic_and_shifts_removed": 18816
+    }
+  },
+  "method": "Count every dynamic basic block of the two native phases in the second checked evaluation. Bind the same-process native bytes to the candidate Object and reconcile both entries and returns. The original C and retained working compiler counts are the previous complete native instruction censuses. Both floating-point instruction totals match the working compiler. This diagnostic contains no wall-time observations.",
+  "timing_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-167-relative-tile-rows/executed-instructions.tar.gz",
+    "sha256": "f2274d0cf5ce63f2380f83df60c04a3d4fadbc69a026da4673df50b830ca34a9",
+    "bytes": 75364,
+    "files": 28
+  }
+}

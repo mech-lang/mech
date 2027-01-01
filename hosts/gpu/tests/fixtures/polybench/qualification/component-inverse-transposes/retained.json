@@ -1,0 +1,78 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Deriche improved at both boundaries in the screen and confirmation. Both transpose pairs retain the private bank on the ordinary entry. Exact bounded status, nonfinite words, and retry behavior were checked.",
+  "scope": [
+    "deriche"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/shared-product-projection-suite/selected/compiler",
+      "sha256": "ff7d5f44454bf7f00d33b8d70343ec3bac21a44667b012ef4b4cc32b860c76aa"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/corrected/compiler",
+      "sha256": "8606339506c14cec8b8bee131e76a9c70c1283375dd66adfdb01cc547cd1165b"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/inverse-transposes/intent.json",
+    "sha256": "b34d8256b73c2743fbb2548813f343e3c8cbe27f35c3ad1f88777b4d4c16be52"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/inverse-transposes/plan.json",
+    "sha256": "010f9fc7fb3947365ad80e51483317b37ecfc82de9eaca26da98b3dde6ba542a"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/inverse-transposes/screen-whole/result.json",
+        "sha256": "abb2af63fc5d58324e66e9860d8275d232f1b92b2e900eb3bdd1f972e1468e6d"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/inverse-transposes/screen-whole/observations.jsonl",
+        "sha256": "f890ead99e797a551dd6608c9340858badba25f632f65e09a95cee8e1719fbf7"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/inverse-transposes/screen-entry/result.json",
+        "sha256": "ba14dd80c717e7dae56b216ce8e185c72681f430a1aa829e11fac33700d388c4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/inverse-transposes/screen-entry/observations.jsonl",
+        "sha256": "ffd9092ee0bf549923cdcf59c7c6ed707327b0022ce8fbeb0f048b6ecc5f7a09"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/inverse-transposes/confirm-whole/result.json",
+        "sha256": "19ba9b6ba826a05eefa47c97c5d66c7e04d866153ad8cdad8f419d84616e8fc4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/inverse-transposes/confirm-whole/observations.jsonl",
+        "sha256": "776108dd424ab6d7fb1de0f2590883b7a86bda9083d78e2609161f2797a77ae9"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/inverse-transposes/confirm-entry/result.json",
+        "sha256": "04d2663cb08482873b08d54470c162065901ac949302f47f9704a5d9cdbddd47"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/studies/inverse-transposes/confirm-entry/observations.jsonl",
+        "sha256": "bd7b1a0e9e2137240a366b9b0c4ad4dbbc94cf3072f37dd4ed0527fabdbd7d63"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/publication/transpose-and-ordered-dot-work/qualification.json",
+      "sha256": "8609ad80cb3998213102b0177ce7ac79d0d5af1d20472a17b67fd3043ce6bb37"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/transpose-ordered-dot-suite/qualified/target-tests.log",
+      "sha256": "8d4587db37f79601bf5ee9c0bc4321c5a848aff370920ee87e7a816b6b77a4fb"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

@@ -1,0 +1,10 @@
+{
+  "base_commit": "c280ff7e47057aa8db627bbcdd2411310c5273bc",
+  "previous_driver": "f6e0483d2795e45e9b932bcbcebf1ed28be9259812f1d66f5e9654c915d6b78a",
+  "candidate_driver": "99bf868bc787a6ea3900bbb0a71f0c68b3a4f9bb0cee61e10e121648c10489a3",
+  "files": {
+    "hosts/gpu/src/native_artifact/program/compact/collections.rs": "af6304406a781ddfb1ae184c9f1d26fbbaa964df5d63033f8ce976b5e8b78cb4",
+    "hosts/gpu/src/native_artifact/program/compact/diagonal_overwrite.rs": "69e2e225583b334f7acc4a58a261c47d92fb7215296b68a906a101c1a9b51681",
+    "hosts/gpu/src/native_artifact/program/compact/diagonal_overwrite_tests.rs": "0ecb91a57b3818271aded4e78cf08b4b353f0b810e8186f99e6d1139720bcc79"
+  }
+}

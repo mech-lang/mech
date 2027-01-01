@@ -1,0 +1,313 @@
+{
+  "schema": "mech.polybench.product-geometry-reached-instructions.v1",
+  "complete": true,
+  "created_at": "2026-12-01T11:07:41.250538+00:00",
+  "compiler_fingerprint": "3bafd31dcacd8de29ba14d3de38770f51e1d6be036aeec0db1f5a3ad329de4a5",
+  "source": "training-experiments/reduction-broadcasts-runtime-cost.json",
+  "source_sha256": "4422e356f0fe5e7f974086089aaabb1b03bfb3c9083a64ba5ce52ed72874c5f8",
+  "fresh_processes": 10,
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "scope": "Exact reached AArch64 machine instructions of the Rust geometry function and all transitive calls in the actual executable text, excluding external/system callees and linker stubs. An independent shallow trace verifies the outer count and direct-callee sequence counts. Each call stops before the output timer. Separate hardware counts include system code and calibrated breakpoint overhead and have run-to-run variation.",
+  "cases": {
+    "3mm-working183": {
+      "program": "3mm",
+      "actor": "working183",
+      "fresh_pids": [
+        95153,
+        95590
+      ],
+      "visits": 1,
+      "outer_function_instructions": 1324,
+      "complete_executable_text_instructions": 6021,
+      "instructions_by_first_callee": {
+        "<geometry>": 1324,
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::product_index": 84,
+        "__rustc::__rust_no_alloc_shim_is_unstable_v2": 2,
+        "__rustc::__rust_alloc": 16,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_geometry": 534,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_source_bound": 855,
+        "mech_core::type_system::resolved_value::shape_for_resolved_extents": 3198,
+        "__rustc::__rust_dealloc": 8
+      },
+      "instructions_by_source_family": {
+        "geometry_body": 1324,
+        "compiled_recipe_kind": 84,
+        "local_allocator_wrappers": 26,
+        "source_operator_axes": 534,
+        "source_resource_bounds": 855,
+        "resolve_current_output_shape": 3198
+      },
+      "direct_calls": {
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::product_index": 2,
+        "__rustc::__rust_no_alloc_shim_is_unstable_v2": 2,
+        "__rustc::__rust_alloc": 2,
+        "memset_pattern16": 1,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_geometry": 3,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_source_bound": 3,
+        "mech_core::type_system::resolved_value::shape_for_resolved_extents": 3,
+        "__rustc::__rust_dealloc": 4
+      },
+      "opaque_system_calls_and_tail_calls": {
+        "malloc": 2,
+        "memset_pattern16": 1,
+        "calloc": 3,
+        "free": 4
+      },
+      "calibrated_inclusive_instruction_median": 7135,
+      "calibrated_inclusive_instruction_ratio_to_original_C": 0.1760685026157339
+    },
+    "3mm-candidate": {
+      "program": "3mm",
+      "actor": "candidate",
+      "fresh_pids": [
+        95206,
+        95600
+      ],
+      "visits": 1,
+      "outer_function_instructions": 1319,
+      "complete_executable_text_instructions": 6025,
+      "instructions_by_first_callee": {
+        "<geometry>": 1319,
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::reduction_broadcast": 9,
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::product_index": 84,
+        "__rustc::__rust_no_alloc_shim_is_unstable_v2": 2,
+        "__rustc::__rust_alloc": 16,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_geometry": 534,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_source_bound": 855,
+        "mech_core::type_system::resolved_value::shape_for_resolved_extents": 3198,
+        "__rustc::__rust_dealloc": 8
+      },
+      "instructions_by_source_family": {
+        "geometry_body": 1319,
+        "compiled_recipe_kind": 93,
+        "local_allocator_wrappers": 26,
+        "source_operator_axes": 534,
+        "source_resource_bounds": 855,
+        "resolve_current_output_shape": 3198
+      },
+      "direct_calls": {
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::reduction_broadcast": 1,
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::product_index": 2,
+        "__rustc::__rust_no_alloc_shim_is_unstable_v2": 2,
+        "__rustc::__rust_alloc": 2,
+        "memset_pattern16": 1,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_geometry": 3,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_source_bound": 3,
+        "mech_core::type_system::resolved_value::shape_for_resolved_extents": 3,
+        "__rustc::__rust_dealloc": 4
+      },
+      "opaque_system_calls_and_tail_calls": {
+        "malloc": 2,
+        "memset_pattern16": 1,
+        "calloc": 3,
+        "free": 4
+      },
+      "calibrated_inclusive_instruction_median": 13754,
+      "calibrated_inclusive_instruction_ratio_to_original_C": 0.3394038100878492
+    },
+    "gemm-working183": {
+      "program": "gemm",
+      "actor": "working183",
+      "fresh_pids": [
+        95209,
+        95603
+      ],
+      "visits": 1,
+      "outer_function_instructions": 1624,
+      "complete_executable_text_instructions": 8913,
+      "instructions_by_first_callee": {
+        "<geometry>": 1624,
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::product_index": 30,
+        "__rustc::__rust_no_alloc_shim_is_unstable_v2": 2,
+        "__rustc::__rust_alloc": 16,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_geometry": 178,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_source_bound": 285,
+        "mech_core::type_system::resolved_value::shape_for_resolved_extents": 4264,
+        "__rustc::__rust_dealloc": 10,
+        "<mech_engine::native_artifact::program::NativeProgramLibraryTemplate>::f64_matrix_binary_op": 442,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_binary_geometry": 667,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_binary_input_mode": 569,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_binary_source_bound": 826
+      },
+      "instructions_by_source_family": {
+        "geometry_body": 1624,
+        "compiled_recipe_kind": 30,
+        "local_allocator_wrappers": 28,
+        "source_operator_axes": 1414,
+        "source_resource_bounds": 1111,
+        "resolve_current_output_shape": 4264,
+        "source_factory_kind": 442
+      },
+      "direct_calls": {
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::product_index": 2,
+        "__rustc::__rust_no_alloc_shim_is_unstable_v2": 2,
+        "__rustc::__rust_alloc": 2,
+        "memset_pattern16": 1,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_geometry": 1,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_source_bound": 1,
+        "mech_core::type_system::resolved_value::shape_for_resolved_extents": 4,
+        "__rustc::__rust_dealloc": 5,
+        "<mech_engine::native_artifact::program::NativeProgramLibraryTemplate>::f64_matrix_binary_op": 3,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_binary_geometry": 3,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_binary_input_mode": 3,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_binary_source_bound": 3
+      },
+      "opaque_system_calls_and_tail_calls": {
+        "malloc": 2,
+        "memset_pattern16": 1,
+        "calloc": 4,
+        "free": 5
+      },
+      "calibrated_inclusive_instruction_median": 10877,
+      "calibrated_inclusive_instruction_ratio_to_original_C": 0.10681632933643657
+    },
+    "gemm-candidate": {
+      "program": "gemm",
+      "actor": "candidate",
+      "fresh_pids": [
+        95270,
+        95692
+      ],
+      "visits": 1,
+      "outer_function_instructions": 1628,
+      "complete_executable_text_instructions": 8926,
+      "instructions_by_first_callee": {
+        "<geometry>": 1628,
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::reduction_broadcast": 9,
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::product_index": 30,
+        "__rustc::__rust_no_alloc_shim_is_unstable_v2": 2,
+        "__rustc::__rust_alloc": 16,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_geometry": 178,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_source_bound": 285,
+        "mech_core::type_system::resolved_value::shape_for_resolved_extents": 4264,
+        "__rustc::__rust_dealloc": 10,
+        "<mech_engine::native_artifact::program::NativeProgramLibraryTemplate>::f64_matrix_binary_op": 442,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_binary_geometry": 667,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_binary_input_mode": 569,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_binary_source_bound": 826
+      },
+      "instructions_by_source_family": {
+        "geometry_body": 1628,
+        "compiled_recipe_kind": 39,
+        "local_allocator_wrappers": 28,
+        "source_operator_axes": 1414,
+        "source_resource_bounds": 1111,
+        "resolve_current_output_shape": 4264,
+        "source_factory_kind": 442
+      },
+      "direct_calls": {
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::reduction_broadcast": 1,
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::product_index": 2,
+        "__rustc::__rust_no_alloc_shim_is_unstable_v2": 2,
+        "__rustc::__rust_alloc": 2,
+        "memset_pattern16": 1,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_geometry": 1,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_source_bound": 1,
+        "mech_core::type_system::resolved_value::shape_for_resolved_extents": 4,
+        "__rustc::__rust_dealloc": 5,
+        "<mech_engine::native_artifact::program::NativeProgramLibraryTemplate>::f64_matrix_binary_op": 3,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_binary_geometry": 3,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_binary_input_mode": 3,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_binary_source_bound": 3
+      },
+      "opaque_system_calls_and_tail_calls": {
+        "malloc": 2,
+        "memset_pattern16": 1,
+        "calloc": 4,
+        "free": 5
+      },
+      "calibrated_inclusive_instruction_median": 17080,
+      "calibrated_inclusive_instruction_ratio_to_original_C": 0.16773217845603905
+    },
+    "bicg-candidate": {
+      "program": "bicg",
+      "actor": "candidate",
+      "fresh_pids": [
+        95273,
+        95747
+      ],
+      "visits": 2,
+      "outer_function_instructions": 1489,
+      "complete_executable_text_instructions": 6298,
+      "instructions_by_first_callee": {
+        "<geometry>": 1489,
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::reduction_broadcast": 18,
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::product_index": 64,
+        "__rustc::__rust_no_alloc_shim_is_unstable_v2": 4,
+        "__rustc::__rust_alloc": 32,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_transpose_geometry": 228,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_transpose_source_bound": 329,
+        "mech_core::type_system::resolved_value::shape_for_resolved_extents": 3198,
+        "__rustc::__rust_dealloc": 10,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_geometry": 356,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_source_bound": 570
+      },
+      "instructions_by_source_family": {
+        "geometry_body": 1489,
+        "compiled_recipe_kind": 82,
+        "local_allocator_wrappers": 46,
+        "source_operator_axes": 584,
+        "source_resource_bounds": 899,
+        "resolve_current_output_shape": 3198
+      },
+      "direct_calls": {
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::reduction_broadcast": 2,
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::product_index": 4,
+        "__rustc::__rust_no_alloc_shim_is_unstable_v2": 4,
+        "__rustc::__rust_alloc": 4,
+        "memset_pattern16": 2,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_transpose_geometry": 1,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_transpose_source_bound": 1,
+        "mech_core::type_system::resolved_value::shape_for_resolved_extents": 3,
+        "__rustc::__rust_dealloc": 5,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_geometry": 2,
+        "<mech_engine::resident::general::native_collection_calls::prepared::NativePreparedLibraryCall>::f64_matrix_product_source_bound": 2
+      },
+      "opaque_system_calls_and_tail_calls": {
+        "malloc": 4,
+        "memset_pattern16": 2,
+        "calloc": 3,
+        "free": 5
+      },
+      "calibrated_inclusive_instruction_median": 20252,
+      "calibrated_inclusive_instruction_ratio_to_original_C": 0.759867927360048
+    }
+  },
+  "retained_comparisons": {
+    "3mm": {
+      "previous_actor": "working183",
+      "new_actor": "working186",
+      "previous_executable_text_instructions": 6021,
+      "new_executable_text_instructions": 6025,
+      "difference": 4,
+      "added_direct_calls": {
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::reduction_broadcast": 1
+      },
+      "removed_direct_calls": {},
+      "previous_outer_instructions": 1324,
+      "new_outer_instructions": 1319,
+      "opaque_system_calls_same_counts": true
+    },
+    "gemm": {
+      "previous_actor": "working183",
+      "new_actor": "working186",
+      "previous_executable_text_instructions": 8913,
+      "new_executable_text_instructions": 8926,
+      "difference": 13,
+      "added_direct_calls": {
+        "<mech_gpu::native_artifact::program::prepare::numeric_product_epilogues::Candidate>::reduction_broadcast": 1
+      },
+      "removed_direct_calls": {},
+      "previous_outer_instructions": 1624,
+      "new_outer_instructions": 1628,
+      "opaque_system_calls_same_counts": true
+    }
+  },
+  "archive": {
+    "path": "qualification/round-186-reduction-broadcasts/reached-product-geometry.tar.gz",
+    "bytes": 100865,
+    "sha256": "4884792277d0ff645907b7e9edbfdbfe6285ea4e4ab78bdfd75ad1d6482ed577",
+    "files": 80
+  }
+}

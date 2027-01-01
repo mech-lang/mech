@@ -1,0 +1,162 @@
+{
+  "schema": "mech.polybench.borrowed-product-operands-regression-diagnostic.v1",
+  "complete": true,
+  "compiler_fingerprint": "ea65c1a5d1777e7e2b9e0867334996d39b7efd03f95b8fc9dfdb79b6ad3da7c2",
+  "source_commit": "728e149695865feb07b1303a150a7d5b077473d2",
+  "initial_screen": "training-experiments/borrowed-product-operands-screen.json",
+  "initial_screen_sha256": "2325c8538f36b595d91ffc9d58937e01cd5fb7aa14be8ceaaa27ddee6a72ddc4",
+  "source_qualification": "training-experiments/borrowed-product-operands-qualification.json",
+  "source_qualification_sha256": "cf54f52293a1a3b6355b317fd0bdc6a90db9775ef5244f78e06f82d2100d808b",
+  "observations": 768,
+  "cases_chosen_from_optimization": [
+    "3mm",
+    "atax",
+    "correlation",
+    "doitgen"
+  ],
+  "holdout_observations": 0,
+  "selection_performed": false,
+  "initial_working_comparison": {
+    "atax": {
+      "program": "atax",
+      "previous_mech_over_c": 10.420547879888565,
+      "new_mech_over_c": 10.550635162744413,
+      "speedup_percent": -1.2329805822042128
+    },
+    "correlation": {
+      "program": "correlation",
+      "previous_mech_over_c": 7.298909903725104,
+      "new_mech_over_c": 8.023148735976605,
+      "speedup_percent": -9.026865337843503
+    },
+    "3mm": {
+      "program": "3mm",
+      "previous_mech_over_c": 5.843281321635491,
+      "new_mech_over_c": 5.532232125806985,
+      "speedup_percent": 5.622489959839383
+    },
+    "doitgen": {
+      "program": "doitgen",
+      "previous_mech_over_c": 3.6101290848010703,
+      "new_mech_over_c": 3.8437730066242892,
+      "speedup_percent": -6.078504672897211
+    }
+  },
+  "fresh_working_comparison": {
+    "atax": {
+      "program": "atax",
+      "previous_mech_over_c": 10.159566124560843,
+      "new_mech_over_c": 10.730902400122643,
+      "speedup_percent": -5.324214630404889
+    },
+    "correlation": {
+      "program": "correlation",
+      "previous_mech_over_c": 7.349888942935562,
+      "new_mech_over_c": 7.90105772256585,
+      "speedup_percent": -6.975886001390929
+    },
+    "3mm": {
+      "program": "3mm",
+      "previous_mech_over_c": 5.6233184543595724,
+      "new_mech_over_c": 5.586796623611273,
+      "speedup_percent": 0.653716847217023
+    },
+    "doitgen": {
+      "program": "doitgen",
+      "previous_mech_over_c": 3.783179756352767,
+      "new_mech_over_c": 3.9877501994603475,
+      "speedup_percent": -5.129971359170504
+    }
+  },
+  "bootstrap_95_percent_speedup": {
+    "atax": [
+      -10.931199999999997,
+      -0.2698708475229572
+    ],
+    "correlation": [
+      -10.387095875527585,
+      -2.8408184573442186
+    ],
+    "3mm": [
+      -2.8483376914456238,
+      5.588357322950244
+    ],
+    "doitgen": [
+      -9.509647970122415,
+      0.15185185185184746
+    ]
+  },
+  "bootstrap_scope": "Resample complete interleaved blocks within each named case. Includes duplicate labels for each Mech arm. Conditional on this fixed rerun.",
+  "fresh_control_duplicate_ratios": {
+    "atax": {
+      "accepted": 0.9912725225225225,
+      "working": 0.952391836734694,
+      "borrowed": 0.9907810662173764,
+      "C": 0.9186169409633097
+    },
+    "correlation": {
+      "accepted": 0.9929083504947122,
+      "working": 1.0588509244454105,
+      "borrowed": 1.037157935606333,
+      "C": 1.0047524545644453
+    },
+    "3mm": {
+      "accepted": 0.967988977185337,
+      "working": 0.9644719587691742,
+      "borrowed": 1.011750367198975,
+      "C": 1.045377582119878
+    },
+    "doitgen": {
+      "accepted": 1.0099763612324213,
+      "working": 1.0063054111892387,
+      "borrowed": 0.9632230967423145,
+      "C": 1.0183998909636092
+    }
+  },
+  "actual_callback_trace": {
+    "complete": true,
+    "observations": {
+      "3mm": {
+        "working": {
+          "count": 2,
+          "object_sha256": "63d115ba81405809e09b193a4702c43e209fad44dfaeb13b0a84c4329bf40b8d",
+          "instructions": 9747
+        },
+        "borrowed": {
+          "count": 2,
+          "object_sha256": "63d115ba81405809e09b193a4702c43e209fad44dfaeb13b0a84c4329bf40b8d",
+          "instructions": 9336
+        }
+      },
+      "correlation": {
+        "working": {
+          "count": 8,
+          "object_sha256": "b9b3a6a8a594b48a7052cd34c784006a4ace07e99abc98b5f7783d05a13093d3"
+        },
+        "borrowed": {
+          "count": 8,
+          "object_sha256": "b9b3a6a8a594b48a7052cd34c784006a4ace07e99abc98b5f7783d05a13093d3"
+        }
+      },
+      "doitgen": {
+        "working": {
+          "count": 0,
+          "object_sha256": "b7646c9e7795da272fd1a723f9487c56cfb05a34545a83d5e5461328cb342257"
+        },
+        "borrowed": {
+          "count": 0,
+          "object_sha256": "b7646c9e7795da272fd1a723f9487c56cfb05a34545a83d5e5461328cb342257"
+        }
+      }
+    },
+    "elapsed_observations": 0,
+    "holdout_observations": 0,
+    "scope": "Direct breakpoint hits on the modified numeric_product_helper in the second checked invocation. Same-process JIT bytes matched both retained Objects.",
+    "trace_sha256": "2d80d724eee4867152c1aecc6dfd304fa4c65e5985603cb4dc2185b5f6b9cc37",
+    "plan_sha256": "fef396f983b5d7c9ee0d7d1918376b5922186916e7f397cc95688059d0ec4e60"
+  },
+  "archive": {
+    "path": "qualification/round-210-borrowed-product-operands/regression-diagnostic.tar.gz",
+    "sha256": "fa14087ee359d2aac245210beb07b157e9a76f0bd49533e23b732f99529eee52"
+  }
+}

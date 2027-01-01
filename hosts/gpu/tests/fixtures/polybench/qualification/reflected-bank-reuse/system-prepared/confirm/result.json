@@ -1,0 +1,40 @@
+{
+  "aggregate": {
+    "previous_ratio": 5.3456877175063235,
+    "new_ratio": 1.6724950529595015,
+    "speedup_percent": 219.62352941176468,
+    "speedup_interval95": [
+      3.0471063257065953,
+      3.284235294117647
+    ]
+  },
+  "programs": {
+    "durbin": {
+      "previous_ratio": 5.345687717506323,
+      "new_ratio": 1.6724950529595015,
+      "speedup_percent": 219.62352941176474,
+      "speedup_interval95": [
+        3.047106325706595,
+        3.2842352941176474
+      ]
+    }
+  },
+  "stage": "confirm",
+  "lane": "compact-system-entry",
+  "count": 1,
+  "observations": 72,
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-reflected-verified-ordinary/confirm/plan.json",
+    "sha256": "1fe65b41c25f4b6dd33cee60c5239c87b6d2f97db5a27a5c1f9d0dfdf19ed6a3"
+  },
+  "raw": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-reflected-verified-ordinary/confirm/observations.jsonl",
+    "sha256": "56e434601896ce41dc001effec5ace7d475409dd36a5283ed0a17067ff37c0c3"
+  },
+  "finish_unix": 1796242101.86292,
+  "finish_load": [
+    7.72119140625,
+    9.68408203125,
+    9.20703125
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "object_sha256": "d628c6796fe34ce0e0811e4768971391c997880ef6eef4ae959ee910887dc3cd",
+  "unmodified_worker_sha256": "b0adb7c0a2285bc38c07af5ee195631aa9a220c7f0a6601b1e17974191bf1028",
+  "instrumented_worker_sha256": "7489a4752dfb008172c89c7857ff77bbfa75add445b04dd10bf9f2b2c20cf862",
+  "full_output_sha256": "7cc9dc8960b8679bf2bfe187f0984cfa10887b49b5fbca7259b0edd2c93ca073",
+  "both_calls_match_uninstrumented_stdout": true,
+  "untouched_text_outside_sites": true,
+  "consecutive_identical_calls": 2,
+  "timings": 0,
+  "sites": [
+    {
+      "object_offset": 1528,
+      "group": "0x5f8",
+      "word": 1035993287,
+      "op": "ldr",
+      "args": "q7, [x6]",
+      "hits_two_calls": 40,
+      "hits_per_call": 20
+    },
+    {
+      "object_offset": 2592,
+      "group": "0xa20",
+      "word": 1035993328,
+      "op": "ldr",
+      "args": "q16, [x7]",
+      "hits_two_calls": 160,
+      "hits_per_call": 80
+    }
+  ]
+}

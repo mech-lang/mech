@@ -1,0 +1,6 @@
+{
+  "selected_from": "Optimization15 only. Seidel-2d has nine loads from one dense view and nine independent two-axis guards in the accepted compact phase. Strict C uses a checked exterior and direct row addressing.",
+  "affected_training_programs": ["seidel-2d"],
+  "prediction": "A source-closed F64 point expression with a rectangular constant-offset footprint can check its entire input footprint before the first load and use row origins plus byte displacements. Interior cells skip the individual coordinate bounds and address products. Store order and the checked source path for invalid coordinates remain intact.",
+  "comparison": "Measure ordinary complete and prepared compact entries against fresh e337173703 and the matched strict C controls. Do not use holdout timing for selection."
+}

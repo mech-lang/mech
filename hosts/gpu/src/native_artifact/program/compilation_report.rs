@@ -18,6 +18,15 @@ mod tests;
 pub struct NativeCompilerConfiguration(pub(super) CompilationInputs);
 
 impl NativeCompilerConfiguration {
+    /// Request a guarded specialization for logical shapes known by the caller.
+    /// This supplies no input values and does not remove the ordinary entry.
+    pub fn with_matrix_input_shapes(
+        self,
+        shapes: impl IntoIterator<Item = (String, [u64; 2])>,
+    ) -> Self {
+        Self(self.0.with_matrix_shapes(shapes))
+    }
+
     /// Capture the current legacy settings once.
     pub fn from_legacy_environment() -> Self {
         Self(CompilationInputs::legacy())
@@ -99,11 +108,8 @@ impl Measurements<'_> {
         let report = self.0.as_deref_mut()?;
         *report = NativeCompilationReport::default();
         report.source_revision = Some(source_revision());
-        let (raw, count) = inputs.raw_settings_identity();
-        report.inputs = Some(serde_json::json!({
-            "raw_settings_sha256": hex(&raw),
-            "raw_setting_count": count,
-        }));
+        let (raw, settings) = inputs.settings_report();
+        report.inputs = Some(settings);
         report.phase_observer = observe;
         Some(raw)
     }
@@ -190,15 +196,8 @@ impl Measurements<'_> {
         }
     }
 
-    pub(super) fn object(&mut self, product: &ObjectProduct) {
+    pub(super) fn object(&mut self, product: &ObjectProduct, text: super::footprint::ObjectText) {
         if let Some(report) = &mut self.0 {
-            let code: u64 = product
-                .functions
-                .values()
-                .flatten()
-                .filter(|(_, defined)| *defined)
-                .map(|(id, _)| product.object.symbol(*id).size)
-                .sum();
             let constants: u64 = product
                 .data_objects
                 .values()
@@ -207,9 +206,10 @@ impl Measurements<'_> {
                 .map(|(id, _)| product.object.symbol(*id).size)
                 .sum();
             report.sizes = Some(serde_json::json!({
-                "function_body_bytes": code,
+                "function_body_bytes": text.symbols,
+                "text_bytes": text.bytes,
                 "constant_data_definition_bytes": constants,
-                "scope": "emitted function symbols including inline literals; compact module constant data symbols",
+                "scope": "function bodies include inline literals, text includes inter-function padding, constants are separate data symbols",
             }));
         }
     }

@@ -1,0 +1,47 @@
+{
+  "schema": "mech.polybench.tiled-product-tree-plan.v1",
+  "created_at": "2026-12-01T02:29:34.949866+00:00",
+  "foundation": "c546bb7d00716fc7352af067255845e96cde8864",
+  "compiler_fingerprint": "0c8d7d63262a895397c4543265c78cd7e0666ee34e48334426ac618cfcd42953",
+  "source_profile": "training-experiments/streamed-coverage-three-product-cost.json",
+  "source_profile_sha256": "d94ba007176e26d8a1e88a35f5cb9e63f67688f5a62c379c12968444a501105b",
+  "reproduction": "training-experiments/streamed-coverage-reproduction.json",
+  "reproduction_sha256": "844abe5f7652d6ceb27366a7eea501d29a0f8f034034719298a03ae53b5673b1",
+  "previous_source_experiment": "R143 composed one producer with its consumer. In (A ** B) ** (C ** D) it retained an ordinary E snapshot and the complete F working bank.",
+  "hypothesis": "Lower both uniquely consumed ordered products and their consumer through one checked entry. Compute C ** D once into private storage, then alternate contiguous tiles of A ** B with final row tiles. Use the shared native product and SIMD lane paths at all three stages. Only the final matrix publishes; both intervening snapshots and their resource registration, validation and retirement work disappear.",
+  "scope": "Source-derived plain F64 products, four immutable external matrix operands (aliases allowed), unique closed continuation with one escaping final result and positive current axes. The original source route handles unsupported shapes, externally visible producers, nonpositive geometry or insufficient funds. All replay, ordered arithmetic, current ownership, decoded/restored image identity, parent/visit seals, work and resource admission remain checked.",
+  "physical": "Reproduce the actual original optimization program's three-to-one operator boundary. Confirm final-only publication, positive private scratch equal to right result plus at most four rows of left result, fewer heap requests and no whole left/right intermediate snapshot allocation. Check changed code and counters for all optimization15. Test rectangular shapes, tails, aliasing, NaNs, infinities and failure/reuse.",
+  "qualification": "Focused source/runtime/negative and restored tests; all30 finite output checks before clocks; compare native suite gaps to their known parent results. Distinguish implemented structural effects from timings.",
+  "screen": {
+    "actors": [
+      "C",
+      "accepted74",
+      "accepted74_repeat",
+      "candidate",
+      "candidate_repeat",
+      "working172",
+      "working171",
+      "phase169",
+      "working73",
+      "accepted70"
+    ],
+    "controls": {
+      "accepted74": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+      "working172": "24e4524587ab75ccd8abaa7ca838553ad35c75b1ac88c0372f9c0e3b91518c25",
+      "working171": "b0af58345bdbc3c06cbf96c733931e77789801753b981940085aa451a95c701f",
+      "phase169": "b19ef81bb1b0acd68fa50eb3ef4af6cd4c09babe444af42057e49b24dde30a06",
+      "accepted70": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+      "working73": "467e700dafffa18f8f3bc2a1ea8053013eabd0213508b915e2213f7cfeed6b9e"
+    },
+    "blocks": 20,
+    "observations": 3000,
+    "schedule_sha256": "99dd1a9f468b646db38d423fae00fb468098b319955fedb4be422f8277ffe40e",
+    "schedule_generator_sha256": "09c9023a086e8a170f9c454ea0102ee792d3d0665c1e1d3a6601b532b080d87e",
+    "random_seed": 1731001,
+    "selection_control": "accepted74",
+    "selection": "For each optimization program pool the 40 measurements from both labels of each duplicated Mech binary; divide each median by its 20-observation fresh C median. A strictly lower equal-weight geometric mean versus accepted74 selects one independent round75. Retain both separate labels, working172 and all historical controls. Each program's two sets of ten blocks balance slots and preceding actor. Individual changes have no veto.",
+    "post_selection": "Only after selection and freeze, 525 new optimization observations and 525 reporting-only holdout observations by the existing formal procedure."
+  },
+  "holdout_used": false,
+  "timing_observations": 0
+}

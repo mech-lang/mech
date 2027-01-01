@@ -1,0 +1,74 @@
+{
+  "original": {
+    "small": {
+      "code_bytes": 1928,
+      "stack_bytes": 2112,
+      "symbol": "mech_compact_f64_products_packed"
+    },
+    "existing": {
+      "code_bytes": 1928,
+      "stack_bytes": 8256,
+      "symbol": "mech_compact_f64_products_packed"
+    },
+    "changed_instructions": [
+      {
+        "start_relative_offset": 24,
+        "compact_frame": [
+          "d12003ff",
+          "sub\tsp, sp, #2048"
+        ],
+        "existing_frame": [
+          "d1400bff",
+          "sub\tsp, sp, #2, lsl #12     ; =8192"
+        ]
+      },
+      {
+        "start_relative_offset": 1904,
+        "compact_frame": [
+          "912003ff",
+          "add\tsp, sp, #2048"
+        ],
+        "existing_frame": [
+          "91400bff",
+          "add\tsp, sp, #2, lsl #12     ; =8192"
+        ]
+      }
+    ]
+  },
+  "decoded": {
+    "small": {
+      "code_bytes": 1928,
+      "stack_bytes": 2112,
+      "symbol": "mech_compact_f64_products_packed"
+    },
+    "existing": {
+      "code_bytes": 1928,
+      "stack_bytes": 8256,
+      "symbol": "mech_compact_f64_products_packed"
+    },
+    "changed_instructions": [
+      {
+        "start_relative_offset": 24,
+        "compact_frame": [
+          "d12003ff",
+          "sub\tsp, sp, #2048"
+        ],
+        "existing_frame": [
+          "d1400bff",
+          "sub\tsp, sp, #2, lsl #12     ; =8192"
+        ]
+      },
+      {
+        "start_relative_offset": 1904,
+        "compact_frame": [
+          "912003ff",
+          "add\tsp, sp, #2048"
+        ],
+        "existing_frame": [
+          "91400bff",
+          "add\tsp, sp, #2, lsl #12     ; =8192"
+        ]
+      }
+    ]
+  }
+}

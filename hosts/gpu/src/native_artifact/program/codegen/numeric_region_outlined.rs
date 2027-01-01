@@ -1,7 +1,7 @@
 //! One native function per admitted numeric region. The same emitter owns its
 //! body, checked cold bridges and exact ordinary continuation.
 use super::*;
-use crate::native_artifact::compiler::{compiled_stack_bytes, limit};
+use crate::native_artifact::program::footprint::{Activation, MachineBodies};
 use crate::native_artifact::program::prepare::tail::Region;
 use crate::native_artifact::{NativeCompileLimits, codegen::options::OptimizationPass};
 use cranelift_codegen::ir::{AbiParam, FuncRef};
@@ -45,6 +45,7 @@ fn caller_bound(region: &Region) -> usize {
 }
 
 pub(in crate::native_artifact) fn define_functions<M: Module>(
+    bodies: &mut MachineBodies,
     controls: &CompilationControls,
     module: &mut M,
     entry_symbol: &str,
@@ -53,7 +54,7 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
     phase_headers: &BTreeSet<usize>,
     limits: NativeCompileLimits,
     report: &mut CodegenReport,
-) -> Result<Vec<(usize, FuncId, u64, u64)>, NativeCompileError> {
+) -> Result<Vec<(usize, FuncId)>, NativeCompileError> {
     if !controls.enabled(OptimizationPass::NumericOutlining)
         || !controls.enabled(OptimizationPass::ScalarLoops)
     {
@@ -215,16 +216,10 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
         let function = module
             .declare_function(&symbol, Linkage::Local, &signature)
             .map_err(backend)?;
-        module
-            .define_function(function, &mut context)
-            .map_err(backend)?;
-        let compiled = context
-            .compiled_code()
-            .ok_or_else(|| backend("numeric function has no code"))?;
-        let stack = compiled_stack_bytes(&compiled.buffer)?;
-        let bytes = u64::from(compiled.code_info().total_size);
-        limit("Numeric function stack", stack, limits.max_stack_bytes)?;
-        limit("Numeric function code", bytes, limits.max_code_bytes)?;
+        let usage = bodies.compile(module, function, &mut context, Activation::Ordinary)?;
+        let stack = usage.stack_bytes;
+        let bytes = usage.code_bytes;
+        usage.admit(limits, "Numeric function stack", "Numeric function code")?;
         report.numeric_write_loops.extend(local.numeric_write_loops);
         report
             .readonly_numeric_loops
@@ -238,7 +233,7 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
             cleanup,
             unsigned_guards,
         });
-        functions.push((header, function, stack, bytes));
+        functions.push((header, function));
     }
     Ok(functions)
 }

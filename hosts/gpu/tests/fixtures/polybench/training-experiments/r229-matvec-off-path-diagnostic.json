@@ -1,0 +1,102 @@
+{
+  "schema": "mech.polybench.off-path-host-census.v1",
+  "complete": true,
+  "comparison": {
+    "path": "training-experiments/r228-matvec-column-tiles-assembly-result.json",
+    "sha256": "c13b6c2aa47a945c423971bf562c4b7c8e27096687a39dfa01f0a4ee733eeab5"
+  },
+  "actors": {
+    "A": "71172a1b017550ddcf329b7e32898e64d1af876fc419854e66c59a7e51d0a5b3",
+    "C": "77abe0280a149eb5178d8c1cf3b5e9b92c8eac33f61182a0b982dbe8e516e160"
+  },
+  "scope": "Whole second checked invocation. Same cache preparation as the scored kernel entry. Trace excludes instruction bodies in system libraries.",
+  "interpretation": "Reproduced exactly the same reached work and external requests under different linked host symbol placements. The census does not identify the source of the elapsed-time regression.",
+  "cases": {
+    "gemm": {
+      "original_matched_effect": {
+        "ratio": 0.8646752575416313,
+        "interval95": [
+          0.8215182395510264,
+          0.9285581187343943
+        ],
+        "classification": "supported_regression"
+      },
+      "total_reached_instructions_per_actor": 59166,
+      "generated_instructions_per_actor": 41747,
+      "owned_host_instructions_per_actor": 17419,
+      "same_observed_paths_per_symbol_counts_and_external_call_targets": true,
+      "same_system_requests_in_order": true,
+      "malloc_requests_per_actor": 13,
+      "requested_malloc_bytes_per_actor": 6976,
+      "reached_host_symbols": 156,
+      "host_symbols_with_changed_addresses": 156,
+      "host_symbols_with_changed_64_byte_alignment": 154,
+      "host_symbols_with_changed_function_bytes": 130,
+      "same_object_sha256": "b2b9c90d0666369e0d1aad2ca50b00276f76aefb03d6e0d9245be2f79eba8a3f",
+      "live_object_bindings": {
+        "A": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 13688,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ],
+        "C": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 13688,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      }
+    },
+    "covariance": {
+      "original_matched_effect": {
+        "ratio": 0.9162225130054575,
+        "interval95": [
+          0.8930504438190083,
+          0.9555333333333333
+        ],
+        "classification": "supported_regression"
+      },
+      "total_reached_instructions_per_actor": 115458,
+      "generated_instructions_per_actor": 88503,
+      "owned_host_instructions_per_actor": 26955,
+      "same_observed_paths_per_symbol_counts_and_external_call_targets": true,
+      "same_system_requests_in_order": true,
+      "malloc_requests_per_actor": 22,
+      "requested_malloc_bytes_per_actor": 17608,
+      "reached_host_symbols": 177,
+      "host_symbols_with_changed_addresses": 177,
+      "host_symbols_with_changed_64_byte_alignment": 175,
+      "host_symbols_with_changed_function_bytes": 150,
+      "same_object_sha256": "6a41b2d57c62112f2a8c33bc003cef8c7e318f56b42c80f5229af7fd08526f79",
+      "live_object_bindings": {
+        "A": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 12764,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ],
+        "C": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 12764,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ]
+      }
+    }
+  },
+  "new_timing_observations": 0,
+  "holdout_timing_observations": 0,
+  "evidence": {
+    "path": "qualification/round-229-matvec-off-path/trace.tar.gz",
+    "sha256": "be01295579d15f88b5b226416370d3dd930a59edc150659690bf1319ad9ef767"
+  }
+}

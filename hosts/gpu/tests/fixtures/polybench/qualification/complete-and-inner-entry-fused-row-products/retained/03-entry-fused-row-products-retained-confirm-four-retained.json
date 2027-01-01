@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the integrated row entry. Across eight paired confirmations, 2mm compiled entry moved from 1.226\u00d7 to 1.176\u00d7 C (+4.30%, 95% interval +1.70% to +6.53%) and complete call from 0.957\u00d7 to 0.959\u00d7 C (-0.21%, 95% interval -2.15% to +3.47%).",
+  "scope": [
+    "2mm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-packed-product-terminal/compiler",
+      "sha256": "e6dea9f44aca9c6c0be99b04b4f417bf789e9b71aca5480bd90d30c70c46f7a5"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/compiler",
+      "sha256": "75bb0339220044f8208ae7162edec488760ad03f9d807a6bfd6700c35c6646db"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/studies/entry-fused-row-products-retained-confirm-four/intent.json",
+    "sha256": "c0d1c8cd18b3a4b775f49771e7ca0debe3bb7c90b403137b2175c982399deabe"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/studies/entry-fused-row-products-retained-confirm-four/plan.json",
+    "sha256": "55ab83b684af81a18dd9dcb07c241eea5f826bd45779e954f64f9cb31214348a"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/studies/entry-fused-row-products-retained-confirm-four/screen-whole/result.json",
+        "sha256": "7647bb469cbfc5790fc5c93321a59dfc7085ad595c4e564a899635a41c891de4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/studies/entry-fused-row-products-retained-confirm-four/screen-whole/observations.jsonl",
+        "sha256": "5fed77129fc626fb6d853e4ca951b3f5062845b22f2673d27cc2f824fa999a33"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/studies/entry-fused-row-products-retained-confirm-four/screen-entry/result.json",
+        "sha256": "2c6c1d68ab06f6ad0cd09f20d3028756a8215e61bae8f1c0ade1abb624734adc"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/studies/entry-fused-row-products-retained-confirm-four/screen-entry/observations.jsonl",
+        "sha256": "52f3c98ec865cb21d7fb09d0c9b26cf24ca07fa5975bbd7fd25cbd5c32ef9f63"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/studies/entry-fused-row-products-retained-confirm-four/confirm-whole/result.json",
+        "sha256": "b869f1e0785fd89b1c4249058bb2efca11fa478b7a153633484584f7e30ba5e3"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/studies/entry-fused-row-products-retained-confirm-four/confirm-whole/observations.jsonl",
+        "sha256": "63a05f99fb4a910ec01f1ff2b0d68a3aeae9b596c0247f7646653107eee20447"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/studies/entry-fused-row-products-retained-confirm-four/confirm-entry/result.json",
+        "sha256": "2df20903981adb47349dd62a85991677c119f9d750399495e141b1cea6cfed98"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/studies/entry-fused-row-products-retained-confirm-four/confirm-entry/observations.jsonl",
+        "sha256": "8ab176f15d61525fcb17d7d00936030cfcdd193b019ca68f12488ac2a795c2c7"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/physical-2mm.json",
+      "sha256": "20ea14c83dfbb012765e1aeb425bc1bc38acb74d9caa1293d61cbe28bbc9f69c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/qualification/edges.json",
+      "sha256": "57a260ba55f76aed2bfc4c3f30752e68ec72720747aa623f0058306643f09231"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/measured.patch",
+      "sha256": "e6b7d0c6faf66fefb4e82d8427ec87d0ea7c672616e7ca2aaa8d4dffdc2de60e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/entry-fused-row-products-retained/cross-confirmations.json",
+      "sha256": "dfa45600a6ed06011d44e28bad25c7f140f750c705aa3499f6128a2e83ec0513"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

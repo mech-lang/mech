@@ -4380,6 +4380,66 @@ fn test_aarch64_binemit() {
     ));
 
     insns.push((
+        Inst::VecFmulElem {
+            rd: writable_vreg(2),
+            rn: vreg(0),
+            rm: vreg(5),
+            size: VectorSize::Size64x2,
+            idx: 0,
+        },
+        "0290C54F",
+        "fmul v2.2d, v0.2d, v5.d[0]",
+    ));
+
+    insns.push((
+        Inst::VecFmulElem {
+            rd: writable_vreg(3),
+            rn: vreg(7),
+            rm: vreg(27),
+            size: VectorSize::Size32x4,
+            idx: 3,
+        },
+        "E398BB4F",
+        "fmul v3.4s, v7.4s, v27.s[3]",
+    ));
+
+    insns.push((
+        Inst::VecFmulElem {
+            rd: writable_vreg(2),
+            rn: vreg(0),
+            rm: vreg(5),
+            size: VectorSize::Size32x2,
+            idx: 1,
+        },
+        "0290A50F",
+        "fmul v2.2s, v0.2s, v5.s[1]",
+    ));
+
+    insns.push((
+        Inst::FpuMulElem {
+            rd: writable_vreg(0),
+            rn: vreg(1),
+            rm: vreg(31),
+            size: ScalarSize::Size64,
+            idx: 1,
+        },
+        "2098DF5F",
+        "fmul d0, d1, v31.d[1]",
+    ));
+
+    insns.push((
+        Inst::FpuMulElem {
+            rd: writable_vreg(8),
+            rn: vreg(11),
+            rm: vreg(24),
+            size: ScalarSize::Size32,
+            idx: 2,
+        },
+        "6899985F",
+        "fmul s8, s11, v24.s[2]",
+    ));
+
+    insns.push((
         Inst::VecRRRMod {
             alu_op: VecALUModOp::Fmla,
             rd: writable_vreg(2),

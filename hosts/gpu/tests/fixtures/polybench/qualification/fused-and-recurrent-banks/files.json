@@ -1,0 +1,20 @@
+{
+  "README.md": "10537e7a64ffccd3383f8774aa3a68580406a3056056cd8d975cff02bc66c4d5",
+  "binding.json": "8ffeeb98bd38372651602f9b5e26340d8cd03715f213a0d123f9ab288f2ee64c",
+  "build.json": "844c7e0e6fd01ec62497ebdd5812bb2e47d0f61bbaa2fb67601b7956fee6dfbf",
+  "campaign.py": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44",
+  "freeze.json": "20e379a1560f848941e9066cea7a69c2cfd7e5ed2e744e2a42e46d229fc371b0",
+  "frozen-sha256.txt": "0eb9b7a906bb9c107d14f4d0a3d7b6cdd129317ee74e5234df14772a631ff709",
+  "holdout/observations.jsonl": "15441a18fd713f9ee5f8a50b6ad4a6a4dcc5438c6eecaa2044bdbed216790a0e",
+  "holdout/plan.json": "88bdc0e27728e9e4851b33705a3ac530798fc23a4048254f26aa695b4c8342a8",
+  "holdout/result.json": "5338518a45d8bb502b91d5c15e3d67b259033f6c6054a10a829c97f6121912d0",
+  "intent.json": "16235aa5432bb8569737aef3941deb13b7d6fa2ac1e2135d6d5e738af7a9db5d",
+  "optimization/observations.jsonl": "2876788728d7cccafc578bb0407be6756113ec8483426a0d15445fd54203135e",
+  "optimization/plan.json": "5505d71f9a6ea4475afc8cc31105872943ba7126f9daeff84d7400ed8e8685a1",
+  "optimization/result.json": "f5f0078b786c0e28854ca71d84eec191c43cdafde198498e39ffd955f11a8d61",
+  "qualification/A.json": "613f2a3d5eab5e2b4aae60ce5576125ae9a20ce145284d3579d510a085da469a",
+  "qualification/B.json": "a5ea1f35cfd1f3e52438aaa26e71fa4e755cfedff122bcf82ee0af36c46a316a",
+  "run.py": "bc4f7133b572154583e4d2fb38b21d0973b8b20b06ae31e008f82734c5f35507",
+  "selection.json": "e29fe16e390929f8574f299970ab973962854bd95bab0558c6f7183d1a9e4680",
+  "verify-study.py": "61397ff7a4b47cb3934bba4663dfb803f603c43b99327197fde144b63927bb96"
+}

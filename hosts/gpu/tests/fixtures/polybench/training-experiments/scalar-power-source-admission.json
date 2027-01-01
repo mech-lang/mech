@@ -1,0 +1,73 @@
+{
+  "schema": "mech.polybench.scalar-power-source-admission.v1",
+  "created_at": "2026-11-30T21:00:54.827111+00:00",
+  "source_head": "aef569839e31c03c1c06925b9508c3d6a5e18e97",
+  "compiler_fingerprint": "0bad8138da7573ff649b4f197a8be535f04d508fa428958b1458858681b2d94b",
+  "compiler_source_changed": false,
+  "fixture": "deriche.mec",
+  "fixture_sha256": "73dd0bbdc2048cb3dea73a499f9e6557b4ab2b0eff988da2ad6cea344e7daf6c",
+  "scope": "A cold invoke_current on each real source-selected power site, with two already admitted scalar F64 inputs and no prior output. No whole-program invocation is measured.",
+  "selected_sites": [
+    5,
+    13,
+    24,
+    26,
+    28
+  ],
+  "input_families": [
+    "finite-positive",
+    "nan-payload",
+    "negative-fractional",
+    "negative-integral",
+    "negative-zero",
+    "overflow",
+    "pole",
+    "positive-infinity",
+    "subnormal"
+  ],
+  "ordinary_calls": 135,
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "limit_policy": "64 MiB managed memory and temporary cap; other library limits set to their finite type maxima except for the two explicit compute-cap variants.",
+  "successes": {
+    "broad": 45,
+    "exact-compute": 45,
+    "one-short-compute": 0
+  },
+  "binding_work": 8487168,
+  "binding_bytes": 1060864,
+  "successful_compute_work": 9122547,
+  "successful_comparison_work": 0,
+  "successful_incremental_retained_bytes": 6192,
+  "compute_paid_on_one_short_failure": 9122466,
+  "interpretation": "These amounts describe this compiled schema and source path. Each successful output owner released its full charge when dropped. At a compute cap one below success the ordinary call kept its charged prefix and published no output. A scalar specialization must derive source charges and preserve this failure boundary or use the ordinary route.",
+  "build": {
+    "rustc": "rustc 1.96.0-nightly (ec818fda3 2026-03-02)",
+    "edition": "2024",
+    "opt_level": 2,
+    "deny_warnings": true,
+    "sha256_by_extern": {
+      "serde_json": "1902102d3e3cba3237004fe1a28ea47ad996854af8ee0236d18e920252b719cf",
+      "mech_core": "ebdbdff3f587698b60fdef6a4a8015f61c1ea4c9e80a27bac12665be1efed510",
+      "mech_syntax": "79ec4adaf6ab77832c6d385d48749c544ce8171508f8578ac71f6d17ae0d6cfb",
+      "mech_engine": "967dda3e1d5f49a638e40c90e25e40d4b1232429cdfd774c71eb251ba415cbe9",
+      "mech_stdlib": "501e1b2b7d0350f4d57137b8b669d6e8fea9f8fda59e43fe83e24a9eae68b181",
+      "mech_gpu": "669f07acc97c88e01136759f2333288fedd6a1c61beeb71f6a3725f99fc22a65"
+    },
+    "observer_sha256": "ada63560f2e9ef85078d37bd5dd0826e52140716304c4ebb56d5c69ed2b33d8d"
+  },
+  "archives": {
+    "source_fees.rs": {
+      "path": "qualification/round-162-scalar-power-admission/source_fees.rs.gz",
+      "bytes": 5993,
+      "sha256": "4b42d251bf2068e8428aee727d5edf0bf0197a796d1abdf20a8af98f2ce1fdda",
+      "compressed_sha256": "4597e7b545a886898c45e28aeb9bbd9af499c38a46e8fa36f118d5f69f566f58"
+    },
+    "source-fees.json": {
+      "path": "qualification/round-162-scalar-power-admission/source-fees.json.gz",
+      "bytes": 47194,
+      "sha256": "8ad55723041113bb6f11983d849a0b56f1118127160c9e72b15378f5d6ca4a29",
+      "compressed_sha256": "1fec16de8e32d15fd3eff96d8c7c51b92080defe2f4ddc7d55b8d20e43e72999"
+    }
+  }
+}

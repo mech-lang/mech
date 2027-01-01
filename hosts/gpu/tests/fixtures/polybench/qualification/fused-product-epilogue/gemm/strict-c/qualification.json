@@ -1,0 +1,141 @@
+{
+  "schema": "mech.polybench.automatic-c-control.v1",
+  "complete": true,
+  "case": "gemm",
+  "calls_timed": 0,
+  "compiler": "Apple clang version 15.0.0 (clang-1500.3.9.4)\nTarget: arm64-apple-darwin25.2.0\nThread model: posix\nInstalledDir: /Library/Developer/CommandLineTools/usr/bin",
+  "compile": [
+    "clang",
+    "-DDATA_TYPE_IS_DOUBLE",
+    "-O3",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-DMINI_DATASET",
+    "-DPOLYBENCH_TIME",
+    "-I",
+    "upstream/utilities",
+    "-I",
+    "upstream/linear-algebra/blas/gemm",
+    "control.c",
+    "-lm",
+    "-o",
+    "strict-complete"
+  ],
+  "compiler_flags": [
+    "-DDATA_TYPE_IS_DOUBLE",
+    "-O3",
+    "-ffp-contract=off",
+    "-fno-fast-math",
+    "-DMINI_DATASET",
+    "-DPOLYBENCH_TIME"
+  ],
+  "published_sources": {
+    "utilities/polybench.c": "5de1de319495831bdb589a1ae8c2bfaf336f55c5549ab428c83d9d5905177f58",
+    "utilities/polybench.h": "a709a71b20ae86e46215c2645c604ea0296771bc3e8efbce63bcd9676f58b521",
+    "linear-algebra/blas/gemm/gemm.c": "1568eec3636bbca13d576643eb9d44b280fb37409679a747ae89123e5f310acc",
+    "linear-algebra/blas/gemm/gemm.h": "69147d88e4d87e4e5e0be1fdfa0e766863072bc23aa73739a9d3fc378304ba52"
+  },
+  "strict_kernel_sha256": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+  "control_sha256": "c9beabcb7a8cb71918919de790c6ef2722f433fe72636b7486141f2a885f757b",
+  "source_sha256": "98343401054d1e2bc56fc827ad03311872bc0530c8e3490262d80fb9289980dc",
+  "common_header_sha256": "62e31fd77a7832781229c6a4d23ddc4fd7af3fabb79cc4512ad48bf4aa08d5fc",
+  "expected_header_sha256": "90fbbc59422e17ff55b4f47ff6d7f851994b9b3e8ec71c4644ce47d8c52ee527",
+  "checks_sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938",
+  "raw_check_sha256": "94d8d9cee7af52afda60f22b1cad66872f41deca0064524a1fc941a9122f1b65",
+  "calls": {
+    "warm": {
+      "status": 0,
+      "origin": 0,
+      "shapes": [
+        [
+          20,
+          25
+        ]
+      ],
+      "cells": 500,
+      "max_absolute_error": 0.0,
+      "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c"
+    },
+    "actual": {
+      "status": 0,
+      "origin": 0,
+      "shapes": [
+        [
+          20,
+          25
+        ]
+      ],
+      "cells": 500,
+      "max_absolute_error": 0.0,
+      "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c"
+    }
+  },
+  "visible_output": "C (caller-owned input/output)",
+  "upstream_scratch": [],
+  "upstream_mutated_inputs": [
+    "C"
+  ],
+  "whole_timer": [
+    "call the published kernel_gemm on caller-owned C; scale C by beta, then accumulate (alpha*A[i,k])*B[k,j] in source order"
+  ],
+  "excluded": [
+    "A, B, C, alpha and beta initialized by the published initializer; restore C from its snapshot before cache preparation",
+    "warm-up and cache preparation",
+    "inspect the mutated C and release caller-owned inputs after the timer"
+  ],
+  "strict_kernel_timer": {
+    "binary_sha256": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+    "retained_binary_sha256": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+    "retained_build_sha256": "1d6d457b8dcf09795db1661fe53571b4c0e18b45d5885f6e08ec5804fdbde9f6",
+    "compile": [
+      "clang",
+      "-DDATA_TYPE_IS_DOUBLE",
+      "-O3",
+      "-ffp-contract=off",
+      "-fno-fast-math",
+      "-DMINI_DATASET",
+      "-DPOLYBENCH_TIME",
+      "-I",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+      "-I",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/blas/gemm",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/build/v4.2.1-mini/gemm.c",
+      "-lm",
+      "-o",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/build/v4.2.1-mini/gemm"
+    ],
+    "generated_source_sha256": "d9175de5fe9a53f57543ff18908792159cd78916f450e3fee9e76345cc96d6f9",
+    "generator_sha256": "030fc36d8878c6f2c46f7d49e0142a524ba78eb1ac4964db35d32e7aa4c41b24",
+    "inside": "unmodified published kernel writes and arithmetic",
+    "outside": "all published buffers, initialization, snapshot restoration, matched warm-up/cache and output inspection",
+    "command": [
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/build/v4.2.1-mini/gemm",
+      "1"
+    ]
+  },
+  "matrix_shapes": {
+    "C": [
+      20,
+      25
+    ],
+    "A": [
+      20,
+      30
+    ],
+    "B": [
+      30,
+      25
+    ]
+  },
+  "visible_shape": [
+    20,
+    25
+  ],
+  "scalars": {
+    "alpha": 1.5,
+    "beta": 1.2
+  },
+  "whole_timer_segments": [
+    "kernel_gemm"
+  ]
+}

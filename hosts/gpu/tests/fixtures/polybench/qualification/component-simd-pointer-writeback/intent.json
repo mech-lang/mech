@@ -1,0 +1,27 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "simd-pointer-writeback",
+  "optimization_cases": [
+    "bicg",
+    "cholesky",
+    "durbin",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/simd-pointer-writeback/intent.md",
+      "sha256": "bd1924e5f0b3d317a669594077b5c59e0a0ddb6ac73008a485d5713cc1e72e63"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/simd-pointer-writeback/first-target/original/phase.asm",
+      "sha256": "2c9a9b3bab20b32155bf10cd1c1ecd4b14474da3c615fec0ecdad18a48798059"
+    }
+  ],
+  "hypothesis": "Fold the vector memory operation and pointer advance into ARM64 writeback. Measure every optimization case with a changed Object.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

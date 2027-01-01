@@ -1,0 +1,3 @@
+# Branch on the carried count in ordered SIMD dots
+
+The paired-product primitive already computes a decremented pair count, then compares it to zero. The accepted Durbin Object lowers this as a compare of the old count against one and moves the separately decremented counter on the continuing edge. Feed the original count-down SSA value directly to the zero-branch instruction. Preserve the initial pair test, the ordered multiply/add sequence, the advanced stream positions, and the odd scalar term. Inspect the generated loops before timing. The SIMD dot, scalar reflected update, one coefficient division and admission remain the same.

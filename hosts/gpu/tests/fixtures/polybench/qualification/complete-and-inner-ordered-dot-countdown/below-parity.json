@@ -1,0 +1,81 @@
+{
+  "optimization": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "atax": 0.9137777777777777,
+        "correlation": 0.9442375336230083,
+        "covariance": 0.7657691442286055,
+        "deriche": 0.9992820512820512,
+        "doitgen": 0.7891008962127781,
+        "gemm": 0.8241466650584971,
+        "nussinov": 0.902584925497589,
+        "seidel-2d": 0.9922971844881232
+      },
+      "current": {
+        "atax": 0.9629629629629628,
+        "correlation": 0.9916201117318436,
+        "covariance": 0.7469436735918398,
+        "deriche": 0.9793504273504272,
+        "doitgen": 0.7590344030066493,
+        "gemm": 0.8392232541309853,
+        "nussinov": 0.9070985752093681,
+        "seidel-2d": 0.9895319496091673
+      }
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "correlation": 0.9566400809657704,
+        "deriche": 0.9867456816155245,
+        "doitgen": 0.7191160217694075,
+        "gemm": 0.9852731210693547,
+        "nussinov": 0.8879582841344953,
+        "seidel-2d": 0.9881459758242244
+      },
+      "current": {
+        "correlation": 0.9613937160790413,
+        "deriche": 0.988230227265153,
+        "doitgen": 0.726021113885163,
+        "nussinov": 0.9066356280437649,
+        "seidel-2d": 0.9873587785501424
+      }
+    },
+    "direct": {
+      "population": 15,
+      "measured": 5,
+      "previous": {
+        "atax": 0.9161797090443202,
+        "doitgen": 0.6551364481874519,
+        "gemm": 0.6450251247834591
+      },
+      "current": {
+        "atax": 0.9161797090443202,
+        "doitgen": 0.6481845202380145,
+        "gemm": 0.6300245404861693
+      }
+    }
+  },
+  "holdout": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "direct": {
+      "population": 15,
+      "measured": 0,
+      "previous": {},
+      "current": {}
+    }
+  }
+}

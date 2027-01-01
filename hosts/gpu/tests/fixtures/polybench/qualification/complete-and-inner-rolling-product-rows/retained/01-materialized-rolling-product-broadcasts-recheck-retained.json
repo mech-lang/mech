@@ -1,0 +1,90 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the rolling row pairs and combined coefficient loads on the complete-call objective. Repeat the complete-call timing across the full optimization set. Four matched confirmations move 2mm from 1.241\u00d7 to 1.123\u00d7 C on complete calls (+10.53%, 95% interval +3.20% to +17.56%). Compiled entry moves from 1.959\u00d7 to 1.930\u00d7 C (+1.48%, 95% interval -2.02% to +6.05%). Direct comparisons with the first rolling kernel preserve its compiled-entry advantage in the trial evidence. The other 29 Objects and both timing workers match in both forms.",
+  "scope": [
+    "2mm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/selected-aligned-private-projection/compiler",
+      "sha256": "01621992886399c948c9508a29106a88feaa182267d99ad291764d5193b56b8e"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/compiler",
+      "sha256": "4fea455037aee8722c29ea7afa33958bdcc566b271ac04ba7fdc2f7412cee206"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/studies/materialized-rolling-product-broadcasts-recheck/intent.json",
+    "sha256": "9930e5b4e39f9c88d9a2ee893bdc5c02a28799bcd3b382575d0050748f299c32"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/studies/materialized-rolling-product-broadcasts-recheck/plan.json",
+    "sha256": "3b4cc4e8e8f623708492c60acc4035465b997aec2136154bf454bf4f155c7645"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/studies/materialized-rolling-product-broadcasts-recheck/screen-whole/result.json",
+        "sha256": "c8aca8ef6e2e4ff991a0ae90d09291e3936f03c1f488e2be88858f37f9df174b"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/studies/materialized-rolling-product-broadcasts-recheck/screen-whole/observations.jsonl",
+        "sha256": "4ed5c5b21ce4611dbb4c55590b4eaaf8bc7de300584340efe9e242fe2bbc6122"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/studies/materialized-rolling-product-broadcasts-recheck/screen-entry/result.json",
+        "sha256": "38478a8cae52f7509e72b8508b6faff372acf57e4dead6a2f0704d1923505ddf"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/studies/materialized-rolling-product-broadcasts-recheck/screen-entry/observations.jsonl",
+        "sha256": "8e0699ba7ae2b2c8f30b30958c4cf84cb701c3c0b44a67f1dca022bdee061ea5"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/studies/materialized-rolling-product-broadcasts-recheck/confirm-whole/result.json",
+        "sha256": "59110adc5ebeacdc8bff3d1e907f1b8cedfb6b4760c40a9156b7fafc80caa252"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/studies/materialized-rolling-product-broadcasts-recheck/confirm-whole/observations.jsonl",
+        "sha256": "1459056e9ebe39576d9cf7e046525b81ec058c4f3e0089bebf3aa51c37c11e8a"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/studies/materialized-rolling-product-broadcasts-recheck/confirm-entry/result.json",
+        "sha256": "c1ce8253a59e5dbbe619a1112274e033020ffce6bd072907b5559f8473fa7253"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/studies/materialized-rolling-product-broadcasts-recheck/confirm-entry/observations.jsonl",
+        "sha256": "baaa51c110ff9f4d2bc8098ffa15d6bda1e257310027f922b23fc1227d37633b"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/full-actor-identity.json",
+      "sha256": "1cc53931efc2b8b0998cd244a13aba5cfe71c7fcf244e75f65f9fd5f137102fc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/materialized-rolling-product-broadcasts-four-confirmations.json",
+      "sha256": "2dfbf0da88356f145da223e2be7c0ea9f07f3acd7e7c0d70b18005d06c07e1bc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/physical-work.json",
+      "sha256": "6c70b17dc4749e68191d908438fd7a092413712eca8a0adf5a7bf780d882d031"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/measured.patch",
+      "sha256": "c945098f58be2378c673b7e9d3ded9a0c435f41b9a4a60f5b9374cbcc023dd98"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/edge-B/qualification.json",
+      "sha256": "25075565698923ca04bd5626304aac56e22182ed6c7b1c5f783b030074f5fd62"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

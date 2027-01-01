@@ -14,6 +14,7 @@ use crate::ir::{
 };
 use crate::isa::CallConv;
 use crate::write::{write_function, write_function_spec};
+use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
@@ -197,6 +198,8 @@ pub struct FunctionStencil {
 
     /// Allow AArch64 to forward known values held in private spill slots.
     pub forward_spill_reloads: bool,
+    /// Compose jump-only arguments after data optimization and before allocation.
+    pub forward_jump_arguments: bool,
 
     /// Prefer the existing preserved integer register pool for Apple AArch64.
     /// Allocatable registers, call clobbers, and ABI preservation are unchanged.
@@ -211,6 +214,9 @@ pub struct FunctionStencil {
 
     /// Select AArch64 compare-and-branch instructions for integer zero comparisons.
     pub aarch64_branch_on_zero: bool,
+
+    /// A checked product may use explicitly placed scalar loads as vector lanes.
+    pub aarch64_indexed_product_loads: bool,
     /// Branch directly on complemented integer comparison disjunctions on AArch64.
     pub aarch64_branch_on_negated_disjunction: bool,
     /// Load wide integer constants for conditional comparisons from the literal pool.
@@ -270,6 +276,10 @@ pub struct FunctionStencil {
     /// ensure that a trap happens if the stack pointer goes below the
     /// threshold specified here.
     pub stack_limit: Option<ir::GlobalValue>,
+
+    /// Definitions whose existing block placement is retained by egraph elaboration.
+    #[cfg_attr(feature = "enable-serde", serde(default, alias = "source_placed_divisions"))]
+    pub source_placed_insts: BTreeSet<Inst>,
 }
 
 impl FunctionStencil {
@@ -285,9 +295,11 @@ impl FunctionStencil {
         self.aarch64_share_cold_tails = false;
         self.aarch64_share_frame_copies = false;
         self.forward_spill_reloads = false;
+        self.forward_jump_arguments = false;
         self.aarch64_prefer_preserved_regs = false;
         self.regalloc_block_frequencies = None;
         self.aarch64_branch_on_zero = false;
+        self.aarch64_indexed_product_loads = false;
         self.aarch64_branch_on_negated_disjunction = false;
         self.aarch64_ccmp_literal_constants = false;
         self.aarch64_ccmp_immediates = false;
@@ -302,6 +314,7 @@ impl FunctionStencil {
         self.srclocs.clear();
         self.debug_tags.clear();
         self.stack_limit = None;
+        self.source_placed_insts.clear();
     }
 
     /// Creates a jump table in the function, to be used by `br_table` instructions.
@@ -479,6 +492,14 @@ impl core::ops::DerefMut for Function {
 }
 
 impl Function {
+    /// Keep this definition outside egraph expression rebuilding. Use when the
+    /// existing definition is already placed to serve repeated consumers.
+    pub fn preserve_value_placement(&mut self, value: ir::Value) {
+        if let Some(inst) = self.dfg.value_def(value).inst() {
+            self.source_placed_insts.insert(inst);
+        }
+    }
+
     /// Create a function with the given name and signature.
     pub fn with_name_signature(name: UserFuncName, sig: Signature) -> Self {
         Self {
@@ -496,9 +517,11 @@ impl Function {
                 aarch64_share_cold_tails: false,
                 aarch64_share_frame_copies: false,
                 forward_spill_reloads: false,
+                forward_jump_arguments: false,
                 aarch64_prefer_preserved_regs: false,
                 regalloc_block_frequencies: None,
                 aarch64_branch_on_zero: false,
+                aarch64_indexed_product_loads: false,
                 aarch64_branch_on_negated_disjunction: false,
                 aarch64_ccmp_literal_constants: false,
                 aarch64_ccmp_immediates: false,
@@ -512,6 +535,7 @@ impl Function {
                 aarch64_block_layout_thread_jumps: false,
                 srclocs: SecondaryMap::new(),
                 stack_limit: None,
+                source_placed_insts: BTreeSet::new(),
                 debug_tags: DebugTags::default(),
             },
             params: FunctionParameters::new(),

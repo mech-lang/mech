@@ -1,0 +1,27 @@
+#ForwardTrace(source<[f64]:5,1>, a1<f64>, a2<f64>, b1<f64>, b2<f64>) => <[f64]:5,1>
+  | :Sample(values<[f64]:5,1>, i<u64>, xm1<f64>, ym1<f64>, ym2<f64>)
+  | :Done(values<[f64]:5,1>).
+#ForwardTrace(source, a1, a2, b1, b2) -> :Sample([0.0 | i <- 1u64..=5u64]', 1u64, 0.0, 0.0, 0.0)
+  :Sample(values, i, xm1, ym1, ym2)
+    | i <= 5u64 -> {
+        value := a1 * source[i] + a2 * xm1 + b1 * ym1 + b2 * ym2
+        ~next := values
+        next[i] = value
+      } -> :Sample(next, i + 1u64, source[i], value, ym1)
+    | * -> :Done(values)
+  :Done(values) => values.
+#BackTrace(source<[f64]:5,1>, a3<f64>, a4<f64>, b1<f64>, b2<f64>) => <[f64]:5,1>
+  | :Sample(values<[f64]:5,1>, i<u64>, xp1<f64>, xp2<f64>, yp1<f64>, yp2<f64>)
+  | :Done(values<[f64]:5,1>).
+#BackTrace(source, a3, a4, b1, b2) -> :Sample([0.0 | i <- 1u64..=5u64]', 5u64, 0.0, 0.0, 0.0, 0.0)
+  :Sample(values, i, xp1, xp2, yp1, yp2)
+    | i > 0u64 -> {
+        value := a3 * xp1 + a4 * xp2 + b1 * yp1 + b2 * yp2
+        ~next := values
+        next[i] = value
+      } -> :Sample(next, i - 1u64, source[i], xp1, value, yp1)
+    | * -> :Done(values)
+  :Done(values) => values.
+apply-lines(image<[f64]:5,5>, a1<f64>, a2<f64>, a3<f64>, a4<f64>, b1<f64>, b2<f64>) => <[f64]:5,5> :=
+  [(#ForwardTrace([image[i,j] | j <- 1u64..=5u64]', a1, a2, b1, b2)) + (#BackTrace([image[j,i] | j <- 1u64..=5u64]', a3, a4, b1, b2)) | i <- 1u64..=5u64]'.
+apply-lines(frame<[f64]:5,5>, p1<f64>, p2<f64>, p3<f64>, p4<f64>, q1<f64>, q2<f64>)

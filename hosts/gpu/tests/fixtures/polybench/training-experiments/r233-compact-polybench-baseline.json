@@ -1,0 +1,71 @@
+{
+  "schema": "mech.polybench.direct-compact-baseline.v1",
+  "complete": true,
+  "compiler_commit": "5dbbe82d347d3fd64c3b08de9a89a227fdbda28a",
+  "compiler_fingerprint": "1fb203b8335fca10557c54a4f4521c8a1713e0619bee11e731ebab7c19945bb4",
+  "execution": {
+    "compact_mech": "Standalone linked mech_compact_closed_v2 over prepared typed input and output slots. Includes the native Heap's private allocation, entry and reclamation. The worker uses the system allocator.",
+    "strict_c": "Pinned strict C kernel over reset, previously allocated buffers.",
+    "shared": "An untimed validation/warmup call precedes each cold-cache measurement. Each actor runs in a fresh process. Parsing, input binding, linking, output validation and publication occur outside the measured call."
+  },
+  "qualification": {
+    "path": "training-experiments/r233-compact-polybench-qualification.json",
+    "sha256": "4c51226a1d1ee53fdab9708206f330e3598f74844281ef85d80e5b54e8deca84"
+  },
+  "plan_sha256": "13d6467cefdc8d28251613b3610a5f1284a58054a85248d02f61c3be6f669a18",
+  "selection_used_holdout": false,
+  "selection_objective": "Equal-weight geometric mean of strict ratios over optimization 15.",
+  "goal": {
+    "partition": "holdout",
+    "target_strictly_below": 1.0
+  },
+  "partitions": {
+    "optimization": {
+      "ratios": {
+        "2mm": 3.7605651519623566,
+        "3mm": 3.630286492487629,
+        "atax": 5.232749310154024,
+        "bicg": 4.527272226581146,
+        "cholesky": 15.05345299999657,
+        "correlation": 5.375137856306545,
+        "covariance": 1.9653026796093982,
+        "deriche": 11.197152242808981,
+        "doitgen": 1.3365501544524139,
+        "durbin": 16.315337079986868,
+        "gemm": 1.1050629302180077,
+        "gramschmidt": 177.75969483961794,
+        "mvt": 4.542741645262286,
+        "nussinov": 4.304927554262687,
+        "seidel-2d": 2.396790465656024
+      },
+      "geomean": 5.464317507386202,
+      "performance_observations": 720
+    },
+    "holdout": {
+      "ratios": {
+        "adi": 109.35807729770389,
+        "fdtd-2d": 53.70543603518371,
+        "floyd-warshall": 25.724442776411074,
+        "gemver": 5.038547863957219,
+        "gesummv": 4.552719967180084,
+        "heat-3d": 20.21252729415832,
+        "jacobi-1d": 27.607351222791777,
+        "jacobi-2d": 44.40170141676931,
+        "lu": 57.69574887401978,
+        "ludcmp": 58.688321581046594,
+        "symm": 5.7459357899607015,
+        "syr2k": 4.429451858449305,
+        "syrk": 4.330404891805205,
+        "trisolv": 10.463676559394052,
+        "trmm": 5.847394920918638
+      },
+      "geomean": 16.576564414590916,
+      "performance_observations": 720
+    }
+  },
+  "observations": 1440,
+  "evidence": {
+    "path": "qualification/round-233-compact-polybench/compact-baseline.tar.gz",
+    "sha256": "e58794e6feba650ea490ffedb0ec55a8f51a386be8e2820207011b5ac5ff546d"
+  }
+}

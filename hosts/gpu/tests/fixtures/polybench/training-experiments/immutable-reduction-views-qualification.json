@@ -1,0 +1,80 @@
+{
+  "qualification": {
+    "schema": "mech.polybench.immutable-reduction-views-qualification.v1",
+    "complete": true,
+    "passed": true,
+    "created_at": "2026-12-01T06:09:35.496253+00:00",
+    "source_commit": "d82cdc6b2c143590d3a2b303136d2f5cf32dd691",
+    "driver_sha256": "4ff48af37b1d1da77002c6d13ac8067961c0f4f88e698b98315c97e16b343986",
+    "compiler_fingerprint": "1590cc5df210078aa3f8bb772175e38e06af06775197488625feebc69a73906d",
+    "screen_sha256": "e7654cda82dc9ab7096d15474545b19e98052cd2d6612017fb956c255b6f31f4",
+    "passing_focused": 42,
+    "passing_maintained": 1057,
+    "maintained_command_count": 16,
+    "previous_native_failures": {
+      "command": [
+        "/private/tmp/mech-polybench-optimization/round-178/immutable-reduction-views/borrowed-views-library-tests",
+        "--test-threads=1",
+        "--exact",
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "tested": 8,
+      "identical_inherited_failures": [
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "formerly_failing_now_pass": [],
+      "status": 101,
+      "log_sha256": "1efeab489bc72754952afb1e284b3278ef796e3277d9b2c3bdc15116fbf5e209"
+    },
+    "all30_original_decoded_and_restored": true,
+    "optimization_finite_liveouts": 17002,
+    "bit_identical_optimization_results": 17002,
+    "matching_source_reports": 15,
+    "optimization_controls": [
+      "accepted74",
+      "working177",
+      "working176",
+      "working174",
+      "working173",
+      "working172",
+      "working171",
+      "phase169",
+      "working73",
+      "accepted70"
+    ],
+    "optimization_controls_checked_programs": 150,
+    "changed_optimization_native_text": [
+      "durbin"
+    ],
+    "boundary_cases": 9,
+    "physical": "training-experiments/immutable-reduction-views-executed.json",
+    "physical_sha256": "286ed2a69a0ff435a739f7c65f0d3c2cdff67bfba88d756a9b8af402aec7c8c8",
+    "source_view_checks_per_pivot": {
+      "working177": 7,
+      "candidate": 0
+    },
+    "new_per_cell_pointer_reloads": 780,
+    "initial_performance_observations": 0,
+    "holdout_observations": 0
+  },
+  "archive": {
+    "path": "qualification/round-178-immutable-reduction-views/qualification.tar.gz",
+    "sha256": "8317665056f8978d22fa38c932135a1c01c746c4f5fc0f5d599f9e751a496ba8",
+    "bytes": 1205173,
+    "files": 428
+  }
+}

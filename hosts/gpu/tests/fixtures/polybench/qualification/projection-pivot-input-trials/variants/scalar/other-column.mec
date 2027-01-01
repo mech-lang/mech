@@ -1,0 +1,19 @@
++> stats
++> math
+-- A pivot normalizes one column, then projects all later columns together.
+#RotateColumns(initial<[f64]:7,8>, upper<[f64]:8,8>, orthogonal<[f64]:7,8>, columns<u64>) => <([f64]:7,8, [f64]:8,8, [f64]:7,8)>
+  | :Pivot(a<[f64]:7,8>, r<[f64]:8,8>, q<[f64]:7,8>, k<u64>)
+  | :Done(a<[f64]:7,8>, r<[f64]:8,8>, q<[f64]:7,8>).
+#RotateColumns(initial, upper, orthogonal, columns) -> :Pivot(initial, upper, orthogonal, 1u64)
+  :Pivot(a, r, q, k)
+    | k <= columns -> {
+        norm := math/sqrt(stats/sum/column([a[i,1u64] * a[i,1u64] | i <- 1u64..=7u64])[1u64])
+        column := [a[i,k] / norm | i <- 1u64..=7u64]'
+        projection := [((j > k)? | true => stats/sum/column([column[i] * a[i,j] | i <- 1u64..=7u64])[1u64] | false => 0.0) | j <- 1u64..=8u64]
+        next-q := [[((j == k)? | true => column[i] | false => q[i,j]) | i <- 1u64..=7u64]' | j <- 1u64..=8u64]
+        next-r := [[((i == k)? | true => ((j == k)? | true => norm | false => ((j > k)? | true => projection[j] | false => r[i,j])) | false => r[i,j]) | i <- 1u64..=8u64]' | j <- 1u64..=8u64]
+        next-a := [[((j > k)? | true => a[i,j] - column[i] * projection[j] | false => a[i,j]) | i <- 1u64..=7u64]' | j <- 1u64..=8u64]
+      } -> :Pivot(next-a, next-r, next-q, k + 1u64)
+    | * -> :Done(a, r, q)
+  :Done(a, r, q) => (a, r, q).
+#RotateColumns(A<[f64]:7,8>, R<[f64]:8,8>, Q<[f64]:7,8>, n<u64>)

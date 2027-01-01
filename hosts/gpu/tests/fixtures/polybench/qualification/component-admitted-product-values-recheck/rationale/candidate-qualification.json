@@ -1,0 +1,1586 @@
+{
+  "gemm": {
+    "original": {
+      "selected": true,
+      "streamed": false,
+      "object_sha256": "6b34daf25c763e922c7d815365c79c457c9dd854d31db53a317576d9f968201c",
+      "plan": {
+        "alignment": 8,
+        "capacity_rule": "max checked bytes per slot, sum across slots",
+        "fixed_scratch_bytes": 0,
+        "inputs": [
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 0,
+            "placement": "borrowed input",
+            "value": 0
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 6,
+            "placement": "borrowed input",
+            "value": 1
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 12,
+            "placement": "borrowed input",
+            "value": 2
+          },
+          {
+            "fixed_shape": null,
+            "matrix": false,
+            "packet_offset": 18,
+            "placement": "borrowed input",
+            "value": 3
+          },
+          {
+            "fixed_shape": null,
+            "matrix": false,
+            "packet_offset": 19,
+            "placement": "borrowed input",
+            "value": 4
+          }
+        ],
+        "output_value": 8,
+        "result": 8,
+        "scratch_slots": 0,
+        "steps": [
+          {
+            "birth": 0,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 1,
+            "op": "product",
+            "operands": [
+              0,
+              1
+            ],
+            "output": 5,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 2,
+            "storage": "scalar or independent SIMD lanes"
+          },
+          {
+            "birth": 1,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 3,
+            "op": "broadcast",
+            "operands": [
+              3,
+              5
+            ],
+            "output": 6,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": "F64Mul",
+            "site": 3,
+            "storage": "scalar or independent SIMD lanes"
+          },
+          {
+            "birth": 2,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 3,
+            "op": "broadcast",
+            "operands": [
+              4,
+              2
+            ],
+            "output": 7,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": "F64Mul",
+            "site": 4,
+            "storage": "scalar or independent SIMD lanes"
+          },
+          {
+            "birth": 3,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 4,
+            "op": "broadcast",
+            "operands": [
+              6,
+              7
+            ],
+            "output": 8,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": "F64Add",
+            "site": 5,
+            "storage": "result"
+          }
+        ]
+      },
+      "runs": {
+        "system": {
+          "calls": 19,
+          "successes": 15,
+          "result_sha256": "573a45383af89c2a25fe1c2ced7022ceed9ca3f6815e5db2ee438a40cc367bff"
+        },
+        "bounded": {
+          "calls": 18,
+          "successes": 14,
+          "result_sha256": "5e216433056d6ec51ca74868c0f0ec2d9dd1a3be3eb6c60e44ad665c342b8640"
+        },
+        "record-denied": {
+          "calls": 18,
+          "successes": 13,
+          "result_sha256": "3cbee57c324d4a5cfa14247bc48e32002c6d9b535da35d4784e18589a07ae359"
+        },
+        "bytes-denied": {
+          "calls": 18,
+          "successes": 8,
+          "result_sha256": "5c8d4c4baeb9f0f279409accec3557b04c983abed948fb9343f9463acc3637e4"
+        },
+        "empty-workspace": {
+          "calls": 18,
+          "successes": 2,
+          "result_sha256": "8ab012ea2fd4580656e6c3efdc427b7d3051062245433f158a68c54ae506d084"
+        }
+      }
+    },
+    "decoded": {
+      "selected": true,
+      "streamed": false,
+      "object_sha256": "6b34daf25c763e922c7d815365c79c457c9dd854d31db53a317576d9f968201c",
+      "plan": {
+        "alignment": 8,
+        "capacity_rule": "max checked bytes per slot, sum across slots",
+        "fixed_scratch_bytes": 0,
+        "inputs": [
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 0,
+            "placement": "borrowed input",
+            "value": 0
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 6,
+            "placement": "borrowed input",
+            "value": 1
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 12,
+            "placement": "borrowed input",
+            "value": 2
+          },
+          {
+            "fixed_shape": null,
+            "matrix": false,
+            "packet_offset": 18,
+            "placement": "borrowed input",
+            "value": 3
+          },
+          {
+            "fixed_shape": null,
+            "matrix": false,
+            "packet_offset": 19,
+            "placement": "borrowed input",
+            "value": 4
+          }
+        ],
+        "output_value": 8,
+        "result": 8,
+        "scratch_slots": 0,
+        "steps": [
+          {
+            "birth": 0,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 1,
+            "op": "product",
+            "operands": [
+              0,
+              1
+            ],
+            "output": 5,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 2,
+            "storage": "scalar or independent SIMD lanes"
+          },
+          {
+            "birth": 1,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 3,
+            "op": "broadcast",
+            "operands": [
+              3,
+              5
+            ],
+            "output": 6,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": "F64Mul",
+            "site": 3,
+            "storage": "scalar or independent SIMD lanes"
+          },
+          {
+            "birth": 2,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 3,
+            "op": "broadcast",
+            "operands": [
+              4,
+              2
+            ],
+            "output": 7,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": "F64Mul",
+            "site": 4,
+            "storage": "scalar or independent SIMD lanes"
+          },
+          {
+            "birth": 3,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 4,
+            "op": "broadcast",
+            "operands": [
+              6,
+              7
+            ],
+            "output": 8,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": "F64Add",
+            "site": 5,
+            "storage": "result"
+          }
+        ]
+      },
+      "runs": {
+        "system": {
+          "calls": 19,
+          "successes": 15,
+          "result_sha256": "573a45383af89c2a25fe1c2ced7022ceed9ca3f6815e5db2ee438a40cc367bff"
+        },
+        "bounded": {
+          "calls": 18,
+          "successes": 14,
+          "result_sha256": "5e216433056d6ec51ca74868c0f0ec2d9dd1a3be3eb6c60e44ad665c342b8640"
+        },
+        "record-denied": {
+          "calls": 18,
+          "successes": 13,
+          "result_sha256": "3cbee57c324d4a5cfa14247bc48e32002c6d9b535da35d4784e18589a07ae359"
+        },
+        "bytes-denied": {
+          "calls": 18,
+          "successes": 8,
+          "result_sha256": "5c8d4c4baeb9f0f279409accec3557b04c983abed948fb9343f9463acc3637e4"
+        },
+        "empty-workspace": {
+          "calls": 18,
+          "successes": 2,
+          "result_sha256": "8ab012ea2fd4580656e6c3efdc427b7d3051062245433f158a68c54ae506d084"
+        }
+      }
+    }
+  },
+  "composed": {
+    "original": {
+      "selected": true,
+      "streamed": true,
+      "object_sha256": "652bec1dac7c2e8635f6135be18b4cca1b44cff284d33839f58a47d0baa2bb6b",
+      "plan": {
+        "alignment": 8,
+        "capacity_rule": "max checked bytes per slot, sum across slots",
+        "fixed_scratch_bytes": null,
+        "inputs": [
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 0,
+            "placement": "borrowed input",
+            "value": 0
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 6,
+            "placement": "borrowed input",
+            "value": 1
+          }
+        ],
+        "output_value": 4,
+        "result": 4,
+        "scratch_slots": 1,
+        "steps": [
+          {
+            "birth": 0,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 1,
+            "op": "product",
+            "operands": [
+              0,
+              1
+            ],
+            "output": 3,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 3,
+            "storage": {
+              "scratch_slot": 0
+            },
+            "transpose_checks": [
+              {
+                "input": 0,
+                "site": 2
+              }
+            ]
+          },
+          {
+            "birth": 1,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 2,
+            "op": "product",
+            "operands": [
+              0,
+              3
+            ],
+            "output": 4,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 4,
+            "storage": "result",
+            "transposed_left": true
+          }
+        ]
+      },
+      "runs": {
+        "system": {
+          "calls": 19,
+          "successes": 16,
+          "result_sha256": "c741e3577d69f54bf515b43b49b4a6c6c2518ba519e60afaba7c32ba9bdee3dd"
+        },
+        "bounded": {
+          "calls": 18,
+          "successes": 15,
+          "result_sha256": "2129f819306f4b98f64afd73d1dab8532561dbdc7067deaccd17442d645c6c00"
+        },
+        "record-denied": {
+          "calls": 18,
+          "successes": 3,
+          "result_sha256": "54b503410a50d668075e4c065403dbd9589dc029ac42c481c2617f04d4aae7bb"
+        },
+        "bytes-denied": {
+          "calls": 18,
+          "successes": 2,
+          "result_sha256": "b288ae44007af29740711f9ec065ec72c261dad3452dd39509bf57d95a7f581c"
+        },
+        "empty-workspace": {
+          "calls": 18,
+          "successes": 1,
+          "result_sha256": "9b136c48cfe0bb4291e55011c945f3ee8f14aa6e643eb761f84e51678fbda862"
+        }
+      }
+    },
+    "decoded": {
+      "selected": true,
+      "streamed": true,
+      "object_sha256": "652bec1dac7c2e8635f6135be18b4cca1b44cff284d33839f58a47d0baa2bb6b",
+      "plan": {
+        "alignment": 8,
+        "capacity_rule": "max checked bytes per slot, sum across slots",
+        "fixed_scratch_bytes": null,
+        "inputs": [
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 0,
+            "placement": "borrowed input",
+            "value": 0
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 6,
+            "placement": "borrowed input",
+            "value": 1
+          }
+        ],
+        "output_value": 4,
+        "result": 4,
+        "scratch_slots": 1,
+        "steps": [
+          {
+            "birth": 0,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 1,
+            "op": "product",
+            "operands": [
+              0,
+              1
+            ],
+            "output": 3,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 3,
+            "storage": {
+              "scratch_slot": 0
+            },
+            "transpose_checks": [
+              {
+                "input": 0,
+                "site": 2
+              }
+            ]
+          },
+          {
+            "birth": 1,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 2,
+            "op": "product",
+            "operands": [
+              0,
+              3
+            ],
+            "output": 4,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 4,
+            "storage": "result",
+            "transposed_left": true
+          }
+        ]
+      },
+      "runs": {
+        "system": {
+          "calls": 19,
+          "successes": 16,
+          "result_sha256": "c741e3577d69f54bf515b43b49b4a6c6c2518ba519e60afaba7c32ba9bdee3dd"
+        },
+        "bounded": {
+          "calls": 18,
+          "successes": 15,
+          "result_sha256": "2129f819306f4b98f64afd73d1dab8532561dbdc7067deaccd17442d645c6c00"
+        },
+        "record-denied": {
+          "calls": 18,
+          "successes": 3,
+          "result_sha256": "54b503410a50d668075e4c065403dbd9589dc029ac42c481c2617f04d4aae7bb"
+        },
+        "bytes-denied": {
+          "calls": 18,
+          "successes": 2,
+          "result_sha256": "b288ae44007af29740711f9ec065ec72c261dad3452dd39509bf57d95a7f581c"
+        },
+        "empty-workspace": {
+          "calls": 18,
+          "successes": 1,
+          "result_sha256": "9b136c48cfe0bb4291e55011c945f3ee8f14aa6e643eb761f84e51678fbda862"
+        }
+      }
+    }
+  },
+  "independent": {
+    "original": {
+      "selected": true,
+      "streamed": true,
+      "object_sha256": "904ae3ec29a5905e78358e80c3654933f262874e0f7149c36b66b110a37ff4c8",
+      "plan": {
+        "alignment": 8,
+        "capacity_rule": "max checked bytes per slot, sum across slots",
+        "fixed_scratch_bytes": null,
+        "inputs": [
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 0,
+            "placement": "borrowed input",
+            "value": 0
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 6,
+            "placement": "borrowed input",
+            "value": 1
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 12,
+            "placement": "borrowed input",
+            "value": 2
+          }
+        ],
+        "output_value": 5,
+        "result": 5,
+        "scratch_slots": 1,
+        "steps": [
+          {
+            "birth": 0,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 1,
+            "op": "product",
+            "operands": [
+              1,
+              2
+            ],
+            "output": 4,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 3,
+            "storage": {
+              "scratch_slot": 0
+            },
+            "transpose_checks": [
+              {
+                "input": 0,
+                "site": 2
+              }
+            ]
+          },
+          {
+            "birth": 1,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 2,
+            "op": "product",
+            "operands": [
+              0,
+              4
+            ],
+            "output": 5,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 4,
+            "storage": "result",
+            "transposed_left": true
+          }
+        ]
+      },
+      "runs": {
+        "system": {
+          "calls": 19,
+          "successes": 15,
+          "result_sha256": "0e7a76979aced946c6d761d7329cc7f1131b310cdafec2375949b3bcf1656a5b"
+        },
+        "bounded": {
+          "calls": 18,
+          "successes": 14,
+          "result_sha256": "b26b6be274f90ea6b06580f2501fbbd4796df67b1752cb501c32dae267c4b1a1"
+        },
+        "record-denied": {
+          "calls": 18,
+          "successes": 2,
+          "result_sha256": "bde16d8ee23c84fa58197869e2347463694e0dd3c67a6e05ded32c4e710d676d"
+        },
+        "bytes-denied": {
+          "calls": 18,
+          "successes": 2,
+          "result_sha256": "720f83116d771e0d7126aece92868e89199380ca405d06f9ff4b13cfadd979c7"
+        },
+        "empty-workspace": {
+          "calls": 18,
+          "successes": 1,
+          "result_sha256": "bb53c1db4468c8d1322e77402f6c84325b638b728457b678784e72b51f74670d"
+        }
+      }
+    },
+    "decoded": {
+      "selected": true,
+      "streamed": true,
+      "object_sha256": "904ae3ec29a5905e78358e80c3654933f262874e0f7149c36b66b110a37ff4c8",
+      "plan": {
+        "alignment": 8,
+        "capacity_rule": "max checked bytes per slot, sum across slots",
+        "fixed_scratch_bytes": null,
+        "inputs": [
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 0,
+            "placement": "borrowed input",
+            "value": 0
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 6,
+            "placement": "borrowed input",
+            "value": 1
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 12,
+            "placement": "borrowed input",
+            "value": 2
+          }
+        ],
+        "output_value": 5,
+        "result": 5,
+        "scratch_slots": 1,
+        "steps": [
+          {
+            "birth": 0,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 1,
+            "op": "product",
+            "operands": [
+              1,
+              2
+            ],
+            "output": 4,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 3,
+            "storage": {
+              "scratch_slot": 0
+            },
+            "transpose_checks": [
+              {
+                "input": 0,
+                "site": 2
+              }
+            ]
+          },
+          {
+            "birth": 1,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 2,
+            "op": "product",
+            "operands": [
+              0,
+              4
+            ],
+            "output": 5,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 4,
+            "storage": "result",
+            "transposed_left": true
+          }
+        ]
+      },
+      "runs": {
+        "system": {
+          "calls": 19,
+          "successes": 15,
+          "result_sha256": "0e7a76979aced946c6d761d7329cc7f1131b310cdafec2375949b3bcf1656a5b"
+        },
+        "bounded": {
+          "calls": 18,
+          "successes": 14,
+          "result_sha256": "b26b6be274f90ea6b06580f2501fbbd4796df67b1752cb501c32dae267c4b1a1"
+        },
+        "record-denied": {
+          "calls": 18,
+          "successes": 2,
+          "result_sha256": "bde16d8ee23c84fa58197869e2347463694e0dd3c67a6e05ded32c4e710d676d"
+        },
+        "bytes-denied": {
+          "calls": 18,
+          "successes": 2,
+          "result_sha256": "720f83116d771e0d7126aece92868e89199380ca405d06f9ff4b13cfadd979c7"
+        },
+        "empty-workspace": {
+          "calls": 18,
+          "successes": 1,
+          "result_sha256": "bb53c1db4468c8d1322e77402f6c84325b638b728457b678784e72b51f74670d"
+        }
+      }
+    }
+  },
+  "epilogue": {
+    "original": {
+      "selected": true,
+      "streamed": false,
+      "object_sha256": "c46b8ceb67091096241e6b1dd8b6649bc7a7a1e236a16396e49bb9cdc29837f3",
+      "plan": {
+        "alignment": 8,
+        "capacity_rule": "max checked bytes per slot, sum across slots",
+        "fixed_scratch_bytes": null,
+        "inputs": [
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 0,
+            "placement": "borrowed input",
+            "value": 0
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 6,
+            "placement": "borrowed input",
+            "value": 1
+          },
+          {
+            "fixed_shape": null,
+            "matrix": false,
+            "packet_offset": 12,
+            "placement": "borrowed input",
+            "value": 2
+          }
+        ],
+        "output_value": 6,
+        "result": 6,
+        "scratch_slots": 1,
+        "steps": [
+          {
+            "birth": 0,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 1,
+            "op": "product",
+            "operands": [
+              0,
+              1
+            ],
+            "output": 4,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 3,
+            "storage": {
+              "scratch_slot": 0
+            },
+            "transpose_checks": [
+              {
+                "input": 0,
+                "site": 2
+              }
+            ]
+          },
+          {
+            "birth": 1,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 2,
+            "op": "product",
+            "operands": [
+              0,
+              4
+            ],
+            "output": 5,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 4,
+            "storage": "scalar or independent SIMD lanes",
+            "transposed_left": true
+          },
+          {
+            "birth": 2,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 3,
+            "op": "broadcast",
+            "operands": [
+              2,
+              5
+            ],
+            "output": 6,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": "F64Mul",
+            "site": 5,
+            "storage": "result"
+          }
+        ]
+      },
+      "runs": {
+        "system": {
+          "calls": 19,
+          "successes": 16,
+          "result_sha256": "3f21c95f8201b5eb345d3ef8b698b48f87acbf126e6de5c84231d54fb007333f"
+        },
+        "bounded": {
+          "calls": 18,
+          "successes": 15,
+          "result_sha256": "34ddf4b701312edad2cc3336fe7100e3e269cbedb429f7f9a3358edb0cac1810"
+        },
+        "record-denied": {
+          "calls": 18,
+          "successes": 2,
+          "result_sha256": "c3750e8d7425bd19d4467fac4183ae7419c6bb0674923e839f961d33ead59634"
+        },
+        "bytes-denied": {
+          "calls": 18,
+          "successes": 2,
+          "result_sha256": "a8b002664dd8982af855d982f01f5a42d27d9791bbfce800c039c86678bcc307"
+        },
+        "empty-workspace": {
+          "calls": 18,
+          "successes": 1,
+          "result_sha256": "9b136c48cfe0bb4291e55011c945f3ee8f14aa6e643eb761f84e51678fbda862"
+        }
+      }
+    },
+    "decoded": {
+      "selected": true,
+      "streamed": false,
+      "object_sha256": "c46b8ceb67091096241e6b1dd8b6649bc7a7a1e236a16396e49bb9cdc29837f3",
+      "plan": {
+        "alignment": 8,
+        "capacity_rule": "max checked bytes per slot, sum across slots",
+        "fixed_scratch_bytes": null,
+        "inputs": [
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 0,
+            "placement": "borrowed input",
+            "value": 0
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 6,
+            "placement": "borrowed input",
+            "value": 1
+          },
+          {
+            "fixed_shape": null,
+            "matrix": false,
+            "packet_offset": 12,
+            "placement": "borrowed input",
+            "value": 2
+          }
+        ],
+        "output_value": 6,
+        "result": 6,
+        "scratch_slots": 1,
+        "steps": [
+          {
+            "birth": 0,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 1,
+            "op": "product",
+            "operands": [
+              0,
+              1
+            ],
+            "output": 4,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 3,
+            "storage": {
+              "scratch_slot": 0
+            },
+            "transpose_checks": [
+              {
+                "input": 0,
+                "site": 2
+              }
+            ]
+          },
+          {
+            "birth": 1,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 2,
+            "op": "product",
+            "operands": [
+              0,
+              4
+            ],
+            "output": 5,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 4,
+            "storage": "scalar or independent SIMD lanes",
+            "transposed_left": true
+          },
+          {
+            "birth": 2,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 3,
+            "op": "broadcast",
+            "operands": [
+              2,
+              5
+            ],
+            "output": 6,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": "F64Mul",
+            "site": 5,
+            "storage": "result"
+          }
+        ]
+      },
+      "runs": {
+        "system": {
+          "calls": 19,
+          "successes": 16,
+          "result_sha256": "3f21c95f8201b5eb345d3ef8b698b48f87acbf126e6de5c84231d54fb007333f"
+        },
+        "bounded": {
+          "calls": 18,
+          "successes": 15,
+          "result_sha256": "34ddf4b701312edad2cc3336fe7100e3e269cbedb429f7f9a3358edb0cac1810"
+        },
+        "record-denied": {
+          "calls": 18,
+          "successes": 2,
+          "result_sha256": "c3750e8d7425bd19d4467fac4183ae7419c6bb0674923e839f961d33ead59634"
+        },
+        "bytes-denied": {
+          "calls": 18,
+          "successes": 2,
+          "result_sha256": "a8b002664dd8982af855d982f01f5a42d27d9791bbfce800c039c86678bcc307"
+        },
+        "empty-workspace": {
+          "calls": 18,
+          "successes": 1,
+          "result_sha256": "9b136c48cfe0bb4291e55011c945f3ee8f14aa6e643eb761f84e51678fbda862"
+        }
+      }
+    }
+  },
+  "internal": {
+    "original": {
+      "selected": true,
+      "streamed": false,
+      "object_sha256": "1e574d1da01b32fcc8eb0ea157a5dce9cf529f989fe517517067f15cfa7b3c44",
+      "plan": {
+        "alignment": 8,
+        "capacity_rule": "max checked bytes per slot, sum across slots",
+        "fixed_scratch_bytes": null,
+        "inputs": [
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 0,
+            "placement": "borrowed input",
+            "value": 0
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 6,
+            "placement": "borrowed input",
+            "value": 1
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 12,
+            "placement": "borrowed input",
+            "value": 2
+          }
+        ],
+        "output_value": 5,
+        "result": 5,
+        "scratch_slots": 1,
+        "steps": [
+          {
+            "birth": 0,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 1,
+            "op": "product",
+            "operands": [
+              0,
+              1
+            ],
+            "output": 3,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 2,
+            "storage": {
+              "scratch_slot": 0
+            }
+          },
+          {
+            "birth": 1,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 2,
+            "op": "product",
+            "operands": [
+              3,
+              2
+            ],
+            "output": 5,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 4,
+            "storage": "result",
+            "transpose_checks": [
+              {
+                "input": 3,
+                "site": 3
+              }
+            ],
+            "transposed_left": true
+          }
+        ]
+      },
+      "runs": {
+        "system": {
+          "calls": 19,
+          "successes": 15,
+          "result_sha256": "4da3481c8e5a2b1e67a344d5778447fb678dd3f464851aa1f88a799763a611ec"
+        },
+        "bounded": {
+          "calls": 18,
+          "successes": 14,
+          "result_sha256": "40ebc31e16cac4c628c97343a7f54f4ae058cf516dfd99bb7db45d3e4ee1e906"
+        },
+        "record-denied": {
+          "calls": 18,
+          "successes": 3,
+          "result_sha256": "6b0a640a39e440f42aa0d9fd799d685abbbc0c54760c7ec40b466b751ce02617"
+        },
+        "bytes-denied": {
+          "calls": 18,
+          "successes": 2,
+          "result_sha256": "3f4f9c9e9963660f59568bce222438c76e35a74c13e4f42ce2d9f54be63e6cc8"
+        },
+        "empty-workspace": {
+          "calls": 18,
+          "successes": 1,
+          "result_sha256": "f332f9da48906d78a71b5a97cf75e407bfe1ce2d5671a38c27e11c063880cc3f"
+        }
+      }
+    },
+    "decoded": {
+      "selected": true,
+      "streamed": false,
+      "object_sha256": "1e574d1da01b32fcc8eb0ea157a5dce9cf529f989fe517517067f15cfa7b3c44",
+      "plan": {
+        "alignment": 8,
+        "capacity_rule": "max checked bytes per slot, sum across slots",
+        "fixed_scratch_bytes": null,
+        "inputs": [
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 0,
+            "placement": "borrowed input",
+            "value": 0
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 6,
+            "placement": "borrowed input",
+            "value": 1
+          },
+          {
+            "fixed_shape": null,
+            "matrix": true,
+            "packet_offset": 12,
+            "placement": "borrowed input",
+            "value": 2
+          }
+        ],
+        "output_value": 5,
+        "result": 5,
+        "scratch_slots": 1,
+        "steps": [
+          {
+            "birth": 0,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 1,
+            "op": "product",
+            "operands": [
+              0,
+              1
+            ],
+            "output": 3,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 2,
+            "storage": {
+              "scratch_slot": 0
+            }
+          },
+          {
+            "birth": 1,
+            "fixed_shape": null,
+            "fully_overwritten": true,
+            "last_use": 2,
+            "op": "product",
+            "operands": [
+              3,
+              2
+            ],
+            "output": 5,
+            "output_schema": [
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 0
+              },
+              {
+                "maximum": null,
+                "minimum": 0,
+                "parameter": 1
+              }
+            ],
+            "primitive": null,
+            "site": 4,
+            "storage": "result",
+            "transpose_checks": [
+              {
+                "input": 3,
+                "site": 3
+              }
+            ],
+            "transposed_left": true
+          }
+        ]
+      },
+      "runs": {
+        "system": {
+          "calls": 19,
+          "successes": 15,
+          "result_sha256": "4da3481c8e5a2b1e67a344d5778447fb678dd3f464851aa1f88a799763a611ec"
+        },
+        "bounded": {
+          "calls": 18,
+          "successes": 14,
+          "result_sha256": "40ebc31e16cac4c628c97343a7f54f4ae058cf516dfd99bb7db45d3e4ee1e906"
+        },
+        "record-denied": {
+          "calls": 18,
+          "successes": 3,
+          "result_sha256": "6b0a640a39e440f42aa0d9fd799d685abbbc0c54760c7ec40b466b751ce02617"
+        },
+        "bytes-denied": {
+          "calls": 18,
+          "successes": 2,
+          "result_sha256": "3f4f9c9e9963660f59568bce222438c76e35a74c13e4f42ce2d9f54be63e6cc8"
+        },
+        "empty-workspace": {
+          "calls": 18,
+          "successes": 1,
+          "result_sha256": "f332f9da48906d78a71b5a97cf75e407bfe1ce2d5671a38c27e11c063880cc3f"
+        }
+      }
+    }
+  },
+  "escapes": {
+    "original": {
+      "selected": false,
+      "streamed": false,
+      "object_sha256": "8a6bb87ec015aefbbf690aa02ab7959bd9b4d6baf1071a592901950c757bb73a",
+      "plan": null,
+      "runs": {
+        "system": {
+          "calls": 17,
+          "successes": 14,
+          "result_sha256": "80ccaececd19a46ee616eea7af309329b2d823ccd4a28bba2cefb9c5073f894f"
+        },
+        "bounded": {
+          "calls": 17,
+          "successes": 14,
+          "result_sha256": "80ccaececd19a46ee616eea7af309329b2d823ccd4a28bba2cefb9c5073f894f"
+        },
+        "record-denied": {
+          "calls": 17,
+          "successes": 3,
+          "result_sha256": "40988ee955613fc7709aaf89599256cd26ed4468494786a284bfd3a5e95d0941"
+        },
+        "bytes-denied": {
+          "calls": 17,
+          "successes": 1,
+          "result_sha256": "60d73d60152f35ccb6521119b66128461b3fb6bd0658b153df418b5ded463fb1"
+        },
+        "empty-workspace": {
+          "calls": 17,
+          "successes": 0,
+          "result_sha256": "163bfb94f1944d8797763f269291af61468a3a56b7575ea8de376577c7b749b7"
+        }
+      }
+    },
+    "decoded": {
+      "selected": false,
+      "streamed": false,
+      "object_sha256": "8a6bb87ec015aefbbf690aa02ab7959bd9b4d6baf1071a592901950c757bb73a",
+      "plan": null,
+      "runs": {
+        "system": {
+          "calls": 17,
+          "successes": 14,
+          "result_sha256": "80ccaececd19a46ee616eea7af309329b2d823ccd4a28bba2cefb9c5073f894f"
+        },
+        "bounded": {
+          "calls": 17,
+          "successes": 14,
+          "result_sha256": "80ccaececd19a46ee616eea7af309329b2d823ccd4a28bba2cefb9c5073f894f"
+        },
+        "record-denied": {
+          "calls": 17,
+          "successes": 3,
+          "result_sha256": "40988ee955613fc7709aaf89599256cd26ed4468494786a284bfd3a5e95d0941"
+        },
+        "bytes-denied": {
+          "calls": 17,
+          "successes": 1,
+          "result_sha256": "60d73d60152f35ccb6521119b66128461b3fb6bd0658b153df418b5ded463fb1"
+        },
+        "empty-workspace": {
+          "calls": 17,
+          "successes": 0,
+          "result_sha256": "163bfb94f1944d8797763f269291af61468a3a56b7575ea8de376577c7b749b7"
+        }
+      }
+    }
+  },
+  "gram": {
+    "original": {
+      "selected": false,
+      "streamed": false,
+      "object_sha256": "e868597d10e138dc3868892a4afda049dff7b34c41f58f3de91c4e39cb6d652b",
+      "plan": null,
+      "runs": {
+        "system": {
+          "calls": 16,
+          "successes": 15,
+          "result_sha256": "1bb01cc65eb4452786a11788d3bd1652a04eacadb0ade9f777ccd7fef09f34db"
+        },
+        "bounded": {
+          "calls": 15,
+          "successes": 14,
+          "result_sha256": "bf1e727f2577734db33d6ad3d48f291996bfaceb32d8075f5fc2bed2f07c5509"
+        },
+        "record-denied": {
+          "calls": 15,
+          "successes": 14,
+          "result_sha256": "bf1e727f2577734db33d6ad3d48f291996bfaceb32d8075f5fc2bed2f07c5509"
+        },
+        "bytes-denied": {
+          "calls": 15,
+          "successes": 5,
+          "result_sha256": "1974ec8367b7cfa02c4f9be15a298f188c5e96834f71b4e0d61cc1db988ac2af"
+        },
+        "empty-workspace": {
+          "calls": 15,
+          "successes": 1,
+          "result_sha256": "2aeda7e1385abd6a85ba23a38be8695944dce5f01619c72c129337a609ff7e4e"
+        }
+      }
+    },
+    "decoded": {
+      "selected": false,
+      "streamed": false,
+      "object_sha256": "e868597d10e138dc3868892a4afda049dff7b34c41f58f3de91c4e39cb6d652b",
+      "plan": null,
+      "runs": {
+        "system": {
+          "calls": 16,
+          "successes": 15,
+          "result_sha256": "1bb01cc65eb4452786a11788d3bd1652a04eacadb0ade9f777ccd7fef09f34db"
+        },
+        "bounded": {
+          "calls": 15,
+          "successes": 14,
+          "result_sha256": "bf1e727f2577734db33d6ad3d48f291996bfaceb32d8075f5fc2bed2f07c5509"
+        },
+        "record-denied": {
+          "calls": 15,
+          "successes": 14,
+          "result_sha256": "bf1e727f2577734db33d6ad3d48f291996bfaceb32d8075f5fc2bed2f07c5509"
+        },
+        "bytes-denied": {
+          "calls": 15,
+          "successes": 5,
+          "result_sha256": "1974ec8367b7cfa02c4f9be15a298f188c5e96834f71b4e0d61cc1db988ac2af"
+        },
+        "empty-workspace": {
+          "calls": 15,
+          "successes": 1,
+          "result_sha256": "2aeda7e1385abd6a85ba23a38be8695944dce5f01619c72c129337a609ff7e4e"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,169 @@
+{
+  "complete": true,
+  "case": "durbin",
+  "calibrated_process_brackets": 50,
+  "instruction_counts": {
+    "C": {
+      "original_kernel": {
+        "median": 10085,
+        "blocks": [
+          10303,
+          10085,
+          9152,
+          10196,
+          8636
+        ]
+      }
+    },
+    "accepted70": {
+      "checked": {
+        "median": 182446,
+        "blocks": [
+          172973,
+          213934,
+          207846,
+          168761,
+          182446
+        ]
+      },
+      "numeric_recurrence": {
+        "median": 85765,
+        "blocks": [
+          87607,
+          84762,
+          86856,
+          85765,
+          84812
+        ]
+      },
+      "outside_recurrence_estimate": {
+        "median": 97634,
+        "blocks": [
+          85366,
+          129172,
+          120990,
+          82996,
+          97634
+        ]
+      }
+    },
+    "working173": {
+      "checked": {
+        "median": 170911,
+        "blocks": [
+          169124,
+          171663,
+          167425,
+          180282,
+          170911
+        ]
+      },
+      "numeric_recurrence": {
+        "median": 86224,
+        "blocks": [
+          84731,
+          87568,
+          85765,
+          86224,
+          88911
+        ]
+      },
+      "outside_recurrence_estimate": {
+        "median": 84095,
+        "blocks": [
+          84393,
+          84095,
+          81660,
+          94058,
+          82000
+        ]
+      }
+    }
+  },
+  "actually_executed_numeric_sha256": "173548f14857b7f3276d7f7aec2a7065c85c05a1b209d23006c73e358a7f667d",
+  "fresh_reference": "training-experiments/tiled-product-tree-screen.json",
+  "method": "Only retired instructions are compared. Each bracket uses a fresh process and its matched one-instruction calibration. The separately measured checked call and generated numeric function yield an estimate of the residual. The C interval is its original inlined timed kernel and includes the library memcpy. Build activity elsewhere on the host rules out interpreting cycles or elapsed time in this diagnostic.",
+  "wall_time_observations": 0,
+  "holdout_observations": 0,
+  "schema": "mech.polybench.retained-durbin-cost.v1",
+  "created_at": "2026-12-01T03:45:03.976942+00:00",
+  "fresh_reference_sha256": "765f5e37790fe549bd719b93947c08d263428d34b3ffe7a1f4c107086e82491f",
+  "reported_wall_comparison": {
+    "program": "durbin",
+    "previous_mech_over_c": 16.244026288202004,
+    "new_mech_over_c": 16.9321185672303,
+    "speedup_percent": -4.063828612445464,
+    "candidate_faster_blocks": 3,
+    "tied_blocks": 0
+  },
+  "paired_retention": {
+    "program": "durbin",
+    "previous_driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+    "previous": "accepted70",
+    "candidate": "candidate",
+    "faster_blocks": 3,
+    "slower_blocks": 17,
+    "tied_blocks": 0,
+    "median_block_speedup_percent": -3.4014354514949496,
+    "central_block_median_interval_percent": [
+      -6.746659201390937,
+      -1.1187918517933992
+    ],
+    "two_sided_sign_p": 0.0025768280029296875,
+    "holm_adjusted_sign_p": 0.03865242004394531
+  },
+  "identities": {
+    "accepted70": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-137/ordinary-product-input-coverage/ordinary-product-input-coverage-complete-driver",
+      "driver_sha256": "990c602a650976bf0a45913cfe4f4e48d3e0ac27e817d05a7a80c21b9e9a1379",
+      "object": "/private/tmp/mech-polybench-optimization/round-174/shared-matrix-outputs/retained-durbin/accepted70.o",
+      "object_sha256": "277dde9972ab63a1379d8988a6625676f396d8dda95bd65fcd7da801bad6a6c1",
+      "code_bytes": 24252,
+      "stack_bytes": 2192,
+      "generated_text_sha256": "96269377574776e04b76b4426d5a2c41f26bc301b4e759494ce6bd1fb0b371a1",
+      "report": "NativeProgramExecutionReport { work: 910634770216, comparison_work: 20662991317, visits: 6, transport_bytes: 16096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+      "values": {
+        "count": 40,
+        "finite": true,
+        "max_absolute_error": 0.0
+      }
+    },
+    "accepted74": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-170/shared-shape-resolution/shared-shape-driver",
+      "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+      "object": "/private/tmp/mech-polybench-optimization/round-174/shared-matrix-outputs/retained-durbin/accepted74.o",
+      "object_sha256": "071850701d6116d19aa6c2c1ebd73c956875c6f81ce2d5d481eeed62f5ca4ece",
+      "code_bytes": 24252,
+      "stack_bytes": 2192,
+      "generated_text_sha256": "96269377574776e04b76b4426d5a2c41f26bc301b4e759494ce6bd1fb0b371a1",
+      "report": "NativeProgramExecutionReport { work: 910634770216, comparison_work: 20662991317, visits: 6, transport_bytes: 16096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+      "values": {
+        "count": 40,
+        "finite": true,
+        "max_absolute_error": 0.0
+      }
+    },
+    "working173": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-173/tiled-product-tree/tiled-products-driver",
+      "driver_sha256": "e5dcf2a633be7a638128406cf24e3d510d49e3069180ba12d87050928e8d8da7",
+      "object": "/private/tmp/mech-polybench-optimization/round-174/shared-matrix-outputs/retained-durbin/working173.o",
+      "object_sha256": "d998049b20b9990d3363da251daf99d512d950202abb63564928feff378ec79a",
+      "code_bytes": 24252,
+      "stack_bytes": 2192,
+      "generated_text_sha256": "96269377574776e04b76b4426d5a2c41f26bc301b4e759494ce6bd1fb0b371a1",
+      "report": "NativeProgramExecutionReport { work: 910634770216, comparison_work: 20662991317, visits: 6, transport_bytes: 16096, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+      "values": {
+        "count": 40,
+        "finite": true,
+        "max_absolute_error": 0.0
+      }
+    }
+  },
+  "archive": {
+    "path": "qualification/round-174-shared-matrix-outputs/retained-durbin.tar.gz",
+    "sha256": "99ba1b012b566e15dc6cd133f29e5c73efd4910303d44310c7756f700f24b26d",
+    "bytes": 356407,
+    "files": 339
+  },
+  "finding": "All three compared Objects have identical complete generated code and execution reports. Both directly traced binaries execute the same recurrence bytes. Its instructions and the estimated work outside it each exceed the complete original C kernel. This does not attribute the paired wall-time loss to additional instructions."
+}

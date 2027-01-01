@@ -1,0 +1,1 @@
+Share the two producer row coefficients across four independent ordered dots. Pass completed producer dots in unchanged reduction order to the register-resident output sums, with a two-column remainder. Preserve strict arithmetic and source storage admission. Size the function alignment to keep the short arithmetic body inside one page.

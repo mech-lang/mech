@@ -1,0 +1,33 @@
+{
+  "optimization": {
+    "previous": [
+      "3mm",
+      "atax",
+      "bicg",
+      "correlation",
+      "covariance",
+      "doitgen",
+      "gemm",
+      "mvt",
+      "nussinov",
+      "seidel-2d"
+    ],
+    "current": [
+      "3mm",
+      "atax",
+      "bicg",
+      "correlation",
+      "covariance",
+      "doitgen",
+      "gemm",
+      "gramschmidt",
+      "mvt",
+      "nussinov",
+      "seidel-2d"
+    ]
+  },
+  "holdout": {
+    "previous": [],
+    "current": []
+  }
+}

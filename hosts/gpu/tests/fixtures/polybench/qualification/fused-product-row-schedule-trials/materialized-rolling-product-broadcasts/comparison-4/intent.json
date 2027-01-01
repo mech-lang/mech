@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "materialized-rolling-product-broadcasts-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/physical-work.json",
+      "sha256": "6c70b17dc4749e68191d908438fd7a092413712eca8a0adf5a7bf780d882d031"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/focused-scope.json",
+      "sha256": "eb003d48ad67ee5c0fc291dc1457bdad0d675b03d2be8d3d6a19faa0eac49c21"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/intent.md",
+      "sha256": "2a0485a2892f8112cb8359fb8d37910cbfa0bce09d416cf6723142a31d38a03a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/edge-B/qualification.json",
+      "sha256": "25075565698923ca04bd5626304aac56e22182ed6c7b1c5f783b030074f5fd62"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/measured.patch",
+      "sha256": "c945098f58be2378c673b7e9d3ded9a0c435f41b9a4a60f5b9374cbcc023dd98"
+    }
+  ],
+  "hypothesis": "Treat an explicitly placed load broadcast as a lowering root. There is one scalar access even when multiple operations consume the resulting vector. Reuse the existing combined load-and-replicate instruction without changing memory order or the numerical loop. The rolling private row-pair product provides shaped and exact failure witnesses.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

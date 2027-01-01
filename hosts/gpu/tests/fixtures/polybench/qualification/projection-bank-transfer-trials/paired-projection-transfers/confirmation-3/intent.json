@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "paired-projection-transfers-confirm-three",
+  "optimization_cases": [
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-projection-transfers/physical-work.json",
+      "sha256": "1cfa3a80336158a0932bed10b3bb08594d1aa0f40a718c3260848af484af90b2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-projection-transfers/replay/receipt.json",
+      "sha256": "1fd8a0b945548ca47a4da846bfe884e9e4607b598d0380bdf91516f97051ed3f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-projection-transfers/intent.md",
+      "sha256": "c2c172bad0d3dd5cdfc23a14839238c45e79416a414fc72f43a7d13a7ff67b52"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-projection-transfers/measured.patch",
+      "sha256": "7c825a0864827c9792d4319ccc7c49f361f6c0b0a9da363914481272c1078282"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-projection-transfers/full-scope.json",
+      "sha256": "b4737ed405a53c89a24ea08a1d4f2d29c82c7161197e14477472ca2fbe8f1bce"
+    }
+  ],
+  "hypothesis": "The current warm projection profile places about 95% of the samples in its private numerical routine. Its hottest regions read and write already-admitted residual row vectors separately. Group consecutive vector transfers in the existing four-column projection tile and lower adjacent nontrapping loads and stores to AArch64 load and store pairs. Keep the rounded arithmetic, source fees, private staging and recovery. Count reached transfers and qualify both Object forms before fresh matched comparison.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

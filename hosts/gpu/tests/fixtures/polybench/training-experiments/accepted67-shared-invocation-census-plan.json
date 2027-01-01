@@ -1,0 +1,110 @@
+{
+  "schema": "mech.polybench.shared-invocation-allocation-census-plan.v1",
+  "created_at": "2026-11-29T18:56:30.156421+00:00",
+  "workspace_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+  "worktree": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech",
+  "actors": {
+    "accepted67": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/consumed-input-validation-complete-driver",
+      "compiler_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+      "source_commit": "f976987ea192b3ebe00006e7ba7cd52b5ce5dfed",
+      "entry_hit": 1,
+      "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+      "symbols": {
+        "alloc": {
+          "file_address": 4295216796,
+          "symbol": "__RNvCsfBzVIH1HIC6_7___rustc12___rust_alloc"
+        },
+        "dealloc": {
+          "file_address": 4295216800,
+          "symbol": "__RNvCsfBzVIH1HIC6_7___rustc14___rust_dealloc"
+        },
+        "realloc": {
+          "file_address": 4295216804,
+          "symbol": "__RNvCsfBzVIH1HIC6_7___rustc14___rust_realloc"
+        },
+        "zeroed": {
+          "file_address": 4295216808,
+          "symbol": "__RNvCsfBzVIH1HIC6_7___rustc19___rust_alloc_zeroed"
+        },
+        "execute": {
+          "file_address": 4388688996,
+          "symbol": "__RINvNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime7executeNCNvMNtB4_8compilerNtB1f_18JitProgramArtifact13evaluate_into0EB8_"
+        }
+      }
+    },
+    "rejected127": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-127/identity-frontier-banks/identity-frontier-banks-complete-driver",
+      "compiler_fingerprint": "8557a75d106d6290f12904fe3f0ebb3a75a52c7859301ea86dd9aa1e8c0a64cf",
+      "source_commit": "91ace1ceb5",
+      "entry_hit": 1,
+      "driver_sha256": "292785084caff0ed523002c217b179635688c2ec91382befb3e33d678b54705f",
+      "symbols": {
+        "alloc": {
+          "file_address": 4295213212,
+          "symbol": "__RNvCsfBzVIH1HIC6_7___rustc12___rust_alloc"
+        },
+        "dealloc": {
+          "file_address": 4295213216,
+          "symbol": "__RNvCsfBzVIH1HIC6_7___rustc14___rust_dealloc"
+        },
+        "realloc": {
+          "file_address": 4295213220,
+          "symbol": "__RNvCsfBzVIH1HIC6_7___rustc14___rust_realloc"
+        },
+        "zeroed": {
+          "file_address": 4295213224,
+          "symbol": "__RNvCsfBzVIH1HIC6_7___rustc19___rust_alloc_zeroed"
+        },
+        "execute": {
+          "file_address": 4388118288,
+          "symbol": "__RINvNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime7executeNCNvMNtB4_8compilerNtB1f_18JitProgramArtifact13evaluate_into0EB8_"
+        }
+      }
+    },
+    "accepted67_warm": {
+      "driver": "/private/tmp/mech-polybench-optimization/round-125/consumed-input-validation/execution-profile/residence-driver",
+      "compiler_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+      "source_commit": "f976987ea192b3ebe00006e7ba7cd52b5ce5dfed",
+      "entry_hit": 2,
+      "driver_sha256": "81b3fc3bbcc9ab966f66fd9c4774def1b5ca64ebee832c91953d1e3d71f91b2e",
+      "symbols": {
+        "alloc": {
+          "file_address": 4295216368,
+          "symbol": "__RNvCsfBzVIH1HIC6_7___rustc12___rust_alloc"
+        },
+        "dealloc": {
+          "file_address": 4295216372,
+          "symbol": "__RNvCsfBzVIH1HIC6_7___rustc14___rust_dealloc"
+        },
+        "realloc": {
+          "file_address": 4295216376,
+          "symbol": "__RNvCsfBzVIH1HIC6_7___rustc14___rust_realloc"
+        },
+        "zeroed": {
+          "file_address": 4295216380,
+          "symbol": "__RNvCsfBzVIH1HIC6_7___rustc19___rust_alloc_zeroed"
+        },
+        "execute": {
+          "file_address": 4388688568,
+          "symbol": "__RINvNtNtNtCs66MKQORMXZH_8mech_gpu15native_artifact7program7runtime7executeNCNvMNtB4_8compilerNtB1f_18JitProgramArtifact13evaluate_into0EB8_"
+        }
+      }
+    }
+  },
+  "cases": {
+    "3mm": {
+      "source": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/3mm.mec",
+      "inputs": "/private/tmp/mech-polybench-optimization/round-128/shared-invocation-census/3mm-inputs.json"
+    },
+    "covariance": {
+      "source": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/covariance.mec",
+      "inputs": "/private/tmp/mech-polybench-optimization/round-128/shared-invocation-census/covariance-inputs.json"
+    }
+  },
+  "method": "One owned sample-disabled process per actor/case. Track Rust global allocator request shims only inside one complete checked runtime invocation;accepted67_warm tracks its second call and then allows the original1024-call untimed residence to exit naturally. Count requests/bytes/call stacks,not allocation latency,RSS or throughput. Never enable timing samples. Bind unchanged generated functions by existing exact Object census;compare shared Rust functions separately.",
+  "selection_basis": "O-only rejected127 probe:3mm/covariance regressed despite exact unchanged generated code. Compare actual shared host work before choosing a new optimization. No explanation assumed,no retiming,no H diagnosis.",
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "rust_edits": false
+}

@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.performance-progress.v1",
+  "created_at": "2026-11-29T17:28:29.681740+00:00",
+  "candidate": {
+    "schema": "mech.polybench.frozen-candidate.v1",
+    "created_at": "2026-11-29T17:21:43.387979+00:00",
+    "label": "round-67-consumed-input-validation",
+    "source_commit": "0a904830f4cb4421d30d0559324e6ab196c265cf",
+    "compiler_fingerprint": "54729f1d02e9e0b908ff967fdbeb658e752cfed37cc5a15f88b673a010701e73",
+    "driver_sha256": "09a578a2e756799dd81f3cb3a0e9e54092f43fba20855990fb37d5d66526508d",
+    "reference_driver_sha256": "52298504b6a7b7abf44b399ed42f56bb2ee9f335f2601c683a7928041a0b883a",
+    "protocol_sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30",
+    "objective_sha256": "96ab4e4282a424d36c7eaf298862d21811e591e00565f85a388991d7c1ec48db",
+    "fixture_sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488",
+    "baseline_sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976",
+    "runner_sha256": "71c7f2e0dc32b5bf0a2b61fff11ec253828634b1933dd4bb308a14ab537963dc",
+    "rustc": "rustc 1.96.0-nightly (ec818fda3 2026-03-02)",
+    "machine": {
+      "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+      "processor": "arm64"
+    }
+  },
+  "freeze_sha256": "caf68cf4d3b29ee77db630d26511f5d9429b943c5b0e62fd2480ff3b42d2aac4",
+  "optimization_receipt_sha256": "771afcbd5262d821d3e08134dac3608eab74293579c844972c79210b7faa2601",
+  "holdout_receipt_sha256": "492336d70c44eef8bc287f9a0e0674921e4ac906397885e04cafc304d948dbff",
+  "aggregates": {
+    "optimization": {
+      "count": 15,
+      "geomean_speedup_from_recorded_baseline": 100.81367298792166,
+      "median_speedup": 10.189312000000001,
+      "minimum_speedup": 5.1574888085863755,
+      "maximum_speedup": 31522.00683679917,
+      "regressions_over_five_percent": 0,
+      "geomean_mech_over_c_kernel": 6.653658612162879,
+      "geomean_mech_over_c_fresh": 4.151078377110339,
+      "faster_than_c_kernel": 0,
+      "worst_mech_over_c_kernel": 18.470758795870392,
+      "sum_mech_median_seconds": 0.000883834,
+      "geomean_speedup_from_contemporaneous_baseline": 101.132442512315,
+      "contemporaneous_regressions_over_five_percent": 0,
+      "minimum_contemporaneous_speedup": 5.248732856290996
+    },
+    "holdout": {
+      "count": 15,
+      "geomean_speedup_from_recorded_baseline": 88.27446959009701,
+      "median_speedup": 114.05158892184203,
+      "minimum_speedup": 8.488522988906718,
+      "maximum_speedup": 710.5228795898599,
+      "regressions_over_five_percent": 0,
+      "geomean_mech_over_c_kernel": 20.622339405846855,
+      "geomean_mech_over_c_fresh": 12.750220824856706,
+      "faster_than_c_kernel": 0,
+      "worst_mech_over_c_kernel": 325.1666606185567,
+      "sum_mech_median_seconds": 0.011930458,
+      "geomean_speedup_from_contemporaneous_baseline": 86.23959679166359,
+      "contemporaneous_regressions_over_five_percent": 0,
+      "minimum_contemporaneous_speedup": 8.532128654154748
+    },
+    "all": {
+      "count": 30,
+      "geomean_speedup_from_recorded_baseline": 94.33596085501154,
+      "median_speedup": 43.381898681029114,
+      "minimum_speedup": 5.1574888085863755,
+      "maximum_speedup": 31522.00683679917,
+      "regressions_over_five_percent": 0,
+      "geomean_mech_over_c_kernel": 11.713838234782775,
+      "geomean_mech_over_c_fresh": 7.275105907782004,
+      "faster_than_c_kernel": 0,
+      "worst_mech_over_c_kernel": 325.1666606185567,
+      "sum_mech_median_seconds": 0.012814292,
+      "geomean_speedup_from_contemporaneous_baseline": 93.38961968451385,
+      "contemporaneous_regressions_over_five_percent": 0,
+      "minimum_contemporaneous_speedup": 5.248732856290996
+    }
+  },
+  "goal": {
+    "partition": "holdout",
+    "metric": "geomean_mech_over_c_kernel",
+    "value": 20.622339405846855,
+    "target_strictly_below": 1.0,
+    "achieved": false,
+    "objective_sha256": "96ab4e4282a424d36c7eaf298862d21811e591e00565f85a388991d7c1ec48db",
+    "objective_frozen_with_candidate": true,
+    "sum_mech_median_seconds": 0.011930458
+  }
+}

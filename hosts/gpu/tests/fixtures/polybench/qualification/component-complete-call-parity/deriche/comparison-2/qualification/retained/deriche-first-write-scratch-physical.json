@@ -1,0 +1,76 @@
+{
+  "baseline": {
+    "original": {
+      "object_sha256": "5e49b94a8106578e9ac957de86d61626915894898c72a687b3ee34c38bf50cb5",
+      "symbol": "_mech_compact_closed_v2",
+      "code_bytes": 39500,
+      "scratch_cells_per_pass": [
+        896,
+        896
+      ],
+      "scratch_clear_loops": [
+        [
+          "0000000000001c2c\tstr\tx24, [x0, x14, lsl #3]",
+          "0000000000001c30\tadd\tx14, x14, #0x1",
+          "0000000000001c34\tcmp\tx14, #0x380",
+          "0000000000001c38\tb.lo\t0x1c28"
+        ],
+        [
+          "0000000000003040\tstr\tx23, [x1, x0, lsl #3]",
+          "0000000000003044\tadd\tx0, x0, #0x1",
+          "0000000000003048\tcmp\tx0, #0x380",
+          "000000000000304c\tb.lo\t0x303c"
+        ]
+      ],
+      "reached_scratch_clear_stores": 1792
+    },
+    "decoded": {
+      "object_sha256": "5e49b94a8106578e9ac957de86d61626915894898c72a687b3ee34c38bf50cb5",
+      "symbol": "_mech_compact_closed_v2",
+      "code_bytes": 39500,
+      "scratch_cells_per_pass": [
+        896,
+        896
+      ],
+      "scratch_clear_loops": [
+        [
+          "0000000000001c2c\tstr\tx24, [x0, x14, lsl #3]",
+          "0000000000001c30\tadd\tx14, x14, #0x1",
+          "0000000000001c34\tcmp\tx14, #0x380",
+          "0000000000001c38\tb.lo\t0x1c28"
+        ],
+        [
+          "0000000000003040\tstr\tx23, [x1, x0, lsl #3]",
+          "0000000000003044\tadd\tx0, x0, #0x1",
+          "0000000000003048\tcmp\tx0, #0x380",
+          "000000000000304c\tb.lo\t0x303c"
+        ]
+      ],
+      "reached_scratch_clear_stores": 1792
+    }
+  },
+  "candidate": {
+    "original": {
+      "object_sha256": "df95038a733fb2335270d0f07d0798847044bd7886606cefea3ec9d01a9e04fb",
+      "symbol": "_mech_compact_closed_v2",
+      "code_bytes": 39212,
+      "scratch_cells_per_pass": [
+        896,
+        896
+      ],
+      "scratch_clear_loops": [],
+      "reached_scratch_clear_stores": 0
+    },
+    "decoded": {
+      "object_sha256": "df95038a733fb2335270d0f07d0798847044bd7886606cefea3ec9d01a9e04fb",
+      "symbol": "_mech_compact_closed_v2",
+      "code_bytes": 39212,
+      "scratch_cells_per_pass": [
+        896,
+        896
+      ],
+      "scratch_clear_loops": [],
+      "reached_scratch_clear_stores": 0
+    }
+  }
+}

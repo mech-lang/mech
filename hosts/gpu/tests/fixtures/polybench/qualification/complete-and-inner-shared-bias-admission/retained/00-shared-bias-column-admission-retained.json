@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "MVT complete calls improved from 1.256\u00d7 to 1.160\u00d7 strict C (+8.30%) in independent paired confirmations. Compiled entry measured 0.965\u00d7 to 0.943\u00d7 C. BiCG and the other 28 benchmark programs have identical Objects and timing workers.",
+  "scope": [
+    "mvt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-terminal-pair-runtime-scoped/compiler",
+      "sha256": "a2e21797f86f699b45eafa5d96e8cfe9daca1e7e3428b39ac7abd17efd92c0a8"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/compiler",
+      "sha256": "4964d3143c0295d3ec03c84f9cc0b02650113c99e152a8fbad0281c2f66e6e43"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/studies/shared-bias-column-admission/intent.json",
+    "sha256": "2c8c99289f5e078d6793a5bdb6c4673d7519bae69acb07aebab036950b278546"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/studies/shared-bias-column-admission/plan.json",
+    "sha256": "7097e738d7d307a3ab28cd7672ea7318807d32ed4fd3010b8a389ac3af130a9e"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/studies/shared-bias-column-admission/screen-whole/result.json",
+        "sha256": "2bf98dc7deb6aeff54e6ed0f4b2679e2971bb5aa4c31af19a2ea849294153b3a"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/studies/shared-bias-column-admission/screen-whole/observations.jsonl",
+        "sha256": "a0ec88928348da5e469fba2b13047e9937e9aca4fedd2f041822bdeddd1b21f3"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/studies/shared-bias-column-admission/screen-entry/result.json",
+        "sha256": "0482382db7f1e8ab762a526eba3726556090b194f02c41ed142109ebc0980b4a"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/studies/shared-bias-column-admission/screen-entry/observations.jsonl",
+        "sha256": "3c02474e498115f332b622d57c416aed566858e7fcfa98e2cbf0f5830c5d3400"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/studies/shared-bias-column-admission/confirm-whole/result.json",
+        "sha256": "538649e684c65c5497a9bcee9ff99d82709a5d12572b5b63f502db0ca3cc2d6a"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/studies/shared-bias-column-admission/confirm-whole/observations.jsonl",
+        "sha256": "e559b4cc88fe5742e513a577a353f667c481d0e138994fa7f93adfc597e4e970"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/studies/shared-bias-column-admission/confirm-entry/result.json",
+        "sha256": "95edee8f2048321bce776df72cafb7bb393ea06a67e14eec3bf3216bc2615539"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/studies/shared-bias-column-admission/confirm-entry/observations.jsonl",
+        "sha256": "c1baf31451aef8b39f377fd2c64b4f15dda1057a91ad0501e3eedc9b88eae780"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/measured.patch",
+      "sha256": "ed1fa6335d99ad42dacf15ecb2468615419eebb270d362bf9ad05cab8382f2e9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/full-scope.json",
+      "sha256": "edf893a039e59f18bd0d18c6e9d9cfedfbaa1a72d451d1f00be686548645da80"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/physical-work.json",
+      "sha256": "135750aeb52460f7225fa7cde4ce099e2ba9da034caa489e1a3a2aa9973518fe"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/edge-candidate/qualification.json",
+      "sha256": "8b314a4d2b5788f304bfb83f414ac0c48f9a69a1615797f7e28d0712b306aab8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/exact-worker-identity.json",
+      "sha256": "ec08dc42cd5955df2775c2dfef19a579e740e86e4c13ed9ed0f318a94d0a1f68"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-bias-column-admission/shared-bias-column-admission-four-confirmations.json",
+      "sha256": "ab6d99cd2d5dc162b4389b0880c08bbfddc49688e49de6b651bf156ecf5db9bb"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

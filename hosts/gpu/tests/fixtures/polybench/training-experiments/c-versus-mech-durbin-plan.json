@@ -1,0 +1,72 @@
+{
+  "schema": "mech.polybench.c-comparison-diagnostic.v1",
+  "created_at": "2026-11-29T03:30:47.169464+00:00",
+  "case": "durbin",
+  "target_policy": "optimization-target-policy-v2.json",
+  "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "source_commit": "db8242f643577b5e6483d3cf38272707d6f4d89d",
+  "c_binary": "/private/tmp/mech-polybench-optimization/rebuilt-c/durbin",
+  "c_binary_sha256": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+  "c_compile_manifest": {
+    "arrays": {
+      "r": [
+        "n"
+      ],
+      "y": [
+        "n"
+      ]
+    },
+    "array_types": {
+      "r": "DATA_TYPE",
+      "y": "DATA_TYPE"
+    },
+    "outputs": [
+      "y"
+    ],
+    "source": "linear-algebra/solvers/durbin/durbin.c",
+    "source_sha256": "d9fc23c870a83e8dc1baf02cd22d1172df460636893a64604e5f229e774bfabc",
+    "compile_command": [
+      "clang",
+      "-DDATA_TYPE_IS_DOUBLE",
+      "-O3",
+      "-ffp-contract=off",
+      "-fno-fast-math",
+      "-DMINI_DATASET",
+      "-DPOLYBENCH_TIME",
+      "-I",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/utilities",
+      "-I",
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/vendor/polybench-c-4.2.1-beta/linear-algebra/solvers/durbin",
+      "/private/tmp/mech-polybench-optimization/rebuilt-c/durbin.c",
+      "-lm",
+      "-o",
+      "/private/tmp/mech-polybench-optimization/rebuilt-c/durbin"
+    ],
+    "binary_sha256": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+    "validation_count": 40,
+    "status": "ok"
+  },
+  "c_residence_copy": "/private/tmp/mech-polybench-optimization/round-101/c-versus-mech/durbin-c-residence",
+  "c_residence_sha256": "385c98607246d7c0c765608ab0920d1e74b404afd2c452fb13d2be4e9084ae9c",
+  "patch": {
+    "virtual_address": "0x1000034e0",
+    "bytes": 8,
+    "original_bytes": "002080520008a072",
+    "replacement_bytes": "f41f00f90e000014",
+    "purpose": "Replace the start of the inlined cache-flush code OUTSIDE the C timer with its required loop-index spill plus a branch to the original clock call. Every kernel instruction remains byte-exact; no recompile, arithmetic change or official benchmark binary mutation. Ad-hoc re-sign diagnostic copy only."
+  },
+  "byte_exact_kernel": {
+    "start": "0x100003590",
+    "end_exclusive": "0x100003738",
+    "bytes": 424,
+    "sha256": "efe8636795d367fc47fcd4f584ed3e60a106f42434c05e0e8efbb82326ca07fd"
+  },
+  "instruction_section_differences_confined_to_patch": true,
+  "code_signature_metadata_changed": true,
+  "method": "One owned diagnostic copy,12000000 existing outer iterations,one3s/1ms sample after readiness. Preserve and classify only sampled kernel PCs, do not use resident wall time/clock samples as benchmark results. Original cold-cache timing, C binary, flags, outputs and histories unchanged. Capture actual running kernel bytes in LLDB same PID. Warm diagnostic C loops are for mechanisms, not new Mech/C speed estimates. Existing caller restores r/y and checks time per loop; final live-outs validated. Large diagnostic-only timing array is not C kernel memory telemetry.",
+  "mech_comparison": "Already frozen R100 same-PID R99 profile and R92 exactR62 profile; original scalar ordered-dot core is identical, R99 only independent-cell reverse SIMD differs. Compare source/actual machine code, checked-call overhead, loop and copy shapes. No H profiling or tuning.",
+  "official_performance_observations": 0,
+  "holdout_observations": 0,
+  "formal_history_entries": 65,
+  "accepted_round": 59
+}

@@ -27,7 +27,7 @@ native-link = ["runtime"]
 standard_values = ["f64", "row_vectord", "vectord", "matrixd"]
 standard_operations = [
   "add", "sub", "mul", "div", "mod", "pow", "neg", "abs", "sqrt",
-  "sin", "cos", "atan2",
+  "sin", "cos", "atan2", "exp",
 ]
 standard_runtime = ["runtime", "standard_values", "standard_operations"]
 standard_source = ["standard_runtime", "source"]

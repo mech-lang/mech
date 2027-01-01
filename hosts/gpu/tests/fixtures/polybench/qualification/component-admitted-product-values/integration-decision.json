@@ -1,0 +1,185 @@
+{
+  "cases": [
+    "gemm",
+    "atax"
+  ],
+  "decision": "Keep the accepted helper layout. Inlining eliminated eight pointer and shape packet stores per ordinary call, but GEMM lost its complete-call win in both independent runs. ATAX retained a favorable complete-call estimate with inconclusive uncertainty and a flat prepared entry. Preserve the latter result for a separate small-route experiment.",
+  "retained_for_suite": false,
+  "measured_source": "4d725bfab06def7b0fa7c8711dadbe8b2af2811b + measured-source.patch",
+  "previous_source": "4d725bfab06def7b0fa7c8711dadbe8b2af2811b",
+  "physical_compatibility": {
+    "gemm": {
+      "original": {
+        "A": {
+          "counts_per_call": {
+            "packet_store": 8,
+            "packet_load": 8,
+            "inline_multiply": 0
+          },
+          "object_sha256": "3f696e7ce132917185e87185df1e4d2b29ded3183cc61189258a11b0e57e0c4d",
+          "ordinary_entry": {
+            "code_bytes": 1568,
+            "stack_bytes": 304,
+            "symbol": "mech_compact_closed_v2"
+          },
+          "potential_internal_calls": [
+            [
+              7892,
+              "_mech_compact_f64_products"
+            ]
+          ],
+          "trace_sha256": "c098b435cfeedcf194f4297bf75c7d8bf141b0056320ef5b671e16f25149fa86"
+        },
+        "B": {
+          "counts_per_call": {
+            "packet_store": 0,
+            "packet_load": 0,
+            "inline_multiply": 8320
+          },
+          "object_sha256": "6b34daf25c763e922c7d815365c79c457c9dd854d31db53a317576d9f968201c",
+          "ordinary_entry": {
+            "code_bytes": 2592,
+            "stack_bytes": 224,
+            "symbol": "mech_compact_closed_v2"
+          },
+          "potential_internal_calls": [],
+          "trace_sha256": "38d1f652b232911e83087bd78204ff4e96c09ea25bab8d87f002dcb840dfeeaf"
+        }
+      },
+      "decoded": {
+        "A": {
+          "counts_per_call": {
+            "packet_store": 8,
+            "packet_load": 8,
+            "inline_multiply": 0
+          },
+          "object_sha256": "3f696e7ce132917185e87185df1e4d2b29ded3183cc61189258a11b0e57e0c4d",
+          "ordinary_entry": {
+            "code_bytes": 1568,
+            "stack_bytes": 304,
+            "symbol": "mech_compact_closed_v2"
+          },
+          "potential_internal_calls": [
+            [
+              7892,
+              "_mech_compact_f64_products"
+            ]
+          ],
+          "trace_sha256": "fe96f31b0ff99aacb0991276e5ff170140f6ec5a5b36799a5f0abc68a02d3d09"
+        },
+        "B": {
+          "counts_per_call": {
+            "packet_store": 0,
+            "packet_load": 0,
+            "inline_multiply": 8320
+          },
+          "object_sha256": "6b34daf25c763e922c7d815365c79c457c9dd854d31db53a317576d9f968201c",
+          "ordinary_entry": {
+            "code_bytes": 2592,
+            "stack_bytes": 224,
+            "symbol": "mech_compact_closed_v2"
+          },
+          "potential_internal_calls": [],
+          "trace_sha256": "ea2b9aaef8c38560cac91fd231cc558a41a914083bd49876e0e38c4b31065297"
+        }
+      }
+    },
+    "atax": {
+      "original": {
+        "A": {
+          "counts_per_call": {
+            "packet_store": 8,
+            "packet_load": 5,
+            "inline_multiply": 0
+          },
+          "object_sha256": "b09b35d8983b6c7d854ed99faa38cf7e96649986e77a44600dcbbebea64050a1",
+          "ordinary_entry": {
+            "code_bytes": 940,
+            "stack_bytes": 272,
+            "symbol": "mech_compact_closed_v2"
+          },
+          "potential_internal_calls": [
+            [
+              7244,
+              "_mech_compact_f64_products"
+            ],
+            [
+              7256,
+              "_mech_compact_f64_streamed_product_column"
+            ]
+          ],
+          "trace_sha256": "c9326625053f336b039bb72ba45925fd98c6cc0588d95f0cd2200dbb19ace708"
+        },
+        "B": {
+          "counts_per_call": {
+            "packet_store": 0,
+            "packet_load": 0,
+            "inline_multiply": 1596
+          },
+          "object_sha256": "652bec1dac7c2e8635f6135be18b4cca1b44cff284d33839f58a47d0baa2bb6b",
+          "ordinary_entry": {
+            "code_bytes": 2076,
+            "stack_bytes": 272,
+            "symbol": "mech_compact_closed_v2"
+          },
+          "potential_internal_calls": [
+            [
+              7244,
+              "_mech_compact_f64_products"
+            ]
+          ],
+          "trace_sha256": "ecc908a89d2ac13653786367f7487697b883f8eb61e47205a7f6ab8aec881665"
+        }
+      },
+      "decoded": {
+        "A": {
+          "counts_per_call": {
+            "packet_store": 8,
+            "packet_load": 5,
+            "inline_multiply": 0
+          },
+          "object_sha256": "b09b35d8983b6c7d854ed99faa38cf7e96649986e77a44600dcbbebea64050a1",
+          "ordinary_entry": {
+            "code_bytes": 940,
+            "stack_bytes": 272,
+            "symbol": "mech_compact_closed_v2"
+          },
+          "potential_internal_calls": [
+            [
+              7244,
+              "_mech_compact_f64_products"
+            ],
+            [
+              7256,
+              "_mech_compact_f64_streamed_product_column"
+            ]
+          ],
+          "trace_sha256": "037c83f677de4931eeaf6f2054691930780cd3d9225783544eefd094f10509b0"
+        },
+        "B": {
+          "counts_per_call": {
+            "packet_store": 0,
+            "packet_load": 0,
+            "inline_multiply": 1596
+          },
+          "object_sha256": "652bec1dac7c2e8635f6135be18b4cca1b44cff284d33839f58a47d0baa2bb6b",
+          "ordinary_entry": {
+            "code_bytes": 2076,
+            "stack_bytes": 272,
+            "symbol": "mech_compact_closed_v2"
+          },
+          "potential_internal_calls": [
+            [
+              7244,
+              "_mech_compact_f64_products"
+            ]
+          ],
+          "trace_sha256": "3fde6a4be80e90f2127295a93e9fbc8d8cb0cf0f5c84fb73ba4657a79f492a63"
+        }
+      }
+    },
+    "doitgen_full_worker_identity": true
+  },
+  "matched_component_plan": "d84343726c6e74735fc375fa2e78df88bb498c99a71f9cfb48ff123ede49aba6",
+  "physical_evidence_sha256": "cf59ea79019dcc9dcbd4575a70ebe18a320a14663910303bf788fb9f54d5bca6"
+}

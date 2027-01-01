@@ -1,0 +1,342 @@
+{
+  "A": {
+    "bicg/original": {
+      "allocation": [
+        [
+          304,
+          8
+        ],
+        [
+          272,
+          8
+        ],
+        [
+          21504,
+          8
+        ]
+      ],
+      "release": [
+        [
+          304,
+          8
+        ],
+        [
+          21504,
+          8
+        ],
+        [
+          272,
+          8
+        ]
+      ],
+      "sum_allocated_bytes": 22080,
+      "logical": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "6bead328c52ee73e824f29623175551dafc4899c247ed2c6b3499e7beff4e9e1",
+      "stdout_sha256": "7b79b2369e148b665364e459fdb4dd05c7b07089ce7f5b1ee659bef82d1b6a51"
+    },
+    "bicg/decoded": {
+      "allocation": [
+        [
+          304,
+          8
+        ],
+        [
+          272,
+          8
+        ],
+        [
+          21504,
+          8
+        ]
+      ],
+      "release": [
+        [
+          304,
+          8
+        ],
+        [
+          21504,
+          8
+        ],
+        [
+          272,
+          8
+        ]
+      ],
+      "sum_allocated_bytes": 22080,
+      "logical": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "6bead328c52ee73e824f29623175551dafc4899c247ed2c6b3499e7beff4e9e1",
+      "stdout_sha256": "7b79b2369e148b665364e459fdb4dd05c7b07089ce7f5b1ee659bef82d1b6a51"
+    },
+    "mvt/original": {
+      "allocation": [
+        [
+          320,
+          8
+        ],
+        [
+          272,
+          8
+        ],
+        [
+          21504,
+          8
+        ]
+      ],
+      "release": [
+        [
+          320,
+          8
+        ],
+        [
+          21504,
+          8
+        ],
+        [
+          272,
+          8
+        ]
+      ],
+      "sum_allocated_bytes": 22096,
+      "logical": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "d628c6796fe34ce0e0811e4768971391c997880ef6eef4ae959ee910887dc3cd",
+      "stdout_sha256": "9f0544cc988e41a00e28c962fbfaea3ba48d28825e115112f16101e4396a44d7"
+    },
+    "mvt/decoded": {
+      "allocation": [
+        [
+          320,
+          8
+        ],
+        [
+          272,
+          8
+        ],
+        [
+          21504,
+          8
+        ]
+      ],
+      "release": [
+        [
+          320,
+          8
+        ],
+        [
+          21504,
+          8
+        ],
+        [
+          272,
+          8
+        ]
+      ],
+      "sum_allocated_bytes": 22096,
+      "logical": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "d628c6796fe34ce0e0811e4768971391c997880ef6eef4ae959ee910887dc3cd",
+      "stdout_sha256": "9f0544cc988e41a00e28c962fbfaea3ba48d28825e115112f16101e4396a44d7"
+    }
+  },
+  "B": {
+    "bicg/original": {
+      "allocation": [
+        [
+          304,
+          16
+        ],
+        [
+          272,
+          8
+        ],
+        [
+          336,
+          16
+        ],
+        [
+          48,
+          8
+        ]
+      ],
+      "release": [
+        [
+          304,
+          16
+        ],
+        [
+          336,
+          16
+        ],
+        [
+          48,
+          8
+        ],
+        [
+          272,
+          8
+        ]
+      ],
+      "sum_allocated_bytes": 960,
+      "logical": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "f45ecad8ccec5a3ea2923a8aaacbba196e52a062bf9f6ec8d8777d8527573598",
+      "stdout_sha256": "c3c0288c839c90f2ddd654f98162fa21c7652575e79e4228f0c33db2e98cf34e"
+    },
+    "bicg/decoded": {
+      "allocation": [
+        [
+          304,
+          16
+        ],
+        [
+          272,
+          8
+        ],
+        [
+          336,
+          16
+        ],
+        [
+          48,
+          8
+        ]
+      ],
+      "release": [
+        [
+          304,
+          16
+        ],
+        [
+          336,
+          16
+        ],
+        [
+          48,
+          8
+        ],
+        [
+          272,
+          8
+        ]
+      ],
+      "sum_allocated_bytes": 960,
+      "logical": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "f45ecad8ccec5a3ea2923a8aaacbba196e52a062bf9f6ec8d8777d8527573598",
+      "stdout_sha256": "c3c0288c839c90f2ddd654f98162fa21c7652575e79e4228f0c33db2e98cf34e"
+    },
+    "mvt/original": {
+      "allocation": [
+        [
+          320,
+          16
+        ],
+        [
+          272,
+          8
+        ],
+        [
+          320,
+          16
+        ],
+        [
+          48,
+          8
+        ]
+      ],
+      "release": [
+        [
+          320,
+          16
+        ],
+        [
+          320,
+          16
+        ],
+        [
+          48,
+          8
+        ],
+        [
+          272,
+          8
+        ]
+      ],
+      "sum_allocated_bytes": 960,
+      "logical": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "b1c6cc67d28b6d21d92b26cd68677d9d698b95ebf8a75f0641fe97ccf5c15d61",
+      "stdout_sha256": "a60b3835bee9817cf4bcb3cfb100d166bb2568d4e89461cd5a75d94537d29a50"
+    },
+    "mvt/decoded": {
+      "allocation": [
+        [
+          320,
+          16
+        ],
+        [
+          272,
+          8
+        ],
+        [
+          320,
+          16
+        ],
+        [
+          48,
+          8
+        ]
+      ],
+      "release": [
+        [
+          320,
+          16
+        ],
+        [
+          320,
+          16
+        ],
+        [
+          48,
+          8
+        ],
+        [
+          272,
+          8
+        ]
+      ],
+      "sum_allocated_bytes": 960,
+      "logical": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "b1c6cc67d28b6d21d92b26cd68677d9d698b95ebf8a75f0641fe97ccf5c15d61",
+      "stdout_sha256": "a60b3835bee9817cf4bcb3cfb100d166bb2568d4e89461cd5a75d94537d29a50"
+    }
+  }
+}

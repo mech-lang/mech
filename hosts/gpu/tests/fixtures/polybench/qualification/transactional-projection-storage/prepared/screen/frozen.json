@@ -1,0 +1,200 @@
+{
+  "scope": [
+    "gramschmidt"
+  ],
+  "lane": "compact-system-entry",
+  "stage": "screen",
+  "blocks": 24,
+  "actor_hashes": {
+    "gramschmidt": {
+      "A": {
+        "worker": "d43fb3e8e694dc0a36a9047cc3e3301bef9dcb4f107c349782493a6ef0233aab",
+        "object": "4b4d29ab0b26c5c14067a1f2d66b587fa3b60f547064dd571be210df0340c828"
+      },
+      "B": {
+        "worker": "67ca256ee2069585ba998466ae644df43e72809cea527f5269c18b1641743030",
+        "object": "1af677731479985918e0d488aeaa0f31ea561af489e59116008596b2ed7358ba"
+      },
+      "C": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53"
+    }
+  },
+  "seed": 12466541933166810036,
+  "schedule": [
+    {
+      "block": 0,
+      "order": "ACB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 1,
+      "order": "CBA",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 2,
+      "order": "ABC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 3,
+      "order": "BCA",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 4,
+      "order": "CAB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 5,
+      "order": "BAC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 6,
+      "order": "CAB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 7,
+      "order": "BCA",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 8,
+      "order": "CBA",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 9,
+      "order": "ABC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 10,
+      "order": "BAC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 11,
+      "order": "ACB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 12,
+      "order": "ACB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 13,
+      "order": "CBA",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 14,
+      "order": "BAC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 15,
+      "order": "CAB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 16,
+      "order": "BCA",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 17,
+      "order": "ABC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 18,
+      "order": "ABC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 19,
+      "order": "BAC",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 20,
+      "order": "BCA",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 21,
+      "order": "ACB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 22,
+      "order": "CAB",
+      "cases": [
+        "gramschmidt"
+      ]
+    },
+    {
+      "block": 23,
+      "order": "CBA",
+      "cases": [
+        "gramschmidt"
+      ]
+    }
+  ],
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/prepared/intent.json",
+    "sha256": "05afe807bde8f4a3618542a5a514e181a7a5231c5ddc44f66fcf68bb1f7c6f70"
+  },
+  "binding": {
+    "path": "/private/tmp/mech-polybench-optimization/transactional-projection/reviewed/measurement/prepared/binding.json",
+    "sha256": "a8f401d371aeedb90a840c9b63fa105630c74c2b30e3a78ec1af9e42b4eabe9e"
+  }
+}

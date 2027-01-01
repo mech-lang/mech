@@ -1,0 +1,76 @@
+{
+  "forms": {
+    "original": {
+      "A": {
+        "code_bytes": 444,
+        "stack_bytes": 16,
+        "symbol": "mech_compact_f64_streamed_product_column",
+        "object_sha256": "862cc92949608122e582024769fb5f4c891299277982b0e982c3186a2c5bf654"
+      },
+      "B": {
+        "code_bytes": 788,
+        "stack_bytes": 32,
+        "symbol": "mech_compact_f64_streamed_product_column",
+        "object_sha256": "3ac2f5fba47bd3af0a1c72ce1026ae64295f1df194e9d287d0a2065dbc4b9b52",
+        "first_row_zero_register_code_addresses": [
+          [
+            "171c",
+            "1720",
+            "1724",
+            "1728",
+            "172c",
+            "1730"
+          ],
+          [
+            "173c",
+            "1740",
+            "1744",
+            "1748",
+            "174c",
+            "1750"
+          ]
+        ]
+      }
+    },
+    "decoded": {
+      "A": {
+        "code_bytes": 444,
+        "stack_bytes": 16,
+        "symbol": "mech_compact_f64_streamed_product_column",
+        "object_sha256": "862cc92949608122e582024769fb5f4c891299277982b0e982c3186a2c5bf654"
+      },
+      "B": {
+        "code_bytes": 788,
+        "stack_bytes": 32,
+        "symbol": "mech_compact_f64_streamed_product_column",
+        "object_sha256": "3ac2f5fba47bd3af0a1c72ce1026ae64295f1df194e9d287d0a2065dbc4b9b52",
+        "first_row_zero_register_code_addresses": [
+          [
+            "171c",
+            "1720",
+            "1724",
+            "1728",
+            "172c",
+            "1730"
+          ],
+          [
+            "173c",
+            "1740",
+            "1744",
+            "1748",
+            "174c",
+            "1750"
+          ]
+        ]
+      }
+    }
+  },
+  "shared_axis_rows": 38,
+  "output_rows": 42,
+  "zero_stores_removed_f64": 42,
+  "initial_reloads_removed_f64": 42,
+  "zero_store_bytes_removed": 336,
+  "initial_reload_bytes_removed": 336,
+  "edge_calls_per_compiler": 1050,
+  "edge_evidence": "2c16b93e7734cba32841ad0b8a6a19d013d400cfbcb962692d207ddfc3d9e60b"
+}

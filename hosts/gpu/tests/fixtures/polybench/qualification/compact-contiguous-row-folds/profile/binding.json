@@ -1,0 +1,17 @@
+{
+  "object": "6e2acbb4ca5168d86543ccc2d3c5768137b39933249de8e758968f012d532e78",
+  "private_phase_symbol": "mech_compact_numeric_5",
+  "size": 2716,
+  "delta": -2816,
+  "geometry": [
+    40,
+    40
+  ],
+  "optimization": "cholesky",
+  "periods": [
+    127,
+    223
+  ],
+  "calls_per_period": 140000,
+  "scope": "CPU PC of entire warm ordinary calls; relative PC resolves inside exact helper. Reader identifies other functions through dladdr. No benchmark results or holdout."
+}

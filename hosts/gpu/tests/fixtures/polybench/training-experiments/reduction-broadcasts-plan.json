@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.reduction-broadcast-plan.v1",
+  "created_at": "2026-12-01T09:46:49.793945+00:00",
+  "source_parent": "677f441e83804cdd290454fd01d21fbc8fec9bec",
+  "compiler_fingerprint_before": "21d965443b4e5896808bbe07a9b3191b86d87aba73c4bfcae337d0b8b477de49",
+  "working_driver_sha256": "23f84181ecd7c0f1949ec01a8ab61e0e22c555d3136c6a2f10554f5acb51c462",
+  "accepted_index": 79,
+  "training_evidence": "training-experiments/product-fallback-capacity-covariance.json",
+  "reason": "Covariance and correlation start with an axis sum, a scalar normalization and a broadcast over a matrix. The ordinary implementation constructs and publishes the sum and normalized row. The existing producer-to-sum optimization covers operations before a reduction. Symmetric Gram products and ordinary row broadcasts have separate prior experiments.",
+  "baseline_covariance": {
+    "checked_host_calls": 20,
+    "allocations": 51,
+    "requested_bytes": 26864,
+    "matrix_constructor_requests": 15
+  },
+  "candidate": "Prove sole-use of an ordered F64 axis sum and optional scalar binary normalization consumed by a binary broadcast across an exact current matrix. Keep each reduced value and its scalar transform in registers and publish only the broadcast result. Reuse shared ordered sum, independent SIMD and native loan machinery.",
+  "semantic_checks": [
+    "Original and decoded artifacts, Object admission, restored execution, both axes, odd/even and singleton domains, both operand orders and distinct inputs, source charges, tight limits, nonfinite late replay, source aliases, no escaping sum or normalized vector, ordinary fallback for unsuitable geometry."
+  ],
+  "physical_gate": "Both original intermediate canonical matrices and their constructors disappear on normally reached sums followed by normalization and broadcast. Count the actual runtime transitions, allocation bytes and matrix-constructor requests in covariance and correlation against the working185 executable. Check all other optimization Objects, reports and finite outputs and record all changes.",
+  "timing": "After semantic and physical qualification, run a single balanced prospective optimization15 screen against freshly measured accepted79, working185, archived winners and C. Select independent paired production confirmation only if the optimization15 equal-weight Mech/C geometric mean improves over freshly measured accepted79. Preserve local gains and report confirmed losses. Measure holdout only after freeze, for reporting.",
+  "selection_inputs": [
+    "covariance",
+    "correlation"
+  ],
+  "holdout_used": false,
+  "timing_observations": 0
+}

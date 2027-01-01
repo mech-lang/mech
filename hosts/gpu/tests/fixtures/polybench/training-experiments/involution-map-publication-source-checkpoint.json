@@ -1,0 +1,261 @@
+{
+  "schema": "mech.polybench.compiler-source-checkpoint.v1",
+  "created_at": "2026-11-30T11:35:10.075566+00:00",
+  "compiler_fingerprint": "6435ca3283a7a3d9cb578120ab1eb12a5b0798df8d5d44ef9dcb3bdcebf15e8f",
+  "source_attempt_receipt_sha256": "835a5fafed38f140f9ff7856709ad53e2f0fd3460d05c4c75428d854438e364b",
+  "source_files": {
+    "hosts/gpu/src/native_artifact/codegen/options.rs": "f33456d5646a52bdb9cf7fbb913b1d5aabdba7481dab06272d085ee840862a58",
+    "hosts/gpu/src/native_artifact/program/image/identity.rs": "e24d3a9a21a10bd81937cb29eea222c8afa0b3b9486ef2247a7c835179468e38",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_phase/mod.rs": "52fc580debcc969af814fa4cb2a54fc9f567b8a04dac6b2aea510df66c24449b",
+    "hosts/gpu/src/native_artifact/program/prepare/numeric_phase/paired_maps.rs": "eb7fb10e03ec43cb443c540eaabe3cd55a232b9b8fc735d38312680dbd41f88e",
+    "hosts/gpu/src/native_artifact/program/codegen/mod.rs": "c59fa18b2f1a6be7025d6853851f117fe19fdbeda5dcd2a58edb6e75d440b611",
+    "hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": "71c1da69ce985b9d48988e1514a85f153b0cc93cb1511020aeadc880d71bf3e8",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "8685f32db8abfc658515cec52892f5d23648bee6c6a05e2a84eae7d72038ebf0",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps.rs": "165d6422f221586e2a7f7dff69448863a9d25cf92cfcd1a27aa10b6349b9554a",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps_tests.rs": "72519cd151fc3606a843154a335c87638c7ea605125f4b72f9889fa498fd3a20",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": "096fa3e168278ce694643f925c535ce04e3f27691e04e798a1df43a4c851c1ef",
+    "hosts/gpu/src/native_artifact/program/runtime/composition_tests/paired_maps.rs": "f16ba886184092442c11951ac9f2d0b57c8b8b082240f8c32840bf9a3a02655c"
+  },
+  "plan_sha256": "0e0b2f00132e3036c66dfb4730c5ad7e4bcafa3c30ccd57206a44553090e8b97",
+  "archives": {
+    "accepted-before/hosts/gpu/src/native_artifact/codegen/options.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/accepted-before/hosts/gpu/src/native_artifact/codegen/options.rs.gz",
+      "sha256": "edc722771bad31f81f60d2f9be2abbdc960e84bfede1d15e7e455e3e0af48b18",
+      "compressed_sha256": "983d459f295e5269cf6b3f1851e3da85d393624820474530b5ffc09cfad52768",
+      "bytes": 12052
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/codegen/mod.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/accepted-before/hosts/gpu/src/native_artifact/program/codegen/mod.rs.gz",
+      "sha256": "1efe4e7f3846319aa3799427208eab6a6d33978287fc8ff2be5ea5c49cd9177e",
+      "compressed_sha256": "cbd643d894184014f89ab82d7050c77e32657e41a4f00986d13aa72b469d4a4d",
+      "bytes": 6050
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/accepted-before/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs.gz",
+      "sha256": "2acd275951c7454702e7c53690afcdd7684f7e20e0fbad0087295db9199909bb",
+      "compressed_sha256": "4b552f8c31c937522acce10eb8c6130f7bd00365b606c3ee4be3c820a7812fca",
+      "bytes": 14828
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/accepted-before/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs.gz",
+      "sha256": "11925e85860d8877139b4d2c9ea0a58e69e8f7b312aab7f529e1e150219fb307",
+      "compressed_sha256": "000f6c27844c10008f2a01342b636316d711f40bb33a4b55ae21e12334e25502",
+      "bytes": 86217
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/accepted-before/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "d1a270668b6b0f4aadc26bfe73302e4b75719ccfc3be4142cfd7542865c6a35b",
+      "compressed_sha256": "5a66f3bc716f7ebfb5c346defc3de0e9a67fa5dd28bebf5a397fd08402ab3f7f",
+      "bytes": 95836
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/prepare/numeric_phase/mod.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/accepted-before/hosts/gpu/src/native_artifact/program/prepare/numeric_phase/mod.rs.gz",
+      "sha256": "0cbc3823634db009cc8bfc74909d4e1e081b0ab5e0c1647d5ffb606eb2a57045",
+      "compressed_sha256": "c9139d291802798a148085b391dc2beb5f9eef230715f99d32135aaebe28564e",
+      "bytes": 27303
+    },
+    "accepted-before/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/accepted-before/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs.gz",
+      "sha256": "04b60193826b97db43bfc5c68cdc0c4bcd4dddc7603535d22612801e7d69d1aa",
+      "compressed_sha256": "fd511a6dd5335d016372ad6be4a810ecfcbca9edbf5508f697abe861403b844c",
+      "bytes": 34656
+    },
+    "analyze-paired-map-witness-v1.py": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/analyze-paired-map-witness-v1.py.gz",
+      "sha256": "82cf935f430131591486bf04cc397d7827dfe88042bb63769c0bc41d663bd7d7",
+      "compressed_sha256": "fad88f468d8deae10a2142efc8dee7ab5d6e75e7d0fb1e0f480eccfd88479f72",
+      "bytes": 5890
+    },
+    "final-source.json": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/final-source.json.gz",
+      "sha256": "62787f8734f4663587d844fd37a59b15c6dcaffcea8070ee74f903cc1800a8aa",
+      "compressed_sha256": "210b39650ce14d7f24dd1a91dd1b0543fa279f8e9be4e94b56bcdacd77ac9c53",
+      "bytes": 1177
+    },
+    "initial-wrappers-prepared.json": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/initial-wrappers-prepared.json.gz",
+      "sha256": "9e0184b44a315772b62acc420397df85edbfc78dbd9b5fb83766f8175169227a",
+      "compressed_sha256": "7c5ba9086161e8e1e3312621931dcc53a26eae5baeeae4f5ccc3c32951707970",
+      "bytes": 1131
+    },
+    "paired-map-witness-scripts-prepared.json": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/paired-map-witness-scripts-prepared.json.gz",
+      "sha256": "35f9f393cd1c13c36f3ed331f1a920cad2904ec4956739651284db853cd1ed62",
+      "compressed_sha256": "5a5bc0560f2330c54c36ca8cf89036005283cfc03682b18db9851cea46d2fa09",
+      "bytes": 1674
+    },
+    "plan.json": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/plan.json.gz",
+      "sha256": "0e0b2f00132e3036c66dfb4730c5ad7e4bcafa3c30ccd57206a44553090e8b97",
+      "compressed_sha256": "30807d89e614d00132f16d4106910bea92df76e55b5def105016119048361c33",
+      "bytes": 10818
+    },
+    "prepare-paired-map-witness-v1.py": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/prepare-paired-map-witness-v1.py.gz",
+      "sha256": "3c636dc29f809a1286baf5fa251d9f0625b2824c15cffbac639143433ecc67e3",
+      "compressed_sha256": "cba8e88db15fb407f012c2bac00f2881fa9b865c3d7803f5a47b882f564f6adc",
+      "bytes": 7889
+    },
+    "preregister-v1.py": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/preregister-v1.py.gz",
+      "sha256": "39d535fd0d23d1bd58f4532cb0e1f000555df8f4dc1cbb7c64c4e61850aa913d",
+      "compressed_sha256": "3626582160305a56fcecb8018b22285395ff5a163471ab5a9ba9cfd3d354ee4c",
+      "bytes": 12039
+    },
+    "preregistration-pushed.json": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/preregistration-pushed.json.gz",
+      "sha256": "858362d9eb6d8ffcad3aa0e566793b30a2ab24385aedb07f0a40f9843ae6ba9a",
+      "compressed_sha256": "4ca55d51e62beb58f876115b717aad63763a0bc44ec4b8b67c5104e0e67ddd55",
+      "bytes": 342
+    },
+    "preserve-probe-v1.py": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/preserve-probe-v1.py.gz",
+      "sha256": "e26fd3bf31195849cd3a64884e9f7fb8fb448866ba6720932ce6abf6e7e1fb78",
+      "compressed_sha256": "fe8fc849108461c8565ae3cd9cf185b70a455a0e72f0a5344fed21ae1726fc50",
+      "bytes": 18867
+    },
+    "preserve-qualification-v4.py": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/preserve-qualification-v4.py.gz",
+      "sha256": "918e6d7d176f65befa2e17da28c45627e812c11f684441de55712778bd184b35",
+      "compressed_sha256": "c776b67e8cc1175aa69392420df4bb225ee597747e5fe97950c17fab683d929d",
+      "bytes": 15404
+    },
+    "preserve-source-v1.py": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/preserve-source-v1.py.gz",
+      "sha256": "36a394b0c887a8c0c15ff6d87b6c76c310f613ef7dd2e5a63e23dd2046e4b999",
+      "compressed_sha256": "ea2840693f2f16759a6aa3dbbcc6bec383728f83ecc8791d9d4deca17ff4e84f",
+      "bytes": 6654
+    },
+    "qualification-probe-v4-scripts-prepared.json": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/qualification-probe-v4-scripts-prepared.json.gz",
+      "sha256": "20cb1a3538514c776aa25f49034befe66531440d10187f091beb1268722fb9a7",
+      "compressed_sha256": "6a489af68941ef7eee3a1f07f51f44dc340f3955b6e91f041845f1e7e55aff54",
+      "bytes": 1208
+    },
+    "run-broad-v1.py": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/run-broad-v1.py.gz",
+      "sha256": "9c8b689a80ad3acde1f6c37b3cbd111f1cbd9685606d92f2fe98e34ea41ca8c2",
+      "compressed_sha256": "09330559a4523178398b286ae44c8e51fa4feb0616c6712e440a10ac66fda08d",
+      "bytes": 8760
+    },
+    "run-focused-v2.py": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/run-focused-v2.py.gz",
+      "sha256": "044538e0e5cef0a14b6f3cb83146aa4438ff604aac943c148ddee42ba8a6a3e3",
+      "compressed_sha256": "44ac2c2d36056f56a405e9feca7a69c2ac0406654f78506290262f37807a55e3",
+      "bytes": 4466
+    },
+    "run-job-v1.py": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/run-job-v1.py.gz",
+      "sha256": "4f9f5ffab039b3cfb98fb891d4aca6353ca5362d85e737e8ef99cea5b52ce737",
+      "compressed_sha256": "1bb9834e27d790e9c9a3026c9de14a30d403ea3f5ab7adf159e62954d97ca895",
+      "bytes": 3056
+    },
+    "run-paired-map-witness-v1.py": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/run-paired-map-witness-v1.py.gz",
+      "sha256": "516ec59d2bd3d1cc265bd0947c3d60c67ccce23471f82054e625768001bcacc9",
+      "compressed_sha256": "182200cc66e0bf32ac9f05c7cabcc95075ec4942fb8d5ffe32b686b4aa06cc8f",
+      "bytes": 949
+    },
+    "run-prototype-v1.py": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/run-prototype-v1.py.gz",
+      "sha256": "6d5d6f8f052de77a3f6d0294d25adf4e26410d78d6d2257ea5ae5cb118945213",
+      "compressed_sha256": "bf63d97c14fcddc3bbec0cbb91c27072feb53363239665fb97305f6bbb4bf1aa",
+      "bytes": 16307
+    },
+    "run-training-probe-v2.py": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/run-training-probe-v2.py.gz",
+      "sha256": "244656249eeff94e431da79ab27a0076f8faa1715a54b3808a1aad799be3b372",
+      "compressed_sha256": "6398e177a21c4ae9ee7047b4bc70142c58e06b8c9d2fdfeb94802a3fd5c19c48",
+      "bytes": 1143
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/codegen/options.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/source-attempt-01/candidate/hosts/gpu/src/native_artifact/codegen/options.rs.gz",
+      "sha256": "f33456d5646a52bdb9cf7fbb913b1d5aabdba7481dab06272d085ee840862a58",
+      "compressed_sha256": "6bf1fce42da1a983be792199f23b227d545b08be9e5c4bbd620653a61b1e942a",
+      "bytes": 12144
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/mod.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/mod.rs.gz",
+      "sha256": "c59fa18b2f1a6be7025d6853851f117fe19fdbeda5dcd2a58edb6e75d440b611",
+      "compressed_sha256": "09ccd0f7b09afa3f607f87b518114355a608b2e96a2149848e85e39484f6c59e",
+      "bytes": 6120
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps.rs.gz",
+      "sha256": "165d6422f221586e2a7f7dff69448863a9d25cf92cfcd1a27aa10b6349b9554a",
+      "compressed_sha256": "5d13a80fa7150ff8b55bf0aaacf1b63bd110fd1160c18325d5c879e98ed325d0",
+      "bytes": 7198
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps_tests.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_paired_maps_tests.rs.gz",
+      "sha256": "72519cd151fc3606a843154a335c87638c7ea605125f4b72f9889fa498fd3a20",
+      "compressed_sha256": "1b4d4523aadfd103bdd0cdea45cb8133987dcae02ac14b06e21dcc8f98eae124",
+      "bytes": 6796
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs.gz",
+      "sha256": "8685f32db8abfc658515cec52892f5d23648bee6c6a05e2a84eae7d72038ebf0",
+      "compressed_sha256": "b7cc3d9ce48ef21182345da1112a86107e75368f1c5fa34c9f96f600e35bcf9a",
+      "bytes": 15708
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs.gz",
+      "sha256": "71c1da69ce985b9d48988e1514a85f153b0cc93cb1511020aeadc880d71bf3e8",
+      "compressed_sha256": "72607b1d72ed95276c265f360340fa67e6bd6463191e0b57478726bc0257210d",
+      "bytes": 86295
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/image/identity.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/image/identity.rs.gz",
+      "sha256": "e24d3a9a21a10bd81937cb29eea222c8afa0b3b9486ef2247a7c835179468e38",
+      "compressed_sha256": "8110ea5d719b415b38a7814060818c12e267bb646f2a367657d6121e04221c38",
+      "bytes": 95836
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/prepare/numeric_phase/mod.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/prepare/numeric_phase/mod.rs.gz",
+      "sha256": "52fc580debcc969af814fa4cb2a54fc9f567b8a04dac6b2aea510df66c24449b",
+      "compressed_sha256": "ef146b4b4002815c82fd36ae15941b54648038ceea6aa63a0eeb3dca765e04ab",
+      "bytes": 27396
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/prepare/numeric_phase/paired_maps.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/prepare/numeric_phase/paired_maps.rs.gz",
+      "sha256": "eb7fb10e03ec43cb443c540eaabe3cd55a232b9b8fc735d38312680dbd41f88e",
+      "compressed_sha256": "34441f76db5f17850207cdbceb085606d834427c93f328ab9180085887e166a9",
+      "bytes": 5890
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/runtime/composition_tests/mod.rs.gz",
+      "sha256": "096fa3e168278ce694643f925c535ce04e3f27691e04e798a1df43a4c851c1ef",
+      "compressed_sha256": "e4d4c03379b12f52f2ea963de0e983b13f9e9ddc9a13be2fbeafa4d5dad2e99f",
+      "bytes": 34673
+    },
+    "source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/runtime/composition_tests/paired_maps.rs": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/source-attempt-01/candidate/hosts/gpu/src/native_artifact/program/runtime/composition_tests/paired_maps.rs.gz",
+      "sha256": "f16ba886184092442c11951ac9f2d0b57c8b8b082240f8c32840bf9a3a02655c",
+      "compressed_sha256": "4a56aa7244c07a8166de2f9ab0e8728e09d21ff36b80f407149d0cc30f9f69a9",
+      "bytes": 11775
+    },
+    "source-attempt-01/receipt.json": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/source-attempt-01/receipt.json.gz",
+      "sha256": "835a5fafed38f140f9ff7856709ad53e2f0fd3460d05c4c75428d854438e364b",
+      "compressed_sha256": "b8f185237e41623f059ae5c19b124493b228bcf600b3ec60079104238a921304",
+      "bytes": 6096
+    },
+    "trace_paired_map_sites.py": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/trace_paired_map_sites.py.gz",
+      "sha256": "977486b279ea15072fc143fe58f66bde9ae71cd76a20565676b541be01f591be",
+      "compressed_sha256": "387298278a723b165ccaddc06e8da0b41f603b71682f05711838daab8fb50e38",
+      "bytes": 6420
+    },
+    "training-probe-v2.py": {
+      "path": "qualification/round-154-involution-map-publication/source-checkpoint/training-probe-v2.py.gz",
+      "sha256": "d74477376a49399c4f01f6cd90399faa2ace31f47abc503c33cf73eed191f29a",
+      "compressed_sha256": "020387fc583ea28af1d1089322a338b1a4da8a34841772a894dda394ddc444c7",
+      "bytes": 13082
+    }
+  },
+  "archives_verified": 39,
+  "qualified": false,
+  "scope": "Prospective source-proved involution map with paired in-place publication; typecheck, Object census, operand lineage and pair/dependency and maintained fallback physical proof and correctness qualification remain pending.",
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

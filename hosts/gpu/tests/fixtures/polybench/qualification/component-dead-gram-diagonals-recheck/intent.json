@@ -1,0 +1,20 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "dead-gram-diagonals-recheck",
+  "optimization_cases": [
+    "correlation"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dead-gram-diagonals/intent.md",
+      "sha256": "bca233461be646ca66a3354ab7deaadf06a56931f265c8a42e00a078e85ff9c5"
+    }
+  ],
+  "hypothesis": "One independent recheck of the same qualified scalar-diagonal removal. Report both campaigns and use the recheck to assess the local improvement ahead of the separate variance-fusion experiment.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

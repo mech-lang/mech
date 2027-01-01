@@ -1,0 +1,96 @@
+{
+  "source": "e96cc4c0baca28d04b61d693fc1835d1c1254978",
+  "timings": {
+    "prepared": {
+      "confirm": {
+        "assessment": "inconclusive",
+        "new_ratio": 5.160116197597751,
+        "new_ratio_interval95": [
+          4.713021314965386,
+          5.624433356614052
+        ],
+        "observations": 72,
+        "previous_ratio": 5.2951530559407525,
+        "previous_ratio_interval95": [
+          5.118771846396633,
+          5.419670376547462
+        ],
+        "seed": 3560516214760139101,
+        "speedup": 1.026169344482178,
+        "speedup_interval95": [
+          0.9518432937716628,
+          1.1076923076923078
+        ],
+        "speedup_percent": 2.6169344482178003
+      },
+      "screen": {
+        "assessment": "inconclusive",
+        "new_ratio": 4.929245762372864,
+        "new_ratio_interval95": [
+          4.7624146473602895,
+          5.2056573442019465
+        ],
+        "observations": 72,
+        "previous_ratio": 5.0644869755456225,
+        "previous_ratio_interval95": [
+          4.958440619862982,
+          5.2507610048497675
+        ],
+        "seed": 6487612369061087575,
+        "speedup": 1.0274364922530572,
+        "speedup_interval95": [
+          0.9733631665867563,
+          1.0705693430656935
+        ],
+        "speedup_percent": 2.743649225305722
+      }
+    },
+    "whole": {
+      "confirm": {
+        "assessment": "gain",
+        "new_ratio": 4.487500000000001,
+        "new_ratio_interval95": [
+          3.9774335094474793,
+          5.252216216216215
+        ],
+        "observations": 72,
+        "previous_ratio": 5.395700000000001,
+        "previous_ratio_interval95": [
+          4.977343959881795,
+          5.741230201146633
+        ],
+        "seed": 13936282511853934398,
+        "speedup": 1.2023844011142062,
+        "speedup_interval95": [
+          1.0421547059872764,
+          1.3713871866295264
+        ],
+        "speedup_percent": 20.23844011142062
+      },
+      "screen": {
+        "assessment": "gain",
+        "new_ratio": 4.749278350515464,
+        "new_ratio_interval95": [
+          4.217391304347826,
+          4.9539631021523745
+        ],
+        "observations": 72,
+        "previous_ratio": 5.828123711340207,
+        "previous_ratio_interval95": [
+          5.257102523380977,
+          6.463111692192753
+        ],
+        "seed": 15562091471222432270,
+        "speedup": 1.2271598506555528,
+        "speedup_interval95": [
+          1.1349333333333331,
+          1.457542166670133
+        ],
+        "speedup_percent": 22.715985065555277
+      }
+    }
+  },
+  "scope": "A single predeclared optimization benchmark; both source forms and all 30 cases qualified before scoring; holdout timing observations in this campaign: zero.",
+  "prepared_raw": "72 observations per stage with per-process durations and stdout/stderr hashes. The standard runner retains raw stdout for qualification only.",
+  "whole_raw": "72 observations per stage. Exact A/B and strict C binaries, per-process stdout/stderr, and independent unchanged/changed numerical oracles retained."
+}

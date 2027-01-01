@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the separately confirmed ATAX complete-call win. The schedule removes 378 reached output loads and 378 stores with unchanged arithmetic. The other 14 optimization actors are byte-identical. All 30 programs qualify in both forms and 660 dynamic-geometry and allocator calls match the incumbent.",
+  "scope": [
+    "atax"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-pointer-simd/compiler",
+      "sha256": "14a323ba47cc4ddd2f1c2937bf53ec9b69758e88b251bd39c2ff781aa4072d8f"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/compiler",
+      "sha256": "43547062e934781a97bc7929b8c14556365a3d1f950f457847298d63e6a1a880"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/studies/paired-streamed-product-rows/intent.json",
+    "sha256": "6c5c48b5600e31726616b52dc36a68a062b346dabfb7fa28649203100cd0d91f"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/studies/paired-streamed-product-rows/plan.json",
+    "sha256": "4f2f49c61c4c8922838fb775f4e96cb5d194185924902b2108028d3852d4b8de"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/studies/paired-streamed-product-rows/screen-whole/result.json",
+        "sha256": "c2c0cbf9bca054721ed47978d46c4ef5c094a41bbd9af685869865b5e38be6e6"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/studies/paired-streamed-product-rows/screen-whole/observations.jsonl",
+        "sha256": "98e60763bb2f04de36d75575926a6e860a894b81cfd3046101c6248b5063dc63"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/studies/paired-streamed-product-rows/screen-entry/result.json",
+        "sha256": "045b70602f46c5d557ff3d191673ab9a0d70eb1701cd7d8852d369cd0a7b1bbe"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/studies/paired-streamed-product-rows/screen-entry/observations.jsonl",
+        "sha256": "2f434de30d3b786d2d14ffb34a32eb6350e08520187ab10e2dc392b8fe039c11"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/studies/paired-streamed-product-rows/confirm-whole/result.json",
+        "sha256": "4574095dd5d151780f457415cdef1ff96a15e364dbed79c18b4f32f93448d1e3"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/studies/paired-streamed-product-rows/confirm-whole/observations.jsonl",
+        "sha256": "49b2df14b7eded0ba54eb16608f04a92c77b6bfc52521b8c71f9b8a00d0d6305"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/studies/paired-streamed-product-rows/confirm-entry/result.json",
+        "sha256": "665ffe341434bce120c0a39ce6cf0008778d0301f535bbdc86f5c4cd0bc0a1cb"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/studies/paired-streamed-product-rows/confirm-entry/observations.jsonl",
+        "sha256": "f2d6eeba42caa47237f4ac1f745cc7aa91d11bbf6e2cdbb8bd07ed67d2fd824a"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/scope.json",
+      "sha256": "5ea0050668e9d7bc21dbaed789cc2b506184171960980e5b7ffa52dc87119f34"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/output-work.json",
+      "sha256": "2436298143a07e500a91157cf5aeece9f94729cc00cf1f35f9b5e07cf58f29df"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/pooled-confirmations.json",
+      "sha256": "09786802e149ad9aa02e17c1df86f0ea9ebe336096cd46bd91e12e1ffabfb56f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/edge-A/receipt.json",
+      "sha256": "d94f4ef4afe893c120c54bb1a2613059d43604187309436f53c6ecdb92e74758"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/edge-B/receipt.json",
+      "sha256": "d10459336df3725604f914062e89ae64ed3a19ff265a2d3925cf226849236447"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-streamed-product-rows/source-binding.json",
+      "sha256": "3437b5c8ede2f8fc2bbb4fbcc9d17ba38466781afdf468b3abfa2314b9095dbf"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

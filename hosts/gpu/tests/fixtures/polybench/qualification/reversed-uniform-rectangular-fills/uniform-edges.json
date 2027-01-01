@@ -1,0 +1,128 @@
+{
+  "3x7": {
+    "original": {
+      "previous": {
+        "object": "8cf0d03de2318fc553a24a385d8e6b4854f2ef7df385a514fa92c8c8cd2f4bc4",
+        "outputs": {
+          "system": "945954aa45a0ac1bf97730b2d4007776457c1fc3a3d2de56405ecb4199cd0216",
+          "bounded": "945954aa45a0ac1bf97730b2d4007776457c1fc3a3d2de56405ecb4199cd0216",
+          "tight": "945954aa45a0ac1bf97730b2d4007776457c1fc3a3d2de56405ecb4199cd0216",
+          "denied": "2f51c918ea1353226881386c78d4d30f5fc640338a86c81921101eccd619f86c"
+        }
+      },
+      "current": {
+        "object": "b8da658e33b4dbfabc814c4e4d4c03e3db2e3e0d3eb2de2d45a982cb0a104657",
+        "outputs": {
+          "system": "945954aa45a0ac1bf97730b2d4007776457c1fc3a3d2de56405ecb4199cd0216",
+          "bounded": "945954aa45a0ac1bf97730b2d4007776457c1fc3a3d2de56405ecb4199cd0216",
+          "tight": "945954aa45a0ac1bf97730b2d4007776457c1fc3a3d2de56405ecb4199cd0216",
+          "denied": "2f51c918ea1353226881386c78d4d30f5fc640338a86c81921101eccd619f86c"
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "8cf0d03de2318fc553a24a385d8e6b4854f2ef7df385a514fa92c8c8cd2f4bc4",
+        "outputs": {
+          "system": "945954aa45a0ac1bf97730b2d4007776457c1fc3a3d2de56405ecb4199cd0216",
+          "bounded": "945954aa45a0ac1bf97730b2d4007776457c1fc3a3d2de56405ecb4199cd0216",
+          "tight": "945954aa45a0ac1bf97730b2d4007776457c1fc3a3d2de56405ecb4199cd0216",
+          "denied": "2f51c918ea1353226881386c78d4d30f5fc640338a86c81921101eccd619f86c"
+        }
+      },
+      "current": {
+        "object": "b8da658e33b4dbfabc814c4e4d4c03e3db2e3e0d3eb2de2d45a982cb0a104657",
+        "outputs": {
+          "system": "945954aa45a0ac1bf97730b2d4007776457c1fc3a3d2de56405ecb4199cd0216",
+          "bounded": "945954aa45a0ac1bf97730b2d4007776457c1fc3a3d2de56405ecb4199cd0216",
+          "tight": "945954aa45a0ac1bf97730b2d4007776457c1fc3a3d2de56405ecb4199cd0216",
+          "denied": "2f51c918ea1353226881386c78d4d30f5fc640338a86c81921101eccd619f86c"
+        }
+      }
+    }
+  },
+  "19x5": {
+    "original": {
+      "previous": {
+        "object": "b57d542c9f828e40b5abb5632e8f2be7a8fe486b065db7babbf3202ae3c47b78",
+        "outputs": {
+          "system": "13c0a61b991c1187595e7ea369402530aef01014efdeeafea508c1dbb1923f32",
+          "bounded": "13c0a61b991c1187595e7ea369402530aef01014efdeeafea508c1dbb1923f32",
+          "tight": "13c0a61b991c1187595e7ea369402530aef01014efdeeafea508c1dbb1923f32",
+          "denied": "2f51c918ea1353226881386c78d4d30f5fc640338a86c81921101eccd619f86c"
+        }
+      },
+      "current": {
+        "object": "6c05aef00b79b40ca62daa428c75b8976e500f3b0de9635344c2722da7fdf76f",
+        "outputs": {
+          "system": "13c0a61b991c1187595e7ea369402530aef01014efdeeafea508c1dbb1923f32",
+          "bounded": "13c0a61b991c1187595e7ea369402530aef01014efdeeafea508c1dbb1923f32",
+          "tight": "13c0a61b991c1187595e7ea369402530aef01014efdeeafea508c1dbb1923f32",
+          "denied": "2f51c918ea1353226881386c78d4d30f5fc640338a86c81921101eccd619f86c"
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "b57d542c9f828e40b5abb5632e8f2be7a8fe486b065db7babbf3202ae3c47b78",
+        "outputs": {
+          "system": "13c0a61b991c1187595e7ea369402530aef01014efdeeafea508c1dbb1923f32",
+          "bounded": "13c0a61b991c1187595e7ea369402530aef01014efdeeafea508c1dbb1923f32",
+          "tight": "13c0a61b991c1187595e7ea369402530aef01014efdeeafea508c1dbb1923f32",
+          "denied": "2f51c918ea1353226881386c78d4d30f5fc640338a86c81921101eccd619f86c"
+        }
+      },
+      "current": {
+        "object": "6c05aef00b79b40ca62daa428c75b8976e500f3b0de9635344c2722da7fdf76f",
+        "outputs": {
+          "system": "13c0a61b991c1187595e7ea369402530aef01014efdeeafea508c1dbb1923f32",
+          "bounded": "13c0a61b991c1187595e7ea369402530aef01014efdeeafea508c1dbb1923f32",
+          "tight": "13c0a61b991c1187595e7ea369402530aef01014efdeeafea508c1dbb1923f32",
+          "denied": "2f51c918ea1353226881386c78d4d30f5fc640338a86c81921101eccd619f86c"
+        }
+      }
+    }
+  },
+  "12x10": {
+    "original": {
+      "previous": {
+        "object": "d1c3bde18f5a958b111c73a8fef0b721be48afce2eed87aab5ae4798ae2778b2",
+        "outputs": {
+          "system": "17e5e9d2fa06e81fe04382a0170b9642659c15e02b1eba1a2f41af547cd29ef6",
+          "bounded": "17e5e9d2fa06e81fe04382a0170b9642659c15e02b1eba1a2f41af547cd29ef6",
+          "tight": "17e5e9d2fa06e81fe04382a0170b9642659c15e02b1eba1a2f41af547cd29ef6",
+          "denied": "2f51c918ea1353226881386c78d4d30f5fc640338a86c81921101eccd619f86c"
+        }
+      },
+      "current": {
+        "object": "cd613328ff7b901d847a884211ea49896c730544d12d2a415e56f103364e191b",
+        "outputs": {
+          "system": "17e5e9d2fa06e81fe04382a0170b9642659c15e02b1eba1a2f41af547cd29ef6",
+          "bounded": "17e5e9d2fa06e81fe04382a0170b9642659c15e02b1eba1a2f41af547cd29ef6",
+          "tight": "17e5e9d2fa06e81fe04382a0170b9642659c15e02b1eba1a2f41af547cd29ef6",
+          "denied": "2f51c918ea1353226881386c78d4d30f5fc640338a86c81921101eccd619f86c"
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "d1c3bde18f5a958b111c73a8fef0b721be48afce2eed87aab5ae4798ae2778b2",
+        "outputs": {
+          "system": "17e5e9d2fa06e81fe04382a0170b9642659c15e02b1eba1a2f41af547cd29ef6",
+          "bounded": "17e5e9d2fa06e81fe04382a0170b9642659c15e02b1eba1a2f41af547cd29ef6",
+          "tight": "17e5e9d2fa06e81fe04382a0170b9642659c15e02b1eba1a2f41af547cd29ef6",
+          "denied": "2f51c918ea1353226881386c78d4d30f5fc640338a86c81921101eccd619f86c"
+        }
+      },
+      "current": {
+        "object": "cd613328ff7b901d847a884211ea49896c730544d12d2a415e56f103364e191b",
+        "outputs": {
+          "system": "17e5e9d2fa06e81fe04382a0170b9642659c15e02b1eba1a2f41af547cd29ef6",
+          "bounded": "17e5e9d2fa06e81fe04382a0170b9642659c15e02b1eba1a2f41af547cd29ef6",
+          "tight": "17e5e9d2fa06e81fe04382a0170b9642659c15e02b1eba1a2f41af547cd29ef6",
+          "denied": "2f51c918ea1353226881386c78d4d30f5fc640338a86c81921101eccd619f86c"
+        }
+      }
+    }
+  }
+}

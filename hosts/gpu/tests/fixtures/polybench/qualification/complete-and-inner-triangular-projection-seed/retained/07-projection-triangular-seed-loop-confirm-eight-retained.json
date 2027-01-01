@@ -1,0 +1,98 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the compact triangular copy for its confirmed compiled-entry improvement. Eight matched comparisons put complete calls at 1.245\u00d7 \u2192 1.237\u00d7 C (+0.62%, paired 95% interval \u22121.04% to +2.66%) and compiled entry at 1.142\u00d7 \u2192 1.123\u00d7 C (+1.61%, +0.13% to +4.00%). The complete-call effect remains inconclusive. Both artifacts preserve the exact outputs, successful allocation count and failure behavior.",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-bands/compiler",
+      "sha256": "13b61705237ce51289a512172bed8cbe416acbab24cd7c79d34633304ee09a60"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/compiler",
+      "sha256": "8cd1001c7cb8d9ee7800c14080545d82bd512847aa0eb2cb5f904889f4fc4159"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/studies/projection-triangular-seed-loop-confirm-eight/intent.json",
+    "sha256": "6a9a7dbdf1dce89fcc9757215fa34d3453922d3ec5bbe84340a988fdc8d8c817"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/studies/projection-triangular-seed-loop-confirm-eight/plan.json",
+    "sha256": "79282de25bac73a4f321faabd1bcac163c181a50e81a41583863bc49d56b0bac"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/studies/projection-triangular-seed-loop-confirm-eight/screen-whole/result.json",
+        "sha256": "c822d48020e2bf5ae2d4797bf5c43f340c49af2024dbc9d2ddf0c00b3d011e16"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/studies/projection-triangular-seed-loop-confirm-eight/screen-whole/observations.jsonl",
+        "sha256": "29a9c480c77b637d47ffbebe12172bc6f1e2738bbe12bbd730638d0f8bf0503c"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/studies/projection-triangular-seed-loop-confirm-eight/screen-entry/result.json",
+        "sha256": "a91f1afcee1f330da3db297c6d1a6d1116ce29ab3feb67c9c546b705185d11ed"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/studies/projection-triangular-seed-loop-confirm-eight/screen-entry/observations.jsonl",
+        "sha256": "db6b3544f9dcec531f400238e76f7e7661c7bec86680852d46f480f22345aa07"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/studies/projection-triangular-seed-loop-confirm-eight/confirm-whole/result.json",
+        "sha256": "4f3aaabbbc8487547a0baed36cc01e176f52a236b23ea5fce0a9df6e7cd42965"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/studies/projection-triangular-seed-loop-confirm-eight/confirm-whole/observations.jsonl",
+        "sha256": "902507f52c8c46d4d7e05b3744934e90d8b93797893056341d02d241e2a740cf"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/studies/projection-triangular-seed-loop-confirm-eight/confirm-entry/result.json",
+        "sha256": "ce1847f0de4bd4dfd1d5d6d3dc0f8445cad8b4ee18ccfc0712cf4b42110a29d6"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/studies/projection-triangular-seed-loop-confirm-eight/confirm-entry/observations.jsonl",
+        "sha256": "9f1ecd015e16ad6004682cf45a019d72aa1ae4d293813952b8775e10747fa22b"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/full-actor-identity.json",
+      "sha256": "f6fea15771918d5b50c8c53a1702484a3b4dc4cd5a99084b3214b432813d32fe"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/measured.patch",
+      "sha256": "871de4305c68cecb97a2307f1c58f49e050b6e61a17c9d2607d4281990b8a518"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/physical-work.json",
+      "sha256": "fd36dfebd6bad73a77bff819099842ec32cd0ecdcffd74090fa5f85f64a4b8ac"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/replay/receipt.json",
+      "sha256": "0e1d5e746e3d5030cec794268192a6631cf165dddea83844d3bc6acfde3e9120"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/projection-7x7/receipt.json",
+      "sha256": "57ec3e5cd8242b9e07ba13329dadd7620dc1b64e514f33f59c46094c32fb8b10"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/projection-7x8/receipt.json",
+      "sha256": "58856fab02ff3fb890d22dbffafc032bbdb13a74fe0a04c2e47727d55b8879bc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/projection-triangular-seed-loop-eight-confirmations.json",
+      "sha256": "eec01345b5dddde2d6c375ab0e34055bdcff20b66695f1d453be99951d9e43d7"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

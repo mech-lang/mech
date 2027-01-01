@@ -1,0 +1,47 @@
+{
+  "shape": [
+    40,
+    40
+  ],
+  "before": {
+    "object_sha256": "aaf02a120c4d2223e72e7e8620c144a77a1110dea48eb47ca8418e6221dc27b4",
+    "object_bytes": 26032,
+    "entry_code_bytes": 24540,
+    "entry_stack_bytes": 912,
+    "connected_plans": [],
+    "heap": {
+      "requests": 3,
+      "payload_bytes": 13440,
+      "initialized_copy_bytes": 0,
+      "peak_payload_bytes": 13440
+    }
+  },
+  "after": {
+    "object_sha256": "7670d668c00c007894cbe3afce625ed1f314d179cd44fb1b2b85fda31a03b361",
+    "object_bytes": 30184,
+    "entry_code_bytes": 27592,
+    "entry_stack_bytes": 976,
+    "connected_plans": [
+      {
+        "entry": 2,
+        "exit": 16,
+        "intermediate_heap_allocations": 0,
+        "private_numeric_bytes": 13120,
+        "shape": [
+          40,
+          40
+        ]
+      }
+    ],
+    "heap": {
+      "requests": 1,
+      "payload_bytes": 320,
+      "initialized_copy_bytes": 0,
+      "peak_payload_bytes": 320
+    }
+  },
+  "updated_cells_bypassing_first_materialized_read": 1600,
+  "ordered_dot_terms_before_and_after": 3200,
+  "private_matrix_bytes": 12800,
+  "private_column_bytes": 320
+}

@@ -1,0 +1,2024 @@
+{
+  "schema": "mech.polybench.shape-cost-audit-result.v1",
+  "complete": true,
+  "compiler_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "source_unchanged": true,
+  "cases": {
+    "2mm": {
+      "allocation_requests": 68,
+      "requested_bytes": 12321,
+      "peak_additional_live_requested_bytes": 9000,
+      "all_shape_requests": 10,
+      "all_shape_bytes": 160,
+      "fused_prepare_shape_requests_including_final": 10,
+      "fused_prepare_shape_bytes_including_final": 160,
+      "shape_requested_sizes": {
+        "16": 10
+      },
+      "groups": {
+        "Other fused prepare/finish allocations": {
+          "requests": 48,
+          "requested_bytes": 10337,
+          "ordinals": [
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            24,
+            25,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            65,
+            66,
+            80,
+            81,
+            82,
+            83,
+            84,
+            85,
+            86
+          ]
+        },
+        "Shape factories within fused prepare (includes final output)": {
+          "requests": 10,
+          "requested_bytes": 160,
+          "ordinals": [
+            26,
+            28,
+            30,
+            32,
+            67,
+            69,
+            71,
+            73,
+            75,
+            77
+          ]
+        },
+        "Value arena setup": {
+          "requests": 4,
+          "requested_bytes": 1024,
+          "ordinals": [
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "Call storage setup": {
+          "requests": 3,
+          "requested_bytes": 328,
+          "ordinals": [
+            7,
+            8,
+            9
+          ]
+        },
+        "Word storage setup": {
+          "requests": 2,
+          "requested_bytes": 248,
+          "ordinals": [
+            1,
+            2
+          ]
+        },
+        "Other checked-call work": {
+          "requests": 1,
+          "requested_bytes": 224,
+          "ordinals": [
+            0
+          ]
+        }
+      },
+      "finite_C_values": 384,
+      "exact_counters": true,
+      "exact_R62_object": true,
+      "regular_library_call_binding": {
+        "allocation_requests": 0,
+        "requested_bytes": 0,
+        "limits": "Inclusive allocation-stack category; request count is not function-call count or latency. Categories may overlap."
+      },
+      "schema_key_encoding": {
+        "allocation_requests": 30,
+        "requested_bytes": 1705,
+        "limits": "Inclusive allocation-stack category; request count is not function-call count or latency. Categories may overlap."
+      }
+    },
+    "atax": {
+      "allocation_requests": 64,
+      "requested_bytes": 18921,
+      "peak_additional_live_requested_bytes": 16352,
+      "all_shape_requests": 6,
+      "all_shape_bytes": 96,
+      "fused_prepare_shape_requests_including_final": 0,
+      "fused_prepare_shape_bytes_including_final": 0,
+      "shape_requested_sizes": {
+        "16": 6
+      },
+      "groups": {
+        "Other checked-call work": {
+          "requests": 49,
+          "requested_bytes": 17785,
+          "ordinals": [
+            0,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            68,
+            69,
+            70,
+            71,
+            72,
+            73
+          ]
+        },
+        "Other materialized shape factories": {
+          "requests": 6,
+          "requested_bytes": 96,
+          "ordinals": [
+            17,
+            19,
+            41,
+            43,
+            65,
+            67
+          ]
+        },
+        "Value arena setup": {
+          "requests": 4,
+          "requested_bytes": 592,
+          "ordinals": [
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "Call storage setup": {
+          "requests": 3,
+          "requested_bytes": 280,
+          "ordinals": [
+            7,
+            8,
+            9
+          ]
+        },
+        "Word storage setup": {
+          "requests": 2,
+          "requested_bytes": 168,
+          "ordinals": [
+            1,
+            2
+          ]
+        }
+      },
+      "finite_C_values": 42,
+      "exact_counters": true,
+      "exact_R62_object": true,
+      "regular_library_call_binding": {
+        "allocation_requests": 0,
+        "requested_bytes": 0,
+        "limits": "Inclusive allocation-stack category; request count is not function-call count or latency. Categories may overlap."
+      },
+      "schema_key_encoding": {
+        "allocation_requests": 30,
+        "requested_bytes": 1705,
+        "limits": "Inclusive allocation-stack category; request count is not function-call count or latency. Categories may overlap."
+      }
+    },
+    "bicg": {
+      "allocation_requests": 81,
+      "requested_bytes": 8230,
+      "peak_additional_live_requested_bytes": 4192,
+      "all_shape_requests": 6,
+      "all_shape_bytes": 96,
+      "fused_prepare_shape_requests_including_final": 4,
+      "fused_prepare_shape_bytes_including_final": 64,
+      "shape_requested_sizes": {
+        "16": 6
+      },
+      "groups": {
+        "Other checked-call work": {
+          "requests": 45,
+          "requested_bytes": 4444,
+          "ordinals": [
+            0,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            61,
+            62,
+            63,
+            64,
+            65,
+            66,
+            68,
+            69,
+            70,
+            71,
+            72,
+            73,
+            75,
+            76,
+            77,
+            78,
+            79,
+            80,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90,
+            92,
+            93,
+            94,
+            95,
+            100
+          ]
+        },
+        "Other fused prepare/finish allocations": {
+          "requests": 21,
+          "requested_bytes": 2458,
+          "ordinals": [
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            24,
+            25,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41
+          ]
+        },
+        "Value arena setup": {
+          "requests": 4,
+          "requested_bytes": 736,
+          "ordinals": [
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "Shape factories within fused prepare (includes final output)": {
+          "requests": 4,
+          "requested_bytes": 64,
+          "ordinals": [
+            26,
+            28,
+            30,
+            32
+          ]
+        },
+        "Call storage setup": {
+          "requests": 3,
+          "requested_bytes": 304,
+          "ordinals": [
+            7,
+            8,
+            9
+          ]
+        },
+        "Word storage setup": {
+          "requests": 2,
+          "requested_bytes": 192,
+          "ordinals": [
+            1,
+            2
+          ]
+        },
+        "Other materialized shape factories": {
+          "requests": 2,
+          "requested_bytes": 32,
+          "ordinals": [
+            58,
+            60
+          ]
+        }
+      },
+      "finite_C_values": 80,
+      "exact_counters": true,
+      "exact_R62_object": true,
+      "regular_library_call_binding": {
+        "allocation_requests": 0,
+        "requested_bytes": 0,
+        "limits": "Inclusive allocation-stack category; request count is not function-call count or latency. Categories may overlap."
+      },
+      "schema_key_encoding": {
+        "allocation_requests": 36,
+        "requested_bytes": 2046,
+        "limits": "Inclusive allocation-stack category; request count is not function-call count or latency. Categories may overlap."
+      }
+    },
+    "correlation": {
+      "allocation_requests": 578,
+      "requested_bytes": 99904,
+      "peak_additional_live_requested_bytes": 43808,
+      "all_shape_requests": 30,
+      "all_shape_bytes": 328,
+      "fused_prepare_shape_requests_including_final": 8,
+      "fused_prepare_shape_bytes_including_final": 112,
+      "shape_requested_sizes": {
+        "8": 19,
+        "16": 11
+      },
+      "groups": {
+        "Other checked-call work": {
+          "requests": 496,
+          "requested_bytes": 81702,
+          "ordinals": [
+            0,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            50,
+            51,
+            52,
+            53,
+            54,
+            55,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            64,
+            65,
+            66,
+            67,
+            68,
+            69,
+            74,
+            75,
+            76,
+            77,
+            78,
+            79,
+            108,
+            109,
+            110,
+            111,
+            112,
+            113,
+            118,
+            119,
+            120,
+            121,
+            122,
+            123,
+            125,
+            126,
+            129,
+            130,
+            131,
+            132,
+            133,
+            134,
+            135,
+            136,
+            137,
+            138,
+            139,
+            140,
+            141,
+            142,
+            143,
+            144,
+            145,
+            146,
+            147,
+            149,
+            150,
+            151,
+            152,
+            153,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160,
+            161,
+            163,
+            164,
+            165,
+            166,
+            167,
+            168,
+            169,
+            171,
+            172,
+            174,
+            175,
+            176,
+            177,
+            179,
+            180,
+            181,
+            182,
+            183,
+            184,
+            185,
+            189,
+            190,
+            191,
+            195,
+            196,
+            197,
+            200,
+            202,
+            203,
+            205,
+            207,
+            209,
+            210,
+            211,
+            212,
+            213,
+            214,
+            215,
+            216,
+            217,
+            218,
+            219,
+            220,
+            221,
+            222,
+            223,
+            227,
+            228,
+            229,
+            233,
+            234,
+            235,
+            238,
+            240,
+            241,
+            243,
+            245,
+            247,
+            248,
+            249,
+            250,
+            251,
+            252,
+            253,
+            254,
+            255,
+            256,
+            257,
+            258,
+            259,
+            260,
+            261,
+            262,
+            263,
+            264,
+            265,
+            266,
+            267,
+            268,
+            269,
+            270,
+            274,
+            275,
+            276,
+            282,
+            283,
+            284,
+            285,
+            286,
+            287,
+            288,
+            289,
+            291,
+            292,
+            294,
+            295,
+            297,
+            298,
+            300,
+            301,
+            302,
+            303,
+            305,
+            306,
+            307,
+            308,
+            309,
+            310,
+            311,
+            312,
+            313,
+            314,
+            315,
+            316,
+            317,
+            318,
+            319,
+            320,
+            321,
+            322,
+            323,
+            324,
+            325,
+            326,
+            327,
+            328,
+            329,
+            330,
+            331,
+            332,
+            333,
+            334,
+            335,
+            336,
+            337,
+            338,
+            339,
+            340,
+            341,
+            342,
+            343,
+            344,
+            345,
+            347,
+            348,
+            349,
+            350,
+            351,
+            352,
+            353,
+            357,
+            358,
+            359,
+            363,
+            364,
+            365,
+            368,
+            370,
+            371,
+            373,
+            375,
+            377,
+            378,
+            379,
+            380,
+            381,
+            382,
+            383,
+            384,
+            385,
+            386,
+            387,
+            388,
+            389,
+            390,
+            391,
+            395,
+            396,
+            397,
+            401,
+            402,
+            403,
+            406,
+            408,
+            409,
+            411,
+            413,
+            415,
+            416,
+            417,
+            418,
+            419,
+            420,
+            421,
+            422,
+            423,
+            424,
+            425,
+            426,
+            427,
+            428,
+            429,
+            430,
+            431,
+            432,
+            433,
+            434,
+            435,
+            436,
+            443,
+            444,
+            446,
+            485,
+            486,
+            488,
+            490,
+            491,
+            492,
+            493,
+            494,
+            496,
+            497,
+            499,
+            501,
+            502,
+            503,
+            504,
+            510,
+            515,
+            516,
+            517,
+            518,
+            519,
+            520,
+            521,
+            522,
+            523,
+            524,
+            525,
+            526,
+            527,
+            528,
+            529,
+            530,
+            531,
+            532,
+            533,
+            534,
+            535,
+            536,
+            537,
+            538,
+            539,
+            540,
+            541,
+            542,
+            543,
+            544,
+            545,
+            546,
+            547,
+            548,
+            549,
+            550,
+            551,
+            552,
+            553,
+            554,
+            555,
+            556,
+            557,
+            559,
+            560,
+            561,
+            562,
+            563,
+            564,
+            566,
+            567,
+            568,
+            569,
+            570,
+            571,
+            572,
+            576,
+            577,
+            578,
+            582,
+            583,
+            584,
+            587,
+            589,
+            590,
+            592,
+            594,
+            596,
+            597,
+            598,
+            599,
+            600,
+            601,
+            602,
+            603,
+            604,
+            605,
+            606,
+            607,
+            608,
+            609,
+            610,
+            614,
+            615,
+            616,
+            620,
+            621,
+            622,
+            625,
+            627,
+            628,
+            630,
+            632,
+            634,
+            635,
+            636,
+            637,
+            638,
+            639,
+            640,
+            641,
+            642,
+            643,
+            644,
+            645,
+            646,
+            647,
+            648,
+            649,
+            650,
+            651,
+            652,
+            653,
+            654,
+            655,
+            662,
+            664,
+            702,
+            704,
+            705,
+            707,
+            709,
+            710,
+            711,
+            712,
+            713,
+            715,
+            719,
+            721,
+            723,
+            766,
+            767,
+            768,
+            769,
+            770,
+            814,
+            815,
+            888,
+            889,
+            892,
+            893,
+            894,
+            895,
+            896,
+            897,
+            898,
+            899,
+            900,
+            901,
+            906,
+            907,
+            908,
+            909,
+            910,
+            911,
+            913,
+            914,
+            915,
+            916,
+            917,
+            918,
+            920,
+            921,
+            922,
+            923,
+            924,
+            925,
+            930,
+            931,
+            932,
+            933,
+            934,
+            935,
+            976,
+            977,
+            980,
+            981,
+            982,
+            983
+          ]
+        },
+        "Other fused prepare/finish allocations": {
+          "requests": 30,
+          "requested_bytes": 9994,
+          "ordinals": [
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            88,
+            89,
+            99,
+            100,
+            101,
+            102,
+            103,
+            104,
+            105,
+            937,
+            938,
+            939,
+            940,
+            941,
+            942,
+            944,
+            945,
+            955,
+            956,
+            957,
+            958,
+            959,
+            960,
+            961
+          ]
+        },
+        "Other materialized shape factories": {
+          "requests": 22,
+          "requested_bytes": 216,
+          "ordinals": [
+            30,
+            32,
+            47,
+            49,
+            71,
+            73,
+            115,
+            117,
+            127,
+            514,
+            891,
+            903,
+            905,
+            927,
+            929,
+            964,
+            966,
+            968,
+            970,
+            972,
+            974,
+            979
+          ]
+        },
+        "Canonical constant imports": {
+          "requests": 10,
+          "requested_bytes": 1080,
+          "ordinals": [
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18
+          ]
+        },
+        "Shape factories within fused prepare (includes final output)": {
+          "requests": 8,
+          "requested_bytes": 112,
+          "ordinals": [
+            90,
+            92,
+            94,
+            96,
+            946,
+            948,
+            950,
+            952
+          ]
+        },
+        "Value arena setup": {
+          "requests": 4,
+          "requested_bytes": 2680,
+          "ordinals": [
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "Call storage setup": {
+          "requests": 3,
+          "requested_bytes": 632,
+          "ordinals": [
+            7,
+            8,
+            22
+          ]
+        },
+        "Collection setup": {
+          "requests": 3,
+          "requested_bytes": 3000,
+          "ordinals": [
+            19,
+            20,
+            21
+          ]
+        },
+        "Word storage setup": {
+          "requests": 2,
+          "requested_bytes": 488,
+          "ordinals": [
+            1,
+            2
+          ]
+        }
+      },
+      "finite_C_values": 784,
+      "exact_counters": true,
+      "exact_R62_object": true,
+      "regular_library_call_binding": {
+        "allocation_requests": 212,
+        "requested_bytes": 18438,
+        "limits": "Inclusive allocation-stack category; request count is not function-call count or latency. Categories may overlap."
+      },
+      "schema_key_encoding": {
+        "allocation_requests": 60,
+        "requested_bytes": 3335,
+        "limits": "Inclusive allocation-stack category; request count is not function-call count or latency. Categories may overlap."
+      }
+    },
+    "covariance": {
+      "allocation_requests": 93,
+      "requested_bytes": 28960,
+      "peak_additional_live_requested_bytes": 24624,
+      "all_shape_requests": 12,
+      "all_shape_bytes": 160,
+      "fused_prepare_shape_requests_including_final": 4,
+      "fused_prepare_shape_bytes_including_final": 64,
+      "shape_requested_sizes": {
+        "8": 4,
+        "16": 8
+      },
+      "groups": {
+        "Other checked-call work": {
+          "requests": 55,
+          "requested_bytes": 19051,
+          "ordinals": [
+            0,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51,
+            53,
+            54,
+            55,
+            56,
+            57,
+            58,
+            63,
+            64,
+            65,
+            66,
+            67,
+            68,
+            97,
+            98,
+            99,
+            100,
+            101,
+            102,
+            107,
+            108,
+            109,
+            110,
+            111,
+            112
+          ]
+        },
+        "Other fused prepare/finish allocations": {
+          "requests": 15,
+          "requested_bytes": 8021,
+          "ordinals": [
+            70,
+            71,
+            72,
+            73,
+            74,
+            75,
+            77,
+            78,
+            88,
+            89,
+            90,
+            91,
+            92,
+            93,
+            94
+          ]
+        },
+        "Other materialized shape factories": {
+          "requests": 8,
+          "requested_bytes": 96,
+          "ordinals": [
+            19,
+            21,
+            36,
+            38,
+            60,
+            62,
+            104,
+            106
+          ]
+        },
+        "Value arena setup": {
+          "requests": 4,
+          "requested_bytes": 952,
+          "ordinals": [
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "Shape factories within fused prepare (includes final output)": {
+          "requests": 4,
+          "requested_bytes": 64,
+          "ordinals": [
+            79,
+            81,
+            83,
+            85
+          ]
+        },
+        "Call storage setup": {
+          "requests": 3,
+          "requested_bytes": 352,
+          "ordinals": [
+            7,
+            8,
+            11
+          ]
+        },
+        "Word storage setup": {
+          "requests": 2,
+          "requested_bytes": 208,
+          "ordinals": [
+            1,
+            2
+          ]
+        },
+        "Canonical constant imports": {
+          "requests": 2,
+          "requested_bytes": 216,
+          "ordinals": [
+            9,
+            10
+          ]
+        }
+      },
+      "finite_C_values": 784,
+      "exact_counters": true,
+      "exact_R62_object": true,
+      "regular_library_call_binding": {
+        "allocation_requests": 0,
+        "requested_bytes": 0,
+        "limits": "Inclusive allocation-stack category; request count is not function-call count or latency. Categories may overlap."
+      },
+      "schema_key_encoding": {
+        "allocation_requests": 36,
+        "requested_bytes": 2016,
+        "limits": "Inclusive allocation-stack category; request count is not function-call count or latency. Categories may overlap."
+      }
+    },
+    "gemm": {
+      "allocation_requests": 45,
+      "requested_bytes": 8687,
+      "peak_additional_live_requested_bytes": 7072,
+      "all_shape_requests": 8,
+      "all_shape_bytes": 128,
+      "fused_prepare_shape_requests_including_final": 8,
+      "fused_prepare_shape_bytes_including_final": 128,
+      "shape_requested_sizes": {
+        "16": 8
+      },
+      "groups": {
+        "Other fused prepare/finish allocations": {
+          "requests": 27,
+          "requested_bytes": 6927,
+          "ordinals": [
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            31,
+            32,
+            50,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56
+          ]
+        },
+        "Shape factories within fused prepare (includes final output)": {
+          "requests": 8,
+          "requested_bytes": 128,
+          "ordinals": [
+            33,
+            35,
+            37,
+            39,
+            41,
+            43,
+            45,
+            47
+          ]
+        },
+        "Value arena setup": {
+          "requests": 4,
+          "requested_bytes": 880,
+          "ordinals": [
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "Call storage setup": {
+          "requests": 3,
+          "requested_bytes": 304,
+          "ordinals": [
+            7,
+            8,
+            9
+          ]
+        },
+        "Word storage setup": {
+          "requests": 2,
+          "requested_bytes": 224,
+          "ordinals": [
+            1,
+            2
+          ]
+        },
+        "Other checked-call work": {
+          "requests": 1,
+          "requested_bytes": 224,
+          "ordinals": [
+            0
+          ]
+        }
+      },
+      "finite_C_values": 500,
+      "exact_counters": true,
+      "exact_R62_object": true,
+      "regular_library_call_binding": {
+        "allocation_requests": 0,
+        "requested_bytes": 0,
+        "limits": "Inclusive allocation-stack category; request count is not function-call count or latency. Categories may overlap."
+      },
+      "schema_key_encoding": {
+        "allocation_requests": 18,
+        "requested_bytes": 1023,
+        "limits": "Inclusive allocation-stack category; request count is not function-call count or latency. Categories may overlap."
+      }
+    },
+    "mvt": {
+      "allocation_requests": 100,
+      "requested_bytes": 10264,
+      "peak_additional_live_requested_bytes": 4576,
+      "all_shape_requests": 10,
+      "all_shape_bytes": 160,
+      "fused_prepare_shape_requests_including_final": 10,
+      "fused_prepare_shape_bytes_including_final": 160,
+      "shape_requested_sizes": {
+        "16": 10
+      },
+      "groups": {
+        "Other fused prepare/finish allocations": {
+          "requests": 54,
+          "requested_bytes": 5878,
+          "ordinals": [
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            31,
+            32,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            65,
+            66,
+            67,
+            68,
+            69,
+            70,
+            72,
+            73,
+            87,
+            88,
+            89,
+            90,
+            91,
+            92,
+            93
+          ]
+        },
+        "Other checked-call work": {
+          "requests": 27,
+          "requested_bytes": 2610,
+          "ordinals": [
+            0,
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            103,
+            104,
+            105,
+            106,
+            107,
+            108,
+            110,
+            111,
+            112,
+            113,
+            114,
+            115,
+            116,
+            117,
+            118,
+            120,
+            121,
+            122,
+            123,
+            128
+          ]
+        },
+        "Shape factories within fused prepare (includes final output)": {
+          "requests": 10,
+          "requested_bytes": 160,
+          "ordinals": [
+            33,
+            35,
+            37,
+            39,
+            74,
+            76,
+            78,
+            80,
+            82,
+            84
+          ]
+        },
+        "Value arena setup": {
+          "requests": 4,
+          "requested_bytes": 1024,
+          "ordinals": [
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "Call storage setup": {
+          "requests": 3,
+          "requested_bytes": 352,
+          "ordinals": [
+            7,
+            8,
+            9
+          ]
+        },
+        "Word storage setup": {
+          "requests": 2,
+          "requested_bytes": 240,
+          "ordinals": [
+            1,
+            2
+          ]
+        }
+      },
+      "finite_C_values": 80,
+      "exact_counters": true,
+      "exact_R62_object": true,
+      "regular_library_call_binding": {
+        "allocation_requests": 0,
+        "requested_bytes": 0,
+        "limits": "Inclusive allocation-stack category; request count is not function-call count or latency. Categories may overlap."
+      },
+      "schema_key_encoding": {
+        "allocation_requests": 48,
+        "requested_bytes": 2728,
+        "limits": "Inclusive allocation-stack category; request count is not function-call count or latency. Categories may overlap."
+      }
+    }
+  },
+  "existing_covariance_cost_check": {
+    "execution_samples": 1774,
+    "all_shape_inclusive_samples_disjoint_paths": 81,
+    "fused_product_shape_inclusive_samples_disjoint_paths": 27,
+    "fused_product_shape_percent": 1.5219842164599775,
+    "original_context_sha256": "624e348ce72dd766afdb2d79183c730782fb599392a550e402908dc32a86733e",
+    "limits": "Existing byte-bound diagnostic sample, not a causal latency delta. Counts include named stack paths only; inlining may hide work. No resampling or score."
+  },
+  "interpretation": "Counts establish real shape-storage requests, not a latency bottleneck. Fused-shape requests include the required final published shape and cannot all be removed. Existing covariance profile names fused shape construction on27/1774 execution paths(1.522percent), not enough evidence for a large whole-call gain. Full fused prepare/finish accounts for173/1774(9.752percent), including useful ownership/admission/output work. Do not treat removing virtual shapes as an8x/20x solution. No candidate is selected by this audit.",
+  "telemetry_limits": "Rust allocation requests and requested bytes during exactly one call. Not RSS, total process memory, allocator rounding, preexisting allocations or stack. Backtrace instrumentation adds overhead; no timing inference permitted.",
+  "performance_observations": 0,
+  "holdout_observations": 0,
+  "candidate_selected": false,
+  "accepted_history_index": 59,
+  "accepted_scores": {
+    "optimization": 7.852513248471486,
+    "holdout": 23.989161547848273
+  },
+  "additional_findings": [
+    "Correlation has578 Rust allocation/reallocation requests totaling99904 requested bytes per checked call;30 shape requests total328B,of which8/112B are within fused prepare and include final outputs.",
+    "Correlation regular library-call binding contains212 allocation requests/18438B,not212 calls. Identify the source operations and actual CPU share before selecting a transformation.",
+    "Schema::key canonical encoding appears in actual numeric helper allocation stacks even though Value validation itself uses cached keys. These are distinct paths;do not claim Value.validate_against walks schemas.",
+    "No optimization was implemented or timed. The audit prevented another unsupported large-gain claim for the narrow virtual-shape idea."
+  ],
+  "archive_root": "qualification/round-118-shape-cost-audit",
+  "archives": {
+    "2mm/attribution.json": {
+      "path": "qualification/round-118-shape-cost-audit/2mm/attribution.json.gz",
+      "sha256": "fc71e4a8c9e9b6367a468e331e6fccee17b868386813f42842b0007f578458bc",
+      "gzip_sha256": "2e9e1706575834d9960ac0aa42d9980ae4d51c1b5d42142bef58824214972f0f",
+      "bytes": 139030
+    },
+    "2mm/call.stderr": {
+      "path": "qualification/round-118-shape-cost-audit/2mm/call.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "2mm/call.stdout": {
+      "path": "qualification/round-118-shape-cost-audit/2mm/call.stdout.gz",
+      "sha256": "b63a747efa50d7e7afc26cfce38289198970fac4241f697ff9aa5c29823e6ca4",
+      "gzip_sha256": "e2952249a12123ee6522396a7b7ef9510e4ce0931feaf16c0a9a8db43f1a0576",
+      "bytes": 532374
+    },
+    "2mm/inputs.json": {
+      "path": "qualification/round-118-shape-cost-audit/2mm/inputs.json.gz",
+      "sha256": "5d214091e646773faa9e0ddfceb3ccfb55673e953166a92f4adbcb8a2c436579",
+      "gzip_sha256": "5602c071134a0ed5ade81f6c495a1e19ab755b1eacfae24a6232fff252a3b73b",
+      "bytes": 35335
+    },
+    "2mm/object.stderr": {
+      "path": "qualification/round-118-shape-cost-audit/2mm/object.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "2mm/object.stdout": {
+      "path": "qualification/round-118-shape-cost-audit/2mm/object.stdout.gz",
+      "sha256": "ffa569b86e831cf97eee4455bd7bb283f5b0a5b5efbb647ef9199cdcf953a7f0",
+      "gzip_sha256": "1995a1f88adc5627ed9d3cf819ac9f095f1ad4088664723e0c0338df2cf59945",
+      "bytes": 235
+    },
+    "2mm/program.metadata.json": {
+      "path": "qualification/round-118-shape-cost-audit/2mm/program.metadata.json.gz",
+      "sha256": "740baf0bb2ff639f86a67d45b1561174fdf84c7e810f1efa5a3ac930bd7c836d",
+      "gzip_sha256": "afbdc5e7da980dbc135cfccac9addfd841378877140d24ca5523e57821d24da2",
+      "bytes": 5537
+    },
+    "2mm/program.o": {
+      "path": "qualification/round-118-shape-cost-audit/2mm/program.o.gz",
+      "sha256": "dba067efe650cd168e84f2acfa42167daa9a5bc76f00e9e514ecdbaec7a99085",
+      "gzip_sha256": "d4edb6b981620c9f78a5942aa52fcf0756a9fe1175d88e5b26745d0b6f2ca3fb",
+      "bytes": 31400
+    },
+    "2mm/result.json": {
+      "path": "qualification/round-118-shape-cost-audit/2mm/result.json.gz",
+      "sha256": "50e5671dd25acfb2683f5b54dfe93d458625639f9fcb7694454dcdac5f53edff",
+      "gzip_sha256": "e0c40814673fb340edb95df63022239fb8bb7f44b0c643fb34b654d611d1c64c",
+      "bytes": 709383
+    },
+    "alloc_trace.rs": {
+      "path": "qualification/round-118-shape-cost-audit/alloc_trace.rs.gz",
+      "sha256": "5303d04e053d5721fa7aa7dc096bbff971ec19cb23e183605270094641828264",
+      "gzip_sha256": "fc70a180e5b55f085b7d6c356f87977a96a7ffc374c282af64d401c9a7b1ba47",
+      "bytes": 9831
+    },
+    "allocation_driver.rs": {
+      "path": "qualification/round-118-shape-cost-audit/allocation_driver.rs.gz",
+      "sha256": "142f2370e5993be338b404b3d3a35a7c6405d5bd866dd9373767101c2025e32c",
+      "gzip_sha256": "605a9e0681ba2fdae5ac74acf06182a3a170cfe321f420c1aea676e62f1aa463",
+      "bytes": 10851
+    },
+    "analyze-audit.py": {
+      "path": "qualification/round-118-shape-cost-audit/analyze-audit.py.gz",
+      "sha256": "086e9b3d0b312a8f4baff478909fbdd389f6a51c0c32cba111dec0dd76c72038",
+      "gzip_sha256": "fcc0fee3e9ec0522fd49394d98195624d5d799fa739fac4c22253e759cfd5a41",
+      "bytes": 5804
+    },
+    "atax/attribution.json": {
+      "path": "qualification/round-118-shape-cost-audit/atax/attribution.json.gz",
+      "sha256": "5c1b0dcf62c9b868907c51e5f7b563af6e14cb0b743e0800dd30761937635428",
+      "gzip_sha256": "9214fc4610dc44e02e8d49115f4df1f121ff3e4d71b2e8d3ab31ad8acb9c803c",
+      "bytes": 128773
+    },
+    "atax/call.stderr": {
+      "path": "qualification/round-118-shape-cost-audit/atax/call.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "atax/call.stdout": {
+      "path": "qualification/round-118-shape-cost-audit/atax/call.stdout.gz",
+      "sha256": "ceef16ca086c2b279342589859271b67e01d41fa336d0114b3337509e5b76c9f",
+      "gzip_sha256": "a727e388ca925a2ec086270cbc572f6bc893daedddef4da80ebd782e67d9d07f",
+      "bytes": 486362
+    },
+    "atax/inputs.json": {
+      "path": "qualification/round-118-shape-cost-audit/atax/inputs.json.gz",
+      "sha256": "7fe07963b30e68ffe7ed86dee64ebc9e404ed264703680ba7f341815dd9300cb",
+      "gzip_sha256": "bad0b3739cc9dcd5910f4eeb62e37389bb38759c322be7f22248ef49435e0cba",
+      "bytes": 43444
+    },
+    "atax/object.stderr": {
+      "path": "qualification/round-118-shape-cost-audit/atax/object.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "atax/object.stdout": {
+      "path": "qualification/round-118-shape-cost-audit/atax/object.stdout.gz",
+      "sha256": "b3b89c3e0605fed89c6864337f716c850567f7a7bfb0fdabbe41f4b03b23009c",
+      "gzip_sha256": "bf2a8e7a68467d4bc013d430a3dbcf06f2b295b7e27f2d938c7e264089c2bce9",
+      "bytes": 237
+    },
+    "atax/program.metadata.json": {
+      "path": "qualification/round-118-shape-cost-audit/atax/program.metadata.json.gz",
+      "sha256": "437916dce334fbab224a0d759d6d2028f7bba6f465ebcdf0c281b878fb375b01",
+      "gzip_sha256": "a2cd3cab780e0385a9605d5cfae5e96ec87bcea6cc32ec3c83876ed63f5500fa",
+      "bytes": 4909
+    },
+    "atax/program.o": {
+      "path": "qualification/round-118-shape-cost-audit/atax/program.o.gz",
+      "sha256": "73cd56623c29a1bbd5de1bcdb7ce6957dda9defe022aeecefd2d337ecea61038",
+      "gzip_sha256": "39a58b5954568a6567aa2a3e5bcbff1dd070ca522b0b101acc3812c61268af3e",
+      "bytes": 18592
+    },
+    "atax/result.json": {
+      "path": "qualification/round-118-shape-cost-audit/atax/result.json.gz",
+      "sha256": "bb5f7979dad2370b09a76732529b0ea467898b52fa88e2206c7f8de25be03c4d",
+      "gzip_sha256": "8ffcac82fc16e746b5cdafc5ffe857e7ca203cc8a528539e6eb578ed13936489",
+      "bytes": 662642
+    },
+    "bicg/attribution.json": {
+      "path": "qualification/round-118-shape-cost-audit/bicg/attribution.json.gz",
+      "sha256": "0d89f25241e37d4ea3328296167219819c64fc6266b2903229e242df9eb06ba5",
+      "gzip_sha256": "ff3c15ab275564cbf2c89eaa66d2472afb3614d9e854eca23d55c4e47db31723",
+      "bytes": 200017
+    },
+    "bicg/call.stderr": {
+      "path": "qualification/round-118-shape-cost-audit/bicg/call.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "bicg/call.stdout": {
+      "path": "qualification/round-118-shape-cost-audit/bicg/call.stdout.gz",
+      "sha256": "a9ad09d9246b104487e79b18ad19474c8c8822ec1ee7d5ba851b1a6b21816008",
+      "gzip_sha256": "9d98582696fa33585f9f3feadc46d118524030a27eebf879ccd37bbb8ef9249c",
+      "bytes": 642237
+    },
+    "bicg/inputs.json": {
+      "path": "qualification/round-118-shape-cost-audit/bicg/inputs.json.gz",
+      "sha256": "347f9b21418af097b688c3c2f2b0b3d1b26a2f22bad25d3ac1ea2417ec595541",
+      "gzip_sha256": "1e74978db54bdc2ed6d045554f7df777f40b87b6545b1c17e48aae2215532f81",
+      "bytes": 41839
+    },
+    "bicg/object.stderr": {
+      "path": "qualification/round-118-shape-cost-audit/bicg/object.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "bicg/object.stdout": {
+      "path": "qualification/round-118-shape-cost-audit/bicg/object.stdout.gz",
+      "sha256": "59e3cf4ec67bdac47ca7fc3f09cd3723a7d77b45d3253ded95018564a9aebb80",
+      "gzip_sha256": "013d1b86df22f9cda2124f29f06cd95af53f015e7bfcab5001bed71830b72ff8",
+      "bytes": 237
+    },
+    "bicg/program.metadata.json": {
+      "path": "qualification/round-118-shape-cost-audit/bicg/program.metadata.json.gz",
+      "sha256": "feff34a817cc639bc29e1521c4830627aa9e6fbe122167b7045afe6c6d204de8",
+      "gzip_sha256": "dc46881878887453cfcd3aaecb4907b60fea3caab7b922b9ca758335c6648dd7",
+      "bytes": 5192
+    },
+    "bicg/program.o": {
+      "path": "qualification/round-118-shape-cost-audit/bicg/program.o.gz",
+      "sha256": "dff78b52c5f144931cba5192fc5ac5e915c1da6dfe4dea2555702001cc6134a8",
+      "gzip_sha256": "e6283c79a04ef2f1081b183a2fab680ea905cd896760d94bbc187e59845487ae",
+      "bytes": 27176
+    },
+    "bicg/result.json": {
+      "path": "qualification/round-118-shape-cost-audit/bicg/result.json.gz",
+      "sha256": "48bfe6bb873182c3124737afc17db5c91d2e6b835df0f602a1318892c1412bc4",
+      "gzip_sha256": "f0271090d8408b10730532dfc34d84bd532f836b6bfe3e936d8769d57eacdfd2",
+      "bytes": 870296
+    },
+    "collection.json": {
+      "path": "qualification/round-118-shape-cost-audit/collection.json.gz",
+      "sha256": "4028ac60ce432bb28a25764f8db8168f202740268f594154a431a633b9a5e831",
+      "gzip_sha256": "6065347b7163dff2f18fe17b3190416d64b96ac57e189331253102be8f710d61",
+      "bytes": 3840
+    },
+    "correlation/attribution.json": {
+      "path": "qualification/round-118-shape-cost-audit/correlation/attribution.json.gz",
+      "sha256": "d9f9bf44cd74da0699b4198fe7bbbbd8920ef58c08c4ff88809c373e2d0e4b66",
+      "gzip_sha256": "7b83eff7138dd0aa0c4e994b23804f2ffc989997386822e781fdd6d2e4869f99",
+      "bytes": 2906839
+    },
+    "correlation/call.stderr": {
+      "path": "qualification/round-118-shape-cost-audit/correlation/call.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "correlation/call.stdout": {
+      "path": "qualification/round-118-shape-cost-audit/correlation/call.stdout.gz",
+      "sha256": "6c6bc4483db754c5bb3158cfbe7cc4de3c917acfae52c8d96349a50b16f9978b",
+      "gzip_sha256": "38d24a28ee1763e6d1a0c234ab0fb532b23ad7c51dc1c4d03acfe7a5499f0c00",
+      "bytes": 8354323
+    },
+    "correlation/inputs.json": {
+      "path": "qualification/round-118-shape-cost-audit/correlation/inputs.json.gz",
+      "sha256": "63def6b801c89d6ec8f56de58e4fada06c3167679c8912a63a3eb93fe64fa2c9",
+      "gzip_sha256": "72fb62f1351c7f69e73a5d1668f3fe0069108fdd03924832411669f2f6defa62",
+      "bytes": 27212
+    },
+    "correlation/object.stderr": {
+      "path": "qualification/round-118-shape-cost-audit/correlation/object.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "correlation/object.stdout": {
+      "path": "qualification/round-118-shape-cost-audit/correlation/object.stdout.gz",
+      "sha256": "4386525a70414dc5389a7293e542b4e5b2d5682678f6d111bf19939b2ba432bc",
+      "gzip_sha256": "734730c3c4599ac2921628de342652d91027d291f21a64bae4ddefec58610951",
+      "bytes": 251
+    },
+    "correlation/program.metadata.json": {
+      "path": "qualification/round-118-shape-cost-audit/correlation/program.metadata.json.gz",
+      "sha256": "e2834f159591a02cf29c9b40551e235689c8983099dd5c99274fe555436a35c8",
+      "gzip_sha256": "29ea8edc4db8bd175e57a66ac561cfcbbd9633e36420c1b5edb24afd076cfd8d",
+      "bytes": 9471
+    },
+    "correlation/program.o": {
+      "path": "qualification/round-118-shape-cost-audit/correlation/program.o.gz",
+      "sha256": "6f270a36e84dc947f0c9dbff0fe26b623df0ce0427f6d7265c206d07a4e1f95a",
+      "gzip_sha256": "e3051324533d852415067bd118e43573a35013a1cb0354c2840432a33dafa126",
+      "bytes": 86264
+    },
+    "correlation/result.json": {
+      "path": "qualification/round-118-shape-cost-audit/correlation/result.json.gz",
+      "sha256": "96a65b8be764cd0cf9eca2f2bc7bf0d1a806177fcf826a157175023d3c5c72e9",
+      "gzip_sha256": "340cde22dc011180d29ff8aa2561556389759c8c5a3bf73a02c2b588543ecb61",
+      "bytes": 11064445
+    },
+    "covariance/attribution.json": {
+      "path": "qualification/round-118-shape-cost-audit/covariance/attribution.json.gz",
+      "sha256": "acd8ee36c747c42f0c268f638b6949f574cb529cb511200d5f5c70d0cc1750f3",
+      "gzip_sha256": "0e761d378739ac7c2cd96e5cda66680557eea3da40e846ec5f0e1993201604b9",
+      "bytes": 187785
+    },
+    "covariance/call.stderr": {
+      "path": "qualification/round-118-shape-cost-audit/covariance/call.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "covariance/call.stdout": {
+      "path": "qualification/round-118-shape-cost-audit/covariance/call.stdout.gz",
+      "sha256": "5428e1732fe580018aacd22a2ce1f7df014cd5c1d66aa45c45b649d15d87b3c7",
+      "gzip_sha256": "d22b3e7e987fb7a272f3cf232c5b714c4953648884f6b8bf2a65cc70bc716e21",
+      "bytes": 778311
+    },
+    "covariance/inputs.json": {
+      "path": "qualification/round-118-shape-cost-audit/covariance/inputs.json.gz",
+      "sha256": "3b0a2f978458496f4ec87ea86df85a41f27e39fa724c38e7248624129adaeff6",
+      "gzip_sha256": "7085a3135550544f36d91d1d458f186f9f9fbcc18d875767dbe1bb96947b6ec8",
+      "bytes": 26850
+    },
+    "covariance/object.stderr": {
+      "path": "qualification/round-118-shape-cost-audit/covariance/object.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "covariance/object.stdout": {
+      "path": "qualification/round-118-shape-cost-audit/covariance/object.stdout.gz",
+      "sha256": "cf80339a37d9c112ceabbb38aeb28770dacb84e19d2ba1f77f6308e61c6bbefe",
+      "gzip_sha256": "042d491d8019586a44cb47d458f5ea949b103bcb674ed38e464bc1c63cb973d4",
+      "bytes": 249
+    },
+    "covariance/program.metadata.json": {
+      "path": "qualification/round-118-shape-cost-audit/covariance/program.metadata.json.gz",
+      "sha256": "9aaca089373672d473e2499e27f3e81ed00df309946cf200b953c0c46d785fa7",
+      "gzip_sha256": "d8fe542ead99758ad0f30c63c951b57467c522d45d4dee9720173556cb59880d",
+      "bytes": 5182
+    },
+    "covariance/program.o": {
+      "path": "qualification/round-118-shape-cost-audit/covariance/program.o.gz",
+      "sha256": "2b99bd04cc7a8357f506b048f858e1a47e4af528cd4405c312e93560eb2294a0",
+      "gzip_sha256": "1ab2be8a973f6c83706557f66efc8a78b31775bee94cb351bd2a70304dc4a7e7",
+      "bytes": 32528
+    },
+    "covariance/result.json": {
+      "path": "qualification/round-118-shape-cost-audit/covariance/result.json.gz",
+      "sha256": "8f7c510e877b114918f40e70371a2b5abcf980fa5fef872bf909be058f99efd0",
+      "gzip_sha256": "7478f93181f78b6f87bb41409e377ab8984fa0a127b0540edbab3a4526879dfe",
+      "bytes": 1026848
+    },
+    "decoded-symbols.json": {
+      "path": "qualification/round-118-shape-cost-audit/decoded-symbols.json.gz",
+      "sha256": "4e1981417f9afa1ccfd1201d0a590e987fcc7c8a6fe1d0d5359d73d18428f7b6",
+      "gzip_sha256": "9bfcbcedeb8ed09f871c82088e6d70827641db71076bd5422b3c4622f40dd043",
+      "bytes": 104682
+    },
+    "driver-build-exit.json": {
+      "path": "qualification/round-118-shape-cost-audit/driver-build-exit.json.gz",
+      "sha256": "470409b2aa796cd19ff243042c0fe2420b7607999d27e4a14021462538b88217",
+      "gzip_sha256": "301584ed49541ea9bc8a0764ec62858c18f8c6d409cd3cca99d90e8d509006a4",
+      "bytes": 264
+    },
+    "driver-build.log": {
+      "path": "qualification/round-118-shape-cost-audit/driver-build.log.gz",
+      "sha256": "6c2f344cafef651a914b42ee3bfd1924f9f01c220d4db90f167ccd2cc309c64e",
+      "gzip_sha256": "22c2edcebc540b152d8cb16ec956ca56b209f6ca63af3460fefe1b273443288b",
+      "bytes": 649
+    },
+    "existing-cost-check.json": {
+      "path": "qualification/round-118-shape-cost-audit/existing-cost-check.json.gz",
+      "sha256": "94683fc5bdad6f7f9a1447d24d3dcec8ab2eccb741c0b233301116f144817e9e",
+      "gzip_sha256": "3f7d304c5b05840d79106d77cc0347f5111241891856a5a8ef1560cb76434c72",
+      "bytes": 465
+    },
+    "frozen-runtime-libraries.json": {
+      "path": "qualification/round-118-shape-cost-audit/frozen-runtime-libraries.json.gz",
+      "sha256": "0856fcaa5a32cd3381d1c713c12a5326174b6923c8d87e190918f7b2f5f3743e",
+      "gzip_sha256": "2776aea01456e35eb891821482f5db0b08254acb9b1075aa6d591082b882107f",
+      "bytes": 3152
+    },
+    "gemm/attribution.json": {
+      "path": "qualification/round-118-shape-cost-audit/gemm/attribution.json.gz",
+      "sha256": "ffd6bd13579901048371b24f5def298642c6bc362eb1a99ca7dac0998d90df5a",
+      "gzip_sha256": "7fdaa7090d8901f4ab879ef08e13c42456605a20b8cdee10cf82b7b50ca3e7e9",
+      "bytes": 91720
+    },
+    "gemm/call.stderr": {
+      "path": "qualification/round-118-shape-cost-audit/gemm/call.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "gemm/call.stdout": {
+      "path": "qualification/round-118-shape-cost-audit/gemm/call.stdout.gz",
+      "sha256": "3a95ba875088c4a424946d4bfc9e8244f689c3b09cc2e1620859f135b4089958",
+      "gzip_sha256": "24eff2057ded7066939f89d422d38219516fc88080b5ad3e4092af3d16125bc0",
+      "bytes": 346235
+    },
+    "gemm/inputs.json": {
+      "path": "qualification/round-118-shape-cost-audit/gemm/inputs.json.gz",
+      "sha256": "efbbdcaccd1d9e18b09ea4769add03f659bd68323ac133ed1588851643fac6e0",
+      "gzip_sha256": "c618d5ca18d56426e17ef95a24c63a0887356320b868c22ab618c53f9ba2c952",
+      "bytes": 25134
+    },
+    "gemm/object.stderr": {
+      "path": "qualification/round-118-shape-cost-audit/gemm/object.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "gemm/object.stdout": {
+      "path": "qualification/round-118-shape-cost-audit/gemm/object.stdout.gz",
+      "sha256": "b75866cbd455e3da354a9c40f06c7110f5d703add9d026bc504739b2ce5a29cf",
+      "gzip_sha256": "9bf56c961a902f6b938f5f765b11a7f2c20355f4a9c1456b30ffac9d02b2ae13",
+      "bytes": 237
+    },
+    "gemm/program.metadata.json": {
+      "path": "qualification/round-118-shape-cost-audit/gemm/program.metadata.json.gz",
+      "sha256": "7bed577c9f53a0c41c9efaf9d8fffdf7028c93edb2fce51843b5bfe5506286a7",
+      "gzip_sha256": "a26f612481d8c10afc6b84da45a3fc1f80ac015695e27e88ea283d8c5c831fdf",
+      "bytes": 5291
+    },
+    "gemm/program.o": {
+      "path": "qualification/round-118-shape-cost-audit/gemm/program.o.gz",
+      "sha256": "16e01381641fad26128bfbe371fdadee5caf8c31d513a2d7364303ec5be90cff",
+      "gzip_sha256": "8ec12650808d2c73e7aadef777b584a914ea0fbd84801516877b1ed8c4235134",
+      "bytes": 27304
+    },
+    "gemm/result.json": {
+      "path": "qualification/round-118-shape-cost-audit/gemm/result.json.gz",
+      "sha256": "401d51e6a0696cc15c71c15502e33e3e69c3b5c8ed5a8b2fcb9f542851e8de82",
+      "gzip_sha256": "5f3ef7fc86ffff9bb847f021f5718b0f1736283d21ef79dd788bdca0fd41f5fd",
+      "bytes": 456220
+    },
+    "host-build-exit.json": {
+      "path": "qualification/round-118-shape-cost-audit/host-build-exit.json.gz",
+      "sha256": "7a303d2e17a68497a883f2a07b58132d111929b5731add82baf16a9cabb24bf9",
+      "gzip_sha256": "31386cc021ae08a6f7999f3d457d31786c5cdb650a8fbf411970751e892ee882",
+      "bytes": 1204
+    },
+    "host-build.log": {
+      "path": "qualification/round-118-shape-cost-audit/host-build.log.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mvt/attribution.json": {
+      "path": "qualification/round-118-shape-cost-audit/mvt/attribution.json.gz",
+      "sha256": "38d3a03071b05c2a98f52ecc80afc264500b5f7f12e24d307b841b59a73f522f",
+      "gzip_sha256": "aa8ebb2d24dd89542b4b0a65fc83d0f9840ddc29a0ada95b4e71ae033f81e9df",
+      "bytes": 240238
+    },
+    "mvt/call.stderr": {
+      "path": "qualification/round-118-shape-cost-audit/mvt/call.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mvt/call.stdout": {
+      "path": "qualification/round-118-shape-cost-audit/mvt/call.stdout.gz",
+      "sha256": "594b07629628986513b1ee0ad9ab68518c1d7573105638b09d94422bfb9b893e",
+      "gzip_sha256": "4602b5cfd5b681d6fbb5cad32c839eb06d9b2a5916336cbbcb414f171a09f1af",
+      "bytes": 784490
+    },
+    "mvt/inputs.json": {
+      "path": "qualification/round-118-shape-cost-audit/mvt/inputs.json.gz",
+      "sha256": "fbade0c9877a296d71ab1f406c9e272cc1d24e07cfa9916c41d47b90be287822",
+      "gzip_sha256": "5d7e60c56b967b4d1963e38ff4330e3eefaac46b4c4f46cb28f2107a18154cac",
+      "bytes": 20805
+    },
+    "mvt/object.stderr": {
+      "path": "qualification/round-118-shape-cost-audit/mvt/object.stderr.gz",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_sha256": "9ceffb7310338057cfe71a4ae1e2c98d2c485d81cdef906532a801f457a38d64",
+      "bytes": 0
+    },
+    "mvt/object.stdout": {
+      "path": "qualification/round-118-shape-cost-audit/mvt/object.stdout.gz",
+      "sha256": "43aa2660fb755e072628edb168f13b7d2a10ec744c788e655a129a6d83ddd558",
+      "gzip_sha256": "7fd3b579d064d9d87106c144f55c8dec2db7dc4be6c986f128d20f6248c0c851",
+      "bytes": 235
+    },
+    "mvt/program.metadata.json": {
+      "path": "qualification/round-118-shape-cost-audit/mvt/program.metadata.json.gz",
+      "sha256": "02fcab9a624d9563bfbecd08c14555c76ea1bd0500f2ed3a25199d265e02c6f3",
+      "gzip_sha256": "7a00f314b24bfa04a60ac4edbc0edeb69eec8521287d6a47009d9b77016ba6fc",
+      "bytes": 5818
+    },
+    "mvt/program.o": {
+      "path": "qualification/round-118-shape-cost-audit/mvt/program.o.gz",
+      "sha256": "e147bb37014c3ea115c50d8a24ba29d52e25c334d2c10caf33a6af25b6be939a",
+      "gzip_sha256": "78a540dcef8cd95f47d756858233887979ef0b91912af1c71edddeab861cd2b1",
+      "bytes": 39992
+    },
+    "mvt/result.json": {
+      "path": "qualification/round-118-shape-cost-audit/mvt/result.json.gz",
+      "sha256": "552dec35457554ed0ef88d0cfcd5cb11940ac10004ed7f188c096f7ef4064da8",
+      "gzip_sha256": "fb920b07ebae75bb1e3ffc8a9f2e0d061c6b6d57380a24f0a6324567e3feeba3",
+      "bytes": 1066227
+    },
+    "plan.json": {
+      "path": "qualification/round-118-shape-cost-audit/plan.json.gz",
+      "sha256": "bb40b29a2d99babda638c2af517cee52184a40b1c893afce6e53b8bae8cc17f1",
+      "gzip_sha256": "d484f5a0d2f354a0f72b84484085339ce3d90589917020867451f89a2b460eb4",
+      "bytes": 3892
+    },
+    "prepare-audit.py": {
+      "path": "qualification/round-118-shape-cost-audit/prepare-audit.py.gz",
+      "sha256": "a51cd8aacdb9af27de15ca3e4aa536c8db64a0441916eb9cc7a2f5ad9911086a",
+      "gzip_sha256": "64936d7666c8b747027dbdfcbd3459e11ed22fe28ae69c79a0e9f2ae50a96194",
+      "bytes": 5729
+    },
+    "preserve-audit.py": {
+      "path": "qualification/round-118-shape-cost-audit/preserve-audit.py.gz",
+      "sha256": "c0e7e97f953347405f8b4ba3c5f653a2b06d766e772f6dc0b665401945467790",
+      "gzip_sha256": "3f53ae20773e66595e8e3741ac5b5afbbf013a28db2a78fbba319d5f18f22663",
+      "bytes": 6747
+    },
+    "result.json": {
+      "path": "qualification/round-118-shape-cost-audit/result.json.gz",
+      "sha256": "89cca6475066a887588ec68800d7283c916d8b0232b99d2c616a3e7882583389",
+      "gzip_sha256": "9af316e39e4ff452e2a7d3659cba9d96826c45829496a96d068c9dc15025a06a",
+      "bytes": 33299
+    },
+    "run-audit.py": {
+      "path": "qualification/round-118-shape-cost-audit/run-audit.py.gz",
+      "sha256": "e512802659a6d49a1ab94f7260b12e5cc8a7a909fe642811ff5e01e3a695c2b5",
+      "gzip_sha256": "9e745e36049496c1d7865b41b15afa73282b7d288e525f46e418ea87acdc4638",
+      "bytes": 7930
+    }
+  },
+  "archived_files": 79,
+  "driver_artifacts": {
+    "allocation-driver": {
+      "path": "/private/tmp/mech-polybench-optimization/round-118/shape-cost-audit/allocation-driver",
+      "sha256": "dc86f2e81a6a90d7987aafca39aa529798ac55fa26a513cf3c7be8e0d789ca75",
+      "bytes": 275106112
+    },
+    "round62-complete-driver": {
+      "path": "/private/tmp/mech-polybench-optimization/round-118/shape-cost-audit/round62-complete-driver",
+      "sha256": "a4124616f98754541862071cec15ca5cb7d9b4af95a8a4fc8d4077243f9bdc3d",
+      "bytes": 272368272
+    }
+  }
+}

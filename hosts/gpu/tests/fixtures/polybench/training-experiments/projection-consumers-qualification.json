@@ -1,0 +1,55 @@
+{
+  "schema": "mech.polybench.projection-consumers-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "5c0f287bcd03a95dd79e9e8c05f1a3f4e6c5010feab5d2b2b7ea50725f59c75c",
+  "driver_sha256": "ffbdd73867828f8eaf8f572d2eb6c5958ef6e6d131cb90184b3405570d2e20e1",
+  "same_value_bits": 29482,
+  "same_source_reports": 30,
+  "focused_tests": 14,
+  "focused_tests_ran_before_equivalent_extract_mask": true,
+  "latest_extract_mask_validated_by": "All 30 live outputs and source charges plus the exact generated extract and ordered add sequence.",
+  "object_evidence": {
+    "durbin": {
+      "compiler_fingerprint": "5c0f287bcd03a95dd79e9e8c05f1a3f4e6c5010feab5d2b2b7ea50725f59c75c",
+      "object_sha256": "13c644051d274db7b55f471759bd4ae57f90a926dd84724116ea125566ac42ea",
+      "code_bytes": 25088,
+      "stack_bytes": 2176,
+      "fused_projector_and_consumers": null,
+      "output_bytes": 148928
+    },
+    "gramschmidt": {
+      "compiler_fingerprint": "5c0f287bcd03a95dd79e9e8c05f1a3f4e6c5010feab5d2b2b7ea50725f59c75c",
+      "object_sha256": "b3e67e72fcdfa9e60281491a46464ef9e518aaa37833c9c0f0ff24c1a034c0c4",
+      "code_bytes": 76216,
+      "stack_bytes": 23776,
+      "fused_projector_and_consumers": [
+        48,
+        118,
+        171
+      ],
+      "output_bytes": 293056
+    }
+  },
+  "ordered_pair_assembly": [
+    "     84c: 6e014021     \text.16b\tv1, v1, v1, #8",
+    "     850: 6e62dc21     \tfmul.2d\tv1, v1, v2",
+    "     854: 1e612800     \tfadd\td0, d0, d1",
+    "     858: 5e180421     \tmov\td1, v1[1]",
+    "     85c: 1e612800     \tfadd\td0, d0, d1",
+    "     860: 17ffffcd     \tb\t0x794 <_mech_canonical_program_entry_v1_numeric_4+0x794>",
+    "     864: f80603e8     \tstur\tx8, [sp, #96]",
+    "     868: f84383e2     \tldur\tx2, [sp, #56]",
+    "     86c: d10004e8     \tsub\tx8, x7, #1",
+    "     870: f100a11f     \tcmp\tx8, #40",
+    "     874: 540007c2     \tb.hs\t0x96c <_mech_canonical_program_entry_v1_numeric_4+0x96c>",
+    "     878: f8687b85     \tldr\tx5, [x28, x8, lsl #3]",
+    "     87c: d2800009     \tmov\tx9, #0",
+    "     880: 9e670126     \tfmov\td6, x9"
+  ],
+  "elapsed_observations": 0,
+  "holdout_used_for_selection": false,
+  "archive": {
+    "path": "qualification/round-199-projection-consumers/qualification.tar.gz",
+    "sha256": "43fdec322199d4a5e81b1896286abc8b55d354d15f68412d52a1010c40476cd5"
+  }
+}

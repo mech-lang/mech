@@ -1,0 +1,215 @@
+{
+  "schema": "mech.polybench.ordered-projection-tiles-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "803a326024098ace71c689843dfe8b8e445998b2fc78af8ca22c3ab075d655d9",
+  "driver_sha256": "891ebaeeaaabc04ad96e9c1f2e5e5e7b814707162de954e1242ee3cdbcbb3058",
+  "tests": {
+    "compiler_fingerprint": "803a326024098ace71c689843dfe8b8e445998b2fc78af8ca22c3ab075d655d9",
+    "commands": [
+      [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program",
+        "--lib",
+        "--",
+        "checked_projection",
+        "transactional_projection",
+        "transactional_bank_views",
+        "transactional_numeric_phases",
+        "affine_map_cells",
+        "ordered_map_dot_core",
+        "--test-threads=1"
+      ],
+      [
+        "cargo",
+        "check",
+        "--locked",
+        "--offline",
+        "--release",
+        "-p",
+        "mech-gpu",
+        "--no-default-features",
+        "--features",
+        "canonical-native-program-runtime"
+      ]
+    ],
+    "passed": 25,
+    "failed": 0,
+    "logs": {
+      "focused-tests.log": "5c8656ab273313e6af58fc78fd2087f315fdb27973e357d51e245fbc475d5c1d",
+      "runtime-only.log": "403998d7813def59ff54ef8942a37a928b6a42f3aea6f4660bbd1cdb0d4ebac8"
+    }
+  },
+  "output_bits_verified": 29482,
+  "source_resource_reports_verified": 30,
+  "reached_paths": {
+    "schema": "mech.polybench.ordered-projection-tiles-reached.v1",
+    "complete": true,
+    "compiler_fingerprint": "803a326024098ace71c689843dfe8b8e445998b2fc78af8ca22c3ab075d655d9",
+    "cases": {
+      "durbin": {
+        "previous": {
+          "function_entries": 1,
+          "executed_basic_blocks": 3209,
+          "instructions": 19122,
+          "explicit_stack_pointer_memory_instructions": 1429,
+          "arithmetic_instructions": {
+            "fadd_scalar": 1599,
+            "fsub_scalar": 80,
+            "fmul_scalar": 878,
+            "fdiv_scalar": 39,
+            "fmul_packed": 380
+          },
+          "object_sha256": "835b88b2fea0bbca031f543848a6f7b949909abd4faa5427bab7c5bd82585ebf",
+          "jit_function_bytes": 9528
+        },
+        "new": {
+          "function_entries": 1,
+          "executed_basic_blocks": 3209,
+          "instructions": 19122,
+          "explicit_stack_pointer_memory_instructions": 1429,
+          "arithmetic_instructions": {
+            "fadd_scalar": 1599,
+            "fsub_scalar": 80,
+            "fmul_scalar": 878,
+            "fdiv_scalar": 39,
+            "fmul_packed": 380
+          },
+          "object_sha256": "835b88b2fea0bbca031f543848a6f7b949909abd4faa5427bab7c5bd82585ebf",
+          "jit_function_bytes": 9528
+        },
+        "strict_c": {
+          "function_entries": 1,
+          "executed_basic_blocks": 1263,
+          "instructions": 8694,
+          "explicit_stack_pointer_memory_instructions": 78,
+          "arithmetic_instructions": {
+            "fmul_scalar": 123,
+            "fadd_scalar": 844,
+            "fmul_packed": 758,
+            "fadd_packed": 378,
+            "fsub_scalar": 39,
+            "fdiv_scalar": 39
+          },
+          "strict_c_driver_sha256": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+          "strict_c_text_sha256": "735c537486c12e056afbd6e0be0f3fcec98be153b42bc51ba7ebbcead20ed794"
+        }
+      },
+      "gramschmidt": {
+        "previous": {
+          "function_entries": 1,
+          "executed_basic_blocks": 28228,
+          "instructions": 210268,
+          "explicit_stack_pointer_memory_instructions": 21083,
+          "arithmetic_instructions": {
+            "fmul_packed": 8400,
+            "fsub_packed": 4200,
+            "fadd_packed": 4200,
+            "fsqrt_scalar": 60,
+            "fdiv_scalar": 600,
+            "fmul_scalar": 1200,
+            "fadd_scalar": 900,
+            "fsub_scalar": 300
+          },
+          "object_sha256": "b3e67e72fcdfa9e60281491a46464ef9e518aaa37833c9c0f0ff24c1a034c0c4",
+          "jit_function_bytes": 35028,
+          "certified_projection_actions": [
+            48,
+            118,
+            171
+          ],
+          "object_reported_stack_bytes": 23776
+        },
+        "new": {
+          "function_entries": 1,
+          "executed_basic_blocks": 13960,
+          "instructions": 150261,
+          "explicit_stack_pointer_memory_instructions": 14760,
+          "arithmetic_instructions": {
+            "fmul_packed": 8400,
+            "fadd_packed": 4200,
+            "fsub_packed": 4200,
+            "fsqrt_scalar": 60,
+            "fmul_scalar": 1200,
+            "fadd_scalar": 900,
+            "fsub_scalar": 300,
+            "fdiv_scalar": 600
+          },
+          "object_sha256": "1ea34372d8c29f1cb4290c443f020cfea2581901cef9de64f1ddfd425086c513",
+          "jit_function_bytes": 34976,
+          "certified_projection_actions": [
+            48,
+            118,
+            171
+          ],
+          "object_reported_stack_bytes": 24064
+        },
+        "strict_c": {
+          "function_entries": 1,
+          "executed_basic_blocks": 486,
+          "instructions": 46619,
+          "explicit_stack_pointer_memory_instructions": 211,
+          "arithmetic_instructions": {
+            "fmul_packed": 8400,
+            "fadd_packed": 4200,
+            "fsub_packed": 4200,
+            "fmul_scalar": 1200,
+            "fadd_scalar": 900,
+            "fsqrt_scalar": 30,
+            "fdiv_scalar": 600,
+            "fsub_scalar": 300
+          },
+          "strict_c_driver_sha256": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+          "strict_c_text_sha256": "0976a0ef7a5d78df1c36c984dbc35b1887fd8a0095adf14439268dfb399e3445"
+        },
+        "schedule": {
+          "previous_packed_row_loops": [
+            {
+              "header": "0x21d4",
+              "entries": 210,
+              "backedges": 3990,
+              "instructions": 71400
+            },
+            {
+              "header": "0x216c",
+              "entries": 210,
+              "backedges": 3990,
+              "instructions": 46200
+            }
+          ],
+          "remaining_packed_row_backedges": 0,
+          "new_packed_column_loop": {
+            "header": "0x1d30",
+            "executed_tiles": 210,
+            "instructions": 68938
+          }
+        }
+      }
+    },
+    "elapsed_observations": 0,
+    "holdout_observations": 0,
+    "counter_scope": "Observed live basic-block hits multiplied by reached instructions. Each CFG edge and corresponding live JIT or C text was verified. Excludes instructions executed inside callees.",
+    "profile_sha256": {
+      "baseline": "d7e7a2e6c491eabe1de6a4e26791007cf815a857efb25599e075c05134f32ccc",
+      "tiles": "c63e69884e0f625b1fb1229a67b36b9b0daf79ed74b85335134633fd4d68b2e0"
+    }
+  },
+  "durbin_full_call_diagnostic": {
+    "path_in_archive": "durbin-call/checked-costs.json",
+    "sha256": "87259f809ce92fe6058eaf96068e14e44e62625ccfbd68973c5e165044027f8e",
+    "scope": "Exploratory calibrated process-counter regions on accepted round 96. Brackets can nest. Large variation prevents attribution of individual small regions."
+  },
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-205-ordered-projection-tiles/qualification.tar.gz",
+    "sha256": "ba505d6a9593476e89b220b9f71114039f035b99cb50918c3be99504af9b8e7a"
+  }
+}

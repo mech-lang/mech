@@ -1,0 +1,98 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Share one allocation for each admitted pair of terminal F64 results. The compiler uses the proved result ownership independently of bias additions. BiCG improved at both boundaries in pooled fresh confirmations. Both release orders, independent result views, original and decoded inputs, and bounded source-order replay preserve existing behavior. The other 29 programs retain exact Objects and linked executable bytes.",
+  "scope": [
+    "bicg"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reflected-prefix-dot/compiler",
+      "sha256": "8a36b7c9faf6e20aa186293114ed8004abe6f083f0ce7eb6d0d55c60fbd9eac1"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/compiler",
+      "sha256": "af591f4616d2868736e3c32fcdca1141d1ec866916ed02a8d67a16b463b6edd6"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/studies/paired-terminal-results/intent.json",
+    "sha256": "aedaf8d4558a34314d90e1f16d5dd8ac3e6d54d15a24a9b7c0423b9adddbce17"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/studies/paired-terminal-results/plan.json",
+    "sha256": "ac7b9d78ecdd1d4c46bfc91825bb9a2738f2486ec3f6a4313997bfbd31bf37f4"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/studies/paired-terminal-results/screen-whole/result.json",
+        "sha256": "f3d90abe693c9063d3713b2e0d1fd250f2a271599537c8c7e9039475eaf73964"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/studies/paired-terminal-results/screen-whole/observations.jsonl",
+        "sha256": "66af6f5d7432492d7c6fe3bcc43aaea8c67d13569ee172832817df9c945ebfd3"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/studies/paired-terminal-results/screen-entry/result.json",
+        "sha256": "a40b31b0bc6e4286bedfec287a37a6c4b3ed245dd72ec34c952f162475eebf80"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/studies/paired-terminal-results/screen-entry/observations.jsonl",
+        "sha256": "24d0a01e9cfbcae46978a0c0ae55ecda010be9884f9909ab7074c1e88d642d63"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/studies/paired-terminal-results/confirm-whole/result.json",
+        "sha256": "d1da39d688e5410db3d6084caf8d748bb86549d1653ef91ec023490886268524"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/studies/paired-terminal-results/confirm-whole/observations.jsonl",
+        "sha256": "824d363acae37068686e25cde80b0a8c2bd2d4c17ed768a71e34ca0c428fbffd"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/studies/paired-terminal-results/confirm-entry/result.json",
+        "sha256": "aca0d49c2de10a7c622cac464451a9b453d1d74f85b4d315f722c1ca9d5b2530"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/studies/paired-terminal-results/confirm-entry/observations.jsonl",
+        "sha256": "a5605ef1eedd409e19ac343f3f3f2e7cfbb351e6ddd7653a2c4b704a9694f622"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/paired-terminal-results-physical.json",
+      "sha256": "e1cf1733f84a786a73dbb279d9d771bb5af671d70c2432ccee0aa5e4a0121574"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/paired-terminal-results-pooled-confirmations.json",
+      "sha256": "727f52321c805f528fc9190d66a8e01e307105c32e57fd3fd44fbdb84689b38d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/edge/qualification.json",
+      "sha256": "2cef72782f6718ee2e1a16e633d7346b2db1e7e6e9fd4378c79bc91dbe2d32ed"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/full-scope.json",
+      "sha256": "353d1aa9fa1112ae3d896b3cd0dfd51602ed410e83891a82f0443d8569a33d23"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/summary.json",
+      "sha256": "a73defd71642bc2c5f509d9b80b564be7bb5bd93294b00c34760f85fe4fd86d1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/measured-source.patch.gz",
+      "sha256": "9d2063eef1a301309cab9b0cbe45bb4309576783ba04728d771de5b510651c09"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/paired-terminal-results/compiler.sha256",
+      "sha256": "d0dc8b6f0b73f81f07b493ad100f5261a71e7c3df678c71ef6791cb91f02a3b4"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

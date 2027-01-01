@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-products-wide-row-residency-confirm-three",
+  "optimization_cases": [
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-wide-row-residency/physical-work.json",
+      "sha256": "224891e77dcf15bd20b46ec0170bc73b0f1897f9fd803321a116a13665fd60cc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-status-free-replay/edge-baseline/qualification.json",
+      "sha256": "ccd5f3a1204fbe69b7874dfc8175ed11872935c55d6a4f62e1bbd5811f8200b2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-wide-row-residency/edge-candidate/qualification.json",
+      "sha256": "505e252d8fc7f2cedada5848eef1be4a6961ffb81c2a69dd34b5eac0a908ce8a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-wide-row-residency/intent.md",
+      "sha256": "ceb2efb78f92b1a1ab3979273432885c0b355441131a0124f503db0a50e390d4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-wide-row-residency/measured.patch",
+      "sha256": "6fc1cb2697c76e44da0deac8bebfea77c43165e8a62e9e8423ce1a93a58006c8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-products-wide-row-residency/focused-scope.json",
+      "sha256": "78e352132f93f7652f9bdb1694d768d32ae7c6a044c01afdb044640e8d377b63"
+    }
+  ],
+  "hypothesis": "Keep the forward sums for ten row pairs in registers across the full column traversal. Use the alternative only where whole row groups reduce measured auxiliary traffic relative to the existing complete column tiles. Preserve all independently ordered products, the positive-zero seed and both source-ordered bias additions. The separate checked column entry isolates the new tile from the inline compiler's smaller schedules.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

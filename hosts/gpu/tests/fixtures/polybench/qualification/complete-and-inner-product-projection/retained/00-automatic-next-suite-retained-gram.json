@@ -1,0 +1,253 @@
+{
+  "schema": "mech.polybench.published-paired-component.v1",
+  "scope": [
+    "gramschmidt"
+  ],
+  "decision": "Carry forward the already published stack-backed projection-input change. Its whole-call confirmation improved and its prepared confirmation was inconclusive. The subsequent reservation guard has matching emitted Objects and timing-worker bytes.",
+  "holdout_timing_used_for_selection": false,
+  "evidence_commit": "fb94ba3f5d2a4682934fdd080b62cb7290cd41f2",
+  "baseline_compiler": "c38af337c7df7389ac40cfe3f3d68be3b4516612d581da9071336a086850e599",
+  "measured_candidate_compiler": "2725f1413ee43c588ed4b54428b4e8b18084e6cd3c312b25ce753635392ba378",
+  "integrated_compiler": "dd61796ce1b2dcde0dbcdb26a73203208d01927a47865e3f905a011d210c244e",
+  "source_commits": [
+    "e96cc4c0baca28d04b61d693fc1835d1c1254978",
+    "bdd35f86a941ec715b2d567e43a3d5b40364a712"
+  ],
+  "scores": {
+    "screen-whole": {
+      "assessment": "gain",
+      "new_ratio": 4.749278350515464,
+      "new_ratio_interval95": [
+        4.217391304347826,
+        4.9539631021523745
+      ],
+      "observations": 72,
+      "previous_ratio": 5.828123711340207,
+      "previous_ratio_interval95": [
+        5.257102523380977,
+        6.463111692192753
+      ],
+      "seed": 15562091471222432270,
+      "speedup": 1.2271598506555528,
+      "speedup_interval95": [
+        1.1349333333333331,
+        1.457542166670133
+      ],
+      "speedup_percent": 22.715985065555277
+    },
+    "screen-entry": {
+      "assessment": "inconclusive",
+      "new_ratio": 4.929245762372864,
+      "new_ratio_interval95": [
+        4.7624146473602895,
+        5.2056573442019465
+      ],
+      "observations": 72,
+      "previous_ratio": 5.0644869755456225,
+      "previous_ratio_interval95": [
+        4.958440619862982,
+        5.2507610048497675
+      ],
+      "seed": 6487612369061087575,
+      "speedup": 1.0274364922530572,
+      "speedup_interval95": [
+        0.9733631665867563,
+        1.0705693430656935
+      ],
+      "speedup_percent": 2.743649225305722
+    },
+    "confirm-whole": {
+      "assessment": "gain",
+      "new_ratio": 4.487500000000001,
+      "new_ratio_interval95": [
+        3.9774335094474793,
+        5.252216216216215
+      ],
+      "observations": 72,
+      "previous_ratio": 5.395700000000001,
+      "previous_ratio_interval95": [
+        4.977343959881795,
+        5.741230201146633
+      ],
+      "seed": 13936282511853934398,
+      "speedup": 1.2023844011142062,
+      "speedup_interval95": [
+        1.0421547059872764,
+        1.3713871866295264
+      ],
+      "speedup_percent": 20.23844011142062
+    },
+    "confirm-entry": {
+      "assessment": "inconclusive",
+      "new_ratio": 5.160116197597751,
+      "new_ratio_interval95": [
+        4.713021314965386,
+        5.624433356614052
+      ],
+      "observations": 72,
+      "previous_ratio": 5.2951530559407525,
+      "previous_ratio_interval95": [
+        5.118771846396633,
+        5.419670376547462
+      ],
+      "seed": 3560516214760139101,
+      "speedup": 1.026169344482178,
+      "speedup_interval95": [
+        0.9518432937716628,
+        1.1076923076923078
+      ],
+      "speedup_percent": 2.6169344482178003
+    }
+  },
+  "verified_files": [
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/summary.json",
+      "sha256": "5747686383274d1cde491486acd5dc538a19e576cdbbc91ab940cce664c8197a"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/source.json",
+      "sha256": "a567a56c0551afa60ed40c23af6e2f82c7bbbaa477119bc0aa0a57326f5ef8f0"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/README.md",
+      "sha256": "2edb3e7bd18b86e735ca5e04be58809f73c078a20b632752550c9dad2b30406e"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/files.json",
+      "sha256": "d3474b2fb3f4f4b080f20957197be7a1a24eb5a452366b5a1c1bd459d9143b51"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/verify.py",
+      "sha256": "401a9692c0093918f72daadd5cd6bf9c8de44141a585b69fb06a6c90600d3a5c"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/verify-timing-stage.py",
+      "sha256": "a456daa91481af1375efebe9abed318ddff5959f3dc3f4a6f42079275fb1a274"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/prepared/intent.json",
+      "sha256": "8fd700a50ae90009fa2439be091d7fd860798d16fd85b337f1f2071e6bd9d925"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/prepared/fresh-qualification.json",
+      "sha256": "b1356b7b4e8cb9d60714084c05630d5ad2ceb78e2c6a3e1cc31d58fd6a629120"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/prepared/binding.json",
+      "sha256": "32653f29287d0c53223018b59cd6c4740ed04627c50a372c563f533cdd782c1f"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/prepared/actors.tar.gz",
+      "sha256": "7227673aa0778792acd60974c0390723a66fd463d8c33ffdc3f175b960fb2224"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/prepared/run-standard.py",
+      "sha256": "eca66c7f16c83559670000eb23e1bd7b548a21b86ed7651649f03ce69543480b"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/qualifications/previous-whole.json",
+      "sha256": "eaabf894560d353a79b5eeb387b9e4951a58601c530c1a4828e23d794d102a71"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/qualifications/candidate.json",
+      "sha256": "0f1663e79a8aee7e89a081d5034b231597eea82e8f1ffb6cbd52fa9db9245ff0"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/qualifications/candidate-whole.json",
+      "sha256": "fa6028aeaae6d897d382e2d9e339e654e812907c01b1df4f76d318f3c4b5c435"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/qualifications/previous.json",
+      "sha256": "9ee1ca7d44849a4cd557b0c1ecb3d82b28f147838c66f8c027440e9faecf41ce"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/whole/confirm/observations.jsonl",
+      "sha256": "9f5165c1ec861a310269270f1cecdc6dc82e6cd223805454889d8961895eb35f"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/whole/confirm/plan.json",
+      "sha256": "58d5ea1015a5a68df4f5c6f51de70e73de5c3d485c4f6555ee67f254b061969a"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/whole/confirm/result.json",
+      "sha256": "5c5bf8ff4ca72203b8b1a2ffb9f221b8573d2ff833101f08b3b6cf9f1483f628"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/whole/confirm/evidence.tar.gz",
+      "sha256": "1fdd48fbf50c0219d5cd413a75e31308540c8a69a37d6c40cba84fc4cb01872e"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/whole/screen/observations.jsonl",
+      "sha256": "ed679c33d1dd931cfad6d2df38940b60ada1bd621b382f4eedecae60828f7f49"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/whole/screen/plan.json",
+      "sha256": "f0e39b9732c679db661d171cb1692271e2b72d9a6afbcd5201a11b60b8719c51"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/whole/screen/result.json",
+      "sha256": "3631a08f4eb8c2bae14ec32318b01868a3df6056307dc3c20ed689978f3722dd"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/whole/screen/evidence.tar.gz",
+      "sha256": "5384c3d40f2a2c08ff6bb29679765c5172896aa63b7446deb17a79abf3ee69c0"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/prepared/confirm/observations.jsonl",
+      "sha256": "45e48f4383d5886f7af3244d1303fda8a1ced20401f4ff15ce240d7e0f663f2e"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/prepared/confirm/plan.json",
+      "sha256": "bd2f0a86d3fbe1deb58da2fb7c3277b1d1203a79181e64718ea9018ecf09c223"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/prepared/confirm/result.json",
+      "sha256": "fdcecfe295fe17e12fb26a49d978de007266f6a09a7f710ae2d6adcad20e2aa4"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/prepared/confirm/frozen.json",
+      "sha256": "76fa23d42a01119a363acdb2fbbc56ec70c8160a09ecc8989257e21dfa0e19d0"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/prepared/screen/observations.jsonl",
+      "sha256": "246a25001e157066c376a3cce5d26a4afce7e76b7990a5fe59273978376cc81d"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/prepared/screen/plan.json",
+      "sha256": "c0c3fee6de83cf470fc533cbf7c3225271f3d9f09838f68cac5f8ad50ca4fa70"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/prepared/screen/result.json",
+      "sha256": "623b659324dc6647b4545e796cd7119c6be6bf24367e5d5f86291ad3016d2af7"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/timings/prepared/screen/frozen.json",
+      "sha256": "4b51eb016910b2f8b44f3c2cd7ec458adb184485dce2af6a8635184f0f995b86"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/reservation/verification.txt",
+      "sha256": "7f3580a2ace841cd2344a72b25c7d967c69a9592844a1a5a55a46fa5c7f59a07"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/reservation/README.md",
+      "sha256": "508e1e63478e2f6e944f000633a06f27681d96ce6874de1708fe847bec514216"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/reservation/raw.tar.gz",
+      "sha256": "49b53f62b3acb9d19347dbfafc9f34c5a52813a88e91f33dcb24ec373276a200"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/reservation/verify.py",
+      "sha256": "3ea617c7ab712d7ac417c94203fb2d4ffd0915bd9af95a2e8194ac5c557e6dd9"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/reservation/SHA256SUMS",
+      "sha256": "32afca37a0bcda6171aa78f1583aa5bdd34265b4f6ffff59c13dd075d7ce835e"
+    },
+    {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/qualification/stack-projection-input/reservation/receipt.json",
+      "sha256": "96890c25168d1b091b6903771d7a46071ca9742a5ed5df2dc6a32885e834e1fe"
+    }
+  ],
+  "verification": "Both independent committed verify.py programs passed; no timing process was launched."
+}

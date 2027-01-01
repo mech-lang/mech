@@ -1,0 +1,169 @@
+{
+  "schema": "mech.polybench.formal-audit.v3",
+  "created_at": "2026-12-01T06:57:21.657413+00:00",
+  "compiler_implementation_commit": "4a8324c22aecd2aa933fe39200abd993d1c52110",
+  "source_freeze_commit": "4ae1161c0e5461fc7bd901221dece91bb350b703",
+  "compiler_fingerprint": "a452a193cfe823d194d5d2194fe9c4ffc3e026118c187c40e9b5534ddcb29d1a",
+  "driver_sha256": "e9eca6ba64a8f0fd32f513e346a7147ff215a6fb02b71293870bfd9f7e56aacd",
+  "source_frozen_for_both_sets": true,
+  "owned_raw_observations_reconciled": 1050,
+  "partitions": {
+    "optimization": {
+      "counts": {
+        "kernel_mech": 75,
+        "kernel_c": 75,
+        "kernel_incumbent": 75,
+        "kernel_reference": 75,
+        "fresh_mech": 75,
+        "fresh_c": 75,
+        "fresh_reference": 75
+      },
+      "finite_liveouts": 595070,
+      "individual_parity": {
+        "previous_at_or_below_C": [],
+        "candidate_at_or_below_C": [],
+        "count": 15,
+        "program_with_largest_candidate_ratio": "durbin",
+        "largest_candidate_ratio": 17.564401046919883
+      }
+    },
+    "holdout": {
+      "counts": {
+        "kernel_mech": 75,
+        "kernel_c": 75,
+        "kernel_incumbent": 75,
+        "kernel_reference": 75,
+        "fresh_mech": 75,
+        "fresh_c": 75,
+        "fresh_reference": 75
+      },
+      "finite_liveouts": 436800,
+      "individual_parity": {
+        "previous_at_or_below_C": [],
+        "candidate_at_or_below_C": [],
+        "count": 15,
+        "program_with_largest_candidate_ratio": "jacobi-1d",
+        "largest_candidate_ratio": 321.22132504556356
+      }
+    }
+  },
+  "matched_confirmation": {
+    "schema": "mech.polybench.matched-confirmation.v1",
+    "partition": "optimization",
+    "count": 15,
+    "samples_per_actor_case": 5,
+    "optimization_observations": 525,
+    "geomean_incumbent_over_candidate_kernel": 1.0367277640769188,
+    "case_speedups": {
+      "2mm": 1.0103565891472868,
+      "3mm": 1.0646531924666973,
+      "atax": 1.1126960519199567,
+      "bicg": 1.040632787951024,
+      "cholesky": 0.9535452322738386,
+      "correlation": 0.9703355043511576,
+      "covariance": 0.9620933154269377,
+      "deriche": 1.0505000336723012,
+      "doitgen": 1.1476235442241107,
+      "durbin": 1.225990243902439,
+      "gemm": 0.8452119883040936,
+      "gramschmidt": 1.0098039215686274,
+      "mvt": 1.1839209102779333,
+      "nussinov": 1.0329564235571338,
+      "seidel-2d": 1.0042543053570212
+    },
+    "interval": [
+      0.9619752436613344,
+      1.0712667502383986
+    ],
+    "classification": "inconclusive",
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142071,
+      "confidence": 0.95,
+      "resampling": "Resample five whole actor blocks with replacement independently within each fixed optimization case; retain all fifteen cases with equal weight.",
+      "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+    },
+    "holdout_used": false,
+    "incumbent": {
+      "history_index": 74,
+      "label": "round-74-shared-shape-resolution",
+      "compiler_fingerprint": "69c88f2d3ab0469446fbf5a648a4c1fc99fe43c817ee2aabc9b216afb00a7422",
+      "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f"
+    },
+    "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf"
+  },
+  "matched_comparisons": "round-78-progress.json",
+  "qualification_checks": 16,
+  "passing_tests": 1057,
+  "passing_focused": 52,
+  "known_native_tests": {
+    "command": [
+      "/private/tmp/mech-polybench-optimization/round-180/shared-matrix-register-tile/shared-tile-tests",
+      "--test-threads=1",
+      "--exact",
+      "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+      "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+      "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+      "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+      "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+      "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+    ],
+    "tested": 8,
+    "identical_inherited_failures": [
+      "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+      "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+      "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+      "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+      "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+      "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+      "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+    ],
+    "formerly_failing_now_pass": [],
+    "status": 101,
+    "log_sha256": "291f22213df274594f1c20398dad6c807638dde45cce390944cc55f5498f401a"
+  },
+  "history_append_only": true,
+  "performance_acceptance": {
+    "history_index": 78,
+    "label": "round-78-shared-matrix-register-tile",
+    "source_commit": "4ae1161c0e5461fc7bd901221dece91bb350b703",
+    "history_entry_sha256": "37486c303e51d1342c4d853d9043867f443a2207813caa908d9ad94abf10bf99",
+    "scores": {
+      "optimization": 6.356684374878694,
+      "holdout": 19.668717608934433
+    },
+    "previous_measured_index": 77,
+    "run_outcome": "mixed_or_tied",
+    "compared_to_accepted_index": 74,
+    "multipliers_vs_accepted": {
+      "optimization": 0.9645733765897353,
+      "holdout": 1.0234449435251542
+    },
+    "performance_gate": "not_promoted",
+    "selection_partition": "optimization",
+    "selection_outcome": "inconclusive",
+    "holdout_use": "reported_only",
+    "selection_policy": "matched-confirmation-v5",
+    "geomean_incumbent_over_candidate_kernel": 1.0367277640769188,
+    "matched_effect_interval": [
+      0.9619752436613344,
+      1.0712667502383986
+    ],
+    "run_outcome_metric": "total_mech_over_c_kernel",
+    "comparison_basis": "incumbent and candidate measured in the same campaign",
+    "reporting_protocol_sha256": "f00c178ed06cb4f4a4b77723d19f0ee14fd65a47a1ef46f8c0d142777cf6c0e2",
+    "accepted_index_after_run": 74
+  },
+  "raw_evidence": {
+    "path": "qualification/round-180-shared-matrix-register-tile/formal-raw-observations.tar.gz",
+    "sha256": "15c0f190216e364d28c270886a8effa0b820e18e82b342b464db336e7c609101",
+    "bytes": 2781615,
+    "files": 2103
+  },
+  "holdout_use": "Reporting only."
+}

@@ -1,0 +1,119 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Preserve the previously supported BiCG complete-call gain and restore ordinary executable identity. BICG complete call moved from 0.597\u00d7 to 0.561\u00d7 C (+6.54%, 95% interval +2.17% to +13.45%). MVT complete call moved from 1.074\u00d7 to 1.038\u00d7 C (+3.44%, 95% interval -1.56% to +6.55%). BICG is faster in the repaired comparisons. MVT is inconclusive in the repaired comparisons. Prepared executables are byte-identical.",
+  "scope": [
+    "bicg",
+    "mvt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/inline-projection-output-group/compiler",
+      "sha256": "a62f9eabdacfa9c1da1b22a6df0a96164e51ac8abb88aa9821d2ee9b3a1dc9d3"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization-capability/compiler",
+      "sha256": "8dd89d8c1b6982303af74e8372d5040104ebcadef0cd0394fab72d2afb552b1e"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/studies/terminal-pair-stable-link-confirm-seven/intent.json",
+    "sha256": "4bddb0101ba6ee9899aeb3019abd1837f2c5d89a11080909f172358b07c16a2f"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/studies/terminal-pair-stable-link-confirm-seven/plan.json",
+    "sha256": "f71bb536fdd8ea08802715028666e5a1fad56fdc338a4baf6781af40d0e5f642"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/studies/terminal-pair-stable-link-confirm-seven/screen-whole/result.json",
+        "sha256": "7b67908e9fbf4e7ee30ab6d58035e41f64c28bb9c31491cb2610d35b81297b17"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/studies/terminal-pair-stable-link-confirm-seven/screen-whole/observations.jsonl",
+        "sha256": "dc920f8947fb0dc2c847ca0d62ead012003590e09685cf754a9a3f7eb54e33b6"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/studies/terminal-pair-stable-link-confirm-seven/screen-entry/result.json",
+        "sha256": "fee8e715f269d1e7a0376cbc768fb798255c610304779cee48bc7b0d18e8f5fb"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/studies/terminal-pair-stable-link-confirm-seven/screen-entry/observations.jsonl",
+        "sha256": "2d30033c46a8cca4303444f20905d67a3c8803bf876056f9343ccac5761d38c8"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/studies/terminal-pair-stable-link-confirm-seven/confirm-whole/result.json",
+        "sha256": "3c23670e511c06d82d5fce4c95d2bc1f135bb57e1f1d68bb0a9ac2c1acf891b5"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/studies/terminal-pair-stable-link-confirm-seven/confirm-whole/observations.jsonl",
+        "sha256": "59cc7903b9e57ae22c7d07811f6ad894766b4526d468a1c5623fdff642c9c845"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/studies/terminal-pair-stable-link-confirm-seven/confirm-entry/result.json",
+        "sha256": "56481d706deea4630a6aea2102826b23802a18054ab249a15381f94419354d91"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/studies/terminal-pair-stable-link-confirm-seven/confirm-entry/observations.jsonl",
+        "sha256": "4f1d0d48d7dee29a6a90648cde4141da4412e1608994904c3de79ba0685c0e46"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/measured.patch",
+      "sha256": "be1ca47a2c1a00815439338a848754be5ef3e29e3315cb3aa2c3458eb596193d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/physical-work.json",
+      "sha256": "25c2d8f355932521af8b92a23262c5c95e7ab04feadcc580678519f896c87498"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/prepared-identity.json",
+      "sha256": "827b071a1432d999546259774a7f07f49c28e5675a8bb2fce6cbd7f3bbee12d9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/worker-identity.json",
+      "sha256": "a4d6a25bcf39a830dbccf9cb3267f06fbb5f70399efaa481305be94f40a6ab56"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/focused-scope.json",
+      "sha256": "5e0d3cb03e341bbe773bcc8b65d3a2178c1650cc202deac98a555a6f675ac282"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/full-audit.json",
+      "sha256": "5e0d3cb03e341bbe773bcc8b65d3a2178c1650cc202deac98a555a6f675ac282"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization-capability/edge-baseline/qualification.json",
+      "sha256": "4ce330caf33ac0f0717c7fe95c6b7b4110d18a12d40b2e73978d8724e02be9e4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization-capability/edge-candidate/qualification.json",
+      "sha256": "2cdc9ff85dadc1a5ed082f17f894579de4a2ccf12e3296fec20779eb6ae3d588"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/runtime-tests.log",
+      "sha256": "8d70690cf2da5a91bf7047d0296ab1ca04dc9e20e02435a60fc66de1ecad5f4a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/runtime-tests-default.log",
+      "sha256": "817829056c58c1c72d09c4bfc637b1d69af4e3d66115a03e6b0d50bf60487ca4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-stable-link/terminal-pair-stable-link-eight-confirmations.json",
+      "sha256": "1e6646912cb5b9aa47c164729b8efcfe150168ba4bfa619108932715f08f1576"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/terminal-pair-finalization-capability/terminal-pair-finalization-capability-four-confirmations.json",
+      "sha256": "2cd489e4a2c31fc1ee7ae8682274f26d7a28dcb364f1f81a3f5b5339f6619168"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

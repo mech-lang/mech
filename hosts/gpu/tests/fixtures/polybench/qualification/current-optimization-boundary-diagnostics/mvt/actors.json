@@ -1,0 +1,18 @@
+{
+  "A": {
+    "path": "/private/tmp/mech-polybench-optimization/projection-reused-normalization-column/full/arm/whole/arm/mvt/original/worker",
+    "sha256": "8febaac70d19369a12cd41d02e36c5577f68a29773e1106b194256d7b4a34687"
+  },
+  "U": {
+    "path": "/private/tmp/mech-polybench-optimization/mvt-binding-and-retirement-profile/unmarked/relinked",
+    "sha256": "2d2af1a7d5544a1c9c17915f8bb57527dc5de90bfeac39e6214180a6daba456f"
+  },
+  "M": {
+    "path": "/private/tmp/mech-polybench-optimization/mvt-binding-and-retirement-profile/marked/relinked",
+    "sha256": "189895bd220b85d649b198403e022cd72004d2aad86903c114bccf4347146f47"
+  },
+  "C": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/mvt/strict-complete",
+    "sha256": "5ad0edd5ff30242c8b6a35fc80b1fa8fc6eb8628cbe4de439eef9573d535a4dd"
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "trace_driver_sha256": "9f51e9c4e66076271aa3faab12c9685c52556e552d773725b3257ee76329b460",
+  "trace_patch_sha256": "3b0a0884ce914871765b6a682b4e096609b6f38c194de0bd8364777cee5046d0",
+  "programs": {
+    "covariance": {
+      "original": {
+        "object_sha256": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+        "trace": [
+          "compact-stage: canonical lowering",
+          "compact-stage: preparation blocks=10 values=10",
+          "compact-stage: native module",
+          "compact-stage: typed layout",
+          "compact-stage: flow proof",
+          "compact-stage: operation recipes",
+          "ordered reduction candidate entry=2 resume=5 next=Transpose steps_owned=true                      resume_ownable=false resume_emitted=true proposed=Some(Object {\"axis\": Number(0), \"consumer_broadcast\": Bool(true), \"elided_values\": Array [Number(3), Number(4)], \"entry\": Number(2), \"exit\": Number(5), \"operations\": Array [Number(2), Number(3), Number(4)], \"sum\": Number(2)})",
+          "ordered reduction candidate entry=5 resume=9 next=other steps_owned=false                      resume_ownable=true resume_emitted=true proposed=None",
+          "ordered reduction candidate entry=6 resume=9 next=other steps_owned=false                      resume_ownable=true resume_emitted=true proposed=None",
+          "compact-stage: source CFG",
+          "compact-stage: source site 0/10",
+          "compact-stage: finalize SSA",
+          "compact-stage: compact values before=2429",
+          "compact-values: retained=1794",
+          "compact-stage: CFG cleanup",
+          "compact-stage: machine code",
+          "compact-stage: machine code complete"
+        ]
+      },
+      "decoded": {
+        "object_sha256": "b61fb738807dbba9425238404bdbfc589b500c38c319def6ec50c5976d91150c",
+        "trace": [
+          "compact-stage: canonical lowering",
+          "compact-stage: preparation blocks=10 values=10",
+          "compact-stage: native module",
+          "compact-stage: typed layout",
+          "compact-stage: flow proof",
+          "compact-stage: operation recipes",
+          "ordered reduction candidate entry=2 resume=5 next=Transpose steps_owned=true                      resume_ownable=false resume_emitted=true proposed=Some(Object {\"axis\": Number(0), \"consumer_broadcast\": Bool(true), \"elided_values\": Array [Number(3), Number(4)], \"entry\": Number(2), \"exit\": Number(5), \"operations\": Array [Number(2), Number(3), Number(4)], \"sum\": Number(2)})",
+          "ordered reduction candidate entry=5 resume=9 next=other steps_owned=false                      resume_ownable=true resume_emitted=true proposed=None",
+          "ordered reduction candidate entry=6 resume=9 next=other steps_owned=false                      resume_ownable=true resume_emitted=true proposed=None",
+          "compact-stage: source CFG",
+          "compact-stage: source site 0/10",
+          "compact-stage: finalize SSA",
+          "compact-stage: compact values before=2429",
+          "compact-values: retained=1794",
+          "compact-stage: CFG cleanup",
+          "compact-stage: machine code",
+          "compact-stage: machine code complete"
+        ]
+      }
+    },
+    "correlation": {
+      "original": {
+        "object_sha256": "dc5afa6df160776f50433e96d2a87fff34577925bc45d3c342927ca7319cd94b",
+        "trace": [
+          "compact-stage: canonical lowering",
+          "compact-stage: preparation blocks=67 values=34",
+          "compact-stage: native module",
+          "compact-stage: typed layout",
+          "compact-stage: flow proof",
+          "compact-stage: operation recipes",
+          "ordered reduction candidate entry=2 resume=5 next=Elementwise(F64Mul) steps_owned=true                      resume_ownable=true resume_emitted=true proposed=Some(Object {\"axis\": Number(0), \"consumer_broadcast\": Bool(true), \"elided_values\": Array [Number(8), Number(9)], \"entry\": Number(2), \"exit\": Number(5), \"operations\": Array [Number(2), Number(3), Number(4)], \"sum\": Number(2)})",
+          "ordered reduction candidate entry=5 resume=9 next=other steps_owned=true                      resume_ownable=true resume_emitted=true proposed=Some(Object {\"axis\": Number(0), \"elided_values\": Array [Number(11), Number(12), Number(13)], \"entry\": Number(5), \"exit\": Number(30), \"operations\": Array [Number(5), Number(6), Number(7), Number(8)], \"scalar_map_broadcast\": Object {\"sites\": Array [Number(9), Number(10), Number(11), Number(12), Number(13), Number(14), Number(15), Number(16), Number(17), Number(18), Number(19), Number(20), Number(21), Number(22), Number(23), Number(24), Number(25), Number(26), Number(27), Number(28), Number(29)], \"store\": Number(29)}, \"sum\": Number(6)})",
+          "ordered reduction candidate entry=31 resume=33 next=other steps_owned=false                      resume_ownable=true resume_emitted=true proposed=None",
+          "compact-stage: source CFG",
+          "compact-stage: source site 0/67",
+          "compact-stage: finalize SSA",
+          "compact-stage: compact values before=11269",
+          "compact-values: retained=4031",
+          "compact-stage: CFG cleanup",
+          "compact-stage: machine code",
+          "compact-stage: machine code complete"
+        ]
+      },
+      "decoded": {
+        "object_sha256": "dc5afa6df160776f50433e96d2a87fff34577925bc45d3c342927ca7319cd94b",
+        "trace": [
+          "compact-stage: canonical lowering",
+          "compact-stage: preparation blocks=67 values=34",
+          "compact-stage: native module",
+          "compact-stage: typed layout",
+          "compact-stage: flow proof",
+          "compact-stage: operation recipes",
+          "ordered reduction candidate entry=2 resume=5 next=Elementwise(F64Mul) steps_owned=true                      resume_ownable=true resume_emitted=true proposed=Some(Object {\"axis\": Number(0), \"consumer_broadcast\": Bool(true), \"elided_values\": Array [Number(8), Number(9)], \"entry\": Number(2), \"exit\": Number(5), \"operations\": Array [Number(2), Number(3), Number(4)], \"sum\": Number(2)})",
+          "ordered reduction candidate entry=5 resume=9 next=other steps_owned=true                      resume_ownable=true resume_emitted=true proposed=Some(Object {\"axis\": Number(0), \"elided_values\": Array [Number(11), Number(12), Number(13)], \"entry\": Number(5), \"exit\": Number(30), \"operations\": Array [Number(5), Number(6), Number(7), Number(8)], \"scalar_map_broadcast\": Object {\"sites\": Array [Number(9), Number(10), Number(11), Number(12), Number(13), Number(14), Number(15), Number(16), Number(17), Number(18), Number(19), Number(20), Number(21), Number(22), Number(23), Number(24), Number(25), Number(26), Number(27), Number(28), Number(29)], \"store\": Number(29)}, \"sum\": Number(6)})",
+          "ordered reduction candidate entry=31 resume=33 next=other steps_owned=false                      resume_ownable=true resume_emitted=true proposed=None",
+          "compact-stage: source CFG",
+          "compact-stage: source site 0/67",
+          "compact-stage: finalize SSA",
+          "compact-stage: compact values before=11269",
+          "compact-values: retained=4031",
+          "compact-stage: CFG cleanup",
+          "compact-stage: machine code",
+          "compact-stage: machine code complete"
+        ]
+      }
+    }
+  }
+}

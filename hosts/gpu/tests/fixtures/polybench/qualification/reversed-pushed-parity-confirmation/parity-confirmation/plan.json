@@ -1,0 +1,48 @@
+{
+  "purpose": "Confirm all 15 optimization programs on both clocks using frozen actors and schedules",
+  "pooling": "Equal weight geometric mean of the nine fresh ratios of medians per case and boundary",
+  "sample_resolution": "Timings read at the clocks' recorded nanosecond resolution",
+  "threshold": "Strictly below 1.0 per program at each boundary",
+  "driver": {
+    "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/confirm-parity.py",
+    "sha256": "0492620cd13a2661f0546fc5c0e6a63c2a86df650d83a0dc91bef36dc0b3d1ac"
+  },
+  "plans": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-01/plan.json",
+      "sha256": "2202d792f7957fc9c8abf0203b882ea18fefb74a6a3d52b54ad1c5b6e939f15d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-02/plan.json",
+      "sha256": "6d7ff88cac0304f5d299acf222e55f235ae6c8838c144710a4896aac17ba3f2e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-03/plan.json",
+      "sha256": "50b9fefc276cfc5ca9801ab9e1c6360c07fd3901dbcd64089f0c0cd977b4049e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-04/plan.json",
+      "sha256": "ea58bb9fcfc3f7e9bbdc3f04892abeaeaa087970a8c51dd77b99259c39450e96"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-05/plan.json",
+      "sha256": "1918eba5b09cbecb9a0c76decc87637c57eff5aee6093a1c3c5e4b2e3887f70c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-06/plan.json",
+      "sha256": "a1834bf3133a15c3ae7430c49c1dfea252b191d32ce2d5cf34127fb309b1d29c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-07/plan.json",
+      "sha256": "eb98698c8946b7855aff307a80f7dded1825039c556c411f90097cdbb4a728ea"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-08/plan.json",
+      "sha256": "cf21179f96b5158b157427ed7e31eefc656f50a3384bb19c79df40e29bd88660"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/pushed-parity-recheck/parity-confirmation/sweep-09/plan.json",
+      "sha256": "94f2d0018bd383a62bfe04e13c531f028e00a219a1601132900e234461f27d04"
+    }
+  ]
+}

@@ -1,0 +1,555 @@
+{
+  "compiler_fingerprint": "35fa50ebf453922a720e2145d4ae3b687474679203d59b83d80ffa9fc67585ed",
+  "cases": {
+    "2mm": {
+      "code_bytes": 11396,
+      "reported_native_stack_bytes": 112,
+      "code_delta": 0,
+      "stack_delta": 0,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 2849,
+          "disassembly_sha256": "7754fc23e918cf795c9ce14e850deb8d0a97f8caf187a7f307036bf72fb4017d"
+        }
+      },
+      "object_sha256": "64bf5fd42115c7e88dcb00122dc6eeeb7e9b83dd5a2b23eeb6c127649f2ceb88",
+      "metadata_sha256": "cdeb227dcf2fb373c169f1f4a8fa5379068a1c8db69935066f86faa0bee19ade",
+      "native_functions_match_accepted68": true,
+      "object_executed": false,
+      "fused_multiply_add_instructions": 0,
+      "compiled_product_epilogues": [
+        {
+          "elided_values": [
+            6
+          ],
+          "end": 3,
+          "entry": 2,
+          "external": [
+            0,
+            1,
+            4
+          ],
+          "operators": [
+            2,
+            3
+          ],
+          "parent": null,
+          "resume": 4,
+          "sites": [
+            2,
+            3
+          ]
+        },
+        {
+          "elided_values": [
+            8,
+            9
+          ],
+          "end": 6,
+          "entry": 4,
+          "external": [
+            7,
+            2,
+            5,
+            3
+          ],
+          "operators": [
+            4,
+            5,
+            6
+          ],
+          "parent": null,
+          "resume": 7,
+          "sites": [
+            4,
+            5,
+            6
+          ]
+        }
+      ]
+    },
+    "3mm": {
+      "code_bytes": 4256,
+      "reported_native_stack_bytes": 96,
+      "code_delta": 0,
+      "stack_delta": 0,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 1064,
+          "disassembly_sha256": "76df42accc90d8e5ea1702a498ee441e2ce2f45dd30911178d6ae1e8fa8bd164"
+        }
+      },
+      "object_sha256": "f712fdae005cf740d741ce7c71b78d99a443247f4cac2c6e03e800879223a918",
+      "metadata_sha256": "f11783362afde037109eab6c22ddc03188c97d99ab5458cf8b3cfeb8323c4d50",
+      "native_functions_match_accepted68": true,
+      "object_executed": false,
+      "fused_multiply_add_instructions": 0,
+      "compiled_product_epilogues": []
+    },
+    "atax": {
+      "code_bytes": 6076,
+      "reported_native_stack_bytes": 128,
+      "code_delta": 2344,
+      "stack_delta": 32,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 1519,
+          "disassembly_sha256": "60067a5248726cf2bb9d3b0cc07a34bbc9e3dc40aa3bebaa25eb40a18051c4f8"
+        }
+      },
+      "object_sha256": "9913edcdf35728763ba961f40e4211c5a88bd4ca38c92c5523f90ba650a400f9",
+      "metadata_sha256": "e7d6e5261af54b14974e2ab8f3c289299b3fe5b6a28f5d21893c395412fc8bf8",
+      "native_functions_match_accepted68": false,
+      "object_executed": false,
+      "fused_multiply_add_instructions": 0,
+      "compiled_product_epilogues": [
+        {
+          "elided_values": [
+            2,
+            3
+          ],
+          "end": 4,
+          "entry": 2,
+          "external": [
+            0,
+            1
+          ],
+          "operators": [
+            2,
+            3,
+            4
+          ],
+          "parent": null,
+          "resume": 5,
+          "sites": [
+            2,
+            3,
+            4
+          ]
+        }
+      ]
+    },
+    "bicg": {
+      "code_bytes": 5232,
+      "reported_native_stack_bytes": 112,
+      "code_delta": 0,
+      "stack_delta": 0,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 1308,
+          "disassembly_sha256": "fae62c36acceb39f9fd772b617565302f3b72cf0150275650deff64c61de2430"
+        }
+      },
+      "object_sha256": "33f2ddbc439fccdbb4e5026364d67d12da042c2fab378f7d461497043df5b478",
+      "metadata_sha256": "16c911868af535b75256501c12d02728f3485b9a7cedb56a7c8a62b742121607",
+      "native_functions_match_accepted68": true,
+      "object_executed": false,
+      "fused_multiply_add_instructions": 0,
+      "compiled_product_epilogues": [
+        {
+          "elided_values": [
+            3
+          ],
+          "end": 3,
+          "entry": 2,
+          "external": [
+            0,
+            1
+          ],
+          "operators": [
+            2,
+            3
+          ],
+          "parent": null,
+          "resume": 4,
+          "sites": [
+            2,
+            3
+          ]
+        }
+      ]
+    },
+    "cholesky": {
+      "code_bytes": 21692,
+      "reported_native_stack_bytes": 1696,
+      "code_delta": 0,
+      "stack_delta": 0,
+      "functions": {
+        "mech_canonical_program_entry_v1_numeric_5": {
+          "instructions": 1944,
+          "disassembly_sha256": "8b63711db9d379eae007fae942641faffa4ad1dab526f87aae260bc527e4ccca"
+        },
+        "mech_canonical_program_entry_v1": {
+          "instructions": 3479,
+          "disassembly_sha256": "291b88f31109ad5d31d9242c4f7c9e8b8d5963519feed095cd468306d831e28f"
+        }
+      },
+      "object_sha256": "3818858bebb558329c6f25ccc2de1b022b90e6a01573707b60d4dd6ce457b669",
+      "metadata_sha256": "434edf5f05a5b4aeac66b01b0c2c2f9a2259b6924905bb3272ea3668f5961f05",
+      "native_functions_match_accepted68": true,
+      "object_executed": false,
+      "fused_multiply_add_instructions": 0,
+      "compiled_product_epilogues": []
+    },
+    "correlation": {
+      "code_bytes": 21816,
+      "reported_native_stack_bytes": 176,
+      "code_delta": 0,
+      "stack_delta": 0,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 5454,
+          "disassembly_sha256": "6189564ddc1b7832b2a58070003c3618696f7a3dc828eb3eccaf0917b1a15bc9"
+        }
+      },
+      "object_sha256": "7eccd5a4062816d5e55573843b64041fec5f747f1debe8847aa2da8701a26983",
+      "metadata_sha256": "cec34608443f38d17c15d605c411c2243bc556e22e2439380d792c18e5b8ebc4",
+      "native_functions_match_accepted68": true,
+      "object_executed": false,
+      "fused_multiply_add_instructions": 0,
+      "compiled_product_epilogues": [
+        {
+          "elided_values": [
+            22
+          ],
+          "end": 32,
+          "entry": 31,
+          "external": [
+            21
+          ],
+          "operators": [
+            31,
+            32
+          ],
+          "parent": null,
+          "resume": 33,
+          "sites": [
+            31,
+            32
+          ]
+        }
+      ]
+    },
+    "covariance": {
+      "code_bytes": 8668,
+      "reported_native_stack_bytes": 112,
+      "code_delta": 0,
+      "stack_delta": 0,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 2167,
+          "disassembly_sha256": "c4c248dfc2edec0f6e062c94b5948f10817c697118fa2751a8b2e88cf2bd608c"
+        }
+      },
+      "object_sha256": "3d034abed310ea07b1cb34e2695ba72fccec78488415506e8507493640a08042",
+      "metadata_sha256": "95eef2b9c97b1a7d714a6a5fa69d10deb49de93e8a27751baf39a24ebdd6ce05",
+      "native_functions_match_accepted68": true,
+      "object_executed": false,
+      "fused_multiply_add_instructions": 0,
+      "compiled_product_epilogues": [
+        {
+          "elided_values": [
+            6
+          ],
+          "end": 6,
+          "entry": 5,
+          "external": [
+            5
+          ],
+          "operators": [
+            5,
+            6
+          ],
+          "parent": null,
+          "resume": 7,
+          "sites": [
+            5,
+            6
+          ]
+        }
+      ]
+    },
+    "deriche": {
+      "code_bytes": 65660,
+      "reported_native_stack_bytes": 528,
+      "code_delta": 0,
+      "stack_delta": 0,
+      "functions": {
+        "mech_canonical_program_entry_v1_numeric_67": {
+          "instructions": 753,
+          "disassembly_sha256": "43eeb7e601883de4a122e9dffc990d16c0e904e4b62d27e4a3aac76a898ef7d7"
+        },
+        "mech_canonical_program_entry_v1_numeric_142": {
+          "instructions": 686,
+          "disassembly_sha256": "bdb47c88ea6ac69eaaea413dabe351ffd84d54f1bdff9b9005d9b56803888377"
+        },
+        "mech_canonical_program_entry_v1_numeric_232": {
+          "instructions": 753,
+          "disassembly_sha256": "e4b73c5d0ca237be83d186898521ad2c33313c5ffb37bf3170937787b85e00d7"
+        },
+        "mech_canonical_program_entry_v1_numeric_307": {
+          "instructions": 686,
+          "disassembly_sha256": "c86e3ef2a4bb56abf2553fbba813eb0df88aee9072ac3a3ec1bfff09c5e941ff"
+        },
+        "mech_canonical_program_entry_v1": {
+          "instructions": 13537,
+          "disassembly_sha256": "a4c8a2c500f3926c1f1c8e119888b20252d5c81b1189ff249e026279dd02d8d1"
+        }
+      },
+      "object_sha256": "e7829e11a066b7e65562088aee3a7f35633484efd32c8c3544b48bf84364eae0",
+      "metadata_sha256": "c2507cef0069601681909fd0491d34027156e0268fa98bbafe7514ecf5b4cc38",
+      "native_functions_match_accepted68": true,
+      "object_executed": false,
+      "fused_multiply_add_instructions": 0,
+      "compiled_product_epilogues": []
+    },
+    "doitgen": {
+      "code_bytes": 1948,
+      "reported_native_stack_bytes": 112,
+      "code_delta": 0,
+      "stack_delta": 0,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 487,
+          "disassembly_sha256": "042e139b30bfc43eb1101ed5f4334ac1682447988b049b54c1301c4396da1b19"
+        }
+      },
+      "object_sha256": "1e2cf67276661bf661667a060c3d70e21656287325e57b7096f9045f5983d849",
+      "metadata_sha256": "daaed7a27be395c5b60a17158c4d63fb2aba3e416d8529917cd0affe0fb9e5a3",
+      "native_functions_match_accepted68": true,
+      "object_executed": false,
+      "fused_multiply_add_instructions": 0,
+      "compiled_product_epilogues": []
+    },
+    "durbin": {
+      "code_bytes": 24252,
+      "reported_native_stack_bytes": 2192,
+      "code_delta": 0,
+      "stack_delta": 0,
+      "functions": {
+        "mech_canonical_program_entry_v1_numeric_4": {
+          "instructions": 2172,
+          "disassembly_sha256": "aed80f2431d2d729c9502d400988a6527a5bb05a2e1159d0fddd83181ecfa4a6"
+        },
+        "mech_canonical_program_entry_v1": {
+          "instructions": 3891,
+          "disassembly_sha256": "6ac5dcf5f7cdb72860ec82f584c2088b64c6270beb6719e819dbb69d84c3394d"
+        }
+      },
+      "object_sha256": "fabadf0588792fca2731f28416ccb4de41e0d6fc38ec9c7fbd8f4da9c0aef9a9",
+      "metadata_sha256": "3f64bccf30703485ce4994d885a601cdd1f7efd4035cd288ab580b48d0c51ea7",
+      "native_functions_match_accepted68": true,
+      "object_executed": false,
+      "fused_multiply_add_instructions": 0,
+      "compiled_product_epilogues": []
+    },
+    "gemm": {
+      "code_bytes": 8996,
+      "reported_native_stack_bytes": 112,
+      "code_delta": 0,
+      "stack_delta": 0,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 2249,
+          "disassembly_sha256": "4fd25dbfcae9425474fe4800eb7b3d2cb957ef6aa239f13ea70c06dbd749e21c"
+        }
+      },
+      "object_sha256": "f2c50fa5bb83422e07de4f6099b0f7d59a0f4788508a21361a92e829aa00b519",
+      "metadata_sha256": "065e772894c8917be21ebc553bb1ab9ae814c38636f908870c99cad361911ff0",
+      "native_functions_match_accepted68": true,
+      "object_executed": false,
+      "fused_multiply_add_instructions": 0,
+      "compiled_product_epilogues": [
+        {
+          "elided_values": [
+            5,
+            6,
+            7
+          ],
+          "end": 5,
+          "entry": 2,
+          "external": [
+            0,
+            1,
+            3,
+            4,
+            2
+          ],
+          "operators": [
+            2,
+            3,
+            4,
+            5
+          ],
+          "parent": null,
+          "resume": 6,
+          "sites": [
+            2,
+            3,
+            4,
+            5
+          ]
+        }
+      ]
+    },
+    "gramschmidt": {
+      "code_bytes": 64448,
+      "reported_native_stack_bytes": 23552,
+      "code_delta": 0,
+      "stack_delta": 0,
+      "functions": {
+        "mech_canonical_program_entry_v1_numeric_5": {
+          "instructions": 6049,
+          "disassembly_sha256": "777a84ca30bb3be15b2c0f75c3b8cf67e1b498309331970c7260c59ce0ff1f89"
+        },
+        "mech_canonical_program_entry_v1": {
+          "instructions": 10063,
+          "disassembly_sha256": "2d4c0cc56a2ef60b81f8bc8111244e1f8d4c7de9582437a3be0d637604a0ff6d"
+        }
+      },
+      "object_sha256": "7efeb186fcf64d20a08edf31afeed71d2fba64b6f669600c7429e631a0738cfb",
+      "metadata_sha256": "e4f38035f4a8c63adf3c7640b2e04b794e0c07ebe50dda47aa65408eeb4b32a4",
+      "native_functions_match_accepted68": true,
+      "object_executed": false,
+      "fused_multiply_add_instructions": 0,
+      "compiled_product_epilogues": []
+    },
+    "mvt": {
+      "code_bytes": 14532,
+      "reported_native_stack_bytes": 128,
+      "code_delta": 0,
+      "stack_delta": 0,
+      "functions": {
+        "mech_canonical_program_entry_v1": {
+          "instructions": 3633,
+          "disassembly_sha256": "f055220b2669ad067ae341fd272f6da21055011e0c4b2fb22097677553ff3990"
+        }
+      },
+      "object_sha256": "2d5f45f053ce079357a363edd0a54731baa815eb3d9a1ff04f870d054145d5b8",
+      "metadata_sha256": "081d0188b86f89b701e4a0ff3c1e51be95bd02e7fc7b2f69ba9e4316f05cc5b2",
+      "native_functions_match_accepted68": true,
+      "object_executed": false,
+      "fused_multiply_add_instructions": 0,
+      "compiled_product_epilogues": [
+        {
+          "elided_values": [
+            5
+          ],
+          "end": 3,
+          "entry": 2,
+          "external": [
+            0,
+            2,
+            1
+          ],
+          "operators": [
+            2,
+            3
+          ],
+          "parent": null,
+          "resume": 4,
+          "sites": [
+            2,
+            3
+          ]
+        },
+        {
+          "elided_values": [
+            7,
+            8
+          ],
+          "end": 6,
+          "entry": 4,
+          "external": [
+            0,
+            4,
+            3
+          ],
+          "operators": [
+            4,
+            5,
+            6
+          ],
+          "parent": null,
+          "resume": 7,
+          "sites": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "elided_values": [
+            8
+          ],
+          "end": 6,
+          "entry": 5,
+          "external": [
+            7,
+            4,
+            3
+          ],
+          "operators": [
+            5,
+            6
+          ],
+          "parent": null,
+          "resume": 7,
+          "sites": [
+            5,
+            6
+          ]
+        }
+      ]
+    },
+    "nussinov": {
+      "code_bytes": 19508,
+      "reported_native_stack_bytes": 320,
+      "code_delta": 0,
+      "stack_delta": 0,
+      "functions": {
+        "mech_canonical_program_entry_v1_numeric_6": {
+          "instructions": 1441,
+          "disassembly_sha256": "e8304bfc39bae7729aacd946874bfa34dea8e22a830d8c1bb01831070e0c7b16"
+        },
+        "mech_canonical_program_entry_v1": {
+          "instructions": 3436,
+          "disassembly_sha256": "3c9f8678321df4f336fa1121363c82e3492e0cd83d5fa3fc388d4ee12d1e19b9"
+        }
+      },
+      "object_sha256": "9c469eafc5474b5d8b89eb6c1eabb8b564789c773fd74db2d8e4beb1ac2f5a9f",
+      "metadata_sha256": "f3ed5ef9cd6585bb70b00f64a5ac83b1d29582380ce930bc5fed40432ed7dd26",
+      "native_functions_match_accepted68": true,
+      "object_executed": false,
+      "fused_multiply_add_instructions": 0,
+      "compiled_product_epilogues": []
+    },
+    "seidel-2d": {
+      "code_bytes": 16392,
+      "reported_native_stack_bytes": 288,
+      "code_delta": 0,
+      "stack_delta": 0,
+      "functions": {
+        "mech_canonical_program_entry_v1_numeric_5": {
+          "instructions": 1440,
+          "disassembly_sha256": "69c0a4b9cc11e864bf0d29701fcef358bab8e37e03b62302359306240f81f71c"
+        },
+        "mech_canonical_program_entry_v1": {
+          "instructions": 2659,
+          "disassembly_sha256": "1961539adc6047abb251d01917956d5c58915895d154f19739ed81eac929851a"
+        }
+      },
+      "object_sha256": "a7233cf5e8020ab9d21a8d92856492291c483548e4522eb72b8a65a2a06ba00e",
+      "metadata_sha256": "d199e2058c48356ad4cc94bdbdfd6e8736d32f90e8f9087e235f3c53992e44ab",
+      "native_functions_match_accepted68": true,
+      "object_executed": false,
+      "fused_multiply_add_instructions": 0,
+      "compiled_product_epilogues": []
+    }
+  },
+  "complete": true,
+  "passed": true,
+  "seidel_lowering_retained": true,
+  "no_new_fma": true,
+  "performance_observations": 0
+}

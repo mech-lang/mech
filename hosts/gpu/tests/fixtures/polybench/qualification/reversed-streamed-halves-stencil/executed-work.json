@@ -1,0 +1,94 @@
+{
+  "previous": {
+    "qualified_object_sha256": "41f20b8b5387e9b4957cf2c193fc5eff23ebe93adf48c1edf4185ce05032e7f6",
+    "phase_code_bytes": 5504,
+    "phase_stack_bytes": 256,
+    "loop_body_offsets": [
+      "0xec0",
+      "0x10bc"
+    ],
+    "loop_body_instructions": {
+      "ldr": 3,
+      "mov": 1,
+      "movk": 3,
+      "dup.2d": 4,
+      "ext.16b": 30,
+      "fadd.2d": 56,
+      "fmul.2d": 28,
+      "add": 1,
+      "ld1r.2d": 1
+    },
+    "loop_body_instruction_count": 127,
+    "loop_body_samples": 1470,
+    "phase_samples": 1705,
+    "loop_body_ldst_count": 4,
+    "offsets_exclude": "admission, state checks, backedge, publication"
+  },
+  "current": {
+    "qualified_object_sha256": "e956758dc19a4930abf11b0712459af51652d5ef7790753b79716c11be3ec204",
+    "phase_code_bytes": 5512,
+    "phase_stack_bytes": 240,
+    "loop_body_offsets": [
+      "0xf28",
+      "0x10c4"
+    ],
+    "loop_body_instructions": {
+      "ldr": 4,
+      "mov": 3,
+      "movk": 3,
+      "dup.2d": 1,
+      "fmov": 4,
+      "fadd.2d": 56,
+      "mov.d": 4,
+      "fmul.2d": 28
+    },
+    "loop_body_instruction_count": 103,
+    "loop_body_samples": 1303,
+    "phase_samples": 1519,
+    "loop_body_ldst_count": 4,
+    "offsets_exclude": "admission, state checks, backedge, publication"
+  },
+  "recorded_work": {
+    "steps": 20,
+    "lane_extract_shuffles_removed": 600,
+    "body_instructions_removed": 480
+  },
+  "strict_c": {
+    "complete_call": {
+      "sha256": "28a1a23b5f72a545961272c604bae8074cf783fd410186a15e67492b17f8bad3",
+      "kernel_sha256": "8d75b6fc93bb62c2c4a2e307624b00851b930da587073d5f93270c2cc2f29a82",
+      "code_bytes": 1380,
+      "instructions": {
+        "mov": 2,
+        "movk": 3,
+        "ldp": 56,
+        "fadd": 112,
+        "ldr": 56,
+        "fmov": 1,
+        "fmul": 56,
+        "str": 56,
+        "subs": 1,
+        "b.ne": 1,
+        "ret": 1
+      }
+    },
+    "compiled_entry": {
+      "sha256": "37faea5e754f4d6cd39c60ab914df36c9ba00f46425084aa8ee4fa2c50192d63",
+      "kernel_sha256": "8d75b6fc93bb62c2c4a2e307624b00851b930da587073d5f93270c2cc2f29a82",
+      "code_bytes": 1380,
+      "instructions": {
+        "mov": 2,
+        "movk": 3,
+        "ldp": 56,
+        "fadd": 112,
+        "ldr": 56,
+        "fmov": 1,
+        "fmul": 56,
+        "str": 56,
+        "subs": 1,
+        "b.ne": 1,
+        "ret": 1
+      }
+    }
+  }
+}

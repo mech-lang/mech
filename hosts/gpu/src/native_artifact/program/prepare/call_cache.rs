@@ -53,3 +53,76 @@ impl Layout {
         &self.repeated
     }
 }
+
+/// Physical cache owners are derived from the validated logical inventory.
+/// A one-shot call needs no mutable state. When repeated sites already form
+/// a prefix, their logical ordinals are also their dense physical indices.
+#[derive(Debug)]
+pub(in crate::native_artifact) struct Owners {
+    count: usize,
+    mixed: Box<[Option<NonZeroUsize>]>,
+}
+
+impl Owners {
+    pub(in crate::native_artifact) fn derive(layout: &Layout) -> Self {
+        let flags = layout.repeated();
+        let count = flags.iter().filter(|&&repeated| repeated).count();
+        let mixed = if flags[..count].iter().all(|&repeated| repeated) {
+            Box::default()
+        } else {
+            let mut next = 0;
+            flags
+                .iter()
+                .map(|&repeated| {
+                    if repeated {
+                        next += 1;
+                        NonZeroUsize::new(next)
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        };
+        Self { count, mixed }
+    }
+
+    pub(in crate::native_artifact) fn len(&self) -> usize {
+        self.count
+    }
+
+    pub(in crate::native_artifact) fn index(&self, ordinal: usize) -> Option<usize> {
+        if self.mixed.is_empty() {
+            (ordinal < self.count).then_some(ordinal)
+        } else {
+            self.mixed.get(ordinal)?.map(|value| value.get() - 1)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_repeated_call_sites_acquire_distinct_owners() {
+        for mask in 0..64 {
+            let flags: Box<[_]> = (0..6).map(|i| mask & (1 << i) != 0).collect();
+            let layout = Layout {
+                slots: Box::default(),
+                repeated: flags,
+            };
+            let owners = Owners::derive(&layout);
+            let mut next = 0;
+            for (ordinal, &repeated) in layout.repeated().iter().enumerate() {
+                if repeated {
+                    assert_eq!(owners.index(ordinal), Some(next));
+                    next += 1;
+                } else {
+                    assert_eq!(owners.index(ordinal), None);
+                }
+            }
+            assert_eq!(owners.len(), next);
+            assert_eq!(owners.index(6), None);
+        }
+    }
+}

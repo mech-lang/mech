@@ -1,0 +1,50 @@
+{
+  "A": {
+    "original": {
+      "groups": 162,
+      "checks": 1296,
+      "divisions": 648,
+      "stores": 648,
+      "first_check_at": 668,
+      "first_store_at": 1076,
+      "last_store_at": 1100,
+      "receipt_sha256": "228938b132d86a46cd88e4e3321b2c04dfe8e456a6d10ad207cc8f869d289aef",
+      "object_sha256": "336cc7f10b73eb6818e7e24a2e2523ce6c1813d31e1e17df7f7c01bc324dd640"
+    },
+    "decoded": {
+      "groups": 162,
+      "checks": 1296,
+      "divisions": 648,
+      "stores": 648,
+      "first_check_at": 668,
+      "first_store_at": 1076,
+      "last_store_at": 1100,
+      "receipt_sha256": "acf2c9aa287bce9c93393762a2a3fd3bd744dae1caa2705471eabca1413811e1",
+      "object_sha256": "336cc7f10b73eb6818e7e24a2e2523ce6c1813d31e1e17df7f7c01bc324dd640"
+    }
+  },
+  "B": {
+    "original": {
+      "groups": 162,
+      "checks": 162,
+      "divisions": 648,
+      "stores": 648,
+      "first_check_at": 864,
+      "first_store_at": 888,
+      "last_store_at": 912,
+      "receipt_sha256": "91c0e4cdae66712c2b877dd48283a4ee2f60b77bab0ea2a923cf6576f09b43d7",
+      "object_sha256": "b80273f731e2a2b1572861be86bac67ee6a75a37c19c11b52f503f1e1bd9a5f3"
+    },
+    "decoded": {
+      "groups": 162,
+      "checks": 162,
+      "divisions": 648,
+      "stores": 648,
+      "first_check_at": 864,
+      "first_store_at": 888,
+      "last_store_at": 912,
+      "receipt_sha256": "1849fea63c5881d66f201430eb4b0d1e74bda579fdfb2497a0a03b45ab42ca05",
+      "object_sha256": "b80273f731e2a2b1572861be86bac67ee6a75a37c19c11b52f503f1e1bd9a5f3"
+    }
+  }
+}

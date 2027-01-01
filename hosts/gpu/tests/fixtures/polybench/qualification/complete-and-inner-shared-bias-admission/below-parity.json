@@ -1,0 +1,92 @@
+{
+  "optimization": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "atax": 0.9250149970005999,
+        "bicg": 0.6281407035175879,
+        "cholesky": 0.99653728458689,
+        "correlation": 0.9144703107373602,
+        "covariance": 0.6710281820997213,
+        "doitgen": 0.8311406679196184,
+        "gemm": 0.7981792385906835,
+        "nussinov": 0.8738559633191839,
+        "seidel-2d": 0.9980217465558465
+      },
+      "current": {
+        "atax": 0.8500299940011997,
+        "bicg": 0.6164154103852596,
+        "cholesky": 0.9999194717345788,
+        "correlation": 0.9444159573377089,
+        "covariance": 0.6580984825023226,
+        "deriche": 0.9992820635544692,
+        "doitgen": 0.7951424027757699,
+        "gemm": 0.8226531094821472,
+        "nussinov": 0.9029785252449267,
+        "seidel-2d": 0.995853732589472
+      }
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {
+        "bicg": 0.6477932577837923,
+        "cholesky": 0.8677372971560233,
+        "correlation": 0.947681448068973,
+        "covariance": 0.8879062064558177,
+        "deriche": 0.9824945567067455,
+        "doitgen": 0.7668880071611817,
+        "gemm": 0.935329325499722,
+        "mvt": 0.9311694368857198,
+        "nussinov": 0.8588294175390492,
+        "seidel-2d": 0.9881352054462487
+      },
+      "current": {
+        "bicg": 0.6052152971782848,
+        "cholesky": 0.8585060493139378,
+        "correlation": 0.8953372484530069,
+        "covariance": 0.8925044323576353,
+        "deriche": 0.9868534189716894,
+        "doitgen": 0.7123216080232666,
+        "mvt": 0.9655192427797263,
+        "nussinov": 0.8499141098786762,
+        "seidel-2d": 0.9899149194920219
+      }
+    },
+    "direct": {
+      "population": 15,
+      "measured": 5,
+      "previous": {
+        "atax": 0.88078954394395,
+        "doitgen": 0.6828312686348571,
+        "gemm": 0.6476392865316375
+      },
+      "current": {
+        "atax": 0.8641171656883166,
+        "doitgen": 0.7035231252601557,
+        "gemm": 0.633239683548933
+      }
+    }
+  },
+  "holdout": {
+    "whole": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "entry": {
+      "population": 15,
+      "measured": 15,
+      "previous": {},
+      "current": {}
+    },
+    "direct": {
+      "population": 15,
+      "measured": 0,
+      "previous": {},
+      "current": {}
+    }
+  }
+}

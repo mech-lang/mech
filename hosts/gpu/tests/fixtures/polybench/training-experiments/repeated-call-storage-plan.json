@@ -1,0 +1,22 @@
+{
+  "schema": "mech.polybench.repeated-call-storage-plan.v1",
+  "created_at": "2026-12-01T21:04:29.648310+00:00",
+  "foundation_commit": "a02deb8812a4e86222dab0af9d0cb60b5871b866",
+  "foundation_fingerprint": "0a433ad411fa3f920ac8c988d993e38f694fd125abd1f14e5d8128653b849ffa",
+  "incumbent_history_index": 79,
+  "working_history_index": 87,
+  "primary": "doitgen",
+  "second": "atax",
+  "profile_evidence": {
+    "training-experiments/product-boundaries-comparison.json": "b06abc6be07ac5c2e6927fbebe2b625775e2ce1a2c485e698d3b8362fc3edb25",
+    "training-experiments/borrowed-generator-rows-regressions.json": "94d48bb72e23b09b371b2d3c453bebaf14da18b861334ecdb32ccd71fce7e451",
+    "training-experiments/shared-matrix-outputs-doitgen-cost.json": "5da0856024a4a83c13454758e3ff62a57343d693571c878fcd706a42de66ce5d",
+    "training-experiments/owned-fixed-banks-plan.json": "4db8bf0ac7bef28c6338f953a10695a9fd7d9bbbd627ed15adb8dd49ff94d849"
+  },
+  "selection": "Both programs had slower medians in both independent optimization comparisons against the accepted executable. Their entire current generated product text is identical to each comparison executable. The fresh checked instruction cost is 1.15 times the original C for Doitgen and 5.82 for ATAX. The existing exact allocator trace attributes a real Doitgen setup allocation to CallCacheLane::new. Its straight-line library site can never own repeat-call state.",
+  "physical_change": "Use the compiler's existing root-DAG and repeated-loop classifications. At descriptor preparation assign a dense physical slot only to each repeated prepared call. The once-only classification remains directly observable from the immutable plan. Eliminate per-invocation allocation, initialization and destruction of the root-only entry array. Mixed programs allocate exactly their repeated entries in original order and report every original logical call.",
+  "preservation": "Preserve the serialized logical inventory and its independent source rederivation, signatures and generated code. Keep the complete original setup compute, byte and node reservations and ceilings. Independent session owners, per-site fallback dispatch, per-loop cache population and accounting remain checked. No physical slot for a root call can be borrowed by a repeated site.",
+  "qualification": "Check source and decoded fixtures, restored descriptor proof rejection and actual active mixed/root-only/repeated calls, failure order, denial and recovery, and unchanged numerical outputs and execution reports for all 30. Verify reduced physical allocations in real reached construction and measure all fifteen optimization cases against fresh C and the historical winning binaries. Separate any local gain and regression from the formal aggregate.",
+  "elapsed_observations": 0,
+  "holdout_measurements_for_selection": 0
+}

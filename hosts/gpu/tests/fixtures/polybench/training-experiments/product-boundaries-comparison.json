@@ -1,0 +1,1167 @@
+{
+  "schema": "mech.polybench.product-boundaries-comparison.v1",
+  "created_at": "2026-12-01T20:59:03.098693+00:00",
+  "scope": "Doitgen and ATAX were the two repeated optimization-set median losses for the round-87 compiler against its same-binary accepted control. The comparison also includes the previous Doitgen winner and immediate ATAX predecessor.",
+  "training_selection": "training-experiments/borrowed-generator-rows-regressions.json",
+  "training_selection_sha256": "94d48bb72e23b09b371b2d3c453bebaf14da18b861334ecdb32ccd71fce7e451",
+  "optimizer_commit": "a1172449d220c6668b9dfa88040de3cc88f95497",
+  "working191_evidence_commit": "c5050516105321bacdfccde854915fe3f802b254",
+  "method": "For each case and compiler measure the complete second checked invocation after normal warmup, its session setup, turn import, prologue to first JIT entry, and both actual JIT calls including their runtime callbacks. The two C comparators are the original inlined timed paths in main. Each interval uses seven randomized pairs of fresh independent inclusive-call and single-instruction-control processes. Report the median of seven per-block differences. Process counters include variable debugger/kernel transition costs. Phase estimates overlap and do not form an additive partition. Every captured JIT function was bound to that same executable's Object and the original C code was verified in the sampled process.",
+  "generated_section": {
+    "doitgen": {
+      "working191": {
+        "bytes": 2172,
+        "sha256": "9ab0a3a958a89910f018ed788bd745579e6c7390419ede5c1e6387e9da9b2f7c",
+        "object_sha256": "3b1da1f29fa70bd27ee10b3df350fdaaa361c5f9f0fb38d35e9aa97006c71559"
+      },
+      "working181": {
+        "bytes": 2172,
+        "sha256": "9ab0a3a958a89910f018ed788bd745579e6c7390419ede5c1e6387e9da9b2f7c",
+        "object_sha256": "39e4def8fe0704978d963cfac5f89ce24316453de1ccae19aa5ac6448beae7c0"
+      },
+      "working183": {
+        "bytes": 2172,
+        "sha256": "9ab0a3a958a89910f018ed788bd745579e6c7390419ede5c1e6387e9da9b2f7c",
+        "object_sha256": "aaf2c09e25b00893016092ee1c78cb39a426abdfb929d8e1648f653b0baebafd"
+      }
+    },
+    "atax": {
+      "working191": {
+        "bytes": 5100,
+        "sha256": "b1fe26bc0923343c6685dab90b4665d89d09c9be66a99d5db2946c813aee7132",
+        "object_sha256": "7952da060550cb492300c244ea0d27dbe4f3c53cad22a4bf803ec39f30305ff4"
+      },
+      "working181": {
+        "bytes": 5100,
+        "sha256": "b1fe26bc0923343c6685dab90b4665d89d09c9be66a99d5db2946c813aee7132",
+        "object_sha256": "a71dfc5882a35251ca62edfe2a3a167c50eb951ce8623272b9253ab8c27ac955"
+      },
+      "working190": {
+        "bytes": 5100,
+        "sha256": "b1fe26bc0923343c6685dab90b4665d89d09c9be66a99d5db2946c813aee7132",
+        "object_sha256": "7952da060550cb492300c244ea0d27dbe4f3c53cad22a4bf803ec39f30305ff4"
+      }
+    }
+  },
+  "original_c": {
+    "doitgen": {
+      "driver_sha256": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+      "kernel_sha256": "00a9ab691beeb132355c26069b2a1388fcb033ba0d1c6af043e039ea1519dc14",
+      "inline": true,
+      "symbol": "_main (inlined original timed kernel)"
+    },
+    "atax": {
+      "driver_sha256": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+      "kernel_sha256": "ae4f7787db9f44bb9dc3cafbc0b83c6c182cb21783601df7aab7f9e03a71794b",
+      "inline": true,
+      "symbol": "_main (inlined original timed kernel)"
+    }
+  },
+  "interpretation": [
+    "The full generated machine-code sections, including each product loop, are byte-identical across the compared compilers for each program. Changes in the emitted product instructions cannot explain the observed differences between these builds.",
+    "The complete Doitgen call retires 1.15 times the C instructions and the complete ATAX call 5.82 times. Distinct host code, cold code and data access, and per-instruction throughput remain relevant. Hardware brackets alone do not assign the runtime regression to a particular cause.",
+    "For the next candidate distinguish setup and source admission from arithmetic and preserve the independently reproduced Deriche result. Treat the cycle and instruction distributions as diagnostics, without using them as elapsed results."
+  ],
+  "complete": true,
+  "compiler_fingerprint": "0a433ad411fa3f920ac8c988d993e38f694fd125abd1f14e5d8128653b849ffa",
+  "drivers": {
+    "working191": "93c5e12459d5f6fa16a18801104a1ff403ea92c43d8d2f04e38706d8caa635cc",
+    "working181": "129592dea5a9b6c07d59f61a71a1f23a5d86526310ccf71d88b7309b1855ffb1",
+    "working183": "9f8af91337b1bc9a74cad92798a94a143c1c1ee9b35f60a0eb072caf32292006",
+    "working190": "494737f3701729663a05e65b3ff7b36768c8ff8173f08d58bab4b64dc1e75ee1"
+  },
+  "cases": {
+    "atax": {
+      "C": {
+        "original_C": {
+          "ri_instructions": {
+            "median": 11134,
+            "blocks": [
+              13044,
+              13171,
+              10095,
+              11132,
+              11134,
+              12795,
+              10572
+            ],
+            "over_C": 1.0
+          },
+          "ri_cycles": {
+            "median": 5692,
+            "blocks": [
+              12752,
+              5692,
+              3715,
+              2251,
+              7429,
+              7910,
+              -3423
+            ],
+            "over_C": 1.0
+          }
+        }
+      },
+      "working181": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "median": 12033,
+            "blocks": [
+              12033,
+              12958,
+              13512,
+              6801,
+              11499,
+              11385,
+              17234
+            ],
+            "over_C": 1.0807436680438298
+          },
+          "ri_cycles": {
+            "median": 23534,
+            "blocks": [
+              20274,
+              23534,
+              29394,
+              22080,
+              23376,
+              24970,
+              110725
+            ],
+            "over_C": 4.134574841883345
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "median": 68999,
+            "blocks": [
+              68999,
+              69320,
+              69404,
+              66346,
+              67219,
+              69069,
+              68068
+            ],
+            "over_C": 6.197143883599784
+          },
+          "ri_cycles": {
+            "median": 68184,
+            "blocks": [
+              66512,
+              89635,
+              82478,
+              68184,
+              66021,
+              79461,
+              61234
+            ],
+            "over_C": 11.978917779339424
+          }
+        },
+        "generated_activation": {
+          "ri_instructions": {
+            "median": 6760,
+            "blocks": [
+              8654,
+              6763,
+              8254,
+              5949,
+              4667,
+              5109,
+              6760
+            ],
+            "over_C": 0.6071492724986528
+          },
+          "ri_cycles": {
+            "median": 7327,
+            "blocks": [
+              -3777,
+              4358,
+              2401,
+              10055,
+              7327,
+              15331,
+              12102
+            ],
+            "over_C": 1.2872452565003514
+          }
+        },
+        "generated_turn": {
+          "ri_instructions": {
+            "median": 55710,
+            "blocks": [
+              55710,
+              54759,
+              56533,
+              54676,
+              57219,
+              54210,
+              55958
+            ],
+            "over_C": 5.003592599245554
+          },
+          "ri_cycles": {
+            "median": 45750,
+            "blocks": [
+              45750,
+              43797,
+              40529,
+              39675,
+              63332,
+              58232,
+              63297
+            ],
+            "over_C": 8.037596626844694
+          }
+        },
+        "import_turn": {
+          "ri_instructions": {
+            "median": 6968,
+            "blocks": [
+              7072,
+              6968,
+              5703,
+              4458,
+              8236,
+              7060,
+              6354
+            ],
+            "over_C": 0.6258307885755344
+          },
+          "ri_cycles": {
+            "median": 7082,
+            "blocks": [
+              11363,
+              137,
+              11706,
+              99,
+              8444,
+              7082,
+              -2141
+            ],
+            "over_C": 1.2442023893183416
+          }
+        },
+        "setup": {
+          "ri_instructions": {
+            "median": 12438,
+            "blocks": [
+              11523,
+              14645,
+              14298,
+              12438,
+              10849,
+              12637,
+              11905
+            ],
+            "over_C": 1.1171187354050656
+          },
+          "ri_cycles": {
+            "median": 18984,
+            "blocks": [
+              17269,
+              52482,
+              28259,
+              29893,
+              18895,
+              10860,
+              18984
+            ],
+            "over_C": 3.335207308503162
+          }
+        }
+      },
+      "working190": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "median": 13379,
+            "blocks": [
+              13723,
+              13830,
+              13523,
+              12735,
+              11091,
+              13379,
+              11035
+            ],
+            "over_C": 1.201634632656727
+          },
+          "ri_cycles": {
+            "median": 24752,
+            "blocks": [
+              24752,
+              15319,
+              28584,
+              25243,
+              17071,
+              29347,
+              23521
+            ],
+            "over_C": 4.348559381588194
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "median": 64394,
+            "blocks": [
+              64505,
+              65059,
+              62609,
+              64030,
+              65301,
+              62696,
+              64394
+            ],
+            "over_C": 5.783545895455362
+          },
+          "ri_cycles": {
+            "median": 65368,
+            "blocks": [
+              74837,
+              65053,
+              65368,
+              47426,
+              60142,
+              69917,
+              119278
+            ],
+            "over_C": 11.484188334504568
+          }
+        },
+        "generated_activation": {
+          "ri_instructions": {
+            "median": 7547,
+            "blocks": [
+              5598,
+              8234,
+              6456,
+              7671,
+              7354,
+              7547,
+              7549
+            ],
+            "over_C": 0.6778336626549308
+          },
+          "ri_cycles": {
+            "median": 8374,
+            "blocks": [
+              7040,
+              8374,
+              14272,
+              14581,
+              7279,
+              9416,
+              2559
+            ],
+            "over_C": 1.4711876317638792
+          }
+        },
+        "generated_turn": {
+          "ri_instructions": {
+            "median": 50560,
+            "blocks": [
+              49418,
+              50563,
+              50560,
+              49268,
+              51382,
+              49372,
+              51411
+            ],
+            "over_C": 4.541045446380457
+          },
+          "ri_cycles": {
+            "median": 43902,
+            "blocks": [
+              45489,
+              43902,
+              43165,
+              42698,
+              59362,
+              38809,
+              56169
+            ],
+            "over_C": 7.71293042867182
+          }
+        },
+        "import_turn": {
+          "ri_instructions": {
+            "median": 7482,
+            "blocks": [
+              28561,
+              7510,
+              5790,
+              7482,
+              4700,
+              8085,
+              6840
+            ],
+            "over_C": 0.6719956888809053
+          },
+          "ri_cycles": {
+            "median": 8855,
+            "blocks": [
+              37419,
+              13324,
+              3949,
+              9166,
+              -2585,
+              8855,
+              2937
+            ],
+            "over_C": 1.5556921995783557
+          }
+        },
+        "setup": {
+          "ri_instructions": {
+            "median": 12118,
+            "blocks": [
+              12126,
+              12118,
+              12723,
+              20721,
+              11953,
+              11537,
+              10179
+            ],
+            "over_C": 1.0883779414406323
+          },
+          "ri_cycles": {
+            "median": 21539,
+            "blocks": [
+              16169,
+              21539,
+              20107,
+              25516,
+              56000,
+              14571,
+              29279
+            ],
+            "over_C": 3.784082923401265
+          }
+        }
+      },
+      "working191": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "median": 12342,
+            "blocks": [
+              13955,
+              13869,
+              13538,
+              12044,
+              8919,
+              11998,
+              12342
+            ],
+            "over_C": 1.1084964972157356
+          },
+          "ri_cycles": {
+            "median": 17145,
+            "blocks": [
+              24840,
+              16553,
+              17037,
+              20050,
+              15166,
+              19496,
+              17145
+            ],
+            "over_C": 3.0121222768798313
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "median": 64849,
+            "blocks": [
+              94989,
+              64849,
+              63040,
+              64239,
+              71525,
+              65417,
+              61780
+            ],
+            "over_C": 5.82441171187354
+          },
+          "ri_cycles": {
+            "median": 81221,
+            "blocks": [
+              100202,
+              88505,
+              81221,
+              90304,
+              76719,
+              71729,
+              45461
+            ],
+            "over_C": 14.269325368938862
+          }
+        },
+        "generated_activation": {
+          "ri_instructions": {
+            "median": 6842,
+            "blocks": [
+              6999,
+              6842,
+              6801,
+              3623,
+              6921,
+              6484,
+              7166
+            ],
+            "over_C": 0.6145141009520388
+          },
+          "ri_cycles": {
+            "median": 7872,
+            "blocks": [
+              7872,
+              5914,
+              13739,
+              5944,
+              4902,
+              9043,
+              13680
+            ],
+            "over_C": 1.382993675333802
+          }
+        },
+        "generated_turn": {
+          "ri_instructions": {
+            "median": 52890,
+            "blocks": [
+              54275,
+              50327,
+              50622,
+              52890,
+              51951,
+              56830,
+              56684
+            ],
+            "over_C": 4.750314352433986
+          },
+          "ri_cycles": {
+            "median": 44831,
+            "blocks": [
+              78172,
+              43723,
+              56077,
+              46822,
+              37077,
+              37928,
+              44831
+            ],
+            "over_C": 7.876141953619115
+          }
+        },
+        "import_turn": {
+          "ri_instructions": {
+            "median": 6850,
+            "blocks": [
+              19157,
+              5820,
+              6545,
+              7064,
+              6850,
+              5774,
+              7073
+            ],
+            "over_C": 0.6152326208011496
+          },
+          "ri_cycles": {
+            "median": 10209,
+            "blocks": [
+              61795,
+              17249,
+              8668,
+              3499,
+              -8662,
+              16179,
+              10209
+            ],
+            "over_C": 1.7935699226985242
+          }
+        },
+        "setup": {
+          "ri_instructions": {
+            "median": 12433,
+            "blocks": [
+              13267,
+              12433,
+              12692,
+              13544,
+              12420,
+              11698,
+              11595
+            ],
+            "over_C": 1.1166696604993713
+          },
+          "ri_cycles": {
+            "median": 17581,
+            "blocks": [
+              17581,
+              20415,
+              16134,
+              17982,
+              16311,
+              17129,
+              22109
+            ],
+            "over_C": 3.0887210119465918
+          }
+        }
+      }
+    },
+    "doitgen": {
+      "C": {
+        "original_C": {
+          "ri_instructions": {
+            "median": 65126,
+            "blocks": [
+              65221,
+              66014,
+              63307,
+              64110,
+              66206,
+              64759,
+              65126
+            ],
+            "over_C": 1.0
+          },
+          "ri_cycles": {
+            "median": 15534,
+            "blocks": [
+              10823,
+              14337,
+              5738,
+              15534,
+              16430,
+              20198,
+              16696
+            ],
+            "over_C": 1.0
+          }
+        }
+      },
+      "working181": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "median": 12243,
+            "blocks": [
+              15631,
+              11532,
+              11548,
+              11032,
+              13499,
+              12243,
+              12829
+            ],
+            "over_C": 0.18798943586278904
+          },
+          "ri_cycles": {
+            "median": 23782,
+            "blocks": [
+              27312,
+              25397,
+              15437,
+              19527,
+              32916,
+              23782,
+              19892
+            ],
+            "over_C": 1.5309643362945797
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "median": 74300,
+            "blocks": [
+              74371,
+              76423,
+              74300,
+              73780,
+              74866,
+              74178,
+              73475
+            ],
+            "over_C": 1.140865399379664
+          },
+          "ri_cycles": {
+            "median": 65487,
+            "blocks": [
+              71312,
+              60795,
+              77409,
+              60862,
+              65487,
+              83140,
+              58023
+            ],
+            "over_C": 4.215720355349556
+          }
+        },
+        "generated_activation": {
+          "ri_instructions": {
+            "median": 5775,
+            "blocks": [
+              5775,
+              6350,
+              5431,
+              7205,
+              6549,
+              5326,
+              4453
+            ],
+            "over_C": 0.0886742621994288
+          },
+          "ri_cycles": {
+            "median": 11529,
+            "blocks": [
+              9171,
+              9550,
+              15699,
+              3049,
+              14794,
+              11529,
+              22327
+            ],
+            "over_C": 0.7421784472769409
+          }
+        },
+        "generated_turn": {
+          "ri_instructions": {
+            "median": 61566,
+            "blocks": [
+              61566,
+              63071,
+              61806,
+              60310,
+              61307,
+              61179,
+              61866
+            ],
+            "over_C": 0.9453367318735989
+          },
+          "ri_cycles": {
+            "median": 42482,
+            "blocks": [
+              42482,
+              35057,
+              33139,
+              65529,
+              52427,
+              37056,
+              60576
+            ],
+            "over_C": 2.7347753315308356
+          }
+        },
+        "import_turn": {
+          "ri_instructions": {
+            "median": 6070,
+            "blocks": [
+              6070,
+              5750,
+              6463,
+              5956,
+              8679,
+              7041,
+              5872
+            ],
+            "over_C": 0.09320394312563339
+          },
+          "ri_cycles": {
+            "median": 6758,
+            "blocks": [
+              4254,
+              6758,
+              13701,
+              15791,
+              2104,
+              13372,
+              1369
+            ],
+            "over_C": 0.43504570619286725
+          }
+        },
+        "setup": {
+          "ri_instructions": {
+            "median": 11271,
+            "blocks": [
+              11271,
+              9706,
+              11638,
+              12919,
+              12632,
+              10360,
+              10518
+            ],
+            "over_C": 0.17306452108220988
+          },
+          "ri_cycles": {
+            "median": 20273,
+            "blocks": [
+              27561,
+              20273,
+              11305,
+              19117,
+              31799,
+              3517,
+              22421
+            ],
+            "over_C": 1.3050727436590703
+          }
+        }
+      },
+      "working183": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "median": 12479,
+            "blocks": [
+              13566,
+              14719,
+              12548,
+              12479,
+              11428,
+              11946,
+              12428
+            ],
+            "over_C": 0.19161318060375274
+          },
+          "ri_cycles": {
+            "median": 19846,
+            "blocks": [
+              19846,
+              38406,
+              30970,
+              14228,
+              12353,
+              19800,
+              30094
+            ],
+            "over_C": 1.2775846530191837
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "median": 77981,
+            "blocks": [
+              73086,
+              82268,
+              76290,
+              80333,
+              75239,
+              77981,
+              95681
+            ],
+            "over_C": 1.197386604428339
+          },
+          "ri_cycles": {
+            "median": 80092,
+            "blocks": [
+              75371,
+              86567,
+              80092,
+              84218,
+              54255,
+              78312,
+              109580
+            ],
+            "over_C": 5.155916055104931
+          }
+        },
+        "generated_activation": {
+          "ri_instructions": {
+            "median": 6549,
+            "blocks": [
+              7470,
+              7741,
+              4615,
+              4848,
+              5368,
+              6549,
+              8433
+            ],
+            "over_C": 0.10055891656174186
+          },
+          "ri_cycles": {
+            "median": 13414,
+            "blocks": [
+              11442,
+              5932,
+              13414,
+              8213,
+              15103,
+              14020,
+              15252
+            ],
+            "over_C": 0.8635251705935367
+          }
+        },
+        "generated_turn": {
+          "ri_instructions": {
+            "median": 61624,
+            "blocks": [
+              61714,
+              60649,
+              60194,
+              68108,
+              60589,
+              61624,
+              61659
+            ],
+            "over_C": 0.9462273132082425
+          },
+          "ri_cycles": {
+            "median": 43156,
+            "blocks": [
+              39341,
+              46220,
+              41596,
+              43156,
+              50885,
+              54592,
+              22704
+            ],
+            "over_C": 2.7781640272949657
+          }
+        },
+        "import_turn": {
+          "ri_instructions": {
+            "median": 6524,
+            "blocks": [
+              6524,
+              5012,
+              5919,
+              10698,
+              6454,
+              7773,
+              7611
+            ],
+            "over_C": 0.10017504529680926
+          },
+          "ri_cycles": {
+            "median": 4369,
+            "blocks": [
+              5510,
+              21616,
+              2068,
+              -2204,
+              4369,
+              -1543,
+              4667
+            ],
+            "over_C": 0.2812540234324707
+          }
+        },
+        "setup": {
+          "ri_instructions": {
+            "median": 12715,
+            "blocks": [
+              18469,
+              13441,
+              12150,
+              14626,
+              9785,
+              12715,
+              12709
+            ],
+            "over_C": 0.1952369253447164
+          },
+          "ri_cycles": {
+            "median": 24435,
+            "blocks": [
+              23117,
+              25057,
+              28353,
+              24302,
+              32183,
+              21492,
+              24435
+            ],
+            "over_C": 1.5730011587485515
+          }
+        }
+      },
+      "working191": {
+        "before_first_jit": {
+          "ri_instructions": {
+            "median": 12868,
+            "blocks": [
+              11334,
+              12868,
+              13657,
+              13290,
+              13822,
+              12158,
+              10918
+            ],
+            "over_C": 0.19758621748610386
+          },
+          "ri_cycles": {
+            "median": 15693,
+            "blocks": [
+              8128,
+              15693,
+              14429,
+              26434,
+              30941,
+              27753,
+              13305
+            ],
+            "over_C": 1.0102356122054847
+          }
+        },
+        "checked": {
+          "ri_instructions": {
+            "median": 74823,
+            "blocks": [
+              74455,
+              75046,
+              80965,
+              62891,
+              93599,
+              72997,
+              74823
+            ],
+            "over_C": 1.1488959862420538
+          },
+          "ri_cycles": {
+            "median": 68999,
+            "blocks": [
+              68999,
+              64513,
+              80393,
+              20411,
+              87122,
+              91410,
+              63180
+            ],
+            "over_C": 4.441805072743659
+          }
+        },
+        "generated_activation": {
+          "ri_instructions": {
+            "median": 6154,
+            "blocks": [
+              6389,
+              4528,
+              7633,
+              6834,
+              4619,
+              5083,
+              6154
+            ],
+            "over_C": 0.0944937505758069
+          },
+          "ri_cycles": {
+            "median": 11147,
+            "blocks": [
+              12703,
+              9371,
+              18298,
+              9917,
+              15925,
+              5559,
+              11147
+            ],
+            "over_C": 0.717587228015965
+          }
+        },
+        "generated_turn": {
+          "ri_instructions": {
+            "median": 60298,
+            "blocks": [
+              59727,
+              64593,
+              60119,
+              60298,
+              61342,
+              78885,
+              60047
+            ],
+            "over_C": 0.9258667813162178
+          },
+          "ri_cycles": {
+            "median": 51792,
+            "blocks": [
+              51792,
+              56387,
+              77665,
+              33219,
+              49288,
+              55538,
+              33702
+            ],
+            "over_C": 3.3341058323677095
+          }
+        },
+        "import_turn": {
+          "ri_instructions": {
+            "median": 6716,
+            "blocks": [
+              6784,
+              7195,
+              6848,
+              5955,
+              4906,
+              4998,
+              6716
+            ],
+            "over_C": 0.10312317661149158
+          },
+          "ri_cycles": {
+            "median": 3837,
+            "blocks": [
+              15305,
+              141,
+              -2059,
+              3837,
+              2353,
+              27347,
+              14511
+            ],
+            "over_C": 0.2470065662417922
+          }
+        },
+        "setup": {
+          "ri_instructions": {
+            "median": 11130,
+            "blocks": [
+              10900,
+              10708,
+              13924,
+              10834,
+              13214,
+              12915,
+              11130
+            ],
+            "over_C": 0.17089948714799005
+          },
+          "ri_cycles": {
+            "median": 18141,
+            "blocks": [
+              17797,
+              25092,
+              66929,
+              18141,
+              16599,
+              19311,
+              18059
+            ],
+            "over_C": 1.167825415218231
+          }
+        }
+      }
+    }
+  },
+  "processes": 448,
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-192-product-boundaries/optimization-comparison.tar.gz",
+    "sha256": "e50975c512814d31dbe2dc5817d0cd3e20e4f2f9ec55cc02d892e5ca70528926",
+    "bytes": 410313
+  }
+}

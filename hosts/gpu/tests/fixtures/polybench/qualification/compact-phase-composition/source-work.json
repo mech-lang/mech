@@ -1,0 +1,5288 @@
+{
+  "timing_observations": 0,
+  "compiler_sha256": "65cc8f89b80f497fe7fa63d831992b65a10452ccc7002d4a741c21500b3bf443",
+  "cases": {
+    "cholesky": {
+      "original-score": {
+        "object_sha256": "4d4ef6c27325ee5c5cb9bc551edbd5963137a00307295a0b3f4c0b34c3e262e9",
+        "emitted_phase_headers": [],
+        "transpose_product_views": [],
+        "worker_sha256": "de81e1d29536396275f12a6b3278d8625b48ec258525c4725e31f7870bd9eaef",
+        "output_cells": 1600,
+        "live_payload_bytes": 12800,
+        "peak_payload_bytes": 12800,
+        "payload_requests": 1,
+        "heap_totals": {
+          "payload_requests": 1,
+          "requested_bytes": 12800,
+          "heap_copy_bytes": 12800,
+          "zeroed_bytes": 0,
+          "live_payload_bytes": 12800,
+          "peak_payload_bytes": 12800
+        },
+        "liveouts_sha256": "e07a1ad288fbea66447a172221d6247575eb3dd903247c618d728fd9934ca8d0"
+      },
+      "original-work": {
+        "object_sha256": "f197abf9f16d3a62d9380fbae7a2745c6283b1a9fc93bde24644f25530b8fa13",
+        "emitted_phase_headers": [],
+        "transpose_product_views": [],
+        "same_selected_phase_headers_as_score": true,
+        "same_product_view_decisions_as_score": true,
+        "worker_sha256": "ddc4a9b24b25479854f67f6978b039bdc41189a5c93796e621b3f4ab98f7fccf",
+        "output_cells": 1600,
+        "live_payload_bytes": 12800,
+        "peak_payload_bytes": 12800,
+        "payload_requests": 1,
+        "heap_totals": {
+          "payload_requests": 1,
+          "requested_bytes": 12800,
+          "heap_copy_bytes": 12800,
+          "zeroed_bytes": 0,
+          "live_payload_bytes": 12800,
+          "peak_payload_bytes": 12800
+        },
+        "liveouts_sha256": "e07a1ad288fbea66447a172221d6247575eb3dd903247c618d728fd9934ca8d0",
+        "source_work": {
+          "none": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 0,
+            "peak_while_active": 0
+          },
+          "98": {
+            "payload_requests": 1,
+            "requested_bytes": 12800,
+            "heap_copy_bytes": 12800,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 12800,
+            "peak_while_active": 12800,
+            "action": "MatrixCellReplace"
+          }
+        },
+        "phase_admission": [
+          {
+            "attempted_bindings": {
+              "arrays": [
+                {
+                  "appends": false,
+                  "root": 0,
+                  "schema": 5,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 0,
+                      "value": 11
+                    }
+                  },
+                  "width": 8,
+                  "witness": 44,
+                  "writable": true
+                }
+              ],
+              "carrier_scalar_field_paths": [
+                [
+                  [
+                    1
+                  ],
+                  0
+                ],
+                [
+                  [
+                    2
+                  ],
+                  1
+                ],
+                [
+                  [
+                    3
+                  ],
+                  22
+                ]
+              ],
+              "cold_aliases": [],
+              "map_banks": [],
+              "result": {
+                "Array": {
+                  "array": 0
+                }
+              },
+              "scalar_captures": [],
+              "scalar_inputs": [
+                {
+                  "kind": "U64",
+                  "physical": 5,
+                  "steps": 3,
+                  "value": 11,
+                  "word": 0
+                },
+                {
+                  "kind": "U64",
+                  "physical": 6,
+                  "steps": 3,
+                  "value": 11,
+                  "word": 1
+                },
+                {
+                  "kind": "U64",
+                  "physical": 7,
+                  "steps": 1,
+                  "value": 11,
+                  "word": 22
+                }
+              ]
+            },
+            "carrier_value": 11,
+            "checked_children": false,
+            "cold_exits": [
+              {
+                "aliases": [
+                  [
+                    21,
+                    0
+                  ]
+                ],
+                "frames": [],
+                "from": 34,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 35,
+                "values": [
+                  2,
+                  3,
+                  21,
+                  22,
+                  23
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    44,
+                    0
+                  ]
+                ],
+                "frames": [],
+                "from": 77,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 78,
+                "values": [
+                  2,
+                  3,
+                  44,
+                  45
+                ]
+              }
+            ],
+            "cold_resume": true,
+            "exit": 109,
+            "header": 5,
+            "iteration": 0,
+            "latch": 6,
+            "map_reduce_sites": [
+              {
+                "kind": "reduce",
+                "site": 35
+              },
+              {
+                "kind": "reduce",
+                "site": 78
+              }
+            ],
+            "proof_kind": "tagged",
+            "proof_sites": [
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              51,
+              52,
+              53,
+              54,
+              55,
+              56,
+              57,
+              58,
+              59,
+              60,
+              61,
+              62,
+              63,
+              64,
+              65,
+              66,
+              67,
+              68,
+              69,
+              70,
+              71,
+              72,
+              73,
+              74,
+              75,
+              76,
+              77,
+              78,
+              94,
+              95,
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102,
+              103,
+              104,
+              105,
+              106,
+              107,
+              108
+            ],
+            "rejection": "canonical native compilation: Backend(\"tagged entry has checked exit obligations\")",
+            "result_owner_slots": [
+              136
+            ],
+            "result_value": 13,
+            "selected": false,
+            "tagged_common_prefix": true
+          }
+        ],
+        "selected_phase_calls": {}
+      },
+      "decoded-score": {
+        "object_sha256": "4d4ef6c27325ee5c5cb9bc551edbd5963137a00307295a0b3f4c0b34c3e262e9",
+        "emitted_phase_headers": [],
+        "transpose_product_views": [],
+        "worker_sha256": "de81e1d29536396275f12a6b3278d8625b48ec258525c4725e31f7870bd9eaef",
+        "output_cells": 1600,
+        "live_payload_bytes": 12800,
+        "peak_payload_bytes": 12800,
+        "payload_requests": 1,
+        "heap_totals": {
+          "payload_requests": 1,
+          "requested_bytes": 12800,
+          "heap_copy_bytes": 12800,
+          "zeroed_bytes": 0,
+          "live_payload_bytes": 12800,
+          "peak_payload_bytes": 12800
+        },
+        "liveouts_sha256": "e07a1ad288fbea66447a172221d6247575eb3dd903247c618d728fd9934ca8d0"
+      },
+      "decoded-work": {
+        "object_sha256": "f197abf9f16d3a62d9380fbae7a2745c6283b1a9fc93bde24644f25530b8fa13",
+        "emitted_phase_headers": [],
+        "transpose_product_views": [],
+        "same_selected_phase_headers_as_score": true,
+        "same_product_view_decisions_as_score": true,
+        "worker_sha256": "ddc4a9b24b25479854f67f6978b039bdc41189a5c93796e621b3f4ab98f7fccf",
+        "output_cells": 1600,
+        "live_payload_bytes": 12800,
+        "peak_payload_bytes": 12800,
+        "payload_requests": 1,
+        "heap_totals": {
+          "payload_requests": 1,
+          "requested_bytes": 12800,
+          "heap_copy_bytes": 12800,
+          "zeroed_bytes": 0,
+          "live_payload_bytes": 12800,
+          "peak_payload_bytes": 12800
+        },
+        "liveouts_sha256": "e07a1ad288fbea66447a172221d6247575eb3dd903247c618d728fd9934ca8d0",
+        "source_work": {
+          "none": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 0,
+            "peak_while_active": 0
+          },
+          "98": {
+            "payload_requests": 1,
+            "requested_bytes": 12800,
+            "heap_copy_bytes": 12800,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 12800,
+            "peak_while_active": 12800,
+            "action": "MatrixCellReplace"
+          }
+        },
+        "phase_admission": [
+          {
+            "attempted_bindings": {
+              "arrays": [
+                {
+                  "appends": false,
+                  "root": 0,
+                  "schema": 5,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 0,
+                      "value": 11
+                    }
+                  },
+                  "width": 8,
+                  "witness": 44,
+                  "writable": true
+                }
+              ],
+              "carrier_scalar_field_paths": [
+                [
+                  [
+                    1
+                  ],
+                  0
+                ],
+                [
+                  [
+                    2
+                  ],
+                  1
+                ],
+                [
+                  [
+                    3
+                  ],
+                  22
+                ]
+              ],
+              "cold_aliases": [],
+              "map_banks": [],
+              "result": {
+                "Array": {
+                  "array": 0
+                }
+              },
+              "scalar_captures": [],
+              "scalar_inputs": [
+                {
+                  "kind": "U64",
+                  "physical": 5,
+                  "steps": 3,
+                  "value": 11,
+                  "word": 0
+                },
+                {
+                  "kind": "U64",
+                  "physical": 6,
+                  "steps": 3,
+                  "value": 11,
+                  "word": 1
+                },
+                {
+                  "kind": "U64",
+                  "physical": 7,
+                  "steps": 1,
+                  "value": 11,
+                  "word": 22
+                }
+              ]
+            },
+            "carrier_value": 11,
+            "checked_children": false,
+            "cold_exits": [
+              {
+                "aliases": [
+                  [
+                    21,
+                    0
+                  ]
+                ],
+                "frames": [],
+                "from": 34,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 35,
+                "values": [
+                  2,
+                  3,
+                  21,
+                  22,
+                  23
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    44,
+                    0
+                  ]
+                ],
+                "frames": [],
+                "from": 77,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 78,
+                "values": [
+                  2,
+                  3,
+                  44,
+                  45
+                ]
+              }
+            ],
+            "cold_resume": true,
+            "exit": 109,
+            "header": 5,
+            "iteration": 0,
+            "latch": 6,
+            "map_reduce_sites": [
+              {
+                "kind": "reduce",
+                "site": 35
+              },
+              {
+                "kind": "reduce",
+                "site": 78
+              }
+            ],
+            "proof_kind": "tagged",
+            "proof_sites": [
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              51,
+              52,
+              53,
+              54,
+              55,
+              56,
+              57,
+              58,
+              59,
+              60,
+              61,
+              62,
+              63,
+              64,
+              65,
+              66,
+              67,
+              68,
+              69,
+              70,
+              71,
+              72,
+              73,
+              74,
+              75,
+              76,
+              77,
+              78,
+              94,
+              95,
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102,
+              103,
+              104,
+              105,
+              106,
+              107,
+              108
+            ],
+            "rejection": "canonical native compilation: Backend(\"tagged entry has checked exit obligations\")",
+            "result_owner_slots": [
+              136
+            ],
+            "result_value": 13,
+            "selected": false,
+            "tagged_common_prefix": true
+          }
+        ],
+        "selected_phase_calls": {}
+      }
+    },
+    "gramschmidt": {
+      "original-score": {
+        "object_sha256": "4b4d29ab0b26c5c14067a1f2d66b587fa3b60f547064dd571be210df0340c828",
+        "emitted_phase_headers": [],
+        "transpose_product_views": [],
+        "worker_sha256": "8a156435f969b5cece354d80001e3fcf931923eecb52804da77be5710fdd2216",
+        "output_cells": 2100,
+        "live_payload_bytes": 16800,
+        "peak_payload_bytes": 17312,
+        "payload_requests": 63,
+        "heap_totals": {
+          "payload_requests": 63,
+          "requested_bytes": 32160,
+          "heap_copy_bytes": 0,
+          "zeroed_bytes": 0,
+          "live_payload_bytes": 16800,
+          "peak_payload_bytes": 17312
+        },
+        "liveouts_sha256": "d4f18ec43b1410b93d8175594d85a1dcadbacc15ec21259ac2a40d0657bc803c"
+      },
+      "original-work": {
+        "object_sha256": "8c64b56f990d5cfa45193053b16bb3e608e994b5a58741af090c9cdff9990ebb",
+        "emitted_phase_headers": [],
+        "transpose_product_views": [],
+        "same_selected_phase_headers_as_score": true,
+        "same_product_view_decisions_as_score": true,
+        "worker_sha256": "0327a4dffd35f342a40d979ba9990ab96f90a40459fe3957a0892bd06c0a4d01",
+        "output_cells": 2100,
+        "live_payload_bytes": 16800,
+        "peak_payload_bytes": 17312,
+        "payload_requests": 63,
+        "heap_totals": {
+          "payload_requests": 63,
+          "requested_bytes": 32160,
+          "heap_copy_bytes": 0,
+          "zeroed_bytes": 0,
+          "live_payload_bytes": 16800,
+          "peak_payload_bytes": 17312
+        },
+        "liveouts_sha256": "d4f18ec43b1410b93d8175594d85a1dcadbacc15ec21259ac2a40d0657bc803c",
+        "source_work": {
+          "none": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 0,
+            "peak_while_active": 0
+          },
+          "45": {
+            "payload_requests": 30,
+            "requested_bytes": 7680,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 17056,
+            "peak_while_active": 17056,
+            "action": "CollectionPush"
+          },
+          "82": {
+            "payload_requests": 30,
+            "requested_bytes": 7680,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 17312,
+            "peak_while_active": 17312,
+            "action": "CollectionPush"
+          },
+          "89": {
+            "payload_requests": 1,
+            "requested_bytes": 4800,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 9440,
+            "zeroed_bytes": 0,
+            "materialized_cells": 600,
+            "phase_calls": 0,
+            "live_on_last_exit": 17312,
+            "peak_while_active": 17312,
+            "action": "Scalar(None)"
+          },
+          "123": {
+            "payload_requests": 1,
+            "requested_bytes": 7200,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 14160,
+            "zeroed_bytes": 0,
+            "materialized_cells": 900,
+            "phase_calls": 0,
+            "live_on_last_exit": 17312,
+            "peak_while_active": 17312,
+            "action": "Scalar(None)"
+          },
+          "176": {
+            "payload_requests": 1,
+            "requested_bytes": 4800,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 69760,
+            "zeroed_bytes": 0,
+            "materialized_cells": 8700,
+            "phase_calls": 0,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 17312,
+            "action": "Scalar(None)"
+          }
+        },
+        "phase_admission": [
+          {
+            "attempted_bindings": {
+              "arrays": [
+                {
+                  "appends": false,
+                  "root": 0,
+                  "schema": 10,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 0,
+                      "value": 15
+                    }
+                  },
+                  "width": 8,
+                  "witness": 26,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 1,
+                  "schema": 12,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 1,
+                      "value": 15
+                    }
+                  },
+                  "width": 8,
+                  "witness": 158,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 2,
+                  "schema": 10,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 2,
+                      "value": 15
+                    }
+                  },
+                  "width": 8,
+                  "witness": 111,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 4,
+                  "schema": 9,
+                  "storage": {
+                    "PhaseLocal": {
+                      "extents": [
+                        20,
+                        1
+                      ],
+                      "value": 37
+                    }
+                  },
+                  "width": 8,
+                  "witness": 71,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 5,
+                  "schema": 8,
+                  "storage": {
+                    "PhaseLocal": {
+                      "extents": [
+                        1,
+                        30
+                      ],
+                      "value": 38
+                    }
+                  },
+                  "width": 8,
+                  "witness": 154,
+                  "writable": true
+                }
+              ],
+              "carrier_scalar_field_paths": [
+                [
+                  [
+                    3
+                  ],
+                  0
+                ],
+                [
+                  [
+                    4
+                  ],
+                  42
+                ]
+              ],
+              "cold_aliases": [],
+              "map_banks": [
+                {
+                  "array": 0,
+                  "elements": 600,
+                  "extents": [
+                    20,
+                    30
+                  ]
+                },
+                {
+                  "array": 1,
+                  "elements": 900,
+                  "extents": [
+                    30,
+                    30
+                  ]
+                },
+                {
+                  "array": 2,
+                  "elements": 600,
+                  "extents": [
+                    20,
+                    30
+                  ]
+                },
+                {
+                  "array": 3,
+                  "elements": 20,
+                  "extents": [
+                    20,
+                    1
+                  ]
+                },
+                {
+                  "array": 4,
+                  "elements": 30,
+                  "extents": [
+                    1,
+                    30
+                  ]
+                }
+              ],
+              "result": "Unreachable",
+              "scalar_captures": [],
+              "scalar_inputs": [
+                {
+                  "kind": "U64",
+                  "physical": 3,
+                  "steps": 3,
+                  "value": 15,
+                  "word": 0
+                },
+                {
+                  "kind": "U64",
+                  "physical": 4,
+                  "steps": 1,
+                  "value": 15,
+                  "word": 42
+                }
+              ]
+            },
+            "carrier_value": 15,
+            "checked_children": false,
+            "cold_exits": [
+              {
+                "aliases": [
+                  [
+                    105,
+                    0
+                  ],
+                  [
+                    106,
+                    1
+                  ],
+                  [
+                    107,
+                    2
+                  ]
+                ],
+                "frames": [],
+                "from": 232,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 233,
+                "values": [
+                  105,
+                  106,
+                  107
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    19,
+                    0
+                  ],
+                  [
+                    20,
+                    1
+                  ],
+                  [
+                    21,
+                    2
+                  ]
+                ],
+                "frames": [],
+                "from": 16,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 17,
+                "values": [
+                  4,
+                  5,
+                  6,
+                  7,
+                  9,
+                  10,
+                  11,
+                  19,
+                  20,
+                  21,
+                  22
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    19,
+                    0
+                  ],
+                  [
+                    20,
+                    1
+                  ],
+                  [
+                    21,
+                    2
+                  ]
+                ],
+                "frames": [],
+                "from": 33,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 34,
+                "values": [
+                  4,
+                  5,
+                  6,
+                  7,
+                  9,
+                  10,
+                  11,
+                  19,
+                  20,
+                  21,
+                  22,
+                  31
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    19,
+                    0
+                  ],
+                  [
+                    20,
+                    1
+                  ],
+                  [
+                    21,
+                    2
+                  ],
+                  [
+                    37,
+                    3
+                  ]
+                ],
+                "frames": [],
+                "from": 34,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 48,
+                "values": [
+                  4,
+                  5,
+                  6,
+                  7,
+                  9,
+                  10,
+                  11,
+                  19,
+                  20,
+                  21,
+                  22,
+                  31,
+                  37
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    19,
+                    0
+                  ],
+                  [
+                    20,
+                    1
+                  ],
+                  [
+                    21,
+                    2
+                  ],
+                  [
+                    37,
+                    3
+                  ],
+                  [
+                    38,
+                    4
+                  ]
+                ],
+                "frames": [],
+                "from": 48,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 84,
+                "values": [
+                  4,
+                  5,
+                  6,
+                  7,
+                  10,
+                  11,
+                  19,
+                  20,
+                  21,
+                  22,
+                  31,
+                  37,
+                  38
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    19,
+                    0
+                  ],
+                  [
+                    20,
+                    1
+                  ],
+                  [
+                    37,
+                    3
+                  ],
+                  [
+                    38,
+                    4
+                  ],
+                  [
+                    51,
+                    2
+                  ]
+                ],
+                "frames": [],
+                "from": 84,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 118,
+                "values": [
+                  4,
+                  5,
+                  6,
+                  7,
+                  10,
+                  11,
+                  19,
+                  20,
+                  22,
+                  31,
+                  37,
+                  38,
+                  51
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    19,
+                    0
+                  ],
+                  [
+                    37,
+                    3
+                  ],
+                  [
+                    38,
+                    4
+                  ],
+                  [
+                    51,
+                    2
+                  ],
+                  [
+                    62,
+                    1
+                  ]
+                ],
+                "frames": [],
+                "from": 118,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 171,
+                "values": [
+                  4,
+                  5,
+                  6,
+                  7,
+                  10,
+                  11,
+                  19,
+                  22,
+                  37,
+                  38,
+                  51,
+                  62
+                ]
+              }
+            ],
+            "cold_resume": true,
+            "exit": 235,
+            "header": 5,
+            "iteration": 0,
+            "latch": 6,
+            "map_reduce_sites": [
+              {
+                "kind": "reduce",
+                "site": 17
+              },
+              {
+                "kind": "map",
+                "read_banks": [
+                  0
+                ],
+                "site": 34,
+                "target": 3
+              },
+              {
+                "kind": "map",
+                "read_banks": [
+                  3,
+                  0
+                ],
+                "site": 48,
+                "target": 4
+              },
+              {
+                "kind": "map",
+                "read_banks": [
+                  3,
+                  2
+                ],
+                "site": 84,
+                "target": 2
+              },
+              {
+                "kind": "map",
+                "read_banks": [
+                  4,
+                  1
+                ],
+                "site": 118,
+                "target": 1
+              },
+              {
+                "kind": "map",
+                "read_banks": [
+                  0,
+                  3,
+                  4
+                ],
+                "site": 171,
+                "target": 0
+              },
+              {
+                "kind": "ordinary fallback",
+                "site": 233
+              }
+            ],
+            "proof_kind": "tagged",
+            "proof_sites": [
+              5,
+              6,
+              7,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              33,
+              34,
+              48,
+              84,
+              118,
+              171,
+              209,
+              210,
+              211,
+              212,
+              213,
+              214,
+              215,
+              216,
+              217,
+              218,
+              219,
+              220,
+              221,
+              222,
+              223,
+              224,
+              225,
+              226,
+              227,
+              228,
+              229,
+              230,
+              231,
+              232,
+              233
+            ],
+            "rejection": "canonical native compilation: Backend(\"tagged entry has checked exit obligations\")",
+            "result_owner_slots": [
+              283,
+              289,
+              295
+            ],
+            "result_value": 17,
+            "selected": false,
+            "tagged_common_prefix": true
+          }
+        ],
+        "selected_phase_calls": {}
+      },
+      "decoded-score": {
+        "object_sha256": "4b4d29ab0b26c5c14067a1f2d66b587fa3b60f547064dd571be210df0340c828",
+        "emitted_phase_headers": [],
+        "transpose_product_views": [],
+        "worker_sha256": "8a156435f969b5cece354d80001e3fcf931923eecb52804da77be5710fdd2216",
+        "output_cells": 2100,
+        "live_payload_bytes": 16800,
+        "peak_payload_bytes": 17312,
+        "payload_requests": 63,
+        "heap_totals": {
+          "payload_requests": 63,
+          "requested_bytes": 32160,
+          "heap_copy_bytes": 0,
+          "zeroed_bytes": 0,
+          "live_payload_bytes": 16800,
+          "peak_payload_bytes": 17312
+        },
+        "liveouts_sha256": "d4f18ec43b1410b93d8175594d85a1dcadbacc15ec21259ac2a40d0657bc803c"
+      },
+      "decoded-work": {
+        "object_sha256": "8c64b56f990d5cfa45193053b16bb3e608e994b5a58741af090c9cdff9990ebb",
+        "emitted_phase_headers": [],
+        "transpose_product_views": [],
+        "same_selected_phase_headers_as_score": true,
+        "same_product_view_decisions_as_score": true,
+        "worker_sha256": "0327a4dffd35f342a40d979ba9990ab96f90a40459fe3957a0892bd06c0a4d01",
+        "output_cells": 2100,
+        "live_payload_bytes": 16800,
+        "peak_payload_bytes": 17312,
+        "payload_requests": 63,
+        "heap_totals": {
+          "payload_requests": 63,
+          "requested_bytes": 32160,
+          "heap_copy_bytes": 0,
+          "zeroed_bytes": 0,
+          "live_payload_bytes": 16800,
+          "peak_payload_bytes": 17312
+        },
+        "liveouts_sha256": "d4f18ec43b1410b93d8175594d85a1dcadbacc15ec21259ac2a40d0657bc803c",
+        "source_work": {
+          "none": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 0,
+            "peak_while_active": 0
+          },
+          "45": {
+            "payload_requests": 30,
+            "requested_bytes": 7680,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 17056,
+            "peak_while_active": 17056,
+            "action": "CollectionPush"
+          },
+          "82": {
+            "payload_requests": 30,
+            "requested_bytes": 7680,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 17312,
+            "peak_while_active": 17312,
+            "action": "CollectionPush"
+          },
+          "89": {
+            "payload_requests": 1,
+            "requested_bytes": 4800,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 9440,
+            "zeroed_bytes": 0,
+            "materialized_cells": 600,
+            "phase_calls": 0,
+            "live_on_last_exit": 17312,
+            "peak_while_active": 17312,
+            "action": "Scalar(None)"
+          },
+          "123": {
+            "payload_requests": 1,
+            "requested_bytes": 7200,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 14160,
+            "zeroed_bytes": 0,
+            "materialized_cells": 900,
+            "phase_calls": 0,
+            "live_on_last_exit": 17312,
+            "peak_while_active": 17312,
+            "action": "Scalar(None)"
+          },
+          "176": {
+            "payload_requests": 1,
+            "requested_bytes": 4800,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 69760,
+            "zeroed_bytes": 0,
+            "materialized_cells": 8700,
+            "phase_calls": 0,
+            "live_on_last_exit": 16800,
+            "peak_while_active": 17312,
+            "action": "Scalar(None)"
+          }
+        },
+        "phase_admission": [
+          {
+            "attempted_bindings": {
+              "arrays": [
+                {
+                  "appends": false,
+                  "root": 0,
+                  "schema": 10,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 0,
+                      "value": 15
+                    }
+                  },
+                  "width": 8,
+                  "witness": 26,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 1,
+                  "schema": 12,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 1,
+                      "value": 15
+                    }
+                  },
+                  "width": 8,
+                  "witness": 158,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 2,
+                  "schema": 10,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 2,
+                      "value": 15
+                    }
+                  },
+                  "width": 8,
+                  "witness": 111,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 4,
+                  "schema": 9,
+                  "storage": {
+                    "PhaseLocal": {
+                      "extents": [
+                        20,
+                        1
+                      ],
+                      "value": 37
+                    }
+                  },
+                  "width": 8,
+                  "witness": 71,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 5,
+                  "schema": 8,
+                  "storage": {
+                    "PhaseLocal": {
+                      "extents": [
+                        1,
+                        30
+                      ],
+                      "value": 38
+                    }
+                  },
+                  "width": 8,
+                  "witness": 154,
+                  "writable": true
+                }
+              ],
+              "carrier_scalar_field_paths": [
+                [
+                  [
+                    3
+                  ],
+                  0
+                ],
+                [
+                  [
+                    4
+                  ],
+                  42
+                ]
+              ],
+              "cold_aliases": [],
+              "map_banks": [
+                {
+                  "array": 0,
+                  "elements": 600,
+                  "extents": [
+                    20,
+                    30
+                  ]
+                },
+                {
+                  "array": 1,
+                  "elements": 900,
+                  "extents": [
+                    30,
+                    30
+                  ]
+                },
+                {
+                  "array": 2,
+                  "elements": 600,
+                  "extents": [
+                    20,
+                    30
+                  ]
+                },
+                {
+                  "array": 3,
+                  "elements": 20,
+                  "extents": [
+                    20,
+                    1
+                  ]
+                },
+                {
+                  "array": 4,
+                  "elements": 30,
+                  "extents": [
+                    1,
+                    30
+                  ]
+                }
+              ],
+              "result": "Unreachable",
+              "scalar_captures": [],
+              "scalar_inputs": [
+                {
+                  "kind": "U64",
+                  "physical": 3,
+                  "steps": 3,
+                  "value": 15,
+                  "word": 0
+                },
+                {
+                  "kind": "U64",
+                  "physical": 4,
+                  "steps": 1,
+                  "value": 15,
+                  "word": 42
+                }
+              ]
+            },
+            "carrier_value": 15,
+            "checked_children": false,
+            "cold_exits": [
+              {
+                "aliases": [
+                  [
+                    105,
+                    0
+                  ],
+                  [
+                    106,
+                    1
+                  ],
+                  [
+                    107,
+                    2
+                  ]
+                ],
+                "frames": [],
+                "from": 232,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 233,
+                "values": [
+                  105,
+                  106,
+                  107
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    19,
+                    0
+                  ],
+                  [
+                    20,
+                    1
+                  ],
+                  [
+                    21,
+                    2
+                  ]
+                ],
+                "frames": [],
+                "from": 16,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 17,
+                "values": [
+                  4,
+                  5,
+                  6,
+                  7,
+                  9,
+                  10,
+                  11,
+                  19,
+                  20,
+                  21,
+                  22
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    19,
+                    0
+                  ],
+                  [
+                    20,
+                    1
+                  ],
+                  [
+                    21,
+                    2
+                  ]
+                ],
+                "frames": [],
+                "from": 33,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 34,
+                "values": [
+                  4,
+                  5,
+                  6,
+                  7,
+                  9,
+                  10,
+                  11,
+                  19,
+                  20,
+                  21,
+                  22,
+                  31
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    19,
+                    0
+                  ],
+                  [
+                    20,
+                    1
+                  ],
+                  [
+                    21,
+                    2
+                  ],
+                  [
+                    37,
+                    3
+                  ]
+                ],
+                "frames": [],
+                "from": 34,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 48,
+                "values": [
+                  4,
+                  5,
+                  6,
+                  7,
+                  9,
+                  10,
+                  11,
+                  19,
+                  20,
+                  21,
+                  22,
+                  31,
+                  37
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    19,
+                    0
+                  ],
+                  [
+                    20,
+                    1
+                  ],
+                  [
+                    21,
+                    2
+                  ],
+                  [
+                    37,
+                    3
+                  ],
+                  [
+                    38,
+                    4
+                  ]
+                ],
+                "frames": [],
+                "from": 48,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 84,
+                "values": [
+                  4,
+                  5,
+                  6,
+                  7,
+                  10,
+                  11,
+                  19,
+                  20,
+                  21,
+                  22,
+                  31,
+                  37,
+                  38
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    19,
+                    0
+                  ],
+                  [
+                    20,
+                    1
+                  ],
+                  [
+                    37,
+                    3
+                  ],
+                  [
+                    38,
+                    4
+                  ],
+                  [
+                    51,
+                    2
+                  ]
+                ],
+                "frames": [],
+                "from": 84,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 118,
+                "values": [
+                  4,
+                  5,
+                  6,
+                  7,
+                  10,
+                  11,
+                  19,
+                  20,
+                  22,
+                  31,
+                  37,
+                  38,
+                  51
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    19,
+                    0
+                  ],
+                  [
+                    37,
+                    3
+                  ],
+                  [
+                    38,
+                    4
+                  ],
+                  [
+                    51,
+                    2
+                  ],
+                  [
+                    62,
+                    1
+                  ]
+                ],
+                "frames": [],
+                "from": 118,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 171,
+                "values": [
+                  4,
+                  5,
+                  6,
+                  7,
+                  10,
+                  11,
+                  19,
+                  22,
+                  37,
+                  38,
+                  51,
+                  62
+                ]
+              }
+            ],
+            "cold_resume": true,
+            "exit": 235,
+            "header": 5,
+            "iteration": 0,
+            "latch": 6,
+            "map_reduce_sites": [
+              {
+                "kind": "reduce",
+                "site": 17
+              },
+              {
+                "kind": "map",
+                "read_banks": [
+                  0
+                ],
+                "site": 34,
+                "target": 3
+              },
+              {
+                "kind": "map",
+                "read_banks": [
+                  3,
+                  0
+                ],
+                "site": 48,
+                "target": 4
+              },
+              {
+                "kind": "map",
+                "read_banks": [
+                  3,
+                  2
+                ],
+                "site": 84,
+                "target": 2
+              },
+              {
+                "kind": "map",
+                "read_banks": [
+                  4,
+                  1
+                ],
+                "site": 118,
+                "target": 1
+              },
+              {
+                "kind": "map",
+                "read_banks": [
+                  0,
+                  3,
+                  4
+                ],
+                "site": 171,
+                "target": 0
+              },
+              {
+                "kind": "ordinary fallback",
+                "site": 233
+              }
+            ],
+            "proof_kind": "tagged",
+            "proof_sites": [
+              5,
+              6,
+              7,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              33,
+              34,
+              48,
+              84,
+              118,
+              171,
+              209,
+              210,
+              211,
+              212,
+              213,
+              214,
+              215,
+              216,
+              217,
+              218,
+              219,
+              220,
+              221,
+              222,
+              223,
+              224,
+              225,
+              226,
+              227,
+              228,
+              229,
+              230,
+              231,
+              232,
+              233
+            ],
+            "rejection": "canonical native compilation: Backend(\"tagged entry has checked exit obligations\")",
+            "result_owner_slots": [
+              283,
+              289,
+              295
+            ],
+            "result_value": 17,
+            "selected": false,
+            "tagged_common_prefix": true
+          }
+        ],
+        "selected_phase_calls": {}
+      }
+    },
+    "durbin": {
+      "original-score": {
+        "object_sha256": "51cbd1406bb37be886800584dec02139b4e1b171448132cfc384870bf7d7a088",
+        "emitted_phase_headers": [],
+        "transpose_product_views": [],
+        "worker_sha256": "ac706c95744485ad5029d5d330af8a4f8cf496c35d304687eb265c25e37bcc59",
+        "output_cells": 40,
+        "live_payload_bytes": 512,
+        "peak_payload_bytes": 1024,
+        "payload_requests": 40,
+        "heap_totals": {
+          "payload_requests": 40,
+          "requested_bytes": 20288,
+          "heap_copy_bytes": 320,
+          "zeroed_bytes": 0,
+          "live_payload_bytes": 512,
+          "peak_payload_bytes": 1024
+        },
+        "liveouts_sha256": "2810e4629fe0d3801a161974add1ebbe5bcb9a2bbbf4580e3f61318883c5d5d4"
+      },
+      "original-work": {
+        "object_sha256": "69681195eaef0961b01c787d3269ef523eaed32ddccf9f27e2bf542d628a0908",
+        "emitted_phase_headers": [],
+        "transpose_product_views": [],
+        "same_selected_phase_headers_as_score": true,
+        "same_product_view_decisions_as_score": true,
+        "worker_sha256": "b084df1a080b17adb24978d4b8b9e8ee16f38fbff0830c4f91c30426c98adbfb",
+        "output_cells": 40,
+        "live_payload_bytes": 512,
+        "peak_payload_bytes": 1024,
+        "payload_requests": 40,
+        "heap_totals": {
+          "payload_requests": 40,
+          "requested_bytes": 20288,
+          "heap_copy_bytes": 320,
+          "zeroed_bytes": 0,
+          "live_payload_bytes": 512,
+          "peak_payload_bytes": 1024
+        },
+        "liveouts_sha256": "2810e4629fe0d3801a161974add1ebbe5bcb9a2bbbf4580e3f61318883c5d5d4",
+        "source_work": {
+          "none": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 0,
+            "peak_while_active": 0
+          },
+          "15": {
+            "payload_requests": 1,
+            "requested_bytes": 320,
+            "heap_copy_bytes": 320,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 320,
+            "peak_while_active": 320,
+            "action": "MatrixIndexedReplace"
+          },
+          "58": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 512,
+            "peak_while_active": 1024,
+            "action": "Scalar(None)"
+          },
+          "86": {
+            "payload_requests": 39,
+            "requested_bytes": 19968,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 1024,
+            "peak_while_active": 1024,
+            "action": "CollectionPush"
+          }
+        },
+        "phase_admission": [
+          {
+            "attempted_bindings": {
+              "arrays": [
+                {
+                  "appends": false,
+                  "root": 0,
+                  "schema": 8,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 0,
+                      "value": 15
+                    }
+                  },
+                  "width": 8,
+                  "witness": 15,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 4,
+                  "schema": 8,
+                  "storage": {
+                    "Capture": {
+                      "value": 0
+                    }
+                  },
+                  "width": 8,
+                  "witness": 13,
+                  "writable": false
+                }
+              ],
+              "carrier_scalar_field_paths": [
+                [
+                  [
+                    1
+                  ],
+                  0
+                ],
+                [
+                  [
+                    2
+                  ],
+                  1
+                ],
+                [
+                  [
+                    3
+                  ],
+                  2
+                ],
+                [
+                  [
+                    4
+                  ],
+                  34
+                ]
+              ],
+              "cold_aliases": [],
+              "map_banks": [],
+              "result": {
+                "Array": {
+                  "array": 0
+                }
+              },
+              "scalar_captures": [],
+              "scalar_inputs": [
+                {
+                  "kind": "F64",
+                  "physical": 4,
+                  "steps": 3,
+                  "value": 15,
+                  "word": 0
+                },
+                {
+                  "kind": "F64",
+                  "physical": 5,
+                  "steps": 3,
+                  "value": 15,
+                  "word": 1
+                },
+                {
+                  "kind": "U64",
+                  "physical": 6,
+                  "steps": 3,
+                  "value": 15,
+                  "word": 2
+                },
+                {
+                  "kind": "U64",
+                  "physical": 7,
+                  "steps": 1,
+                  "value": 15,
+                  "word": 34
+                }
+              ]
+            },
+            "carrier_value": 15,
+            "checked_children": false,
+            "cold_exits": [
+              {
+                "aliases": [
+                  [
+                    28,
+                    0
+                  ]
+                ],
+                "frames": [],
+                "from": 31,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 32,
+                "values": [
+                  0,
+                  3,
+                  5,
+                  7,
+                  9,
+                  11,
+                  12,
+                  28,
+                  31,
+                  34
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    28,
+                    0
+                  ]
+                ],
+                "frames": [],
+                "from": 52,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 53,
+                "values": [
+                  3,
+                  5,
+                  7,
+                  11,
+                  12,
+                  28,
+                  31,
+                  34,
+                  47
+                ]
+              }
+            ],
+            "cold_resume": true,
+            "exit": 111,
+            "header": 4,
+            "iteration": 0,
+            "latch": 5,
+            "map_reduce_sites": [
+              {
+                "kind": "reduce",
+                "site": 32
+              },
+              {
+                "kind": "map",
+                "read_banks": [
+                  0
+                ],
+                "site": 53,
+                "target": 0
+              }
+            ],
+            "proof_kind": "tagged",
+            "proof_sites": [
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              49,
+              50,
+              51,
+              52,
+              53,
+              89,
+              90,
+              91,
+              92,
+              93,
+              94,
+              95,
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102,
+              103,
+              104,
+              105,
+              106,
+              107,
+              108,
+              109,
+              110
+            ],
+            "rejection": "canonical native compilation: Backend(\"tagged entry has checked exit obligations\")",
+            "result_owner_slots": [
+              163
+            ],
+            "result_value": 17,
+            "selected": false,
+            "tagged_common_prefix": true
+          }
+        ],
+        "selected_phase_calls": {}
+      },
+      "decoded-score": {
+        "object_sha256": "51cbd1406bb37be886800584dec02139b4e1b171448132cfc384870bf7d7a088",
+        "emitted_phase_headers": [],
+        "transpose_product_views": [],
+        "worker_sha256": "ac706c95744485ad5029d5d330af8a4f8cf496c35d304687eb265c25e37bcc59",
+        "output_cells": 40,
+        "live_payload_bytes": 512,
+        "peak_payload_bytes": 1024,
+        "payload_requests": 40,
+        "heap_totals": {
+          "payload_requests": 40,
+          "requested_bytes": 20288,
+          "heap_copy_bytes": 320,
+          "zeroed_bytes": 0,
+          "live_payload_bytes": 512,
+          "peak_payload_bytes": 1024
+        },
+        "liveouts_sha256": "2810e4629fe0d3801a161974add1ebbe5bcb9a2bbbf4580e3f61318883c5d5d4"
+      },
+      "decoded-work": {
+        "object_sha256": "69681195eaef0961b01c787d3269ef523eaed32ddccf9f27e2bf542d628a0908",
+        "emitted_phase_headers": [],
+        "transpose_product_views": [],
+        "same_selected_phase_headers_as_score": true,
+        "same_product_view_decisions_as_score": true,
+        "worker_sha256": "b084df1a080b17adb24978d4b8b9e8ee16f38fbff0830c4f91c30426c98adbfb",
+        "output_cells": 40,
+        "live_payload_bytes": 512,
+        "peak_payload_bytes": 1024,
+        "payload_requests": 40,
+        "heap_totals": {
+          "payload_requests": 40,
+          "requested_bytes": 20288,
+          "heap_copy_bytes": 320,
+          "zeroed_bytes": 0,
+          "live_payload_bytes": 512,
+          "peak_payload_bytes": 1024
+        },
+        "liveouts_sha256": "2810e4629fe0d3801a161974add1ebbe5bcb9a2bbbf4580e3f61318883c5d5d4",
+        "source_work": {
+          "none": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 0,
+            "peak_while_active": 0
+          },
+          "15": {
+            "payload_requests": 1,
+            "requested_bytes": 320,
+            "heap_copy_bytes": 320,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 320,
+            "peak_while_active": 320,
+            "action": "MatrixIndexedReplace"
+          },
+          "58": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 512,
+            "peak_while_active": 1024,
+            "action": "Scalar(None)"
+          },
+          "86": {
+            "payload_requests": 39,
+            "requested_bytes": 19968,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 1024,
+            "peak_while_active": 1024,
+            "action": "CollectionPush"
+          }
+        },
+        "phase_admission": [
+          {
+            "attempted_bindings": {
+              "arrays": [
+                {
+                  "appends": false,
+                  "root": 0,
+                  "schema": 8,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 0,
+                      "value": 15
+                    }
+                  },
+                  "width": 8,
+                  "witness": 15,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 4,
+                  "schema": 8,
+                  "storage": {
+                    "Capture": {
+                      "value": 0
+                    }
+                  },
+                  "width": 8,
+                  "witness": 13,
+                  "writable": false
+                }
+              ],
+              "carrier_scalar_field_paths": [
+                [
+                  [
+                    1
+                  ],
+                  0
+                ],
+                [
+                  [
+                    2
+                  ],
+                  1
+                ],
+                [
+                  [
+                    3
+                  ],
+                  2
+                ],
+                [
+                  [
+                    4
+                  ],
+                  34
+                ]
+              ],
+              "cold_aliases": [],
+              "map_banks": [],
+              "result": {
+                "Array": {
+                  "array": 0
+                }
+              },
+              "scalar_captures": [],
+              "scalar_inputs": [
+                {
+                  "kind": "F64",
+                  "physical": 4,
+                  "steps": 3,
+                  "value": 15,
+                  "word": 0
+                },
+                {
+                  "kind": "F64",
+                  "physical": 5,
+                  "steps": 3,
+                  "value": 15,
+                  "word": 1
+                },
+                {
+                  "kind": "U64",
+                  "physical": 6,
+                  "steps": 3,
+                  "value": 15,
+                  "word": 2
+                },
+                {
+                  "kind": "U64",
+                  "physical": 7,
+                  "steps": 1,
+                  "value": 15,
+                  "word": 34
+                }
+              ]
+            },
+            "carrier_value": 15,
+            "checked_children": false,
+            "cold_exits": [
+              {
+                "aliases": [
+                  [
+                    28,
+                    0
+                  ]
+                ],
+                "frames": [],
+                "from": 31,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 32,
+                "values": [
+                  0,
+                  3,
+                  5,
+                  7,
+                  9,
+                  11,
+                  12,
+                  28,
+                  31,
+                  34
+                ]
+              },
+              {
+                "aliases": [
+                  [
+                    28,
+                    0
+                  ]
+                ],
+                "frames": [],
+                "from": 52,
+                "kind": "Unsupported",
+                "retire_carrier": false,
+                "to": 53,
+                "values": [
+                  3,
+                  5,
+                  7,
+                  11,
+                  12,
+                  28,
+                  31,
+                  34,
+                  47
+                ]
+              }
+            ],
+            "cold_resume": true,
+            "exit": 111,
+            "header": 4,
+            "iteration": 0,
+            "latch": 5,
+            "map_reduce_sites": [
+              {
+                "kind": "reduce",
+                "site": 32
+              },
+              {
+                "kind": "map",
+                "read_banks": [
+                  0
+                ],
+                "site": 53,
+                "target": 0
+              }
+            ],
+            "proof_kind": "tagged",
+            "proof_sites": [
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              49,
+              50,
+              51,
+              52,
+              53,
+              89,
+              90,
+              91,
+              92,
+              93,
+              94,
+              95,
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102,
+              103,
+              104,
+              105,
+              106,
+              107,
+              108,
+              109,
+              110
+            ],
+            "rejection": "canonical native compilation: Backend(\"tagged entry has checked exit obligations\")",
+            "result_owner_slots": [
+              163
+            ],
+            "result_value": 17,
+            "selected": false,
+            "tagged_common_prefix": true
+          }
+        ],
+        "selected_phase_calls": {}
+      }
+    },
+    "deriche": {
+      "original-score": {
+        "object_sha256": "392bd3f78debe81e593869bfbaeff997a7f5175778583a5de92ebba1cae03272",
+        "emitted_phase_headers": [
+          142,
+          307,
+          67,
+          232
+        ],
+        "transpose_product_views": [],
+        "worker_sha256": "cfd8132a260aef9ae366e7712ce823d7d9d530694218e25d943f43a2a452827a",
+        "output_cells": 4096,
+        "live_payload_bytes": 32768,
+        "peak_payload_bytes": 111040,
+        "payload_requests": 666,
+        "heap_totals": {
+          "payload_requests": 666,
+          "requested_bytes": 795008,
+          "heap_copy_bytes": 176128,
+          "zeroed_bytes": 131072,
+          "live_payload_bytes": 32768,
+          "peak_payload_bytes": 111040
+        },
+        "liveouts_sha256": "6e3f92743b0927066bbc6faeb03dad366d5585de8968686bab1b33733b728cc7"
+      },
+      "original-work": {
+        "object_sha256": "f09699d17bc76c9836b7484b515c2330f115c5bef7eb295cc66d6b2601d27185",
+        "emitted_phase_headers": [
+          142,
+          307,
+          67,
+          232
+        ],
+        "transpose_product_views": [],
+        "same_selected_phase_headers_as_score": true,
+        "same_product_view_decisions_as_score": true,
+        "worker_sha256": "b2426a4c38531b3f814a0522d0be43e536579f6ed73b6e8e225d6fc8e47ea2c0",
+        "output_cells": 4096,
+        "live_payload_bytes": 32768,
+        "peak_payload_bytes": 111040,
+        "payload_requests": 666,
+        "heap_totals": {
+          "payload_requests": 666,
+          "requested_bytes": 795008,
+          "heap_copy_bytes": 176128,
+          "zeroed_bytes": 131072,
+          "live_payload_bytes": 32768,
+          "peak_payload_bytes": 111040
+        },
+        "liveouts_sha256": "6e3f92743b0927066bbc6faeb03dad366d5585de8968686bab1b33733b728cc7",
+        "source_work": {
+          "none": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 0,
+            "peak_while_active": 0
+          },
+          "31": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 79424,
+            "action": "CollectionFinish"
+          },
+          "49": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 47168,
+            "peak_while_active": 47168,
+            "action": "CollectionPush"
+          },
+          "57": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 32768,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 47680,
+            "peak_while_active": 47680,
+            "action": "Scalar(None)"
+          },
+          "67": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 64,
+            "live_on_last_exit": 47168,
+            "peak_while_active": 47680,
+            "action": "Scalar(None)"
+          },
+          "124": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 47680,
+            "peak_while_active": 47680,
+            "action": "CollectionPush"
+          },
+          "132": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 32768,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 48192,
+            "peak_while_active": 48192,
+            "action": "Scalar(None)"
+          },
+          "142": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 64,
+            "live_on_last_exit": 47680,
+            "peak_while_active": 48192,
+            "action": "Scalar(None)"
+          },
+          "190": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 47168,
+            "peak_while_active": 48192,
+            "action": "MatrixAdd"
+          },
+          "191": {
+            "payload_requests": 10,
+            "requested_bytes": 135360,
+            "heap_copy_bytes": 88064,
+            "emitted_copy_bytes": 32768,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 46656,
+            "peak_while_active": 78272,
+            "action": "CollectionPush"
+          },
+          "193": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 65536,
+            "action": "MatrixTranspose"
+          },
+          "194": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 65536,
+            "action": "MatrixTranspose"
+          },
+          "196": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 79424,
+            "action": "CollectionFinish"
+          },
+          "200": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 46656,
+            "peak_while_active": 79424,
+            "action": "Scalar(None)"
+          },
+          "214": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 79936,
+            "peak_while_active": 79936,
+            "action": "CollectionPush"
+          },
+          "222": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 32768,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 80448,
+            "peak_while_active": 80448,
+            "action": "Scalar(None)"
+          },
+          "232": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 64,
+            "live_on_last_exit": 79936,
+            "peak_while_active": 80448,
+            "action": "Scalar(None)"
+          },
+          "289": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 80448,
+            "peak_while_active": 80448,
+            "action": "CollectionPush"
+          },
+          "297": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 32768,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 80960,
+            "peak_while_active": 80960,
+            "action": "Scalar(None)"
+          },
+          "307": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 64,
+            "live_on_last_exit": 80448,
+            "peak_while_active": 80960,
+            "action": "Scalar(None)"
+          },
+          "355": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 79936,
+            "peak_while_active": 80960,
+            "action": "MatrixAdd"
+          },
+          "356": {
+            "payload_requests": 10,
+            "requested_bytes": 135360,
+            "heap_copy_bytes": 88064,
+            "emitted_copy_bytes": 32768,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 79424,
+            "peak_while_active": 111040,
+            "action": "CollectionPush"
+          },
+          "358": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 65536,
+            "action": "MatrixTranspose"
+          },
+          "359": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 65536,
+            "action": "MatrixTranspose"
+          }
+        },
+        "phase_admission": [
+          {
+            "attempted_bindings": {
+              "arrays": [
+                {
+                  "appends": false,
+                  "root": 0,
+                  "schema": 6,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 0,
+                      "value": 54
+                    }
+                  },
+                  "width": 8,
+                  "witness": 88,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 5,
+                  "schema": 6,
+                  "storage": {
+                    "Capture": {
+                      "value": 46
+                    }
+                  },
+                  "width": 8,
+                  "witness": 80,
+                  "writable": false
+                }
+              ],
+              "carrier_scalar_field_paths": [
+                [
+                  [
+                    1
+                  ],
+                  0
+                ],
+                [
+                  [
+                    2
+                  ],
+                  1
+                ],
+                [
+                  [
+                    3
+                  ],
+                  2
+                ],
+                [
+                  [
+                    4
+                  ],
+                  3
+                ],
+                [
+                  [
+                    5
+                  ],
+                  31
+                ]
+              ],
+              "cold_aliases": [],
+              "map_banks": [],
+              "result": {
+                "Array": {
+                  "array": 0
+                }
+              },
+              "scalar_captures": [],
+              "scalar_inputs": [
+                {
+                  "kind": "U64",
+                  "physical": 9,
+                  "steps": 3,
+                  "value": 54,
+                  "word": 0
+                },
+                {
+                  "kind": "F64",
+                  "physical": 10,
+                  "steps": 3,
+                  "value": 54,
+                  "word": 1
+                },
+                {
+                  "kind": "F64",
+                  "physical": 11,
+                  "steps": 3,
+                  "value": 54,
+                  "word": 2
+                },
+                {
+                  "kind": "F64",
+                  "physical": 12,
+                  "steps": 3,
+                  "value": 54,
+                  "word": 3
+                },
+                {
+                  "kind": "U64",
+                  "physical": 13,
+                  "steps": 1,
+                  "value": 54,
+                  "word": 31
+                }
+              ]
+            },
+            "bound_input_slots": [
+              323,
+              324,
+              325,
+              326,
+              317,
+              318,
+              320,
+              321,
+              259,
+              260,
+              262,
+              263,
+              316,
+              24,
+              27,
+              35,
+              38
+            ],
+            "carrier_value": 54,
+            "checked_children": false,
+            "cold_exits": [],
+            "cold_resume": true,
+            "covered_sites": [
+              67,
+              68,
+              69,
+              70,
+              71,
+              72,
+              73,
+              74,
+              75,
+              76,
+              77,
+              78,
+              79,
+              80,
+              81,
+              82,
+              83,
+              84,
+              85,
+              86,
+              87,
+              88,
+              89,
+              90,
+              91,
+              92,
+              93,
+              94,
+              95,
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102,
+              103,
+              104,
+              105,
+              106,
+              107,
+              108,
+              109,
+              110,
+              111,
+              112
+            ],
+            "current_unique_owner_guards": [
+              322
+            ],
+            "exit": 113,
+            "header": 67,
+            "iteration": 3,
+            "latch": 68,
+            "map_reduce_sites": [],
+            "output_owner_slots": [
+              355
+            ],
+            "proof_kind": "tagged",
+            "proof_sites": [
+              67,
+              68,
+              69,
+              70,
+              71,
+              72,
+              73,
+              74,
+              75,
+              76,
+              77,
+              78,
+              79,
+              80,
+              81,
+              82,
+              83,
+              84,
+              85,
+              86,
+              87,
+              88,
+              89,
+              90,
+              91,
+              92,
+              93,
+              94,
+              95,
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102,
+              103,
+              104,
+              105,
+              106,
+              107,
+              108,
+              109,
+              110,
+              111,
+              112
+            ],
+            "rejection": null,
+            "result_owner_slots": [
+              355
+            ],
+            "result_value": 56,
+            "selected": true,
+            "tagged_common_prefix": true
+          },
+          {
+            "attempted_bindings": {
+              "arrays": [
+                {
+                  "appends": false,
+                  "root": 0,
+                  "schema": 6,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 0,
+                      "value": 98
+                    }
+                  },
+                  "width": 8,
+                  "witness": 163,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 6,
+                  "schema": 6,
+                  "storage": {
+                    "Capture": {
+                      "value": 90
+                    }
+                  },
+                  "width": 8,
+                  "witness": 165,
+                  "writable": false
+                }
+              ],
+              "carrier_scalar_field_paths": [
+                [
+                  [
+                    1
+                  ],
+                  0
+                ],
+                [
+                  [
+                    2
+                  ],
+                  1
+                ],
+                [
+                  [
+                    3
+                  ],
+                  2
+                ],
+                [
+                  [
+                    4
+                  ],
+                  3
+                ],
+                [
+                  [
+                    5
+                  ],
+                  4
+                ],
+                [
+                  [
+                    6
+                  ],
+                  36
+                ]
+              ],
+              "cold_aliases": [],
+              "map_banks": [],
+              "result": {
+                "Array": {
+                  "array": 0
+                }
+              },
+              "scalar_captures": [],
+              "scalar_inputs": [
+                {
+                  "kind": "U64",
+                  "physical": 44,
+                  "steps": 3,
+                  "value": 98,
+                  "word": 0
+                },
+                {
+                  "kind": "F64",
+                  "physical": 45,
+                  "steps": 3,
+                  "value": 98,
+                  "word": 1
+                },
+                {
+                  "kind": "F64",
+                  "physical": 46,
+                  "steps": 3,
+                  "value": 98,
+                  "word": 2
+                },
+                {
+                  "kind": "F64",
+                  "physical": 47,
+                  "steps": 3,
+                  "value": 98,
+                  "word": 3
+                },
+                {
+                  "kind": "F64",
+                  "physical": 48,
+                  "steps": 3,
+                  "value": 98,
+                  "word": 4
+                },
+                {
+                  "kind": "U64",
+                  "physical": 49,
+                  "steps": 1,
+                  "value": 98,
+                  "word": 36
+                }
+              ]
+            },
+            "bound_input_slots": [
+              502,
+              503,
+              504,
+              505,
+              506,
+              496,
+              497,
+              499,
+              500,
+              436,
+              437,
+              439,
+              440,
+              495,
+              30,
+              34,
+              35,
+              38
+            ],
+            "carrier_value": 98,
+            "checked_children": false,
+            "cold_exits": [],
+            "cold_resume": true,
+            "covered_sites": [
+              142,
+              143,
+              144,
+              145,
+              146,
+              147,
+              148,
+              149,
+              150,
+              151,
+              152,
+              153,
+              154,
+              155,
+              156,
+              157,
+              158,
+              159,
+              160,
+              161,
+              162,
+              163,
+              164,
+              165,
+              166,
+              167,
+              168,
+              169,
+              170,
+              171,
+              172,
+              173,
+              174,
+              175,
+              176,
+              177,
+              178,
+              179,
+              180,
+              181,
+              182,
+              183,
+              184,
+              185,
+              186,
+              187,
+              188
+            ],
+            "current_unique_owner_guards": [
+              501
+            ],
+            "exit": 189,
+            "header": 142,
+            "iteration": 6,
+            "latch": 143,
+            "map_reduce_sites": [],
+            "output_owner_slots": [
+              536
+            ],
+            "proof_kind": "tagged",
+            "proof_sites": [
+              142,
+              143,
+              144,
+              145,
+              146,
+              147,
+              148,
+              149,
+              150,
+              151,
+              152,
+              153,
+              154,
+              155,
+              156,
+              157,
+              158,
+              159,
+              160,
+              161,
+              162,
+              163,
+              164,
+              165,
+              166,
+              167,
+              168,
+              169,
+              170,
+              171,
+              172,
+              173,
+              174,
+              175,
+              176,
+              177,
+              178,
+              179,
+              180,
+              181,
+              182,
+              183,
+              184,
+              185,
+              186,
+              187,
+              188
+            ],
+            "rejection": null,
+            "result_owner_slots": [
+              536
+            ],
+            "result_value": 100,
+            "selected": true,
+            "tagged_common_prefix": true
+          },
+          {
+            "attempted_bindings": {
+              "arrays": [
+                {
+                  "appends": false,
+                  "root": 0,
+                  "schema": 6,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 0,
+                      "value": 149
+                    }
+                  },
+                  "width": 8,
+                  "witness": 253,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 5,
+                  "schema": 6,
+                  "storage": {
+                    "Capture": {
+                      "value": 141
+                    }
+                  },
+                  "width": 8,
+                  "witness": 245,
+                  "writable": false
+                }
+              ],
+              "carrier_scalar_field_paths": [
+                [
+                  [
+                    1
+                  ],
+                  0
+                ],
+                [
+                  [
+                    2
+                  ],
+                  1
+                ],
+                [
+                  [
+                    3
+                  ],
+                  2
+                ],
+                [
+                  [
+                    4
+                  ],
+                  3
+                ],
+                [
+                  [
+                    5
+                  ],
+                  31
+                ]
+              ],
+              "cold_aliases": [],
+              "map_banks": [],
+              "result": {
+                "Array": {
+                  "array": 0
+                }
+              },
+              "scalar_captures": [],
+              "scalar_inputs": [
+                {
+                  "kind": "U64",
+                  "physical": 82,
+                  "steps": 3,
+                  "value": 149,
+                  "word": 0
+                },
+                {
+                  "kind": "F64",
+                  "physical": 83,
+                  "steps": 3,
+                  "value": 149,
+                  "word": 1
+                },
+                {
+                  "kind": "F64",
+                  "physical": 84,
+                  "steps": 3,
+                  "value": 149,
+                  "word": 2
+                },
+                {
+                  "kind": "F64",
+                  "physical": 85,
+                  "steps": 3,
+                  "value": 149,
+                  "word": 3
+                },
+                {
+                  "kind": "U64",
+                  "physical": 86,
+                  "steps": 1,
+                  "value": 149,
+                  "word": 31
+                }
+              ]
+            },
+            "bound_input_slots": [
+              714,
+              715,
+              716,
+              717,
+              708,
+              709,
+              711,
+              712,
+              650,
+              651,
+              653,
+              654,
+              707,
+              24,
+              27,
+              35,
+              38
+            ],
+            "carrier_value": 149,
+            "checked_children": false,
+            "cold_exits": [],
+            "cold_resume": true,
+            "covered_sites": [
+              232,
+              233,
+              234,
+              235,
+              236,
+              237,
+              238,
+              239,
+              240,
+              241,
+              242,
+              243,
+              244,
+              245,
+              246,
+              247,
+              248,
+              249,
+              250,
+              251,
+              252,
+              253,
+              254,
+              255,
+              256,
+              257,
+              258,
+              259,
+              260,
+              261,
+              262,
+              263,
+              264,
+              265,
+              266,
+              267,
+              268,
+              269,
+              270,
+              271,
+              272,
+              273,
+              274,
+              275,
+              276,
+              277
+            ],
+            "current_unique_owner_guards": [
+              713
+            ],
+            "exit": 278,
+            "header": 232,
+            "iteration": 10,
+            "latch": 233,
+            "map_reduce_sites": [],
+            "output_owner_slots": [
+              746
+            ],
+            "proof_kind": "tagged",
+            "proof_sites": [
+              232,
+              233,
+              234,
+              235,
+              236,
+              237,
+              238,
+              239,
+              240,
+              241,
+              242,
+              243,
+              244,
+              245,
+              246,
+              247,
+              248,
+              249,
+              250,
+              251,
+              252,
+              253,
+              254,
+              255,
+              256,
+              257,
+              258,
+              259,
+              260,
+              261,
+              262,
+              263,
+              264,
+              265,
+              266,
+              267,
+              268,
+              269,
+              270,
+              271,
+              272,
+              273,
+              274,
+              275,
+              276,
+              277
+            ],
+            "rejection": null,
+            "result_owner_slots": [
+              746
+            ],
+            "result_value": 151,
+            "selected": true,
+            "tagged_common_prefix": true
+          },
+          {
+            "attempted_bindings": {
+              "arrays": [
+                {
+                  "appends": false,
+                  "root": 0,
+                  "schema": 6,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 0,
+                      "value": 193
+                    }
+                  },
+                  "width": 8,
+                  "witness": 328,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 6,
+                  "schema": 6,
+                  "storage": {
+                    "Capture": {
+                      "value": 185
+                    }
+                  },
+                  "width": 8,
+                  "witness": 330,
+                  "writable": false
+                }
+              ],
+              "carrier_scalar_field_paths": [
+                [
+                  [
+                    1
+                  ],
+                  0
+                ],
+                [
+                  [
+                    2
+                  ],
+                  1
+                ],
+                [
+                  [
+                    3
+                  ],
+                  2
+                ],
+                [
+                  [
+                    4
+                  ],
+                  3
+                ],
+                [
+                  [
+                    5
+                  ],
+                  4
+                ],
+                [
+                  [
+                    6
+                  ],
+                  36
+                ]
+              ],
+              "cold_aliases": [],
+              "map_banks": [],
+              "result": {
+                "Array": {
+                  "array": 0
+                }
+              },
+              "scalar_captures": [],
+              "scalar_inputs": [
+                {
+                  "kind": "U64",
+                  "physical": 117,
+                  "steps": 3,
+                  "value": 193,
+                  "word": 0
+                },
+                {
+                  "kind": "F64",
+                  "physical": 118,
+                  "steps": 3,
+                  "value": 193,
+                  "word": 1
+                },
+                {
+                  "kind": "F64",
+                  "physical": 119,
+                  "steps": 3,
+                  "value": 193,
+                  "word": 2
+                },
+                {
+                  "kind": "F64",
+                  "physical": 120,
+                  "steps": 3,
+                  "value": 193,
+                  "word": 3
+                },
+                {
+                  "kind": "F64",
+                  "physical": 121,
+                  "steps": 3,
+                  "value": 193,
+                  "word": 4
+                },
+                {
+                  "kind": "U64",
+                  "physical": 122,
+                  "steps": 1,
+                  "value": 193,
+                  "word": 36
+                }
+              ]
+            },
+            "bound_input_slots": [
+              893,
+              894,
+              895,
+              896,
+              897,
+              887,
+              888,
+              890,
+              891,
+              827,
+              828,
+              830,
+              831,
+              886,
+              30,
+              34,
+              35,
+              38
+            ],
+            "carrier_value": 193,
+            "checked_children": false,
+            "cold_exits": [],
+            "cold_resume": true,
+            "covered_sites": [
+              307,
+              308,
+              309,
+              310,
+              311,
+              312,
+              313,
+              314,
+              315,
+              316,
+              317,
+              318,
+              319,
+              320,
+              321,
+              322,
+              323,
+              324,
+              325,
+              326,
+              327,
+              328,
+              329,
+              330,
+              331,
+              332,
+              333,
+              334,
+              335,
+              336,
+              337,
+              338,
+              339,
+              340,
+              341,
+              342,
+              343,
+              344,
+              345,
+              346,
+              347,
+              348,
+              349,
+              350,
+              351,
+              352,
+              353
+            ],
+            "current_unique_owner_guards": [
+              892
+            ],
+            "exit": 354,
+            "header": 307,
+            "iteration": 13,
+            "latch": 308,
+            "map_reduce_sites": [],
+            "output_owner_slots": [
+              927
+            ],
+            "proof_kind": "tagged",
+            "proof_sites": [
+              307,
+              308,
+              309,
+              310,
+              311,
+              312,
+              313,
+              314,
+              315,
+              316,
+              317,
+              318,
+              319,
+              320,
+              321,
+              322,
+              323,
+              324,
+              325,
+              326,
+              327,
+              328,
+              329,
+              330,
+              331,
+              332,
+              333,
+              334,
+              335,
+              336,
+              337,
+              338,
+              339,
+              340,
+              341,
+              342,
+              343,
+              344,
+              345,
+              346,
+              347,
+              348,
+              349,
+              350,
+              351,
+              352,
+              353
+            ],
+            "rejection": null,
+            "result_owner_slots": [
+              927
+            ],
+            "result_value": 195,
+            "selected": true,
+            "tagged_common_prefix": true
+          }
+        ],
+        "selected_phase_calls": {
+          "67": 64,
+          "142": 64,
+          "232": 64,
+          "307": 64
+        }
+      },
+      "decoded-score": {
+        "object_sha256": "392bd3f78debe81e593869bfbaeff997a7f5175778583a5de92ebba1cae03272",
+        "emitted_phase_headers": [
+          142,
+          307,
+          67,
+          232
+        ],
+        "transpose_product_views": [],
+        "worker_sha256": "cfd8132a260aef9ae366e7712ce823d7d9d530694218e25d943f43a2a452827a",
+        "output_cells": 4096,
+        "live_payload_bytes": 32768,
+        "peak_payload_bytes": 111040,
+        "payload_requests": 666,
+        "heap_totals": {
+          "payload_requests": 666,
+          "requested_bytes": 795008,
+          "heap_copy_bytes": 176128,
+          "zeroed_bytes": 131072,
+          "live_payload_bytes": 32768,
+          "peak_payload_bytes": 111040
+        },
+        "liveouts_sha256": "6e3f92743b0927066bbc6faeb03dad366d5585de8968686bab1b33733b728cc7"
+      },
+      "decoded-work": {
+        "object_sha256": "f09699d17bc76c9836b7484b515c2330f115c5bef7eb295cc66d6b2601d27185",
+        "emitted_phase_headers": [
+          142,
+          307,
+          67,
+          232
+        ],
+        "transpose_product_views": [],
+        "same_selected_phase_headers_as_score": true,
+        "same_product_view_decisions_as_score": true,
+        "worker_sha256": "b2426a4c38531b3f814a0522d0be43e536579f6ed73b6e8e225d6fc8e47ea2c0",
+        "output_cells": 4096,
+        "live_payload_bytes": 32768,
+        "peak_payload_bytes": 111040,
+        "payload_requests": 666,
+        "heap_totals": {
+          "payload_requests": 666,
+          "requested_bytes": 795008,
+          "heap_copy_bytes": 176128,
+          "zeroed_bytes": 131072,
+          "live_payload_bytes": 32768,
+          "peak_payload_bytes": 111040
+        },
+        "liveouts_sha256": "6e3f92743b0927066bbc6faeb03dad366d5585de8968686bab1b33733b728cc7",
+        "source_work": {
+          "none": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 0,
+            "peak_while_active": 0
+          },
+          "31": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 79424,
+            "action": "CollectionFinish"
+          },
+          "49": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 47168,
+            "peak_while_active": 47168,
+            "action": "CollectionPush"
+          },
+          "57": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 32768,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 47680,
+            "peak_while_active": 47680,
+            "action": "Scalar(None)"
+          },
+          "67": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 64,
+            "live_on_last_exit": 47168,
+            "peak_while_active": 47680,
+            "action": "Scalar(None)"
+          },
+          "124": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 47680,
+            "peak_while_active": 47680,
+            "action": "CollectionPush"
+          },
+          "132": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 32768,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 48192,
+            "peak_while_active": 48192,
+            "action": "Scalar(None)"
+          },
+          "142": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 64,
+            "live_on_last_exit": 47680,
+            "peak_while_active": 48192,
+            "action": "Scalar(None)"
+          },
+          "190": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 47168,
+            "peak_while_active": 48192,
+            "action": "MatrixAdd"
+          },
+          "191": {
+            "payload_requests": 10,
+            "requested_bytes": 135360,
+            "heap_copy_bytes": 88064,
+            "emitted_copy_bytes": 32768,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 46656,
+            "peak_while_active": 78272,
+            "action": "CollectionPush"
+          },
+          "193": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 65536,
+            "action": "MatrixTranspose"
+          },
+          "194": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 65536,
+            "action": "MatrixTranspose"
+          },
+          "196": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 79424,
+            "action": "CollectionFinish"
+          },
+          "200": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 46656,
+            "peak_while_active": 79424,
+            "action": "Scalar(None)"
+          },
+          "214": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 79936,
+            "peak_while_active": 79936,
+            "action": "CollectionPush"
+          },
+          "222": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 32768,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 80448,
+            "peak_while_active": 80448,
+            "action": "Scalar(None)"
+          },
+          "232": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 64,
+            "live_on_last_exit": 79936,
+            "peak_while_active": 80448,
+            "action": "Scalar(None)"
+          },
+          "289": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 80448,
+            "peak_while_active": 80448,
+            "action": "CollectionPush"
+          },
+          "297": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 32768,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 80960,
+            "peak_while_active": 80960,
+            "action": "Scalar(None)"
+          },
+          "307": {
+            "payload_requests": 0,
+            "requested_bytes": 0,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 64,
+            "live_on_last_exit": 80448,
+            "peak_while_active": 80960,
+            "action": "Scalar(None)"
+          },
+          "355": {
+            "payload_requests": 64,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 79936,
+            "peak_while_active": 80960,
+            "action": "MatrixAdd"
+          },
+          "356": {
+            "payload_requests": 10,
+            "requested_bytes": 135360,
+            "heap_copy_bytes": 88064,
+            "emitted_copy_bytes": 32768,
+            "zeroed_bytes": 0,
+            "materialized_cells": 0,
+            "phase_calls": 0,
+            "live_on_last_exit": 79424,
+            "peak_while_active": 111040,
+            "action": "CollectionPush"
+          },
+          "358": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 65536,
+            "action": "MatrixTranspose"
+          },
+          "359": {
+            "payload_requests": 1,
+            "requested_bytes": 32768,
+            "heap_copy_bytes": 0,
+            "emitted_copy_bytes": 0,
+            "zeroed_bytes": 0,
+            "materialized_cells": 4096,
+            "phase_calls": 0,
+            "live_on_last_exit": 32768,
+            "peak_while_active": 65536,
+            "action": "MatrixTranspose"
+          }
+        },
+        "phase_admission": [
+          {
+            "attempted_bindings": {
+              "arrays": [
+                {
+                  "appends": false,
+                  "root": 0,
+                  "schema": 6,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 0,
+                      "value": 54
+                    }
+                  },
+                  "width": 8,
+                  "witness": 88,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 5,
+                  "schema": 6,
+                  "storage": {
+                    "Capture": {
+                      "value": 46
+                    }
+                  },
+                  "width": 8,
+                  "witness": 80,
+                  "writable": false
+                }
+              ],
+              "carrier_scalar_field_paths": [
+                [
+                  [
+                    1
+                  ],
+                  0
+                ],
+                [
+                  [
+                    2
+                  ],
+                  1
+                ],
+                [
+                  [
+                    3
+                  ],
+                  2
+                ],
+                [
+                  [
+                    4
+                  ],
+                  3
+                ],
+                [
+                  [
+                    5
+                  ],
+                  31
+                ]
+              ],
+              "cold_aliases": [],
+              "map_banks": [],
+              "result": {
+                "Array": {
+                  "array": 0
+                }
+              },
+              "scalar_captures": [],
+              "scalar_inputs": [
+                {
+                  "kind": "U64",
+                  "physical": 9,
+                  "steps": 3,
+                  "value": 54,
+                  "word": 0
+                },
+                {
+                  "kind": "F64",
+                  "physical": 10,
+                  "steps": 3,
+                  "value": 54,
+                  "word": 1
+                },
+                {
+                  "kind": "F64",
+                  "physical": 11,
+                  "steps": 3,
+                  "value": 54,
+                  "word": 2
+                },
+                {
+                  "kind": "F64",
+                  "physical": 12,
+                  "steps": 3,
+                  "value": 54,
+                  "word": 3
+                },
+                {
+                  "kind": "U64",
+                  "physical": 13,
+                  "steps": 1,
+                  "value": 54,
+                  "word": 31
+                }
+              ]
+            },
+            "bound_input_slots": [
+              323,
+              324,
+              325,
+              326,
+              317,
+              318,
+              320,
+              321,
+              259,
+              260,
+              262,
+              263,
+              316,
+              24,
+              27,
+              35,
+              38
+            ],
+            "carrier_value": 54,
+            "checked_children": false,
+            "cold_exits": [],
+            "cold_resume": true,
+            "covered_sites": [
+              67,
+              68,
+              69,
+              70,
+              71,
+              72,
+              73,
+              74,
+              75,
+              76,
+              77,
+              78,
+              79,
+              80,
+              81,
+              82,
+              83,
+              84,
+              85,
+              86,
+              87,
+              88,
+              89,
+              90,
+              91,
+              92,
+              93,
+              94,
+              95,
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102,
+              103,
+              104,
+              105,
+              106,
+              107,
+              108,
+              109,
+              110,
+              111,
+              112
+            ],
+            "current_unique_owner_guards": [
+              322
+            ],
+            "exit": 113,
+            "header": 67,
+            "iteration": 3,
+            "latch": 68,
+            "map_reduce_sites": [],
+            "output_owner_slots": [
+              355
+            ],
+            "proof_kind": "tagged",
+            "proof_sites": [
+              67,
+              68,
+              69,
+              70,
+              71,
+              72,
+              73,
+              74,
+              75,
+              76,
+              77,
+              78,
+              79,
+              80,
+              81,
+              82,
+              83,
+              84,
+              85,
+              86,
+              87,
+              88,
+              89,
+              90,
+              91,
+              92,
+              93,
+              94,
+              95,
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102,
+              103,
+              104,
+              105,
+              106,
+              107,
+              108,
+              109,
+              110,
+              111,
+              112
+            ],
+            "rejection": null,
+            "result_owner_slots": [
+              355
+            ],
+            "result_value": 56,
+            "selected": true,
+            "tagged_common_prefix": true
+          },
+          {
+            "attempted_bindings": {
+              "arrays": [
+                {
+                  "appends": false,
+                  "root": 0,
+                  "schema": 6,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 0,
+                      "value": 98
+                    }
+                  },
+                  "width": 8,
+                  "witness": 163,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 6,
+                  "schema": 6,
+                  "storage": {
+                    "Capture": {
+                      "value": 90
+                    }
+                  },
+                  "width": 8,
+                  "witness": 165,
+                  "writable": false
+                }
+              ],
+              "carrier_scalar_field_paths": [
+                [
+                  [
+                    1
+                  ],
+                  0
+                ],
+                [
+                  [
+                    2
+                  ],
+                  1
+                ],
+                [
+                  [
+                    3
+                  ],
+                  2
+                ],
+                [
+                  [
+                    4
+                  ],
+                  3
+                ],
+                [
+                  [
+                    5
+                  ],
+                  4
+                ],
+                [
+                  [
+                    6
+                  ],
+                  36
+                ]
+              ],
+              "cold_aliases": [],
+              "map_banks": [],
+              "result": {
+                "Array": {
+                  "array": 0
+                }
+              },
+              "scalar_captures": [],
+              "scalar_inputs": [
+                {
+                  "kind": "U64",
+                  "physical": 44,
+                  "steps": 3,
+                  "value": 98,
+                  "word": 0
+                },
+                {
+                  "kind": "F64",
+                  "physical": 45,
+                  "steps": 3,
+                  "value": 98,
+                  "word": 1
+                },
+                {
+                  "kind": "F64",
+                  "physical": 46,
+                  "steps": 3,
+                  "value": 98,
+                  "word": 2
+                },
+                {
+                  "kind": "F64",
+                  "physical": 47,
+                  "steps": 3,
+                  "value": 98,
+                  "word": 3
+                },
+                {
+                  "kind": "F64",
+                  "physical": 48,
+                  "steps": 3,
+                  "value": 98,
+                  "word": 4
+                },
+                {
+                  "kind": "U64",
+                  "physical": 49,
+                  "steps": 1,
+                  "value": 98,
+                  "word": 36
+                }
+              ]
+            },
+            "bound_input_slots": [
+              502,
+              503,
+              504,
+              505,
+              506,
+              496,
+              497,
+              499,
+              500,
+              436,
+              437,
+              439,
+              440,
+              495,
+              30,
+              34,
+              35,
+              38
+            ],
+            "carrier_value": 98,
+            "checked_children": false,
+            "cold_exits": [],
+            "cold_resume": true,
+            "covered_sites": [
+              142,
+              143,
+              144,
+              145,
+              146,
+              147,
+              148,
+              149,
+              150,
+              151,
+              152,
+              153,
+              154,
+              155,
+              156,
+              157,
+              158,
+              159,
+              160,
+              161,
+              162,
+              163,
+              164,
+              165,
+              166,
+              167,
+              168,
+              169,
+              170,
+              171,
+              172,
+              173,
+              174,
+              175,
+              176,
+              177,
+              178,
+              179,
+              180,
+              181,
+              182,
+              183,
+              184,
+              185,
+              186,
+              187,
+              188
+            ],
+            "current_unique_owner_guards": [
+              501
+            ],
+            "exit": 189,
+            "header": 142,
+            "iteration": 6,
+            "latch": 143,
+            "map_reduce_sites": [],
+            "output_owner_slots": [
+              536
+            ],
+            "proof_kind": "tagged",
+            "proof_sites": [
+              142,
+              143,
+              144,
+              145,
+              146,
+              147,
+              148,
+              149,
+              150,
+              151,
+              152,
+              153,
+              154,
+              155,
+              156,
+              157,
+              158,
+              159,
+              160,
+              161,
+              162,
+              163,
+              164,
+              165,
+              166,
+              167,
+              168,
+              169,
+              170,
+              171,
+              172,
+              173,
+              174,
+              175,
+              176,
+              177,
+              178,
+              179,
+              180,
+              181,
+              182,
+              183,
+              184,
+              185,
+              186,
+              187,
+              188
+            ],
+            "rejection": null,
+            "result_owner_slots": [
+              536
+            ],
+            "result_value": 100,
+            "selected": true,
+            "tagged_common_prefix": true
+          },
+          {
+            "attempted_bindings": {
+              "arrays": [
+                {
+                  "appends": false,
+                  "root": 0,
+                  "schema": 6,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 0,
+                      "value": 149
+                    }
+                  },
+                  "width": 8,
+                  "witness": 253,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 5,
+                  "schema": 6,
+                  "storage": {
+                    "Capture": {
+                      "value": 141
+                    }
+                  },
+                  "width": 8,
+                  "witness": 245,
+                  "writable": false
+                }
+              ],
+              "carrier_scalar_field_paths": [
+                [
+                  [
+                    1
+                  ],
+                  0
+                ],
+                [
+                  [
+                    2
+                  ],
+                  1
+                ],
+                [
+                  [
+                    3
+                  ],
+                  2
+                ],
+                [
+                  [
+                    4
+                  ],
+                  3
+                ],
+                [
+                  [
+                    5
+                  ],
+                  31
+                ]
+              ],
+              "cold_aliases": [],
+              "map_banks": [],
+              "result": {
+                "Array": {
+                  "array": 0
+                }
+              },
+              "scalar_captures": [],
+              "scalar_inputs": [
+                {
+                  "kind": "U64",
+                  "physical": 82,
+                  "steps": 3,
+                  "value": 149,
+                  "word": 0
+                },
+                {
+                  "kind": "F64",
+                  "physical": 83,
+                  "steps": 3,
+                  "value": 149,
+                  "word": 1
+                },
+                {
+                  "kind": "F64",
+                  "physical": 84,
+                  "steps": 3,
+                  "value": 149,
+                  "word": 2
+                },
+                {
+                  "kind": "F64",
+                  "physical": 85,
+                  "steps": 3,
+                  "value": 149,
+                  "word": 3
+                },
+                {
+                  "kind": "U64",
+                  "physical": 86,
+                  "steps": 1,
+                  "value": 149,
+                  "word": 31
+                }
+              ]
+            },
+            "bound_input_slots": [
+              714,
+              715,
+              716,
+              717,
+              708,
+              709,
+              711,
+              712,
+              650,
+              651,
+              653,
+              654,
+              707,
+              24,
+              27,
+              35,
+              38
+            ],
+            "carrier_value": 149,
+            "checked_children": false,
+            "cold_exits": [],
+            "cold_resume": true,
+            "covered_sites": [
+              232,
+              233,
+              234,
+              235,
+              236,
+              237,
+              238,
+              239,
+              240,
+              241,
+              242,
+              243,
+              244,
+              245,
+              246,
+              247,
+              248,
+              249,
+              250,
+              251,
+              252,
+              253,
+              254,
+              255,
+              256,
+              257,
+              258,
+              259,
+              260,
+              261,
+              262,
+              263,
+              264,
+              265,
+              266,
+              267,
+              268,
+              269,
+              270,
+              271,
+              272,
+              273,
+              274,
+              275,
+              276,
+              277
+            ],
+            "current_unique_owner_guards": [
+              713
+            ],
+            "exit": 278,
+            "header": 232,
+            "iteration": 10,
+            "latch": 233,
+            "map_reduce_sites": [],
+            "output_owner_slots": [
+              746
+            ],
+            "proof_kind": "tagged",
+            "proof_sites": [
+              232,
+              233,
+              234,
+              235,
+              236,
+              237,
+              238,
+              239,
+              240,
+              241,
+              242,
+              243,
+              244,
+              245,
+              246,
+              247,
+              248,
+              249,
+              250,
+              251,
+              252,
+              253,
+              254,
+              255,
+              256,
+              257,
+              258,
+              259,
+              260,
+              261,
+              262,
+              263,
+              264,
+              265,
+              266,
+              267,
+              268,
+              269,
+              270,
+              271,
+              272,
+              273,
+              274,
+              275,
+              276,
+              277
+            ],
+            "rejection": null,
+            "result_owner_slots": [
+              746
+            ],
+            "result_value": 151,
+            "selected": true,
+            "tagged_common_prefix": true
+          },
+          {
+            "attempted_bindings": {
+              "arrays": [
+                {
+                  "appends": false,
+                  "root": 0,
+                  "schema": 6,
+                  "storage": {
+                    "TaggedCarrier": {
+                      "field": 0,
+                      "value": 193
+                    }
+                  },
+                  "width": 8,
+                  "witness": 328,
+                  "writable": true
+                },
+                {
+                  "appends": false,
+                  "root": 6,
+                  "schema": 6,
+                  "storage": {
+                    "Capture": {
+                      "value": 185
+                    }
+                  },
+                  "width": 8,
+                  "witness": 330,
+                  "writable": false
+                }
+              ],
+              "carrier_scalar_field_paths": [
+                [
+                  [
+                    1
+                  ],
+                  0
+                ],
+                [
+                  [
+                    2
+                  ],
+                  1
+                ],
+                [
+                  [
+                    3
+                  ],
+                  2
+                ],
+                [
+                  [
+                    4
+                  ],
+                  3
+                ],
+                [
+                  [
+                    5
+                  ],
+                  4
+                ],
+                [
+                  [
+                    6
+                  ],
+                  36
+                ]
+              ],
+              "cold_aliases": [],
+              "map_banks": [],
+              "result": {
+                "Array": {
+                  "array": 0
+                }
+              },
+              "scalar_captures": [],
+              "scalar_inputs": [
+                {
+                  "kind": "U64",
+                  "physical": 117,
+                  "steps": 3,
+                  "value": 193,
+                  "word": 0
+                },
+                {
+                  "kind": "F64",
+                  "physical": 118,
+                  "steps": 3,
+                  "value": 193,
+                  "word": 1
+                },
+                {
+                  "kind": "F64",
+                  "physical": 119,
+                  "steps": 3,
+                  "value": 193,
+                  "word": 2
+                },
+                {
+                  "kind": "F64",
+                  "physical": 120,
+                  "steps": 3,
+                  "value": 193,
+                  "word": 3
+                },
+                {
+                  "kind": "F64",
+                  "physical": 121,
+                  "steps": 3,
+                  "value": 193,
+                  "word": 4
+                },
+                {
+                  "kind": "U64",
+                  "physical": 122,
+                  "steps": 1,
+                  "value": 193,
+                  "word": 36
+                }
+              ]
+            },
+            "bound_input_slots": [
+              893,
+              894,
+              895,
+              896,
+              897,
+              887,
+              888,
+              890,
+              891,
+              827,
+              828,
+              830,
+              831,
+              886,
+              30,
+              34,
+              35,
+              38
+            ],
+            "carrier_value": 193,
+            "checked_children": false,
+            "cold_exits": [],
+            "cold_resume": true,
+            "covered_sites": [
+              307,
+              308,
+              309,
+              310,
+              311,
+              312,
+              313,
+              314,
+              315,
+              316,
+              317,
+              318,
+              319,
+              320,
+              321,
+              322,
+              323,
+              324,
+              325,
+              326,
+              327,
+              328,
+              329,
+              330,
+              331,
+              332,
+              333,
+              334,
+              335,
+              336,
+              337,
+              338,
+              339,
+              340,
+              341,
+              342,
+              343,
+              344,
+              345,
+              346,
+              347,
+              348,
+              349,
+              350,
+              351,
+              352,
+              353
+            ],
+            "current_unique_owner_guards": [
+              892
+            ],
+            "exit": 354,
+            "header": 307,
+            "iteration": 13,
+            "latch": 308,
+            "map_reduce_sites": [],
+            "output_owner_slots": [
+              927
+            ],
+            "proof_kind": "tagged",
+            "proof_sites": [
+              307,
+              308,
+              309,
+              310,
+              311,
+              312,
+              313,
+              314,
+              315,
+              316,
+              317,
+              318,
+              319,
+              320,
+              321,
+              322,
+              323,
+              324,
+              325,
+              326,
+              327,
+              328,
+              329,
+              330,
+              331,
+              332,
+              333,
+              334,
+              335,
+              336,
+              337,
+              338,
+              339,
+              340,
+              341,
+              342,
+              343,
+              344,
+              345,
+              346,
+              347,
+              348,
+              349,
+              350,
+              351,
+              352,
+              353
+            ],
+            "rejection": null,
+            "result_owner_slots": [
+              927
+            ],
+            "result_value": 195,
+            "selected": true,
+            "tagged_common_prefix": true
+          }
+        ],
+        "selected_phase_calls": {
+          "67": 64,
+          "142": 64,
+          "232": 64,
+          "307": 64
+        }
+      }
+    }
+  }
+}

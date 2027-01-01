@@ -1,0 +1,114 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the fused projection through checked private spans. Fresh paired comparisons improved Gram-Schmidt by 8.90% on complete calls and 21.11% at compiled entry.",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/compiler",
+      "sha256": "6fbfb8ac03c9aff1c41facf391b329010e511c4611e05868b9644001e9737e9e"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/compiler",
+      "sha256": "b40772b96933a2c70bb0e06f1737be359334a8d9f7eefd17e67815f63b0d77d5"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/studies/private-projection-admitted-banks/intent.json",
+    "sha256": "38505ecc892c06495f865e4ee63a83461b89ffe6cf28952d5a76a3c2d4524827"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/studies/private-projection-admitted-banks/plan.json",
+    "sha256": "62f5e88fdfb142699e5183abfe6055a415e31cdb5a549c9d36b01099dc77fd2d"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/studies/private-projection-admitted-banks/screen-whole/result.json",
+        "sha256": "6348367c75e0aa36e61f179a8a3878d7df483d8caa72435e06d52502d1559168"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/studies/private-projection-admitted-banks/screen-whole/observations.jsonl",
+        "sha256": "14faea0fd3cdf91101b71c3ec1db7abfea7a1aef5cabbf6bb34b94c8c7dfc6c6"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/studies/private-projection-admitted-banks/screen-entry/result.json",
+        "sha256": "0d5edd76fb471eaec8e87aad900a914be37fc19885f8f541cf569379e270596d"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/studies/private-projection-admitted-banks/screen-entry/observations.jsonl",
+        "sha256": "9ce71eaa1c230037df7cfe85ec15e64605866bf4fef2cf677507539d478d2c1e"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/studies/private-projection-admitted-banks/confirm-whole/result.json",
+        "sha256": "96c656bafdeb251d598920f2382bde681a1c532136f3fb00b6b9d191113aa968"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/studies/private-projection-admitted-banks/confirm-whole/observations.jsonl",
+        "sha256": "6d24453eb7c1832b1003b7a2f01ecd060fa5b47a0ba65b25cf527ff601e85a80"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/studies/private-projection-admitted-banks/confirm-entry/result.json",
+        "sha256": "b418596acd3cc91f23691584acd3197e0f89c3469ba65e10d530e871df3f1103"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/studies/private-projection-admitted-banks/confirm-entry/observations.jsonl",
+        "sha256": "863db5835038c5de70fd195c49bb1c613e6369c906276f6221be8fcfbed3297d"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/measured-source.patch",
+      "sha256": "563e56376f428a5be8ef8697bf098e03303a8bdac532da0c6aa6cf4408c60a90"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/measured-sources.json",
+      "sha256": "a3ff070ab667193457ffba2b55329c1e7692ebd856853676468b7fcda5f3db0d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/physical.json",
+      "sha256": "f8f03cd4fd71d01b1a3cf94686a1027c57e700fcb819704536763c32ebb8bfdc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/pooled-confirmations.json",
+      "sha256": "7b5d4005349ef183327088809a6db72b7c7ec7ea6ff36a80b974d3109c00a952"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/gram-replay/receipt.json",
+      "sha256": "99d16381b7f418ba39df3f76fd6a460e6a3409f2a60ad2d4af4a434ff0ef8a99"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/odd-rows-8/receipt.json",
+      "sha256": "30b4deaff67a3b20c33fed34a64d0ee84e9bf253f4e05e37737f6487d6eec0fc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/odd-rows-9/receipt.json",
+      "sha256": "5af12cdc35db574463db36520e1366fdc90ef48f10e65e8b32e724d025fe35e2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/odd-rows-8-arithmetic/receipt.json",
+      "sha256": "091addc414eb90c2285042fd95bc9178aa88af3e12045acd491fa9a1e9679c01"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/runtime-only.log",
+      "sha256": "c663462ee6e8bd687c13f4f43386d516f3f0bb8fc1cb3522d98b83bf3664d8fd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/deflate-smoke.log",
+      "sha256": "97761a29dd7d5c5e092dac952c599d573f6675cd4ac2896c214bd5d75da8106f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/private-projection-admitted-banks/scope.json",
+      "sha256": "b36e10b0647aeeebca5eeb1360d5a7e2cec6cb6c25f2400ec06db02159c232b4"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

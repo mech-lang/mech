@@ -1,0 +1,16 @@
+{
+  "aggregate": {
+    "previous_ratio": 5.431337811502588,
+    "new_ratio": 5.423318257067386,
+    "speedup_percent": 0.14787172824961559,
+    "speedup_interval95": [
+      0.9914508785742976,
+      1.0174391956235334
+    ]
+  },
+  "coverage": 15,
+  "population": 15,
+  "observations": 1080,
+  "observations_sha256": "9753b13d39e56e0bd30c82c4207c7822c112b05179aa33169afeac3f663b1293",
+  "plan_sha256": "427f2572bcdedc813cba31aef7259477846ce735bae7205bfacea3fb5fa3f50a"
+}

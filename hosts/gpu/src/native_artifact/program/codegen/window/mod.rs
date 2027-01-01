@@ -4,10 +4,11 @@
 //! admits finite region memory/work within the containing round before entry.
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::compiler::backend;
+use crate::native_artifact::program::footprint::CompiledBody;
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use cranelift_module::{FuncId, Linkage, Module};
+use cranelift_module::{Linkage, Module};
 use mech_engine::native_artifact::NativeWindowRegion;
 
 #[cfg(all(test, feature = "canonical-native-program-host"))]
@@ -26,7 +27,7 @@ mod query;
 pub(in crate::native_artifact) fn define<M: Module>(
     module: &mut M,
     region: &NativeWindowRegion,
-) -> Result<(FuncId, String, u64, u64), NativeCompileError> {
+) -> Result<(CompiledBody, String), NativeCompileError> {
     define_with(module, region, hashes::emit)
 }
 
@@ -35,7 +36,7 @@ fn define_impl<M: Module>(
     module: &mut M,
     region: &NativeWindowRegion,
     vectorized: bool,
-) -> Result<(FuncId, String, u64, u64), NativeCompileError> {
+) -> Result<(CompiledBody, String), NativeCompileError> {
     define_with(module, region, |b| {
         if region.query().is_none() {
             histogram::emit(b);
@@ -49,7 +50,7 @@ fn define_with<M: Module>(
     module: &mut M,
     region: &NativeWindowRegion,
     emit: impl FnOnce(&mut FunctionBuilder<'_>),
-) -> Result<(FuncId, String, u64, u64), NativeCompileError> {
+) -> Result<(CompiledBody, String), NativeCompileError> {
     let mut signature = module.make_signature();
     signature.params = vec![AbiParam::new(types::I64); 5];
     signature.returns.push(AbiParam::new(types::I64));
@@ -67,14 +68,7 @@ fn define_with<M: Module>(
         b.finalize();
     }
     let ir = context.func.display().to_string();
-    module
-        .define_function(function, &mut context)
-        .map_err(backend)?;
-    let compiled = context
-        .compiled_code()
-        .ok_or_else(|| backend("compiled window code missing"))?;
-    let stack = crate::native_artifact::compiler::compiled_stack_bytes(&compiled.buffer)?;
-    Ok((function, ir, stack, compiled.code_info().total_size as u64))
+    Ok((CompiledBody::compile(module, function, &mut context)?, ir))
 }
 
 #[cfg(all(test, feature = "canonical-native-program-host"))]

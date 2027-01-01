@@ -1,0 +1,38 @@
+diff --git a/hosts/gpu/src/native_artifact/program/codegen/projection_schedule.rs b/hosts/gpu/src/native_artifact/program/codegen/projection_schedule.rs
+index 74357b8999..6311161f9a 100644
+--- a/hosts/gpu/src/native_artifact/program/codegen/projection_schedule.rs
++++ b/hosts/gpu/src/native_artifact/program/codegen/projection_schedule.rs
+@@ -445,25 +445,20 @@ impl AdmittedProjection {
+                 && self.columns > 4
+                 && (self.rows - 1) * self.columns * 8 <= i32::MAX as u64 - 16
+         }) {
+-            let wide_head = b.create_block();
+             let wide_body = b.create_block();
+-            b.append_block_param(wide_head, types::I64);
+-            b.ins().jump(wide_head, &[start.into()]);
+-            b.switch_to_block(wide_head);
+-            let column = b.block_params(wide_head)[0];
+-            let fits = b.ins().icmp_imm(
+-                IntCC::UnsignedLessThan,
+-                column,
+-                (self.columns - 3) as i64,
+-            );
+-            b.ins().brif(fits, wide_body, &[], head, &[column.into()]);
++            b.append_block_param(wide_body, types::I64);
++            let last_start = (self.columns - 3) as i64;
++            let fits = b.ins().icmp_imm(IntCC::UnsignedLessThan, start, last_start);
++            b.ins().brif(fits, wide_body, &[start.into()], head, &[start.into()]);
+             b.switch_to_block(wide_body);
++            let column = b.block_params(wide_body)[0];
+             self.fixed_group::<2>(b, column, r_row, true, factors, None, false, rollback);
+             let next = b.ins().iadd_imm(column, 4);
+             let latch = b.current_block().unwrap();
+-            b.ins().jump(wide_head, &[next.into()]);
++            let fits = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, last_start);
++            b.ins().brif(fits, wide_body, &[next.into()], head, &[next.into()]);
+             loops.push(LoopBound {
+-                header: wide_head,
++                header: wide_body,
+                 latches: BTreeSet::from([latch]),
+                 maximum: self.columns / 4,
+             });

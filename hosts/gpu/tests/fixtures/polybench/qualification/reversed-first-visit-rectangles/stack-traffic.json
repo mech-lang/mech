@@ -1,0 +1,48 @@
+{
+  "last-use-square-transpose": {
+    "object_sha256": "0502d81343519c79607c628a0587cf0c1aa344f872a691723a26694507a2534d",
+    "entry_code_bytes": 95804,
+    "entry_frame_bytes": 14752,
+    "static_scalar_stack_instructions": {
+      "st": 1770,
+      "ld": 5268
+    },
+    "periods": {
+      "101": {
+        "samples": 11337,
+        "scalar_stack_loads": 4343,
+        "scalar_stack_stores": 2334,
+        "fraction": 0.5889565140689776
+      },
+      "173": {
+        "samples": 6255,
+        "scalar_stack_loads": 2424,
+        "scalar_stack_stores": 1297,
+        "fraction": 0.5948840927258193
+      }
+    }
+  },
+  "first-visit-rectangles": {
+    "object_sha256": "ab9f3d25b2806e26fbfbe9ed0e0fa6202b64e884eb51856dc2188671b7d5bf16",
+    "entry_code_bytes": 101904,
+    "entry_frame_bytes": 14448,
+    "static_scalar_stack_instructions": {
+      "st": 1969,
+      "ld": 5279
+    },
+    "periods": {
+      "101": {
+        "samples": 10415,
+        "scalar_stack_loads": 2732,
+        "scalar_stack_stores": 1551,
+        "fraction": 0.4112337974075852
+      },
+      "173": {
+        "samples": 5866,
+        "scalar_stack_loads": 1560,
+        "scalar_stack_stores": 851,
+        "fraction": 0.4110126150698943
+      }
+    }
+  }
+}

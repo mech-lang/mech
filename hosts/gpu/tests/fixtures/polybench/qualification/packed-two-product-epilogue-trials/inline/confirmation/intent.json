@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "packed-epilogue-row-chain-recheck",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-chain/physical-work.json",
+      "sha256": "9bba7d4388625cc29bb2ec91616b428440a8e89bb19aa330c675b83dd4939a22"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-chain/edge-candidate/qualification.json",
+      "sha256": "7963a491a697dd2bdb61a6202738d586dcd32ab79ba707d406d1cf424ac95352"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-chain/focused-scope.json",
+      "sha256": "d748c487f848194b5d7ab3e07289e9f204d474cb264fcd7893c2b8d09d397b87"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-chain/intent.md",
+      "sha256": "35e037d4d68a931f9aee4d5a88eb9d49f2ee39ab81628a58a883bbbe520205d8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-chain/measured.patch",
+      "sha256": "594a57ee30fa6447f96d4ddb281985947b3de74f6d4fec8974c28de3ed1154fc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/packed-epilogue-row-chain/strict-comparison.json",
+      "sha256": "c5e276383b0f4765f9716266f4a8911c7b3afd6d1efdfb6f643b313e99bf1580"
+    }
+  ],
+  "hypothesis": "Reuse the admitted four-row packed SIMD kernel for two ordered products. Finish the scalar producer epilogue in the packed intermediate and apply the consumer epilogue after restoring ordinary row-major output.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

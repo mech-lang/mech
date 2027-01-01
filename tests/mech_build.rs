@@ -175,6 +175,67 @@ fn assert_workspace_project(project: &Path, cargo_target: &Path) {
     );
 }
 
+#[cfg(feature = "cranelift_build")]
+#[test]
+fn compact_numeric_host_validates_each_floating_input_before_calling_the_entry() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("boundary.mec");
+    let packet = root.path().join("packet.txt");
+    std::fs::write(&source, "a := x<f64>\nb := m<[f64]:1,2>\n(a, b)\n").unwrap();
+    let app = root
+        .path()
+        .join(format!("boundary{}", std::env::consts::EXE_SUFFIX));
+    assert_success(
+        Command::new(env!("CARGO_BIN_EXE_mech"))
+            .current_dir(root.path())
+            .args(["--no-config", "build"])
+            .arg(&source)
+            .args(["--backend", "compact", "--out"])
+            .arg(&app)
+            .output()
+            .unwrap(),
+        "compact numeric host",
+    );
+    let run = |value: &str| {
+        std::fs::write(&packet, value).unwrap();
+        Command::new(&app).arg(&packet).output().unwrap()
+    };
+    for bad in ["NaN", "inf", "-inf", "1e400"] {
+        for (name, input) in [
+            ("x", format!("x {bad}\nm 1 2 1 2")),
+            ("m", format!("x 1\nm 1 2 1 {bad}")),
+        ] {
+            let result = run(&input);
+            assert!(
+                !result.status.success() && result.stdout.is_empty(),
+                "{input}"
+            );
+            let reason = String::from_utf8_lossy(&result.stderr);
+            assert!(
+                reason.contains(&format!("invalid shape, value or length for {name}")),
+                "{reason}"
+            );
+        }
+    }
+    let valid = run("x -0.0\nm 1 2 1 5e-324");
+    assert!(valid.status.success(), "{valid:?}");
+    let bits: Vec<_> = std::str::from_utf8(&valid.stdout)
+        .unwrap()
+        .split_whitespace()
+        .map(|s| s.parse::<f64>().unwrap().to_bits())
+        .collect();
+    assert_eq!(
+        bits,
+        [
+            (-0.0f64).to_bits(),
+            1f64.to_bits(),
+            2f64.to_bits(),
+            1f64.to_bits(),
+            1
+        ]
+    );
+}
+
 #[test]
 fn bytecode_only_build_accepts_a_non_cargo_input_stem() {
     let root = temp_root("bytecode-non-cargo-stem");

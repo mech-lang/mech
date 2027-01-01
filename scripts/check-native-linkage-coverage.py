@@ -101,6 +101,40 @@ EXPECTED_BITS_RUNTIME_IDS = {
     "bits/wrapping-mul": "00e671fcf31faf7f",
 }
 CURRENT_BITS_ADDITIONS = frozenset(EXPECTED_BITS_RUNTIME_IDS)
+EXPECTED_EXP_RUNTIME_IDS = {
+    "MathExpF32M1": "0085f0fee004c2f1",
+    "MathExpF32M2": "0079d45b8743817b",
+    "MathExpF32M2x3": "00cb1e4d07c61100",
+    "MathExpF32M3": "00ecbac2ca191247",
+    "MathExpF32M3x2": "00588d34494d682e",
+    "MathExpF32M4": "0062570b86d732ac",
+    "MathExpF32MD": "00c1eae96bda1ecc",
+    "MathExpF32R2": "0033e9923b8cb780",
+    "MathExpF32R3": "0021b0f6848fbb31",
+    "MathExpF32R4": "00343f6e2d9436a0",
+    "MathExpF32RD": "00b787463895bc07",
+    "MathExpF32S": "002a639e56d63c1f",
+    "MathExpF32V2": "008878f8e21054b5",
+    "MathExpF32V3": "004f5a55ba637cd6",
+    "MathExpF32V4": "00add1c89547728e",
+    "MathExpF32VD": "00062da1321aef97",
+    "MathExpF64M1": "008d7d8d3fb19f0b",
+    "MathExpF64M2": "0015dbc749919400",
+    "MathExpF64M2x3": "0008ccf07cb10eeb",
+    "MathExpF64M3": "00cfb3740d5fa33f",
+    "MathExpF64M3x2": "00aba88388c82a1b",
+    "MathExpF64M4": "00f313a83e044099",
+    "MathExpF64MD": "00aba4be60b1cb7c",
+    "MathExpF64R2": "000ec01b9c4ccc96",
+    "MathExpF64R3": "00d21b8be8e95409",
+    "MathExpF64R4": "00f65b69fd943fe7",
+    "MathExpF64RD": "006303bf97bdb67f",
+    "MathExpF64S": "00509e90127a0f62",
+    "MathExpF64V2": "004f7d6bb7cba511",
+    "MathExpF64V3": "003b9d4b8d98f1c5",
+    "MathExpF64V4": "0066541ca9e3c731",
+    "MathExpF64VD": "0035843f3279d189",
+}
 CURRENT_FULL_ADDITIONS = CURRENT_MAP_ADDITIONS | CURRENT_BITS_ADDITIONS
 ADDITIVE_RUNTIME_FACTORIES = frozenset({
     "number/parse-u64", "NumberFormatScalarCanonical", "NumberFormatMatrixCanonical",
@@ -473,6 +507,19 @@ def surface_summary(entries: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def exponential_additions(entries: list[dict[str, Any]]) -> frozenset[str]:
+    """Require the exponential factory for each compiled sine representation."""
+    names = {entry["runtime_factory_name"] for entry in entries}
+    expected = {name: runtime_id for name, runtime_id in EXPECTED_EXP_RUNTIME_IDS.items()
+                if name.replace("MathExp", "MathSin", 1) in names}
+    exp_entries = [entry for entry in entries
+                   if entry["runtime_factory_name"].startswith(("MathExpF32", "MathExpF64"))]
+    actual = {entry["runtime_factory_name"]: entry["runtime_factory_id"] for entry in exp_entries}
+    if len(exp_entries) != len(expected) or actual != expected:
+        raise ContractError("runtime surface differs from the exact additive exponential factories")
+    return frozenset(expected)
+
+
 def retained_runtime_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     additions = [
         entry["runtime_factory_name"] for entry in entries
@@ -480,9 +527,10 @@ def retained_runtime_entries(entries: list[dict[str, Any]]) -> list[dict[str, An
     ]
     if len(additions) != len(ADDITIVE_RUNTIME_FACTORIES) or set(additions) != ADDITIVE_RUNTIME_FACTORIES:
         raise ContractError("runtime surface must contain every exact additive factory once")
+    excluded = ADDITIVE_RUNTIME_FACTORIES | exponential_additions(entries)
     return [
         entry for entry in entries
-        if entry["runtime_factory_name"] not in ADDITIVE_RUNTIME_FACTORIES
+        if entry["runtime_factory_name"] not in excluded
     ]
 
 
@@ -495,16 +543,18 @@ def verify_full_surface(entries: list[dict[str, Any]]) -> None:
         raise ContractError("frozen full runtime surface count changed")
     expected = {(item["id_hex"], item["name"]) for item in frozen}
     retained = retained_runtime_entries(entries)
+    exp = exponential_additions(entries)
+    full_additions = CURRENT_FULL_ADDITIONS | exp
     frozen_entries = [entry for entry in entries
-                      if entry["runtime_factory_name"] not in CURRENT_FULL_ADDITIONS]
+                      if entry["runtime_factory_name"] not in full_additions]
     actual = {(item["runtime_factory_id"], item["runtime_factory_name"]) for item in frozen_entries}
     if len(frozen_entries) != len(expected) or actual != expected:
         raise ContractError("runtime/native-plan drift in the frozen full surface")
     current_count, current_digest = runtime_profile_contract(
         "EXPECTED_RUNTIME_FACTORIES", "EXPECTED_PRE_BITS_RUNTIME_SURFACE_DIGEST", "full"
     )
-    pre_bits = [entry for entry in entries
-                if entry["runtime_factory_name"] not in CURRENT_BITS_ADDITIONS]
+    later_additions = CURRENT_BITS_ADDITIONS | exp
+    pre_bits = [entry for entry in entries if entry["runtime_factory_name"] not in later_additions]
     bits_ids = {entry["runtime_factory_name"]: entry["runtime_factory_id"]
                 for entry in entries if entry["runtime_factory_name"] in CURRENT_BITS_ADDITIONS}
     if (len(pre_bits) != current_count or catalog_surface_digest(pre_bits) != current_digest
@@ -639,8 +689,8 @@ def build_report_from_ci_surfaces() -> dict[str, Any]:
 
 def verify_extended_runtime_contract(report: dict[str, Any]) -> None:
     expected_count, expected_digest = frozen_extended_runtime_contract()
-    # The Rust count freezes the predecessor catalog and checks bits separately.
-    expected_count += len(CURRENT_BITS_ADDITIONS)
+    exp = exponential_additions(inventory_entries(report))
+    expected_count += len(CURRENT_BITS_ADDITIONS) + len(exp)
     complete = report.get("complete_catalog")
     if not isinstance(complete, dict):
         raise ContractError("native linkage report omits the complete catalog contract")
@@ -648,7 +698,7 @@ def verify_extended_runtime_contract(report: dict[str, Any]) -> None:
         raise ContractError(
             "stdlib extended runtime count diverges from the sharded catalog union"
         )
-    if complete.get("retained_entry_count") != expected_count - len(ADDITIVE_RUNTIME_FACTORIES):
+    if complete.get("retained_entry_count") != expected_count - len(ADDITIVE_RUNTIME_FACTORIES | exp):
         raise ContractError("stdlib retained runtime count diverges from the sharded catalog union")
     if complete.get("retained_runtime_surface_digest") != expected_digest:
         raise ContractError(

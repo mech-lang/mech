@@ -1,0 +1,27 @@
+{
+  "aggregate": {
+    "previous_ratio": 1.0817399009013036,
+    "new_ratio": 0.9157798051992552,
+    "speedup_percent": 18.122270742358083,
+    "speedup_interval95": [
+      0.9104803493449781,
+      1.2985611510791368
+    ]
+  },
+  "programs": {
+    "jacobi-1d": {
+      "previous_ratio": 1.0817399009013036,
+      "new_ratio": 0.9157798051992552,
+      "speedup_percent": 18.122270742358083,
+      "speedup_interval95": [
+        0.9104803493449781,
+        1.2985611510791368
+      ]
+    }
+  },
+  "coverage": 1,
+  "population": 1,
+  "observations": 72,
+  "observations_sha256": "7e47cb25a379c269b78a86776dd6e1b0fde39fe17b9f75e88331ed19375022ad",
+  "plan_sha256": "5d94c9cc14e26d0dc69a8f7d554cb77cee799a17384766d63e5f89b0efcd6929"
+}

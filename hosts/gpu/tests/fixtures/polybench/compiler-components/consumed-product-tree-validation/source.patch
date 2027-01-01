@@ -1,0 +1,112 @@
+--- a/hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs
++++ b/hosts/gpu/src/native_artifact/program/codegen/numeric_product.rs
+@@ -66,7 +66,8 @@
+     b.ins().store(MemFlags::new(), result, destination, 0);
+ }
+
+-#[cfg(test)]
++/// Emit an ordered product into a private bank. The caller must arrange
++/// result validation before any observable publication.
+ pub(super) fn emit(
+     b: &mut FunctionBuilder<'_>,
+     left: Value,
+--- a/hosts/gpu/src/native_artifact/program/codegen/numeric_product_tiles.rs
++++ b/hosts/gpu/src/native_artifact/program/codegen/numeric_product_tiles.rs
+@@ -21,9 +21,9 @@
+     let leaf =
+         |index| offset_of!(NumericProductFrame, leaves) + index * size_of::<NumericProductLeaf>();
+     let [[a, second], [c, fourth]] = roots.map(|pair| pair.map(leaf));
+-    // Each stage has fixed operand roles. The two producer results remain
+-    // private until the complete output is checked. Read the next stage's
+-    // pointers from the pinned frame only when its predecessor has finished.
++    // Geometry admits only positive product axes. Every producer cell is
++    // consumed by a checked final dot, so an intermediate NaN reaches a final
++    // check. All stores stay private until the full tree succeeds.
+     let count = get(b, frame, offset_of!(NumericBinaryFrame, count));
+     let columns = get(b, frame, offset_of!(NumericBinaryFrame, columns));
+     let inner = get(b, frame, offset_of!(NumericBinaryFrame, inner));
+@@ -33,7 +33,7 @@
+     let right_right = get(b, frame, fourth + offset_of!(NumericProductLeaf, pointer));
+     let right_count = b.ins().imul(inner, columns);
+     let right_ready = b.create_block();
+-    numeric_product::emit_nan_checked(
++    numeric_product::emit(
+         b,
+         right_left,
+         right_right,
+@@ -43,7 +43,6 @@
+         right_inner,
+         row_pairs,
+         row_quartets,
+-        cancelled,
+         right_ready,
+     );
+
+@@ -70,7 +69,7 @@
+     let input = address(b, left_left, start);
+     let tile_cells = b.ins().imul(tile_rows, inner);
+     let left_ready = b.create_block();
+-    numeric_product::emit_nan_checked(
++    numeric_product::emit(
+         b,
+         input,
+         left_right,
+@@ -80,7 +79,6 @@
+         left_inner,
+         row_pairs,
+         row_quartets,
+-        cancelled,
+         left_ready,
+     );
+
+--- a/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs
++++ b/hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs
+@@ -224,8 +224,8 @@
+                 {
+                     let [r, c, k] = call.f64_matrix_product_geometry(inputs[0], inputs[1])?;
+                     if tree.is_some() && (r == 0 || c == 0 || k == 0) {
+-                        // Unread inputs of an empty source product still
+-                        // receive their complete original validation.
++                        // Empty products have unread inputs or intermediate
++                        // cells. A checked final dot cannot validate them.
+                         return None;
+                     }
+                     product_axes = [r, c, k];
+@@ -483,8 +483,8 @@
+         let native_steps =
+             (recipe.nodes.len() as u64).checked_add(recipe.external.len() as u64)?;
+         let physical_cells = if tree.is_some() {
+-            // Every intermediate dot is evaluated and checked once. The
+-            // left tile is reused only after its last consumer completes.
++            // Keep the complete source envelope for every intermediate
++            // dot. The checked final product consumes both private producers.
+             count.checked_add(rows.checked_mul(inner)?)?.checked_add(inner.checked_mul(columns)?)?
+         } else if chain.is_some() {
+             // Check every produced dot and final cell, also for empty final rows.
+--- a/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_tiles.rs
++++ b/hosts/gpu/src/native_artifact/program/runtime/composition_tests/numeric_product_tiles.rs
+@@ -249,9 +249,22 @@
+         let memory = mode.memory_budget();
+         let normal = [1.25f64.to_bits()];
+         let shapes = [[5, 2], [2, 4], [4, 3], [3, 5]];
+-        for source in 0..4 {
++        for (source, zero_operand) in [
++            (0, None),
++            (1, None),
++            (2, None),
++            (3, None),
++            (0, Some(1)),
++            (2, Some(3)),
++        ] {
+             let mut banks = shapes.map(|[r, c]| vec![normal[0]; (r * c) as usize]);
+-            *banks[source].last_mut().unwrap() = 0x7ff8_0000_0000_0040 + source as u64;
++            if let Some(other) = zero_operand {
++                // Generate a NaN inside each producer from non-NaN inputs.
++                *banks[source].last_mut().unwrap() = f64::INFINITY.to_bits();
++                banks[other].fill(0);
++            } else {
++                *banks[source].last_mut().unwrap() = 0x7ff8_0000_0000_0040 + source as u64;
++            }
+             let args = inputs(
+                 &artifact,
+                 &memory,

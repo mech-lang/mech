@@ -1,0 +1,102 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "The compiler lays out all three final matrices as a fixed, typed payload. The heap-independent entry returns that payload directly using the proved output order and extents. It writes no runtime view descriptors and has no result owner to reserve or release. The complete-call worker acquires the destination after starting the clock. Argument, geometry and overlap checks precede writes, and ordinary compact execution handles refusals. gramschmidt complete calls moved from 0.996\u00d7 to 0.939\u00d7 C (+6.06%, 95% matched interval +3.27% to +7.63%, 95% Mech/C interval 0.921\u00d7 to 0.956\u00d7). Compiled entry moved from 0.940\u00d7 to 0.941\u00d7 C (-0.15%, 95% matched interval -2.41% to +2.59%, 95% Mech/C interval 0.927\u00d7 to 0.961\u00d7).",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-packet-geometry/compiler",
+      "sha256": "f093c3982ee217b6045b736af71a871e2f3a128d2aad93892700f137379ac3db"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/compiler",
+      "sha256": "71d56e1a1854fb81466923571a21202b31d54fd537fb05d86b0c86cf8dbca3b7"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/studies/projection-fixed-result-layout-confirm-four/intent.json",
+    "sha256": "c59224c30c54c05977c034598023be1e6030dc7b4cade3cef1616fd7e2f22563"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/studies/projection-fixed-result-layout-confirm-four/plan.json",
+    "sha256": "94b97c49556bbf1bea01dcd31defc943aa5b3a7712bbbc1d14184a1e6bd7231d"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/studies/projection-fixed-result-layout-confirm-four/screen-whole/result.json",
+        "sha256": "4b8e3f076d24b25bef19e427548cce15c6a5543516a6a8248e2fb7562ea5591e"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/studies/projection-fixed-result-layout-confirm-four/screen-whole/observations.jsonl",
+        "sha256": "cd370b31e04c6b2ef645506c3aabc3a475c8e8c942017ba8c151afa58788196c"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/studies/projection-fixed-result-layout-confirm-four/screen-entry/result.json",
+        "sha256": "316135c237f288920556d643dcd2a0329f5aa6e9a7bbd78021bfc0d105d8e865"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/studies/projection-fixed-result-layout-confirm-four/screen-entry/observations.jsonl",
+        "sha256": "6a9e70c8ddd7cc57d40441fcac6948ce9766201e4ddb39aafdb04fdfe3a6a8d3"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/studies/projection-fixed-result-layout-confirm-four/confirm-whole/result.json",
+        "sha256": "7112d8b5b5feac0afc1d6ca67679172c76ee7e391a991f43ea1efae199af480f"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/studies/projection-fixed-result-layout-confirm-four/confirm-whole/observations.jsonl",
+        "sha256": "a722eeedcf890cf0a3059a420447c20bab2585ba59758a2514a6f96060955a88"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/studies/projection-fixed-result-layout-confirm-four/confirm-entry/result.json",
+        "sha256": "42bb35e114dbf186f9fb9e95e689b8f30312fef43fb0dce4b3d3ef8864ef2e60"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/studies/projection-fixed-result-layout-confirm-four/confirm-entry/observations.jsonl",
+        "sha256": "19ab3fbe0d8b616c5c33c20e83530d09a6d4466c19e0fa0a404aed4cd6aa3a83"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/replay/receipt.json",
+      "sha256": "cb4861d81b1694e02eff64dc7ff5444af21b535b636c5336406c3bdeeab4448b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/projection-7x7/receipt.json",
+      "sha256": "3ce9570e6a0864cecb3e5909630d1479566b360460e7a3d9e06d630f78903c9b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/projection-7x8/receipt.json",
+      "sha256": "7025b01fe2ea15ba500f3d6b9a4150aa3de05ba64d5a05ec03bfbb6f0417c3b1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/changed-input/qualification.json",
+      "sha256": "ae7ad1d19c82b5683fba43cd5c3078a96c082dc9871206d8cec9156c60bf57cd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/physical.json",
+      "sha256": "aa38ae93fff0f1ba258f96a914ee39e1e1ac8e856b1c4b235cc02b1e437a352d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/candidate.patch",
+      "sha256": "7bcc4dc043dcc419766d4448f9771066d737e6df3c977b7c7171eb599c3acf86"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/absolute-ratios.json",
+      "sha256": "92fc82a7c97bbc2e2a674b378e54f0b5f23da4f3affe5575506f597f4d409f4f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-fixed-result-layout/projection-fixed-result-layout-four-confirmations.json",
+      "sha256": "798be3b3b443736b2633efd6b801b41ad2efffdb7771caf240fe8d38517feaac"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

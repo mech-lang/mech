@@ -1,0 +1,36 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "covariance-centering-continuation-recheck",
+  "optimization_cases": [
+    "covariance"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/covariance-centering-continuation-intent.md",
+      "sha256": "720499c7611c83c7aadea8cd25b62eaf5e144471586bdf3f854cab220cb7b95f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/covariance-centering-continuation-physical.json",
+      "sha256": "af060e82eea8f8e7e3044ec675c04fdff42b6d1dd45c1caac45fe38e4e8f8d50"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/edge/qualification.json",
+      "sha256": "816cdba4dfa0c12934acf2b15a47f26dfb68484ebd332b9a871d553da836653e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/full-scope.json",
+      "sha256": "4ea104bc1228ff7f359025491be221c67caa1beb4b41b14f7dc59bf2e8254b45"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/covariance-centering-continuation/trace.json",
+      "sha256": "e7688658e19a1c8cb34c56c8976b8f410e5a2638a98e70c8f759e35d781341a9"
+    }
+  ],
+  "hypothesis": "Permit an ordered reduction to resume at a separately admitted borrowed transpose. The original and decoded Covariance traces verify that the centering operations pass ownership and geometry discovery and that the transpose is emitted, while the current ownership test rejects that successor. The change retains strict ownership of the replaced steps and the normal allocation failure route.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

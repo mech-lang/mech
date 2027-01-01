@@ -1,0 +1,129 @@
+{
+  "schema": "mech.polybench.atax-accepted-profiles.v1",
+  "physical_observations": 42,
+  "timing_observations": 0,
+  "holdout_observations": 0,
+  "created_at": "2026-12-01T01:13:59.183952+00:00",
+  "metrics": {
+    "ri_instructions": {
+      "blocks": {
+        "C": [
+          13037,
+          12117,
+          11837,
+          13684,
+          11297,
+          11627,
+          12395
+        ],
+        "accepted70": [
+          133985,
+          106264,
+          107963,
+          106856,
+          106332,
+          105859,
+          105972
+        ],
+        "accepted74": [
+          118066,
+          93413,
+          113530,
+          102803,
+          108975,
+          95110,
+          95533
+        ]
+      },
+      "medians": {
+        "C": 12117,
+        "accepted70": 106332,
+        "accepted74": 102803
+      },
+      "accepted70_over_C": 8.775439465214163,
+      "accepted74_over_C": 8.484195758025914,
+      "nonpositive": {
+        "C": 0,
+        "accepted70": 0,
+        "accepted74": 0
+      }
+    },
+    "ri_cycles": {
+      "blocks": {
+        "C": [
+          14823,
+          2828,
+          7703,
+          9427,
+          7147,
+          5434,
+          1011
+        ],
+        "accepted70": [
+          131325,
+          92663,
+          77104,
+          79812,
+          94147,
+          88096,
+          78509
+        ],
+        "accepted74": [
+          105095,
+          81054,
+          78642,
+          106789,
+          100664,
+          135961,
+          86020
+        ]
+      },
+      "medians": {
+        "C": 7147,
+        "accepted70": 88096,
+        "accepted74": 100664
+      },
+      "accepted70_over_C": 12.326290751364208,
+      "accepted74_over_C": 14.084790821323633,
+      "nonpositive": {
+        "C": 0,
+        "accepted70": 0,
+        "accepted74": 0
+      }
+    }
+  },
+  "programs": {
+    "accepted70": {
+      "typed_ir": 471,
+      "work_policy": 157,
+      "code_bytes": 4372,
+      "report": "NativeProgramExecutionReport { work: 10989191932, comparison_work: 463742807, visits: 6, transport_bytes: 920, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+      "validation": {
+        "count": 42,
+        "finite": true,
+        "max_absolute_error": 7.105427357601002e-15
+      },
+      "object_sha256": "ebfabc30c3b82a4f5d22fd197200e18dd4772489cb023eb673b692fad97cbe65"
+    },
+    "accepted74": {
+      "typed_ir": 483,
+      "work_policy": 157,
+      "code_bytes": 4212,
+      "report": "NativeProgramExecutionReport { work: 10989191932, comparison_work: 463742807, visits: 6, transport_bytes: 920, hash_table_regions: 0, hash_table_updates: 0, packed_map_regions: 0, direct_lookup_regions: 0, packed_map_updates: 0, packed_ssa_regions: 0, guarded_loop_regions: 0, guarded_call_regions: 0, frozen_map_regions: 0, frozen_map_reads: 0, worker_credit_claims: 0, worker_credit_batches: 0, worker_credit_reclaims: 0, fused_string_map_bytes: 0, parallel_regions: 0, parallel_batches: 0, parallel_tasks: 0, parallel_peak_workers: 0, parallel_numeric_regions: 0, parallel_numeric_work: 0 }",
+      "validation": {
+        "count": 42,
+        "finite": true,
+        "max_absolute_error": 7.105427357601002e-15
+      },
+      "object_sha256": "dd183821814ba0e4b6c39f6ca2c657a5cd1e70aa276372426366fbdcddd7134d"
+    }
+  },
+  "C_kernel_sha256": "51d6118911281da090d51f62ae5c5800009c74924974b7df14284bf1d719281e",
+  "scope": "Fresh independent stopped-process counter brackets at checked post-flush Mech entry or the actual C non-fresh inline kernel through its loop exit before the second clock. Subtract per-actor one-instruction control within each block. Finite validation and Object binding are independent of timing.",
+  "archive": {
+    "path": "qualification/round-171-streamed-products/atax-accepted-counters.tar.gz",
+    "sha256": "6e0428a089154b60336a55ecb56e370424439637ea12bf75b9bf0ad2e42b5273",
+    "bytes": 50433,
+    "files": 231
+  }
+}

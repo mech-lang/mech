@@ -1,0 +1,106 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Three isolated column changes retained after a fresh complete-call gain of 22.69% and compiled-entry gain of 13.90% against the published compiler.",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/projection-packed-factors/compiler",
+      "sha256": "f38c787387dc08c2c068fbea7176d994d3a13e301755043a52c0f04b45feb215"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/compiler",
+      "sha256": "6fbfb8ac03c9aff1c41facf391b329010e511c4611e05868b9644001e9737e9e"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/studies/projection-deferred-coefficients/intent.json",
+    "sha256": "ca4701aebde76be8b7282a269fd5ff3a7cd957ccafb1be8465a80b87401da20a"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/studies/projection-deferred-coefficients/plan.json",
+    "sha256": "a85fa40a6af60ecd2b8f6cf4f5f67c93fe6dd5e137e3781ddc60d50cfb5a5825"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/studies/projection-deferred-coefficients/screen-whole/result.json",
+        "sha256": "7767c0b49c784a594426f455d43d90afbf12aa7c0dc3fc91bf2b1ea96c90215a"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/studies/projection-deferred-coefficients/screen-whole/observations.jsonl",
+        "sha256": "71b4734524037b7f08a70ce707725d6456350eb1394b28541ef331d174ada844"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/studies/projection-deferred-coefficients/screen-entry/result.json",
+        "sha256": "5eba5657f6b1a8cbe11a7980dfd94ce709228dd798810a4e48d92829738f4850"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/studies/projection-deferred-coefficients/screen-entry/observations.jsonl",
+        "sha256": "b774856f7daf7f3eb38bc8479fdf118a105aa38064d70fac4768ce6d29fc0d7f"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/studies/projection-deferred-coefficients/confirm-whole/result.json",
+        "sha256": "803ec58d85193c94291c7abd07e0cfb3d2998e6f8a4cf6308ff7e671e2f5e4d9"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/studies/projection-deferred-coefficients/confirm-whole/observations.jsonl",
+        "sha256": "ecd33a8c94ddb48e5e33f9204d9bda8729ec7dd36196fcb62891be88e30e03eb"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/studies/projection-deferred-coefficients/confirm-entry/result.json",
+        "sha256": "e612d6bf66f3f5ef5eb1e8cf263f1147b6016350f219c17e81e870e555f97f96"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/studies/projection-deferred-coefficients/confirm-entry/observations.jsonl",
+        "sha256": "c016f28372b7f5580bebc07d151e167e392db9f7f74457a0f2e2923d423adb6e"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/measured-source.patch",
+      "sha256": "8b7e8a0a0aef0bfd53f4954894ba67c7120369231987e5de65271f2248633b45"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/measured-sources.json",
+      "sha256": "9c13dfa6c8a26686b3236cf641e3d606d0de66c0046a8ddc59f9632ae7c0209b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/physical.json",
+      "sha256": "0b04dba53fcd401bc85ce0fc06ec99ed3f521d8a8616651c4a418766842d62c1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/pooled-confirmations.json",
+      "sha256": "5064a983be0069bb22ed46172446dc1570fa3610fc22018ac62b8fecbc797c6b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/gram-replay/receipt.json",
+      "sha256": "ee18068f2201b15f175e7ecb73be5519d5408f2c02d39f0524a52697f18d9cce"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/odd-rows/receipt.json",
+      "sha256": "8938c33da55209bc73fd661711489c57c5602558608a893c902a1430889d914e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/scope.json",
+      "sha256": "7a0fb21085d0eeccdab396e682b81c1c2abf7f36a39a13b0c5291567889efe5c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/runtime-only.log",
+      "sha256": "f18e8aa44b81e7d9d1663536017be739eb80ede7041400fe06bf4e1c755d3d59"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/projection-deferred-coefficients/deflate-smoke.log",
+      "sha256": "1f5c8ddba9d87c5d220a9f94795b85eb8eb7b4c60eb78c9c1e6f5fd96ad902c0"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

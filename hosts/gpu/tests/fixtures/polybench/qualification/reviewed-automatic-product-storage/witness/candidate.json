@@ -1,0 +1,635 @@
+{
+  "schema": "mech.automatic-storage.qualifier.v1",
+  "normal": "mech_compact_closed_v2",
+  "driver": "cc9af67c47f88270189094c39b9ab9bd9cf9e23d80c111ccc3f9953bd80787db",
+  "worker_source": "12d1bf5ae029c944b30f11715e77a752251ad2fc008cc84f8752f505961313c7",
+  "compiled_views": {
+    "parallel": {
+      "source_sha256": "8b044fe251822fd8b585b1accfe084d4c322af5abd48601aa04b578994418646",
+      "packets_sha256": "1bde2c5d2bfdf520853b694d47ec220090649220b4478f3122e7840d9183d7c0",
+      "forms": {
+        "original": {
+          "object_sha256": "230029e05fe98b3ade8c44b0be346013a296f28ae9726eea6f7f04286ba765ef",
+          "worker_sha256": "cffc3a8b05924e383304d27628c75ed0c157a49c20cf5c8e3b8158278f57c69f",
+          "calls": {
+            "retain_first": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 72,
+              "planned_scratch_bytes": 144
+            },
+            "shared_input": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 72,
+              "live_after": 144,
+              "planned_scratch_bytes": 144
+            },
+            "front_mismatch": {
+              "status": 103427,
+              "origin": 2,
+              "requests": 0,
+              "requested_bytes": 0,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 0,
+              "planned_scratch_bytes": 0
+            },
+            "overflow": {
+              "status": 103427,
+              "origin": 2,
+              "requests": 0,
+              "requested_bytes": 0,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 0,
+              "planned_scratch_bytes": 0
+            },
+            "late_mismatch": {
+              "status": 103427,
+              "origin": 4,
+              "requests": 2,
+              "requested_bytes": 184,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 184,
+              "planned_scratch_bytes": 0
+            },
+            "ordered_cancellation": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 8,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 8,
+              "planned_scratch_bytes": 16
+            },
+            "zero_inner": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 32,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 32,
+              "planned_scratch_bytes": 96
+            },
+            "zero_outer": {
+              "status": 0,
+              "origin": 0,
+              "requests": 0,
+              "requested_bytes": 0,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 0,
+              "planned_scratch_bytes": 72
+            },
+            "oversized": {
+              "status": 0,
+              "origin": 0,
+              "requests": 3,
+              "requested_bytes": 480248,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 147320,
+              "planned_scratch_bytes": 332928
+            },
+            "retry": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 72,
+              "planned_scratch_bytes": 144
+            }
+          },
+          "direct": {
+            "retain_first": [
+              0,
+              0
+            ],
+            "shared_input": [
+              0,
+              0
+            ],
+            "front_mismatch": [
+              103427,
+              2
+            ],
+            "overflow": [
+              103427,
+              2
+            ],
+            "late_mismatch": [
+              103427,
+              4
+            ],
+            "ordered_cancellation": [
+              0,
+              0
+            ],
+            "zero_inner": [
+              0,
+              0
+            ],
+            "zero_outer": [
+              0,
+              0
+            ],
+            "oversized": [
+              103171,
+              2
+            ],
+            "retry": [
+              0,
+              0
+            ]
+          }
+        },
+        "decoded": {
+          "object_sha256": "230029e05fe98b3ade8c44b0be346013a296f28ae9726eea6f7f04286ba765ef",
+          "worker_sha256": "cffc3a8b05924e383304d27628c75ed0c157a49c20cf5c8e3b8158278f57c69f",
+          "calls": {
+            "retain_first": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 72,
+              "planned_scratch_bytes": 144
+            },
+            "shared_input": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 72,
+              "live_after": 144,
+              "planned_scratch_bytes": 144
+            },
+            "front_mismatch": {
+              "status": 103427,
+              "origin": 2,
+              "requests": 0,
+              "requested_bytes": 0,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 0,
+              "planned_scratch_bytes": 0
+            },
+            "overflow": {
+              "status": 103427,
+              "origin": 2,
+              "requests": 0,
+              "requested_bytes": 0,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 0,
+              "planned_scratch_bytes": 0
+            },
+            "late_mismatch": {
+              "status": 103427,
+              "origin": 4,
+              "requests": 2,
+              "requested_bytes": 184,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 184,
+              "planned_scratch_bytes": 0
+            },
+            "ordered_cancellation": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 8,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 8,
+              "planned_scratch_bytes": 16
+            },
+            "zero_inner": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 32,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 32,
+              "planned_scratch_bytes": 96
+            },
+            "zero_outer": {
+              "status": 0,
+              "origin": 0,
+              "requests": 0,
+              "requested_bytes": 0,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 0,
+              "planned_scratch_bytes": 72
+            },
+            "oversized": {
+              "status": 0,
+              "origin": 0,
+              "requests": 3,
+              "requested_bytes": 480248,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 147320,
+              "planned_scratch_bytes": 332928
+            },
+            "retry": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 72,
+              "planned_scratch_bytes": 144
+            }
+          },
+          "direct": {
+            "retain_first": [
+              0,
+              0
+            ],
+            "shared_input": [
+              0,
+              0
+            ],
+            "front_mismatch": [
+              103427,
+              2
+            ],
+            "overflow": [
+              103427,
+              2
+            ],
+            "late_mismatch": [
+              103427,
+              4
+            ],
+            "ordered_cancellation": [
+              0,
+              0
+            ],
+            "zero_inner": [
+              0,
+              0
+            ],
+            "zero_outer": [
+              0,
+              0
+            ],
+            "oversized": [
+              103171,
+              2
+            ],
+            "retry": [
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "chain": {
+      "source_sha256": "fc485166e2437921d635f20332632830da93de7ec4eac5f28e1a70868f0561d7",
+      "packets_sha256": "63c3a24c40095920b8d67d1dd0462846d7d575ddcece90b8d1016eccb7566c82",
+      "forms": {
+        "original": {
+          "object_sha256": "b2d446dad76c50e881fe23c78edb7639a6ce16e545a089d03b90630181016c6e",
+          "worker_sha256": "687035c7f1422625a785d5f2321019700688cddea91757a2ec8e460f1f3a8b5c",
+          "calls": {
+            "retain_first": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 72,
+              "planned_scratch_bytes": 144
+            },
+            "shared_input": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 72,
+              "live_after": 144,
+              "planned_scratch_bytes": 144
+            },
+            "front_mismatch": {
+              "status": 103427,
+              "origin": 2,
+              "requests": 0,
+              "requested_bytes": 0,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 0,
+              "planned_scratch_bytes": 0
+            },
+            "overflow": {
+              "status": 103427,
+              "origin": 2,
+              "requests": 0,
+              "requested_bytes": 0,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 0,
+              "planned_scratch_bytes": 0
+            },
+            "retry": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 72,
+              "planned_scratch_bytes": 144
+            }
+          },
+          "direct": {
+            "retain_first": [
+              0,
+              0
+            ],
+            "shared_input": [
+              0,
+              0
+            ],
+            "front_mismatch": [
+              103427,
+              2
+            ],
+            "overflow": [
+              103427,
+              2
+            ],
+            "retry": [
+              0,
+              0
+            ]
+          }
+        },
+        "decoded": {
+          "object_sha256": "b2d446dad76c50e881fe23c78edb7639a6ce16e545a089d03b90630181016c6e",
+          "worker_sha256": "687035c7f1422625a785d5f2321019700688cddea91757a2ec8e460f1f3a8b5c",
+          "calls": {
+            "retain_first": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 72,
+              "planned_scratch_bytes": 144
+            },
+            "shared_input": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 72,
+              "live_after": 144,
+              "planned_scratch_bytes": 144
+            },
+            "front_mismatch": {
+              "status": 103427,
+              "origin": 2,
+              "requests": 0,
+              "requested_bytes": 0,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 0,
+              "planned_scratch_bytes": 0
+            },
+            "overflow": {
+              "status": 103427,
+              "origin": 2,
+              "requests": 0,
+              "requested_bytes": 0,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 0,
+              "planned_scratch_bytes": 0
+            },
+            "retry": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 72,
+              "planned_scratch_bytes": 144
+            }
+          },
+          "direct": {
+            "retain_first": [
+              0,
+              0
+            ],
+            "shared_input": [
+              0,
+              0
+            ],
+            "front_mismatch": [
+              103427,
+              2
+            ],
+            "overflow": [
+              103427,
+              2
+            ],
+            "retry": [
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "fanout": {
+      "source_sha256": "8c25a9da4e222648e71bbe5d6963c2fb3e922bc6dd07480a65c173a1f6e02a37",
+      "packets_sha256": "822173904d75fc162a2003b72ebd6817941da99eae248f7a3ca08d855549cf1f",
+      "forms": {
+        "original": {
+          "object_sha256": "1f96ca1df297e929f63fbbd31d3e9abaf2b6d801cb0a6b66a703c68e38279bc1",
+          "worker_sha256": "2b111799bae53359a512b2ab228b1071761bc529107c0cd2634a9bf62d0fc98b",
+          "calls": {
+            "retain_first": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 72,
+              "planned_scratch_bytes": 216
+            },
+            "shared_input": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 72,
+              "live_after": 144,
+              "planned_scratch_bytes": 216
+            },
+            "front_mismatch": {
+              "status": 103427,
+              "origin": 2,
+              "requests": 0,
+              "requested_bytes": 0,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 0,
+              "planned_scratch_bytes": 0
+            },
+            "overflow": {
+              "status": 103427,
+              "origin": 2,
+              "requests": 0,
+              "requested_bytes": 0,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 0,
+              "planned_scratch_bytes": 0
+            },
+            "retry": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 72,
+              "planned_scratch_bytes": 216
+            }
+          },
+          "direct": {
+            "retain_first": [
+              0,
+              0
+            ],
+            "shared_input": [
+              0,
+              0
+            ],
+            "front_mismatch": [
+              103427,
+              2
+            ],
+            "overflow": [
+              103427,
+              2
+            ],
+            "retry": [
+              0,
+              0
+            ]
+          }
+        },
+        "decoded": {
+          "object_sha256": "1f96ca1df297e929f63fbbd31d3e9abaf2b6d801cb0a6b66a703c68e38279bc1",
+          "worker_sha256": "2b111799bae53359a512b2ab228b1071761bc529107c0cd2634a9bf62d0fc98b",
+          "calls": {
+            "retain_first": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 72,
+              "planned_scratch_bytes": 216
+            },
+            "shared_input": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 72,
+              "live_after": 144,
+              "planned_scratch_bytes": 216
+            },
+            "front_mismatch": {
+              "status": 103427,
+              "origin": 2,
+              "requests": 0,
+              "requested_bytes": 0,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 0,
+              "planned_scratch_bytes": 0
+            },
+            "overflow": {
+              "status": 103427,
+              "origin": 2,
+              "requests": 0,
+              "requested_bytes": 0,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 0,
+              "planned_scratch_bytes": 0
+            },
+            "retry": {
+              "status": 0,
+              "origin": 0,
+              "requests": 1,
+              "requested_bytes": 72,
+              "heap_copy_bytes": 0,
+              "live_before": 0,
+              "live_after": 72,
+              "planned_scratch_bytes": 216
+            }
+          },
+          "direct": {
+            "retain_first": [
+              0,
+              0
+            ],
+            "shared_input": [
+              0,
+              0
+            ],
+            "front_mismatch": [
+              103427,
+              2
+            ],
+            "overflow": [
+              103427,
+              2
+            ],
+            "retry": [
+              0,
+              0
+            ]
+          }
+        }
+      }
+    }
+  },
+  "timing_observations": 0
+}

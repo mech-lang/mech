@@ -1,0 +1,338 @@
+{
+  "qualification": {
+    "schema": "mech.polybench.shared-shape-resolution-qualification.v1",
+    "created_at": "2026-12-01T01:00:07.460170+00:00",
+    "passed": true,
+    "complete": true,
+    "compiler_fingerprint": "69c88f2d3ab0469446fbf5a648a4c1fc99fe43c817ee2aabc9b216afb00a7422",
+    "driver_sha256": "af211c01047d4625639609edb25c3ecff13a3cc4a33c79fe38e42c715eca691f",
+    "source_commit": "17d6cbbe1eae307b3a2a0807b27534a51a68f769",
+    "source_files": {
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_binary.rs": "a29dae78da7a942a313655a1ea6e60debf8f6e4a65b41ffcdeb08eecfdc3fc96",
+      "hosts/gpu/src/native_artifact/program/runtime/invocation/numeric_product_epilogues.rs": "7e3698adc9e9072541fe56f5f3107f3d105958317d3f5b28d6c5a1601379ee4d"
+    },
+    "plan_sha256": "8093cfffa1750292537f9d64cc180ddfd9689a8138de60979fd6d0fb2fe16f88",
+    "screen_sha256": "21cbf109ab1185697be5498910074e01200ebf6967fc62a9760a45fb1fe500f9",
+    "maintained_command_count": 16,
+    "passing_maintained": 1029,
+    "passing_focused": 21,
+    "previous_native_failures": {
+      "command": [
+        "/private/tmp/mech-polybench-optimization/round-170/shared-shape-resolution/shared-shape-library-tests",
+        "--test-threads=1",
+        "--exact",
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "exit_code": 101,
+      "log_sha256": "c7f7942f58e5ea8a68c98e823d022b39078694c93f650c9ff6827c1444718291",
+      "tested": 8,
+      "identical_inherited_failures": [
+        "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+        "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+        "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+        "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+        "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+        "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+        "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+      ],
+      "formerly_failing_now_pass": [],
+      "comparison": "Prior full native-library run and exact parent comparison archived in the phase-state qualification. This supplementary check reruns those eight tests on the candidate."
+    },
+    "all30_original_decoded_restored_finite_liveouts": true,
+    "same_complete_optimization_objects_and_execution_reports": true,
+    "optimization_outputs_validated": 17002,
+    "physical": {
+      "passed": true,
+      "cases": {
+        "bicg": {
+          "working": {
+            "pid": 3258,
+            "requests": 45,
+            "requested_bytes": 6184,
+            "shape_requests": 6,
+            "shape_bytes": 96,
+            "other_request_sizes": {
+              "224": 2,
+              "112": 5,
+              "80": 4,
+              "512": 1,
+              "64": 1,
+              "128": 3,
+              "96": 2,
+              "32": 6,
+              "208": 1,
+              "304": 2,
+              "696": 1,
+              "160": 3,
+              "104": 3,
+              "336": 2,
+              "408": 1,
+              "16": 2
+            },
+            "object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 5652,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ]
+          },
+          "candidate": {
+            "pid": 4698,
+            "requests": 42,
+            "requested_bytes": 6136,
+            "shape_requests": 3,
+            "shape_bytes": 48,
+            "other_request_sizes": {
+              "224": 2,
+              "112": 5,
+              "80": 4,
+              "512": 1,
+              "64": 1,
+              "128": 3,
+              "96": 2,
+              "32": 6,
+              "208": 1,
+              "304": 2,
+              "696": 1,
+              "160": 3,
+              "104": 3,
+              "336": 2,
+              "408": 1,
+              "16": 2
+            },
+            "object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 5652,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ]
+          }
+        },
+        "3mm": {
+          "working": {
+            "pid": 3268,
+            "requests": 34,
+            "requested_bytes": 12272,
+            "shape_requests": 6,
+            "shape_bytes": 96,
+            "other_request_sizes": {
+              "224": 1,
+              "120": 1,
+              "80": 4,
+              "512": 1,
+              "64": 1,
+              "128": 1,
+              "72": 1,
+              "2304": 1,
+              "408": 3,
+              "32": 3,
+              "160": 3,
+              "112": 3,
+              "104": 3,
+              "3168": 1,
+              "2816": 1
+            },
+            "object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 4964,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ]
+          },
+          "candidate": {
+            "pid": 4708,
+            "requests": 31,
+            "requested_bytes": 12224,
+            "shape_requests": 3,
+            "shape_bytes": 48,
+            "other_request_sizes": {
+              "224": 1,
+              "120": 1,
+              "80": 4,
+              "512": 1,
+              "64": 1,
+              "128": 1,
+              "72": 1,
+              "2304": 1,
+              "408": 3,
+              "32": 3,
+              "160": 3,
+              "112": 3,
+              "104": 3,
+              "3168": 1,
+              "2816": 1
+            },
+            "object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 4964,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ]
+          }
+        },
+        "doitgen": {
+          "working": {
+            "pid": 3271,
+            "requests": 18,
+            "requested_bytes": 9584,
+            "shape_requests": 2,
+            "shape_bytes": 32,
+            "other_request_sizes": {
+              "224": 1,
+              "72": 1,
+              "80": 4,
+              "256": 1,
+              "32": 2,
+              "128": 1,
+              "24": 1,
+              "7680": 1,
+              "408": 1,
+              "160": 1,
+              "112": 1,
+              "104": 1
+            },
+            "object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 2172,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ]
+          },
+          "candidate": {
+            "pid": 4711,
+            "requests": 17,
+            "requested_bytes": 9568,
+            "shape_requests": 1,
+            "shape_bytes": 16,
+            "other_request_sizes": {
+              "224": 1,
+              "72": 1,
+              "80": 4,
+              "256": 1,
+              "32": 2,
+              "128": 1,
+              "24": 1,
+              "7680": 1,
+              "408": 1,
+              "160": 1,
+              "112": 1,
+              "104": 1
+            },
+            "object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 2172,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ]
+          }
+        },
+        "mvt": {
+          "working": {
+            "pid": 3274,
+            "requests": 52,
+            "requested_bytes": 7536,
+            "shape_requests": 10,
+            "shape_bytes": 160,
+            "other_request_sizes": {
+              "224": 2,
+              "160": 4,
+              "80": 4,
+              "768": 1,
+              "96": 2,
+              "128": 2,
+              "144": 1,
+              "32": 6,
+              "208": 1,
+              "192": 2,
+              "320": 4,
+              "696": 2,
+              "112": 4,
+              "104": 3,
+              "48": 1,
+              "312": 1,
+              "16": 2
+            },
+            "object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 14812,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ]
+          },
+          "candidate": {
+            "pid": 4714,
+            "requests": 47,
+            "requested_bytes": 7456,
+            "shape_requests": 5,
+            "shape_bytes": 80,
+            "other_request_sizes": {
+              "224": 2,
+              "160": 4,
+              "80": 4,
+              "768": 1,
+              "96": 2,
+              "128": 2,
+              "144": 1,
+              "32": 6,
+              "208": 1,
+              "192": 2,
+              "320": 4,
+              "696": 2,
+              "112": 4,
+              "104": 3,
+              "48": 1,
+              "312": 1,
+              "16": 2
+            },
+            "object_binding": [
+              {
+                "symbol": "mech_canonical_program_entry_v1",
+                "bytes": 14812,
+                "all_nonrelocation_bytes_identical": true,
+                "call_bindings": []
+              }
+            ]
+          }
+        }
+      },
+      "observations": 8,
+      "compiler_fingerprint": "69c88f2d3ab0469446fbf5a648a4c1fc99fe43c817ee2aabc9b216afb00a7422",
+      "timing_observations": 0,
+      "holdout_observations": 0
+    },
+    "native_typed_ir_version": 483,
+    "work_policy_version": 157,
+    "abi_version": 48,
+    "test_executable_sha256": "136beff542f38f7fa4486c317a3e549be84d0f923171de80f542bd86ae1279ff",
+    "timing_observations": 0,
+    "holdout_observations": 0
+  },
+  "archive": {
+    "path": "qualification/round-170-shared-shape-resolution/qualification.tar.gz",
+    "sha256": "b0ecd26bd66826b61c5c62daaec3385224895d00866df31322700038cd6c1060",
+    "bytes": 590848,
+    "files": 203
+  }
+}

@@ -1,0 +1,291 @@
+{
+  "cases": [
+    "correlation"
+  ],
+  "decision": "Correlation was the only changed optimization executable. Fresh confirmation improved the complete call by 12.33 percent and compiled entry by 13.89 percent. The selected source closure eliminated three intermediate payload requests and 7616 requested bytes. Both source forms, exact output and error checks, bounded replay, and the 119 focused tests passed.",
+  "retained_for_suite": true,
+  "measured_source": "56291f33740676f07e84852c599eaed75c9fae95",
+  "previous_source": "b6c9249f2132a906209daa40d804e7046355cea7",
+  "physical_compatibility": {
+    "timing_observations": 0,
+    "cases": {
+      "correlation/original": {
+        "objects": {
+          "A": {
+            "object_sha256": "d70a1fde448c2cf62d5d808898b21fad789f871b804f94914bef5b072a5ddc35",
+            "code_bytes": 18156,
+            "stack_bytes": 1360,
+            "selected_sums": [],
+            "normal_payload": {
+              "requests": 11,
+              "requested_bytes": 29344,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 14560
+            }
+          },
+          "B": {
+            "object_sha256": "a089401a0dc45bd42c7dea2d7095637601a80623c842f7b60a101bc18c441cea",
+            "code_bytes": 18612,
+            "stack_bytes": 1344,
+            "selected_sums": [
+              {
+                "axis": 0,
+                "elided_values": [
+                  11,
+                  12,
+                  13
+                ],
+                "entry": 5,
+                "exit": 9,
+                "operations": [
+                  5,
+                  6,
+                  7,
+                  8
+                ],
+                "sum": 6
+              }
+            ],
+            "normal_payload": {
+              "requests": 8,
+              "requested_bytes": 21728,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 14560
+            }
+          }
+        },
+        "source_site_work": {
+          "A": {
+            "5": {
+              "requests": 1,
+              "bytes": 7168,
+              "cells": 896
+            },
+            "6": {
+              "requests": 1,
+              "bytes": 224,
+              "cells": 28
+            },
+            "7": {
+              "requests": 1,
+              "bytes": 224,
+              "cells": 28
+            },
+            "8": {
+              "requests": 1,
+              "bytes": 224,
+              "cells": 28
+            }
+          },
+          "B": {
+            "8": {
+              "requests": 1,
+              "bytes": 224,
+              "cells": 28
+            }
+          }
+        }
+      },
+      "correlation/decoded": {
+        "objects": {
+          "A": {
+            "object_sha256": "d70a1fde448c2cf62d5d808898b21fad789f871b804f94914bef5b072a5ddc35",
+            "code_bytes": 18156,
+            "stack_bytes": 1360,
+            "selected_sums": [],
+            "normal_payload": {
+              "requests": 11,
+              "requested_bytes": 29344,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 14560
+            }
+          },
+          "B": {
+            "object_sha256": "a089401a0dc45bd42c7dea2d7095637601a80623c842f7b60a101bc18c441cea",
+            "code_bytes": 18612,
+            "stack_bytes": 1344,
+            "selected_sums": [
+              {
+                "axis": 0,
+                "elided_values": [
+                  11,
+                  12,
+                  13
+                ],
+                "entry": 5,
+                "exit": 9,
+                "operations": [
+                  5,
+                  6,
+                  7,
+                  8
+                ],
+                "sum": 6
+              }
+            ],
+            "normal_payload": {
+              "requests": 8,
+              "requested_bytes": 21728,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 14560
+            }
+          }
+        },
+        "source_site_work": {
+          "A": {
+            "5": {
+              "requests": 1,
+              "bytes": 7168,
+              "cells": 896
+            },
+            "6": {
+              "requests": 1,
+              "bytes": 224,
+              "cells": 28
+            },
+            "7": {
+              "requests": 1,
+              "bytes": 224,
+              "cells": 28
+            },
+            "8": {
+              "requests": 1,
+              "bytes": 224,
+              "cells": 28
+            }
+          },
+          "B": {
+            "8": {
+              "requests": 1,
+              "bytes": 224,
+              "cells": 28
+            }
+          }
+        }
+      }
+    },
+    "qualification": {
+      "native_tests_passed": 119,
+      "both_feature_configs": true,
+      "scope": {
+        "scope": "optimization15 only",
+        "qualifications": {
+          "A": {
+            "qualification_sha256": "4a79d2f2c5ff7713334fc44ddfe37cdea71f36ea5e74083b899df9acc0c80091",
+            "source_and_decoded_programs": 30
+          },
+          "B": {
+            "qualification_sha256": "21bedf09e0f240ab67fa9b58d16c7d14b7663a3cd5002944ba4b0bdea6293619",
+            "source_and_decoded_programs": 30
+          }
+        },
+        "changed": {
+          "object": [
+            "correlation"
+          ],
+          "entry": [
+            "correlation"
+          ],
+          "whole": [
+            "correlation"
+          ]
+        },
+        "actual": {
+          "2mm": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "3mm": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "atax": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "bicg": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "cholesky": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "correlation": {
+            "object": true,
+            "entry": true,
+            "whole": true
+          },
+          "covariance": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "deriche": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "doitgen": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "durbin": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "gemm": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "gramschmidt": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "mvt": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "nussinov": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          },
+          "seidel-2d": {
+            "object": false,
+            "entry": false,
+            "whole": false
+          }
+        },
+        "timing_observations": 0
+      },
+      "compiler_sha256": "8255734c183b49c835563cb71c5cc258db9ac6e4a6f27bee7c7fa4007929fb43",
+      "source_patch_sha256": "d6adc3ea71a0c2ddbd200b60458b6b415dd9759f7250c5f3bea9e27a4dd035b4",
+      "linked_witness_sha256": "eb8335ae4f7c200e2e39b28cdf623943d10aaa9dfa8c155911ad71239164950d",
+      "witness_identity": {
+        "column-product/decoded": "c996e35ede33e278a033e8a32fc3fa25eac61bbcece391d72a2a7575a6224744",
+        "column-product/original": "c996e35ede33e278a033e8a32fc3fa25eac61bbcece391d72a2a7575a6224744",
+        "row-product/decoded": "e714e7502c6116ab19a265f62ad14486600a6d5ed8ccc592adef14b0b3816724",
+        "row-product/original": "e714e7502c6116ab19a265f62ad14486600a6d5ed8ccc592adef14b0b3816724",
+        "row-sqrt/decoded": "d2ac91689c739cc4ba8bd70eed10ee2ddee8d81b637ee7534ecbe14fde4d4686",
+        "row-sqrt/original": "d2ac91689c739cc4ba8bd70eed10ee2ddee8d81b637ee7534ecbe14fde4d4686"
+      }
+    }
+  },
+  "matched_component_plan": "6f3d593eb97f169d9b579aa1a270ad31f4eb4395fb5db9a9531eb7941267fe96",
+  "physical_evidence_sha256": "cec6a07e490c80f7bbc112417c13d84ae15598dc1599bfdba4a0be20624b2884"
+}

@@ -1,0 +1,82 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the source-verified row sweep. Both independent confirmations moved from 2.4x to approximately 1.03x strict C. Native reach counts verify fewer loads, 760 admitted rows, exact source order and unchanged output bits. The complete and prepared calls still remain slightly above C parity.",
+  "scope": [
+    "seidel-2d"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/compact-cell-windows/retained-compiler",
+      "sha256": "e95e7da1ea522d070b91b56866fb57c36a287caa0b9c3a8ca62484a81cea6eee"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/joined/compiler",
+      "sha256": "8a102068165600e900a212701e00e2e57735ce34026230a60afb7a0a0831a752"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/studies/row-run/intent.json",
+    "sha256": "4adc03ef99c682c2529a4284252f8f918fc00566433aefb3f40a581f0832c000"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/studies/row-run/plan.json",
+    "sha256": "13c27c7661aecd2a289ab16a4af8b99d98891db6a867bb51ef8781064bca8797"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/studies/row-run/screen-whole/result.json",
+        "sha256": "70138e54d2e20b3ea99b3a3f45f64ed78865d7af87bab22c9c39130162ffdaa6"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/studies/row-run/screen-whole/observations.jsonl",
+        "sha256": "a02fbc1bb6d0f14192b4be750e0138779e5b7c64072cf502035983f167acd12c"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/studies/row-run/screen-entry/result.json",
+        "sha256": "2897e5c9c5587c5e3c7b482dcfd60558e4e2cb01c5c1fefc90a6e523cb4c12c0"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/studies/row-run/screen-entry/observations.jsonl",
+        "sha256": "c356cb081c86682e9f78f359d249ee1033356d9ecfcbe81bf5e3c719e1e3a76f"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/studies/row-run/confirm-whole/result.json",
+        "sha256": "429225aeadf89c060a6bf005ddbac9a0c2a06f8b72ae057f19f2f00c2108a8ff"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/studies/row-run/confirm-whole/observations.jsonl",
+        "sha256": "58bd950d29be300620f422f182d2b47a5ce71e5cf920eef6b477e89b865b9c96"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/studies/row-run/confirm-entry/result.json",
+        "sha256": "d709cb59bede4aa2682c44192ed3044483b43202f0c3d809da34564f978d45f7"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/studies/row-run/confirm-entry/observations.jsonl",
+        "sha256": "31dc88a0eea8ad67ecdca57bc6785f045197fb9e61c9569e0168d46545fa6b14"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-row-run/publication/receipt.json",
+      "sha256": "8b8ca813d23143a1ab5fde87242283be6008f75db6cb5bf36edde7386b7e626c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/physical-publication/index.json",
+      "sha256": "19ae1284367aaf60c9d0fd419c8f7185d1c79f31fcd3435846c825a6bb8d7cf4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/row-run-projection-suite/physical-equivalence.json",
+      "sha256": "2686791285bc97afb12194caa8f85f9b91a12bf2060954650b21f7ae6cefe065"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

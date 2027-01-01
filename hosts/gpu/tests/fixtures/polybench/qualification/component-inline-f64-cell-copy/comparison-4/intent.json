@@ -1,0 +1,48 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "inline-f64-cell-copy-confirm-four",
+  "optimization_cases": [
+    "durbin"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/intent.md",
+      "sha256": "4f04f2f1d280d8db9fc73320a341f07fad5db01f63e56220e5b965d325a25672"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/measured.patch",
+      "sha256": "c7e402cfdb1e2182434e66ad773df52e25972d7f0f26047b092b8a1fd20a4994"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/runtime-tests.log",
+      "sha256": "3853eeb6ec75043cde87e4d77ccefdef0ac696e624302849382251c030b8fd7a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/allocation-baseline.json",
+      "sha256": "82ca7d53c61cda5d6fc8c8a3cbaa3920ec4557fadd1424cc6bf0ffa718899a38"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/allocation-candidate.json",
+      "sha256": "e26688ef30033406c9ab81acf70c2c8c7ea93a557f39f64b570a7db32951f3a4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/focused-scope.json",
+      "sha256": "e9b8f54e8c2eb39c264a50c81768587178cd092025b3be89c6b0fd45951d1769"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/edge-baseline/receipt.json",
+      "sha256": "00bb0566cce22c9de73cc433cf4d19d0c77bcd2a1bdeb82bef2c1b7abd221881"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-f64-cell-copy/edge-candidate/receipt.json",
+      "sha256": "71db235e9706af63778acda4992cd6c5673d4782a9a07b9e5b0b98c38a0dee85"
+    }
+  ],
+  "hypothesis": "Use the ordinary inline owner reservation when a cell update copies a borrowed, fixed-size F64 vector. Preserve its initialized bytes, the logical allocation, the final independently owned result and the original workspace, alias and error behavior. Keep the initial seed copy and return just the two backing words for the indexed write. Durbin's published worker makes one physical 320-byte allocation for its writable seed. Time the ordinary complete call and compiled entry against fresh strict C after checking that the allocation disappears on the actual worker.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

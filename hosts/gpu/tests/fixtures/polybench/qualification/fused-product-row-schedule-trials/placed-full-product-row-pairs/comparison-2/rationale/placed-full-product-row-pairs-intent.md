@@ -1,0 +1,1 @@
+Keep each ordered pair of column SIMD updates at its reached RHS load in the full two-row tile. The original trial made all RHS vectors live together and spilled eight carried consumer accumulators on each term. Preserve the arithmetic and storage schedule and measure whether shorter RHS live ranges remove those spills and the complete-call loss.

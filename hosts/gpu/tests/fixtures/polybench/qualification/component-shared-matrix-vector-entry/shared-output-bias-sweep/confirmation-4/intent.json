@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "shared-output-bias-sweep-confirm-four",
+  "optimization_cases": [
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-output-bias-sweep/physical-work.json",
+      "sha256": "9f8bcf3268ae31cc353d4c997068bfb28b61d0b54c81c0d35734608e315313a0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-output-bias-sweep/edge-baseline/qualification.json",
+      "sha256": "47a11c3ed9332e43eab592a5acc682316cb5fd6c3dbc1489e9b1cfee1fc0bdb3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-output-bias-sweep/edge-candidate/qualification.json",
+      "sha256": "e22ffc9bbd1136fd8559f2e37a7259a5fd2c1416c1e6e470c10ad9c347b40183"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-output-bias-sweep/intent.md",
+      "sha256": "690772a1f20209cd63dd0ad0453a129e056e3a4554af910df8074ee537e9a89f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-output-bias-sweep/measured.patch",
+      "sha256": "fe4765454e85127bee4f491945b98f5e06d310fc3f7eb092c4deeb98690b648c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/shared-output-bias-sweep/focused-scope.json",
+      "sha256": "2a5e03ec3abace29413de49945af5205d7f58b35f574c4c05b5ef5174f5b1854"
+    }
+  ],
+  "hypothesis": "Use one shared postpass for the two independently biased result columns when the admitted lengths match. The ordered product loops, positive-zero starts, buffer ownership, heap reservation and exact input/output operations remain the same. A scalar final cell covers an odd shared length. The original individual operations cover differing lengths. Verify both full floating-point outputs, source failure origins, allocation denial and supported aliases. Measure unchanged MVT and exact strict C at both established boundaries.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

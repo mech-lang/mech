@@ -1,0 +1,86 @@
+{
+  "page_bytes": 16384,
+  "selected_body_sha256": "4787cac3849b6513abc17d7c289f235fc5c302ed10e563913e2c41ef24292e34",
+  "loop_sites": {
+    "first": {
+      "header_offset": "0x6fc",
+      "backedge_offset": "0x7a0",
+      "header_visits_per_call": 828
+    },
+    "second": {
+      "header_offset": "0x568",
+      "backedge_offset": "0x630",
+      "header_visits_per_call": 912
+    }
+  },
+  "by_boundary": {
+    "whole": {
+      "alternate_location": {
+        "body_start": "0x10003c700",
+        "body_bytes": 1956,
+        "products": {
+          "first": {
+            "header": "0x10003cdfc",
+            "backedge": "0x10003cea0",
+            "crosses_page": false
+          },
+          "second": {
+            "header": "0x10003cc68",
+            "backedge": "0x10003cd30",
+            "crosses_page": false
+          }
+        }
+      },
+      "original_location": {
+        "body_start": "0x10003bf00",
+        "body_bytes": 1956,
+        "products": {
+          "first": {
+            "header": "0x10003c5fc",
+            "backedge": "0x10003c6a0",
+            "crosses_page": false
+          },
+          "second": {
+            "header": "0x10003c468",
+            "backedge": "0x10003c530",
+            "crosses_page": false
+          }
+        }
+      }
+    },
+    "entry": {
+      "alternate_location": {
+        "body_start": "0x10003ba80",
+        "body_bytes": 1956,
+        "products": {
+          "first": {
+            "header": "0x10003c17c",
+            "backedge": "0x10003c220",
+            "crosses_page": false
+          },
+          "second": {
+            "header": "0x10003bfe8",
+            "backedge": "0x10003c0b0",
+            "crosses_page": true
+          }
+        }
+      },
+      "original_location": {
+        "body_start": "0x10003b280",
+        "body_bytes": 1956,
+        "products": {
+          "first": {
+            "header": "0x10003b97c",
+            "backedge": "0x10003ba20",
+            "crosses_page": false
+          },
+          "second": {
+            "header": "0x10003b7e8",
+            "backedge": "0x10003b8b0",
+            "crosses_page": false
+          }
+        }
+      }
+    }
+  }
+}

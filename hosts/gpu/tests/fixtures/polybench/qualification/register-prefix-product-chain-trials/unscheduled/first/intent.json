@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "register-prefix-product-chain",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/register-prefix-product-chain/physical-work.json",
+      "sha256": "0fa688bad813d6acdde461ef9129658cd95480ceda6e7abb91e3049168f547cd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/register-prefix-product-chain/edge-candidate/qualification.json",
+      "sha256": "826fa7b2a978c68794907fd36ef3dd0456687bcd9a0d2a770bcf7b68137dabb0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/register-prefix-product-chain/focused-scope.json",
+      "sha256": "a64e7ec2ec6495f8352c142f12cd7613f38ddfc11cc9ca32c2ade49c4d828123"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/register-prefix-product-chain/intent.md",
+      "sha256": "417b3fc9df561dd0ae70a8613207fa9d7a1bc1e061cb0d32c2cd6db5765be951"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/register-prefix-product-chain/measured.patch",
+      "sha256": "1cf247952f5028b682788278a688826116ba464b196111d7f0aedf77fbc0fdf2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/register-prefix-product-chain/strict-comparison.json",
+      "sha256": "c5e276383b0f4765f9716266f4a8911c7b3afd6d1efdfb6f643b313e99bf1580"
+    }
+  ],
+  "hypothesis": "Hold an ordered prefix of the left row in registers across every paired output column. Finish the runtime tail from those accumulators and apply the source epilogue once.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

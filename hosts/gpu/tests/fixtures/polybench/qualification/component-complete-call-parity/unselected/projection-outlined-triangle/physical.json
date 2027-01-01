@@ -1,0 +1,44 @@
+{
+  "original": {
+    "before": "bf4fc7b267ef48e7bc806f946e635be08088ed3820ab91f0754a882bf5827a24",
+    "after": "5b5fd2b154d1673074cffaf78fe586dcf1a448ecae774445500ce803c897cb03",
+    "numeric_sha256": "325dba680bff5d3ab2ca65a24e14ea07401663bee3d2cdb801ef4718f4622cd7",
+    "numerical_phase_bytes": 3276,
+    "inline_entry_bytes": [
+      1492,
+      1332
+    ],
+    "triangle_bytes": 3480,
+    "triangle_copy_helper_instructions": 455,
+    "vector_copies": 210,
+    "scalar_copies": 15,
+    "storage": {
+      "requests": 3,
+      "requested_bytes": 16800,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 16800
+    }
+  },
+  "decoded": {
+    "before": "bf4fc7b267ef48e7bc806f946e635be08088ed3820ab91f0754a882bf5827a24",
+    "after": "5b5fd2b154d1673074cffaf78fe586dcf1a448ecae774445500ce803c897cb03",
+    "numeric_sha256": "325dba680bff5d3ab2ca65a24e14ea07401663bee3d2cdb801ef4718f4622cd7",
+    "numerical_phase_bytes": 3276,
+    "inline_entry_bytes": [
+      1492,
+      1332
+    ],
+    "triangle_bytes": 3480,
+    "triangle_copy_helper_instructions": 455,
+    "vector_copies": 210,
+    "scalar_copies": 15,
+    "storage": {
+      "requests": 3,
+      "requested_bytes": 16800,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 16800
+    }
+  }
+}

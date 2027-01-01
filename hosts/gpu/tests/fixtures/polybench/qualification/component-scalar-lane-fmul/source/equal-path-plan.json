@@ -1,0 +1,1575 @@
+{
+  "plan_sha256": "4289f90fb9fdc6e79d28151849de3cb473033b3ed706ed7b49d79a678c8f7764",
+  "source_sha256": "845f565d3f5f9a492981c1eb7a98251963028a8c28b11b49db6af6d247709050",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+      "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "bd6d2880bd742d59dcbe6715e58cd53a0b4f1062a1de4fc0aa8327899ec31c44"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "actors": {
+    "2mm": {
+      "forward": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/2mm/forward_/A/worker",
+            "sample"
+          ],
+          "sha256": "34a9ff2c85bd40c403d9264f152b5be62dc32dd467e5e63e4294f4d44ab755cc",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "identity": "A"
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/2mm/forward_/B/worker",
+            "sample"
+          ],
+          "sha256": "4b448d679d3f898ebbae2ae7777eaad21e44daf991214de20e385a6d7aa6cfce",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "identity": "B"
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+            "1"
+          ],
+          "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+            "max_absolute_error": 0.0
+          },
+          "identity": "C"
+        }
+      },
+      "reverse": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/2mm/reverse_/A/worker",
+            "sample"
+          ],
+          "sha256": "4b448d679d3f898ebbae2ae7777eaad21e44daf991214de20e385a6d7aa6cfce",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "identity": "B"
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/2mm/reverse_/B/worker",
+            "sample"
+          ],
+          "sha256": "34a9ff2c85bd40c403d9264f152b5be62dc32dd467e5e63e4294f4d44ab755cc",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "identity": "A"
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+            "1"
+          ],
+          "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+            "max_absolute_error": 0.0
+          },
+          "identity": "C"
+        }
+      },
+      "old-only": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/2mm/old-only/A/worker",
+            "sample"
+          ],
+          "sha256": "34a9ff2c85bd40c403d9264f152b5be62dc32dd467e5e63e4294f4d44ab755cc",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "identity": "A"
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/2mm/old-only/B/worker",
+            "sample"
+          ],
+          "sha256": "34a9ff2c85bd40c403d9264f152b5be62dc32dd467e5e63e4294f4d44ab755cc",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "identity": "A"
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+            "1"
+          ],
+          "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+            "max_absolute_error": 0.0
+          },
+          "identity": "C"
+        }
+      },
+      "new-only": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/2mm/new-only/A/worker",
+            "sample"
+          ],
+          "sha256": "4b448d679d3f898ebbae2ae7777eaad21e44daf991214de20e385a6d7aa6cfce",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "identity": "B"
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/2mm/new-only/B/worker",
+            "sample"
+          ],
+          "sha256": "4b448d679d3f898ebbae2ae7777eaad21e44daf991214de20e385a6d7aa6cfce",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "3c652f09aeec82bdcb76a2e006e14171605e0fe73f150f540880af8fa69f91bf",
+            "max_absolute_error": 1.4210854715202004e-14
+          },
+          "identity": "B"
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/2mm",
+            "1"
+          ],
+          "sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                16,
+                24
+              ]
+            ],
+            "cells": 384,
+            "liveout_sha256": "ce586f25b181a2b5867ebe47a2f9cd4c3a7b55e38b25c478cb24025bf12d2e2c",
+            "max_absolute_error": 0.0
+          },
+          "identity": "C"
+        }
+      }
+    },
+    "gemm": {
+      "forward": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/gemm/forward_/A/worker",
+            "sample"
+          ],
+          "sha256": "70adfe19f5d2e82971dd7072da65d77a10e0daca805fb7f75e18bc4799897f90",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          },
+          "identity": "A"
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/gemm/forward_/B/worker",
+            "sample"
+          ],
+          "sha256": "bdfd65650f291093afb07cb6eb25b2ed4c9a0f22fa0b2be2162a724f724579d8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          },
+          "identity": "B"
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gemm",
+            "1"
+          ],
+          "sha256": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c",
+            "max_absolute_error": 0.0
+          },
+          "identity": "C"
+        }
+      },
+      "reverse": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/gemm/reverse_/A/worker",
+            "sample"
+          ],
+          "sha256": "bdfd65650f291093afb07cb6eb25b2ed4c9a0f22fa0b2be2162a724f724579d8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          },
+          "identity": "B"
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/gemm/reverse_/B/worker",
+            "sample"
+          ],
+          "sha256": "70adfe19f5d2e82971dd7072da65d77a10e0daca805fb7f75e18bc4799897f90",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          },
+          "identity": "A"
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gemm",
+            "1"
+          ],
+          "sha256": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c",
+            "max_absolute_error": 0.0
+          },
+          "identity": "C"
+        }
+      },
+      "old-only": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/gemm/old-only/A/worker",
+            "sample"
+          ],
+          "sha256": "70adfe19f5d2e82971dd7072da65d77a10e0daca805fb7f75e18bc4799897f90",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          },
+          "identity": "A"
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/gemm/old-only/B/worker",
+            "sample"
+          ],
+          "sha256": "70adfe19f5d2e82971dd7072da65d77a10e0daca805fb7f75e18bc4799897f90",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          },
+          "identity": "A"
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gemm",
+            "1"
+          ],
+          "sha256": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c",
+            "max_absolute_error": 0.0
+          },
+          "identity": "C"
+        }
+      },
+      "new-only": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/gemm/new-only/A/worker",
+            "sample"
+          ],
+          "sha256": "bdfd65650f291093afb07cb6eb25b2ed4c9a0f22fa0b2be2162a724f724579d8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          },
+          "identity": "B"
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/scalar-lane-fmul/entry-crossover/workers/gemm/new-only/B/worker",
+            "sample"
+          ],
+          "sha256": "bdfd65650f291093afb07cb6eb25b2ed4c9a0f22fa0b2be2162a724f724579d8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4",
+            "max_absolute_error": 7.105427357601002e-15
+          },
+          "identity": "B"
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gemm",
+            "1"
+          ],
+          "sha256": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "liveout_sha256": "5a10b4b9cfeb948a96df9636ff70e58fb77e207c9c77c4018e2d7a6656e62f0c",
+            "max_absolute_error": 0.0
+          },
+          "identity": "C"
+        }
+      }
+    }
+  },
+  "schedule": [
+    [
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "BAC"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "ACB"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "ABC"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "BAC"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "ABC"
+      }
+    ],
+    [
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "ACB"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "ABC"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "ACB"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "BCA"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "CBA"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "CAB"
+      }
+    ],
+    [
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "CAB"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "BCA"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "ACB"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "BAC"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "BAC"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "CAB"
+      }
+    ],
+    [
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "ACB"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "ACB"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "BCA"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "CBA"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "BCA"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "BAC"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "BAC"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "BCA"
+      }
+    ],
+    [
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "BAC"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "ABC"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "BCA"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "BAC"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "BCA"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "BCA"
+      }
+    ],
+    [
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "ACB"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "CBA"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "ACB"
+      }
+    ],
+    [
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "CBA"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "BAC"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "ACB"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "CBA"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "BCA"
+      }
+    ],
+    [
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "BCA"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "ABC"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "BAC"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "BCA"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "CAB"
+      }
+    ],
+    [
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "BAC"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "ACB"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "CAB"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "BCA"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "ACB"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "BCA"
+      }
+    ],
+    [
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "BCA"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "BCA"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "BAC"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "BAC"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "ABC"
+      }
+    ],
+    [
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "BAC"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "CBA"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "CAB"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "ACB"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "BCA"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "ACB"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "ACB"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "ACB"
+      }
+    ],
+    [
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "BAC"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "ACB"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "BAC"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "CBA"
+      }
+    ],
+    [
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "CAB"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "ACB"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "BCA"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "BCA"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "CBA"
+      }
+    ],
+    [
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "ACB"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "BCA"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "ACB"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "ACB"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "BAC"
+      }
+    ],
+    [
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "BAC"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "BAC"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "BCA"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "BAC"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "ACB"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "ABC"
+      }
+    ],
+    [
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "CAB"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "CBA"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "BAC"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "ABC"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "ACB"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "ABC"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "BCA"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "CAB"
+      }
+    ],
+    [
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "BCA"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "BAC"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "CAB"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "ACB"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "CBA"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "ABC"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "BAC"
+      }
+    ],
+    [
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "ABC"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "CBA"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "BCA"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "ACB"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "CAB"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "BAC"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "BCA"
+      }
+    ],
+    [
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "BAC"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "CAB"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "ABC"
+      }
+    ],
+    [
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "ACB"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "BAC"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "BAC"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "BCA"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "CBA"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "CBA"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "ACB"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "BAC"
+      }
+    ],
+    [
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "ABC"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "ACB"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "ACB"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "ABC"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "BCA"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "BCA"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "ACB"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "CBA"
+      }
+    ],
+    [
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "BCA"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "BAC"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "CBA"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "ACB"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "CAB"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "BAC"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "ABC"
+      }
+    ],
+    [
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "BCA"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "ACB"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "BCA"
+      },
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "ACB"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "ABC"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "CBA"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "BCA"
+      }
+    ],
+    [
+      {
+        "case": "2mm",
+        "condition": "old-only",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "forward",
+        "order": "CAB"
+      },
+      {
+        "case": "gemm",
+        "condition": "reverse",
+        "order": "CAB"
+      },
+      {
+        "case": "2mm",
+        "condition": "reverse",
+        "order": "CBA"
+      },
+      {
+        "case": "2mm",
+        "condition": "new-only",
+        "order": "BCA"
+      },
+      {
+        "case": "gemm",
+        "condition": "forward",
+        "order": "BAC"
+      },
+      {
+        "case": "gemm",
+        "condition": "new-only",
+        "order": "ABC"
+      },
+      {
+        "case": "gemm",
+        "condition": "old-only",
+        "order": "BAC"
+      }
+    ]
+  ],
+  "samples_before_plan": 0
+}

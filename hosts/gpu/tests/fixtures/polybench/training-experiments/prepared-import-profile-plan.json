@@ -1,0 +1,27 @@
+{
+  "schema": "mech.polybench.frozen-compiler-diagnostic.v1",
+  "created_at": "2026-11-29T00:10:15.581530+00:00",
+  "compiler_fingerprint": "ea27285a5bf2e371e195f3f544bb8e436e17d078615e8f850ffeacb6956669b3",
+  "workspace_fingerprint": "198656e1915bc319e03a1e98301804bb38277965ea3545f4659a7b25ea31236d",
+  "workspace_source_commit": "bf2096ab95d0cf99e300149ef01453b360eb08b7",
+  "profiled_driver": "/private/tmp/mech-polybench-optimization/round-96/prepared-constant-imports/prepared-constant-imports-complete-driver",
+  "profiled_driver_sha256": "fb264f2f2097025bfd08561b703d7d884f8763f94bcb5c9cacad29f1f0013ae3",
+  "host_source_sha256": "2233a868c0d622b7cc671f91600325ca4e0dfcbdfa0a7909717ce391537ae784",
+  "cases": [
+    "durbin"
+  ],
+  "seconds_per_process": 30,
+  "sample_seconds": 3,
+  "method": "Optimization-only owned30s residence,one3s/1ms CPU sample and same-PID executable-byte binding. No benchmark latency observations,retries or holdout diagnosis. Do not derive throughput from residence_calls.",
+  "object_census": "/private/tmp/mech-polybench-optimization/round-96/prepared-constant-imports/emission-census.json",
+  "census_actor": "candidate",
+  "counter_gate": "/private/tmp/mech-polybench-optimization/round-96/prepared-constant-imports/untimed-counter-gate.json",
+  "purpose": "Explain remaining setup/native costs after qualifiedR96 removed10 footprint walks but its sole probe returned O1.0037152743705677 and Durbin0.9566636771300449 raw speedup. These probe results choose diagnosis only within O. No new compiler candidate selected yet. Compare mechanism evidence with currentR62 profileR92,without treating warm sample shares as cache-flushed speedups.",
+  "runtime_library_method": "No Cargo or repository source rebuild. Target example SHA is still byte-exact frozenR96. Resolve each external host library from that example own Cargo dependency fingerprint,record SHA before/after linking,and require exact frozen IR447 Object before CPU collection. Cranelift remains sole Mech generator; rustc links only the diagnostic host.",
+  "runtime_library_manifest_sha256": "99f38f95fb48eaeff1a4cfd31b4a16a7c0fc1748f234b76cb1d67d950a6cd618",
+  "target_policy": "optimization-target-policy-v2.json",
+  "target_policy_sha256": "aebf582595ededd9f30482345aaa0f8a8d3957091a783b024f99b5cf8b8807f8",
+  "accepted_round": 59,
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

@@ -1,0 +1,11 @@
+{
+  "stage": "confirm",
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-b0/confirm/plan.json",
+    "sha256": "3c16d4bcce1b98f0179546d1dcf0da3f9a74e2bbed0ddc9db7b05750150f2977"
+  },
+  "scope": [],
+  "observations": 0,
+  "aggregate": null,
+  "assessment": "No changed optimization Object. No timing campaign was executed."
+}

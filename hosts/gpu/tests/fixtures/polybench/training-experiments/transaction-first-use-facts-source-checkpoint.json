@@ -1,0 +1,14 @@
+{
+  "schema": "mech.polybench.transaction-first-use-facts-source-checkpoint.v1",
+  "source_attempt": "03",
+  "compiler_fingerprint": "dce7db64ffb85e9cced944cf033a534707a32157f460b4fe80b914ee505ba66c",
+  "qualified": true,
+  "production_promoted": false,
+  "source_base_commit": "df4fca51397b0eabf081a6d6e655cda8f46186cc",
+  "qualification": "training-experiments/transaction-first-use-facts-development.json",
+  "qualification_sha256": "32fa6105b0e11a84c3715649488e3631a8eca7f4f9c4f7fdfd507bdda3995ffb",
+  "source_component": "compiler-components/transaction-first-use-facts",
+  "source_patch_sha256": "4af97acdbc7203a5a5e4a46a99ba2983d2c719f180dc14bf844988f98a49d015",
+  "performance_observations": 0,
+  "holdout_observations": 0
+}

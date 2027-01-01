@@ -1,0 +1,166 @@
+{
+  "aggregate": {
+    "previous_ratio": 2.375622051964906,
+    "new_ratio": 2.4276246067866394,
+    "speedup_percent": -2.142116811485417,
+    "speedup_interval95": [
+      0.9597435503428385,
+      1.0292014653230328
+    ]
+  },
+  "programs": {
+    "gramschmidt": {
+      "previous_ratio": 9.191750440308583,
+      "new_ratio": 9.101543116420867,
+      "speedup_percent": 0.9911212058641539,
+      "speedup_interval95": [
+        0.9751447470936006,
+        1.0495761416828866
+      ]
+    },
+    "deriche": {
+      "previous_ratio": 5.748559178366043,
+      "new_ratio": 5.726024222198859,
+      "speedup_percent": 0.39355328047372407,
+      "speedup_interval95": [
+        0.9879908854522227,
+        1.0250052544845885
+      ]
+    },
+    "durbin": {
+      "previous_ratio": 5.127898320579134,
+      "new_ratio": 5.0642663530106455,
+      "speedup_percent": 1.256489353697976,
+      "speedup_interval95": [
+        0.9842750733579114,
+        1.0377358490566038
+      ]
+    },
+    "2mm": {
+      "previous_ratio": 2.8843379280519885,
+      "new_ratio": 3.0118918697125032,
+      "speedup_percent": -4.235010657029015,
+      "speedup_interval95": [
+        0.9125832648964323,
+        1.000193573364305
+      ]
+    },
+    "correlation": {
+      "previous_ratio": 3.0190488581994677,
+      "new_ratio": 2.9809907392647155,
+      "speedup_percent": 1.276693631867487,
+      "speedup_interval95": [
+        0.9572795625427204,
+        1.0799371237971092
+      ]
+    },
+    "cholesky": {
+      "previous_ratio": 2.913025941093433,
+      "new_ratio": 2.9223427346516724,
+      "speedup_percent": -0.31881248724748845,
+      "speedup_interval95": [
+        0.9504202497206433,
+        1.030576953309228
+      ]
+    },
+    "seidel-2d": {
+      "previous_ratio": 2.4624042596638525,
+      "new_ratio": 2.4681282797491653,
+      "speedup_percent": -0.2319174466043017,
+      "speedup_interval95": [
+        0.9777233245370406,
+        1.022755983179608
+      ]
+    },
+    "mvt": {
+      "previous_ratio": 1.935781359296454,
+      "new_ratio": 1.9670036392851065,
+      "speedup_percent": -1.5873015873015928,
+      "speedup_interval95": [
+        0.9057391304347826,
+        1.0461595273264401
+      ]
+    },
+    "3mm": {
+      "previous_ratio": 2.584315309230329,
+      "new_ratio": 1.7601915773619454,
+      "speedup_percent": 46.82011563215887,
+      "speedup_interval95": [
+        1.3747589457895866,
+        1.5680997320284287
+      ]
+    },
+    "nussinov": {
+      "previous_ratio": 1.7504030728091924,
+      "new_ratio": 1.7402903408781196,
+      "speedup_percent": 0.5810945273631685,
+      "speedup_interval95": [
+        0.979881062712388,
+        1.0164002260708085
+      ]
+    },
+    "doitgen": {
+      "previous_ratio": 0.8067063443015944,
+      "new_ratio": 1.7199708848159738,
+      "speedup_percent": -53.09767441860465,
+      "speedup_interval95": [
+        0.4158350515463918,
+        1.0164412622646515
+      ]
+    },
+    "atax": {
+      "previous_ratio": 1.7712016891495599,
+      "new_ratio": 1.6728015953079178,
+      "speedup_percent": 5.88235294117645,
+      "speedup_interval95": [
+        0.9804705882352941,
+        1.1571764705882353
+      ]
+    },
+    "bicg": {
+      "previous_ratio": 1.5751938835475279,
+      "new_ratio": 1.534104727570182,
+      "speedup_percent": 2.678380115706025,
+      "speedup_interval95": [
+        0.9357111404667547,
+        1.0555555555555556
+      ]
+    },
+    "covariance": {
+      "previous_ratio": 1.2680489005997861,
+      "new_ratio": 1.3445314733039573,
+      "speedup_percent": -5.688418175606424,
+      "speedup_interval95": [
+        0.8581157775255391,
+        1.0187657885239987
+      ]
+    },
+    "gemm": {
+      "previous_ratio": 1.0241185111102473,
+      "new_ratio": 0.9807560834916316,
+      "speedup_percent": 4.421326397919367,
+      "speedup_interval95": [
+        0.9641097064495392,
+        1.1017384916748285
+      ]
+    }
+  },
+  "stage": "milestone",
+  "lane": "compact-system-entry",
+  "count": 15,
+  "observations": 1080,
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-automatic-reviewed/milestone/plan.json",
+    "sha256": "49f9d7b62c7305d98a400184a10e7446fdc4121cda6103cd6bf153ad97067d01"
+  },
+  "raw": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-automatic-reviewed/milestone/observations.jsonl",
+    "sha256": "e175ca67264a05446c03a3e42e06ce94e1ba3200de42b8b43078d5f227295d68"
+  },
+  "finish_unix": 1796240570.5009012,
+  "finish_load": [
+    3.72607421875,
+    6.96826171875,
+    6.63671875
+  ]
+}

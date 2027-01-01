@@ -1,0 +1,98 @@
+{
+  "source": "optimization15 evidence only",
+  "decision": "Retain the reviewed automatic product-storage path for its confirmed 3mm prepared-entry gain and removal of intermediate allocation, and its new direct output path for Doitgen. Treat both complete ordinary call speedup estimates as inconclusive and the apparent Doitgen prepared-entry slowdown as inconclusive. Compare this assembled memory-placement milestone to a freshly run pre-placement binary on all 15 optimization programs and freeze that decision before the 15 holdouts. The new raw-output and ordinary cleanup-inclusive boundaries currently have individual results only.",
+  "all_qualified": {
+    "A": {
+      "compiler": {
+        "path": "/private/tmp/mech-polybench-optimization/outer-ordered-phase/b1-driver",
+        "sha256": "5b9cb21e14cba6e579c5078dae42c0a0d140fda220b3d9062dc9fa93e3965ef2"
+      },
+      "qualification": [
+        {
+          "path": "/private/tmp/mech-polybench-optimization/automatic-v2/all-previous/qualification.json",
+          "sha256": "9427277946df88821adc0fc7eb30131d6420e4235ca7af5544cc0bb1d1c0caf0"
+        }
+      ]
+    },
+    "B": {
+      "compiler": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-matrix-storage/edge-review/qualified-driver",
+        "sha256": "cc9af67c47f88270189094c39b9ab9bd9cf9e23d80c111ccc3f9953bd80787db"
+      },
+      "qualification": [
+        {
+          "path": "/private/tmp/mech-polybench-optimization/automatic-v2/all-candidate/qualification.json",
+          "sha256": "1d35ac1e2ac25c0c4c6bb92a490b54b689bb528d2f6d22ec0c44364d79c70cd0"
+        }
+      ]
+    }
+  },
+  "qualified_forms_per_arm": 60,
+  "component_studies": [
+    {
+      "binding": {
+        "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-automatic-reviewed/binding.json",
+        "sha256": "2bcf7585ca349c52c0780443f24b4ac866a900934c0e48e13bf97474bc92f118"
+      },
+      "expected": [
+        "3mm",
+        "doitgen"
+      ],
+      "changed": [
+        "3mm",
+        "doitgen"
+      ],
+      "screen": {
+        "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-automatic-reviewed/screen/result.json",
+        "sha256": "0400450482b0eab359f7a434b3ae992e894dc48c5927eee0d3b81d88cd4b10ab"
+      },
+      "confirm": {
+        "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-automatic-reviewed/confirm/result.json",
+        "sha256": "64a8a871228d1c6d144f7aa72d9c19e986c30f06a5f968eebaf01806d2a2cdb6"
+      }
+    }
+  ],
+  "integration_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-v2/3mm-whole-confirm/result.json",
+      "sha256": "81f2d81f4c63ff3fe2a43ad13bc230f0dc873f8f5d223b340ad7b2919b9822cb"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-v2/3mm-kernel-confirm/result.json",
+      "sha256": "d3564936af522a6f67fc44b4d0a13010ccc275041cfbd0159432efe08422bc3f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-v2/doitgen-whole-confirm/result.json",
+      "sha256": "b1f335da0534fedaf02e57131c7845bd66a5334e2fbe1403bda396048aa07613"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-v2/doitgen-kernel-confirm/result.json",
+      "sha256": "5d9c1adb112257b9ce43e13be6b9f0bd7b9456903edf9e58d4b6c94c91ac58cc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-matrix-storage/edge-review/corrected/evidence.json",
+      "sha256": "bb27322d3f3a5fca80cb75c72174116a49e357810bcdf92b47f50dc00fed2056"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-matrix-storage/edge-review/geometry/evidence.json",
+      "sha256": "db4f15d3a6779eea4a3bd72759ce2a97913f25057a7051d27b22a13510610abd"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-v2/linked-work/report.json",
+      "sha256": "e52d5abe62fa1043aae13b8c917c944f5590bfc4e384c1f66ff4ed9142092790"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-v2/build-receipt.json",
+      "sha256": "a3bf6ee642c6a91eec12a820d012b8bb47e8ae3c1e82ae4c91ea92d60c20a6c8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-v2/all-candidate/qualification.json",
+      "sha256": "1d35ac1e2ac25c0c4c6bb92a490b54b689bb528d2f6d22ec0c44364d79c70cd0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-v2/all-previous/qualification.json",
+      "sha256": "9427277946df88821adc0fc7eb30131d6420e4235ca7af5544cc0bb1d1c0caf0"
+    }
+  ],
+  "holdout_observations": 0
+}

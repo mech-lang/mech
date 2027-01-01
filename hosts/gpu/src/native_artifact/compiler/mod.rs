@@ -3,6 +3,7 @@ use crate::native_artifact::abi::{
     RawEntry, STATUS_ABI, STATUS_ADMISSION, STATUS_ARITHMETIC, STATUS_OK,
 };
 use crate::native_artifact::codegen::backend as codegen_backend;
+use crate::native_artifact::program::footprint::{MachineBodies, ObjectText};
 use crate::native_artifact::runtime::{
     NativeExecutionError, NativeExecutionLimits, NativeExecutionReport,
 };
@@ -120,7 +121,7 @@ impl JitArtifact {
     ) -> Result<Self, NativeCompileError> {
         host_supported()?;
         let mut module = codegen_backend::jit(codegen_backend::SCALAR_FLAGS)?;
-        let (function, descriptor) = define(plan, &mut module, limits)?;
+        let (function, descriptor, _) = define(plan, &mut module, limits)?;
         module.finalize_definitions().map_err(backend)?;
         // SAFETY: define emits this one private repr(C) ABI; module owns its
         // code and remains alive through every safe wrapper invocation.
@@ -211,7 +212,7 @@ pub fn emit_object_with_limits(
     host_supported()?;
     let mut module =
         codegen_backend::object("mech_canonical_scalar", codegen_backend::SCALAR_FLAGS)?;
-    let (_, descriptor) = define(plan, &mut module, limits)?;
+    let (_, descriptor, text) = define(plan, &mut module, limits)?;
     let identity =
         crate::native_artifact::identity::NativeObjectIdentity::from_descriptor(&descriptor)
             .ok_or(NativeCompileError::UnsupportedHost)?;
@@ -222,7 +223,9 @@ pub fn emit_object_with_limits(
     description.define(identity.bytes().to_vec().into_boxed_slice());
     description.set_align(8);
     module.define_data(data, &description).map_err(backend)?;
-    let bytes = module.finish().emit().map_err(backend)?;
+    let product = module.finish();
+    text.verify(&product)?;
+    let bytes = product.emit().map_err(backend)?;
     Ok(NativeObject {
         bytes,
         descriptor,
@@ -523,27 +526,13 @@ pub(in crate::native_artifact) fn primitive(
         // interprets them as F64; no arithmetic cast or NaN canonicalization.
         let left = b.ins().bitcast(types::F64, MemFlags::new(), a);
         let value = match op {
-            F64Neg => b.ins().fneg(left),
-            F64Sqrt => b.ins().sqrt(left),
+            F64Neg | F64Sqrt => f64_unary(b, op, left),
             _ => {
                 let right = b.ins().bitcast(types::F64, MemFlags::new(), args[1]);
                 match op {
-                    F64Add => b.ins().fadd(left, right),
-                    F64Sub => b.ins().fsub(left, right),
-                    F64Mul => b.ins().fmul(left, right),
-                    F64Div => b.ins().fdiv(left, right),
+                    F64Add | F64Sub | F64Mul | F64Div => f64_arithmetic(b, op, left, right),
                     _ => {
-                        let cc = match op {
-                            F64Eq => FloatCC::Equal,
-                            // NotEqual includes unordered, matching Rust !=.
-                            F64Ne => FloatCC::NotEqual,
-                            F64Lt => FloatCC::LessThan,
-                            F64Le => FloatCC::LessThanOrEqual,
-                            F64Gt => FloatCC::GreaterThan,
-                            F64Ge => FloatCC::GreaterThanOrEqual,
-                            _ => unreachable!("typed floating primitive"),
-                        };
-                        let value = b.ins().fcmp(cc, left, right);
+                        let value = f64_comparison(b, op, left, right);
                         return b.ins().uextend(types::I64, value);
                     }
                 }
@@ -736,7 +725,7 @@ fn define<M: Module>(
     plan: &NativeArtifactPlan,
     module: &mut M,
     limits: NativeCompileLimits,
-) -> Result<(FuncId, NativeAbiDescriptor), NativeCompileError> {
+) -> Result<(FuncId, NativeAbiDescriptor, ObjectText), NativeCompileError> {
     host_supported()?;
     if module.target_config().pointer_type() != types::I64 {
         return Err(NativeCompileError::UnsupportedHost);
@@ -945,24 +934,17 @@ fn define<M: Module>(
         b.seal_all_blocks();
         b.finalize();
     }
-    module
-        .define_function(entry_id, &mut ctx)
-        .map_err(backend)?;
-    let compiled = ctx
-        .compiled_code()
-        .ok_or(NativeCompileError::StackMetadata {
-            reason: "compiled code missing",
-        })?;
-    let stack_bytes = compiled_stack_bytes(&compiled.buffer)?;
-    let code_bytes = u64::from(compiled.code_info().total_size);
-    limit(
+    let measured = MachineBodies::default().finish_entry(
+        module,
+        entry_id,
+        &mut ctx,
+        limits,
         "compiled entry stack bytes",
-        stack_bytes,
-        limits.max_stack_bytes,
+        "code bytes",
     )?;
-    limit("code bytes", code_bytes, limits.max_code_bytes)?;
-    let descriptor = NativeAbiDescriptor::from_compiled(plan, stack_bytes, code_bytes);
-    Ok((entry_id, descriptor))
+    let usage = measured.footprint;
+    let descriptor = NativeAbiDescriptor::from_compiled(plan, usage.stack_bytes, usage.code_bytes);
+    Ok((entry_id, descriptor, measured.text))
 }
 
 pub(in crate::native_artifact) fn compiled_stack_bytes(
@@ -1040,3 +1022,79 @@ pub(in crate::native_artifact) fn compiled_stack_bytes(
 
 #[cfg(test)]
 mod tests;
+
+/// Recognize only an exact constant or a splat of it in the current IR.
+/// An F64 sum of two copies of x and a product with positive two have the
+/// same exact result and rounding, including subnormals, signed zeros and
+/// overflow. The operand is already an SSA value, so it is evaluated once.
+fn is_two(b: &FunctionBuilder<'_>, value: Value) -> bool {
+    use cranelift_codegen::ir::{InstructionData, Opcode, ValueDef};
+    let dfg = &b.func.dfg;
+    let defining = |v| match dfg.value_def(dfg.resolve_aliases(v)) {
+        ValueDef::Result(inst, 0) => Some(&dfg.insts[inst]),
+        _ => None,
+    };
+    let constant = match defining(value) {
+        Some(InstructionData::Unary {
+            opcode: Opcode::Splat,
+            arg,
+        }) => defining(*arg),
+        other => other,
+    };
+    matches!(constant, Some(InstructionData::UnaryIeee64 { opcode: Opcode::F64const, imm })
+        if imm.bits() == 2.0_f64.to_bits())
+}
+
+/// Shared scalar vocabulary for scalar words and independent packed F64 lanes.
+/// Only the four genuine selected arithmetic operations reach this emitter.
+pub(in crate::native_artifact) fn f64_arithmetic(
+    b: &mut FunctionBuilder<'_>,
+    op: NativeScalarOp,
+    left: Value,
+    right: Value,
+) -> Value {
+    use mech_engine::native_artifact::NativeScalarOp::*;
+    match op {
+        F64Add => b.ins().fadd(left, right),
+        F64Sub => b.ins().fsub(left, right),
+        F64Mul if is_two(b, left) => b.ins().fadd(right, right),
+        F64Mul if is_two(b, right) => b.ins().fadd(left, left),
+        F64Mul => b.ins().fmul(left, right),
+        F64Div => b.ins().fdiv(left, right),
+        _ => unreachable!("source-selected F64 arithmetic"),
+    }
+}
+
+/// Compare scalar words or independent lanes with the same ordered and
+/// unordered predicates as the original typed scalar action.
+pub(in crate::native_artifact) fn f64_comparison(
+    b: &mut FunctionBuilder<'_>,
+    op: NativeScalarOp,
+    left: Value,
+    right: Value,
+) -> Value {
+    use mech_engine::native_artifact::NativeScalarOp::*;
+    let cc = match op {
+        F64Eq => FloatCC::Equal,
+        F64Ne => FloatCC::NotEqual,
+        F64Lt => FloatCC::LessThan,
+        F64Le => FloatCC::LessThanOrEqual,
+        F64Gt => FloatCC::GreaterThan,
+        F64Ge => FloatCC::GreaterThanOrEqual,
+        _ => unreachable!("source-selected F64 comparison"),
+    };
+    b.ins().fcmp(cc, left, right)
+}
+
+/// One vocabulary for strict scalar words and independent packed F64 lanes.
+pub(in crate::native_artifact) fn f64_unary(
+    b: &mut FunctionBuilder<'_>,
+    op: NativeScalarOp,
+    value: Value,
+) -> Value {
+    match op {
+        NativeScalarOp::F64Neg => b.ins().fneg(value),
+        NativeScalarOp::F64Sqrt => b.ins().sqrt(value),
+        _ => unreachable!("source-selected F64 unary operation"),
+    }
+}

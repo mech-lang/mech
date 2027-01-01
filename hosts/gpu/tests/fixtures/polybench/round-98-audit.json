@@ -1,0 +1,63 @@
+{
+  "complete": true,
+  "reconciled_observations": 1050,
+  "source_frozen_for_both_sets": true,
+  "selection_partition": "optimization",
+  "holdout_used_for_selection": false,
+  "compiler_fingerprint": "3c9a621095070d5178f538318e0a82e2ee15f9fd48ffe8f4cd47747bfa2687e5",
+  "driver_sha256": "2289f703a1e177ef15d436bea3e065a71173916041ba426335113d75df3b574e",
+  "accepted_index": 96,
+  "classification": "inconclusive",
+  "confirmation": {
+    "schema": "mech.polybench.matched-confirmation.v1",
+    "partition": "optimization",
+    "count": 15,
+    "samples_per_actor_case": 5,
+    "optimization_observations": 525,
+    "geomean_incumbent_over_candidate_kernel": 1.0400733890843,
+    "case_speedups": {
+      "2mm": 1.0369450848259147,
+      "3mm": 1.0479382101366015,
+      "atax": 1.052939930825157,
+      "bicg": 1.1055743243243243,
+      "cholesky": 1.0416273896157762,
+      "correlation": 0.9565321089976746,
+      "covariance": 1.057624060150376,
+      "deriche": 1.0634481305547043,
+      "doitgen": 1.1254051551165303,
+      "durbin": 1.1194333333333333,
+      "gemm": 0.9891736776886454,
+      "gramschmidt": 1.0019644970414203,
+      "mvt": 1.0025714810506337,
+      "nussinov": 1.0042872628726287,
+      "seidel-2d": 1.0116071727089346
+    },
+    "interval": [
+      0.9836232957904039,
+      1.1348440106164623
+    ],
+    "classification": "inconclusive",
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142071,
+      "confidence": 0.95,
+      "resampling": "Resample five whole actor blocks with replacement independently within each fixed optimization case; retain all fifteen cases with equal weight.",
+      "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+    },
+    "holdout_used": false,
+    "incumbent": {
+      "history_index": 96,
+      "label": "round-96-standalone-matrix-publication",
+      "compiler_fingerprint": "cad5ea6aa143d5778603c8312db93c58292ab49f341a242772aaa9ce93b90c8f",
+      "driver_sha256": "54256b933ab1c53e8e93c2b17a1cd031822aaacf6bed8aec8663eafbdb69bfe7"
+    },
+    "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf"
+  },
+  "archive": {
+    "path": "qualification/round-208-constant-installation/formal-raw-observations.tar.gz",
+    "sha256": "feda858544eb2d5f815749f9dcfb51526c082f4a3ce1934a46d937d5a5a565c9"
+  },
+  "matched_comparisons": "round-98-progress.json"
+}

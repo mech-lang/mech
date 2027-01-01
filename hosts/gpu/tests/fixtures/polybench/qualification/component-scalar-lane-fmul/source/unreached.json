@@ -1,0 +1,110 @@
+{
+  "2mm": {
+    "whole": {
+      "public_entry": {
+        "address": "000000010003d580",
+        "instructions": 480,
+        "text_sha256": "4a040f3b6a5eb181bcc253c77d0cd174ed6d4615595fcd870a1e7186b1caad31"
+      },
+      "product_kernel": {
+        "address": "000000010003cd00",
+        "instructions": 513,
+        "text_sha256": "3b825d3d174423bafa1bb7b17ff0e726f1be2a990d71cad6d43061843216f835"
+      },
+      "different_functions": {
+        "_mech_compact_closed_dynamic": {
+          "A": {
+            "address": "000000010003b180",
+            "instructions": 1741,
+            "text_sha256": "64172303bd35a96c8be92d38d12a8d5678e7cc124d5d819dea5043227ff8ac49"
+          },
+          "B": {
+            "address": "000000010003b180",
+            "instructions": 1747,
+            "text_sha256": "7f95ad342d5fc6598c56f1d6eabd1b2cc7771bd82b3a5bb753e9a8e1356fcf1a"
+          }
+        }
+      }
+    },
+    "entry": {
+      "public_entry": {
+        "address": "000000010003c900",
+        "instructions": 480,
+        "text_sha256": "1bf49c79cf4851e642d3f20c8893121ede675e103cdb3f90e9976049659ba388"
+      },
+      "product_kernel": {
+        "address": "000000010003c080",
+        "instructions": 513,
+        "text_sha256": "3b825d3d174423bafa1bb7b17ff0e726f1be2a990d71cad6d43061843216f835"
+      },
+      "different_functions": {
+        "_mech_compact_closed_dynamic": {
+          "A": {
+            "address": "000000010003a500",
+            "instructions": 1741,
+            "text_sha256": "a8a7063e38ef2cf368200f76b527a78f41b1ea7c4c27bd5bfad57555a54abf33"
+          },
+          "B": {
+            "address": "000000010003a500",
+            "instructions": 1747,
+            "text_sha256": "ceaf115baf0f2213c006c924d5de782adb2a6f1802e61c8dfe9cdc6d499060d1"
+          }
+        }
+      }
+    }
+  },
+  "gemm": {
+    "whole": {
+      "public_entry": {
+        "address": "000000010003c100",
+        "instructions": 392,
+        "text_sha256": "0521ed67745a3c638a6f445d9552bdfa6cfede594597065f37b1d7fe190fcf77"
+      },
+      "product_kernel": {
+        "address": "000000010003bc80",
+        "instructions": 286,
+        "text_sha256": "74f5dbac71e7c19fcfdbc344a83b581752cfa166000dcb30b78586982acbcb70"
+      },
+      "different_functions": {
+        "_mech_compact_closed_dynamic": {
+          "A": {
+            "address": "000000010003a780",
+            "instructions": 1323,
+            "text_sha256": "4ebfdcfe9b1e48792996a4d5eb5ecf965c6f10d6c23374e1ded93fc2e2aef8ad"
+          },
+          "B": {
+            "address": "000000010003a780",
+            "instructions": 1323,
+            "text_sha256": "86490fd87e278d9bfdab67e82bcf133a19cf37f2d21c6bd6c7f4a10f66085499"
+          }
+        }
+      }
+    },
+    "entry": {
+      "public_entry": {
+        "address": "000000010003bd80",
+        "instructions": 392,
+        "text_sha256": "a3b5d9022779baa1744ef18c2cd4688e4810c0fae27f0a58832729670dea5bd1"
+      },
+      "product_kernel": {
+        "address": "000000010003b900",
+        "instructions": 286,
+        "text_sha256": "74f5dbac71e7c19fcfdbc344a83b581752cfa166000dcb30b78586982acbcb70"
+      },
+      "different_functions": {
+        "_mech_compact_closed_dynamic": {
+          "A": {
+            "address": "000000010003a400",
+            "instructions": 1323,
+            "text_sha256": "3dcd9207248b064486e890bd92873e8b78b0350134a0c85d68ac1fd4eac36197"
+          },
+          "B": {
+            "address": "000000010003a400",
+            "instructions": 1323,
+            "text_sha256": "a4f00c9516e1683ec320f86e191342cba6fc3a2cf30b10fd8ecff1572367248f"
+          }
+        }
+      }
+    }
+  }
+}

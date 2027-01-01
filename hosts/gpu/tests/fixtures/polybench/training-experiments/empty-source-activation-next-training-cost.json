@@ -1,0 +1,343 @@
+{
+  "schema": "mech.polybench.training-checked-and-generated-cost.v1",
+  "case": "durbin",
+  "complete": true,
+  "source": "training-experiments/empty-source-activation-screen.json",
+  "source_sha256": "a549b0112a4caf2b9d96b0d22b7d49927833c2561b1bdf6004dbd937b7ad0375",
+  "selection_reason": "Largest new Mech/C ratio in the completed optimization screen.",
+  "compiler_fingerprint": "df80703b4e91c50d564c2fcfb41d5b9c8b09a25c62acb29ea82bd9104ed41933",
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "profiled_processes": 154,
+  "actors": {
+    "C": {
+      "original_C": {
+        "ri_instructions": {
+          "blocks": [
+            10607,
+            11511,
+            8591,
+            8540,
+            11523,
+            13676,
+            9113
+          ],
+          "median": 10607
+        },
+        "ri_cycles": {
+          "blocks": [
+            6612,
+            -2037,
+            1019,
+            6459,
+            6616,
+            19940,
+            8891
+          ],
+          "median": 6612
+        }
+      }
+    },
+    "candidate": {
+      "before_first_jit": {
+        "ri_instructions": {
+          "blocks": [
+            32373,
+            31912,
+            30626,
+            32335,
+            30696,
+            30972,
+            23295
+          ],
+          "median": 30972
+        },
+        "ri_cycles": {
+          "blocks": [
+            31486,
+            29657,
+            36260,
+            30158,
+            55681,
+            23011,
+            77736
+          ],
+          "median": 31486
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "blocks": [
+            105610,
+            106867,
+            105396,
+            109321,
+            108142,
+            107433,
+            107769
+          ],
+          "median": 107433
+        },
+        "ri_cycles": {
+          "blocks": [
+            137312,
+            112530,
+            154693,
+            136516,
+            151387,
+            101281,
+            102606
+          ],
+          "median": 136516
+        }
+      },
+      "generated_turn": {
+        "ri_instructions": {
+          "blocks": [
+            75592,
+            74585,
+            81672,
+            75498,
+            76338,
+            75464,
+            74451
+          ],
+          "median": 75498
+        },
+        "ri_cycles": {
+          "blocks": [
+            83755,
+            94786,
+            91993,
+            110578,
+            77351,
+            95280,
+            103984
+          ],
+          "median": 94786
+        }
+      },
+      "import_turn": {
+        "ri_instructions": {
+          "blocks": [
+            6466,
+            6253,
+            8570,
+            7622,
+            6159,
+            6705,
+            7168
+          ],
+          "median": 6705
+        },
+        "ri_cycles": {
+          "blocks": [
+            21554,
+            1236,
+            8448,
+            5070,
+            1744,
+            -287,
+            2049
+          ],
+          "median": 2049
+        }
+      },
+      "setup": {
+        "ri_instructions": {
+          "blocks": [
+            50189,
+            28157,
+            28846,
+            26764,
+            28427,
+            30956,
+            28349
+          ],
+          "median": 28427
+        },
+        "ri_cycles": {
+          "blocks": [
+            46771,
+            55320,
+            29038,
+            28787,
+            23634,
+            36261,
+            29629
+          ],
+          "median": 29629
+        }
+      }
+    },
+    "working193": {
+      "before_first_jit": {
+        "ri_instructions": {
+          "blocks": [
+            35330,
+            30411,
+            28651,
+            28822,
+            28855,
+            29095,
+            51551
+          ],
+          "median": 29095
+        },
+        "ri_cycles": {
+          "blocks": [
+            24249,
+            49892,
+            34725,
+            29804,
+            33676,
+            34143,
+            48114
+          ],
+          "median": 34143
+        }
+      },
+      "checked": {
+        "ri_instructions": {
+          "blocks": [
+            108171,
+            110266,
+            108047,
+            107021,
+            108620,
+            109496,
+            107346
+          ],
+          "median": 108171
+        },
+        "ri_cycles": {
+          "blocks": [
+            90348,
+            138752,
+            149399,
+            144106,
+            158877,
+            104307,
+            122012
+          ],
+          "median": 138752
+        }
+      },
+      "generated_activation": {
+        "ri_instructions": {
+          "blocks": [
+            5333,
+            8972,
+            7499,
+            7184,
+            6032,
+            7856,
+            4432
+          ],
+          "median": 7184
+        },
+        "ri_cycles": {
+          "blocks": [
+            8990,
+            1396,
+            10815,
+            2090,
+            7470,
+            4329,
+            11434
+          ],
+          "median": 7470
+        }
+      },
+      "generated_turn": {
+        "ri_instructions": {
+          "blocks": [
+            77252,
+            74395,
+            75838,
+            75562,
+            82855,
+            72929,
+            75034
+          ],
+          "median": 75562
+        },
+        "ri_cycles": {
+          "blocks": [
+            115637,
+            82027,
+            97421,
+            87090,
+            85443,
+            116331,
+            98641
+          ],
+          "median": 97421
+        }
+      },
+      "import_turn": {
+        "ri_instructions": {
+          "blocks": [
+            9343,
+            7382,
+            8526,
+            6558,
+            7053,
+            7224,
+            8375
+          ],
+          "median": 7382
+        },
+        "ri_cycles": {
+          "blocks": [
+            3232,
+            4363,
+            10864,
+            7935,
+            9763,
+            3061,
+            13509
+          ],
+          "median": 7935
+        }
+      },
+      "setup": {
+        "ri_instructions": {
+          "blocks": [
+            31372,
+            27861,
+            27229,
+            26612,
+            39848,
+            29201,
+            28428
+          ],
+          "median": 28428
+        },
+        "ri_cycles": {
+          "blocks": [
+            44649,
+            29315,
+            31358,
+            28602,
+            88274,
+            59252,
+            28805
+          ],
+          "median": 31358
+        }
+      }
+    }
+  },
+  "measured_binaries": {
+    "candidate": "065ee6dba1a46ff277d76aaac0490b4cf6b1960cf005f22b1352664513cc881f",
+    "working193": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257",
+    "C": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748"
+  },
+  "interpretation": "Seven independently matched single-instruction brackets per actor and reached region. Regions overlap, their medians need not add, and the separate elapsed-timing receipts determine performance.",
+  "archive": {
+    "path": "qualification/round-195-empty-source-activation/next-training-cost.tar.gz",
+    "sha256": "0bd5dd74ad6716dab35dd03afbe652f3cf36517ee17b406a79777587ee504198",
+    "bytes": 209358
+  }
+}

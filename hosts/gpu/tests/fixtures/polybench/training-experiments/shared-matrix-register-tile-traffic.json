@@ -1,0 +1,263 @@
+{
+  "schema": "mech.polybench.shared-matrix-register-tile-physical.v1",
+  "created_at": "2026-12-01T06:33:23.896394+00:00",
+  "complete": true,
+  "cases": {
+    "mvt": {
+      "working": {
+        "object": "09a39628c341df353de70c02596283e9d6fcaad560585ce1878c66e1a27c38d0",
+        "binding": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 20432,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ],
+        "stack_sites": [
+          {
+            "offset": "0x1b0",
+            "op": "read",
+            "bytes_each": 8,
+            "visits": 1,
+            "asm": [
+              "ldur",
+              "x6, [sp, #24]"
+            ]
+          },
+          {
+            "offset": "0x15f4",
+            "op": "read",
+            "bytes_each": 8,
+            "visits": 1,
+            "asm": [
+              "ldur",
+              "x6, [sp, #24]"
+            ]
+          }
+        ],
+        "stack_operations": 2,
+        "dynamic_memory": {
+          "stack/read/bytes": 16,
+          "stack/read/instructions": 2,
+          "other/read/bytes": 888,
+          "other/read/instructions": 111,
+          "reverse input/read/bytes": 320,
+          "reverse input/read/instructions": 40,
+          "matrix/read/bytes": 12800,
+          "matrix/read/instructions": 800,
+          "forward input/read/bytes": 12800,
+          "forward input/read/instructions": 800,
+          "reverse output/read/bytes": 13120,
+          "reverse output/read/instructions": 840,
+          "reverse output/write/bytes": 13120,
+          "reverse output/write/instructions": 840,
+          "forward output/write/bytes": 640,
+          "forward output/write/instructions": 80,
+          "forward output/read/bytes": 320,
+          "forward output/read/instructions": 40
+        },
+        "f64_lane_operations": {
+          "fmul.2d": 3200,
+          "fadd.2d": 1600,
+          "fadd": 1680
+        },
+        "matrix_words_once": 1600,
+        "shared_prepare_calls": 1,
+        "shared_finish_calls": 1,
+        "pid": 2694
+      },
+      "candidate": {
+        "object": "34e688c0d220ea0ffcec9ef64c6b3d5d91f6cd10714edde93e2a4e74b5b0e9c3",
+        "binding": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 20888,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ],
+        "stack_sites": [
+          {
+            "offset": "0x1b4",
+            "op": "read",
+            "bytes_each": 8,
+            "visits": 1,
+            "asm": [
+              "ldur",
+              "x6, [sp, #24]"
+            ]
+          },
+          {
+            "offset": "0x15ac",
+            "op": "read",
+            "bytes_each": 8,
+            "visits": 1,
+            "asm": [
+              "ldur",
+              "x0, [sp, #32]"
+            ]
+          },
+          {
+            "offset": "0x15b8",
+            "op": "read",
+            "bytes_each": 8,
+            "visits": 1,
+            "asm": [
+              "ldur",
+              "x6, [sp, #24]"
+            ]
+          }
+        ],
+        "stack_operations": 3,
+        "dynamic_memory": {
+          "stack/read/bytes": 24,
+          "stack/read/instructions": 3,
+          "other/read/bytes": 888,
+          "other/read/instructions": 111,
+          "reverse input/read/bytes": 320,
+          "reverse input/read/instructions": 40,
+          "forward input/read/bytes": 3200,
+          "forward input/read/instructions": 200,
+          "reverse output/read/bytes": 3520,
+          "reverse output/read/instructions": 240,
+          "matrix/read/bytes": 12800,
+          "matrix/read/instructions": 800,
+          "reverse output/write/bytes": 3520,
+          "reverse output/write/instructions": 240,
+          "forward output/write/bytes": 640,
+          "forward output/write/instructions": 80,
+          "forward output/read/bytes": 320,
+          "forward output/read/instructions": 40
+        },
+        "f64_lane_operations": {
+          "fmul.2d": 3200,
+          "fadd.2d": 1600,
+          "fadd": 1680
+        },
+        "matrix_words_once": 1600,
+        "shared_prepare_calls": 1,
+        "shared_finish_calls": 1,
+        "pid": 3928
+      },
+      "reverse_bank_reduction_bytes_each_direction": 9600,
+      "extra_stack_operations": 1,
+      "machine_code_bytes": [
+        20432,
+        20888
+      ],
+      "generated_stack_bytes": [
+        128,
+        144
+      ],
+      "read_and_write_bytes_saved": 28792
+    },
+    "bicg": {
+      "working": {
+        "object": "a9d595090c40d166d7ec11f20e1a81f0205ac6a2736108432b4b3aa82b947c57",
+        "binding": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 8652,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ],
+        "stack_sites": [],
+        "stack_operations": 0,
+        "dynamic_memory": {
+          "other/read/bytes": 200,
+          "other/read/instructions": 25,
+          "reverse input/read/bytes": 336,
+          "reverse input/read/instructions": 42,
+          "matrix/read/bytes": 12768,
+          "matrix/read/instructions": 798,
+          "forward input/read/bytes": 12768,
+          "forward input/read/instructions": 798,
+          "reverse output/read/bytes": 13072,
+          "reverse output/read/instructions": 836,
+          "reverse output/write/bytes": 12768,
+          "reverse output/write/instructions": 798,
+          "forward output/write/bytes": 336,
+          "forward output/write/instructions": 42,
+          "forward output/read/bytes": 336,
+          "forward output/read/instructions": 42
+        },
+        "f64_lane_operations": {
+          "fmul.2d": 3192,
+          "fadd.2d": 1596,
+          "fadd": 1596
+        },
+        "matrix_words_once": 1596,
+        "shared_prepare_calls": 1,
+        "shared_finish_calls": 1,
+        "pid": 2746
+      },
+      "candidate": {
+        "object": "cb8b2e9090412cdfca41ae56118c18d80cf28ea5cdfc25961979b731fa2ff9bf",
+        "binding": [
+          {
+            "symbol": "mech_canonical_program_entry_v1",
+            "bytes": 9108,
+            "all_nonrelocation_bytes_identical": true,
+            "call_bindings": []
+          }
+        ],
+        "stack_sites": [],
+        "stack_operations": 0,
+        "dynamic_memory": {
+          "other/read/bytes": 200,
+          "other/read/instructions": 25,
+          "reverse input/read/bytes": 336,
+          "reverse input/read/instructions": 42,
+          "forward input/read/bytes": 3648,
+          "forward input/read/instructions": 228,
+          "reverse output/read/bytes": 3952,
+          "reverse output/read/instructions": 266,
+          "matrix/read/bytes": 12768,
+          "matrix/read/instructions": 798,
+          "reverse output/write/bytes": 3648,
+          "reverse output/write/instructions": 228,
+          "forward output/write/bytes": 336,
+          "forward output/write/instructions": 42,
+          "forward output/read/bytes": 336,
+          "forward output/read/instructions": 42
+        },
+        "f64_lane_operations": {
+          "fmul.2d": 3192,
+          "fadd.2d": 1596,
+          "fadd": 1596
+        },
+        "matrix_words_once": 1596,
+        "shared_prepare_calls": 1,
+        "shared_finish_calls": 1,
+        "pid": 4025
+      },
+      "reverse_bank_reduction_bytes_each_direction": 9120,
+      "extra_stack_operations": 0,
+      "machine_code_bytes": [
+        8652,
+        9108
+      ],
+      "generated_stack_bytes": [
+        112,
+        112
+      ],
+      "read_and_write_bytes_saved": 27360
+    }
+  },
+  "matrix_traffic_gate": true,
+  "no_additional_dynamic_stack_traffic": false,
+  "initial_elapsed_observations": 0,
+  "baseline_commit": "777702fa18c6cee8541027d52894d0d504fcc8a5",
+  "semantics": {
+    "matching_optimization_reports": 15,
+    "bit_identical_finite_values": 17002,
+    "changed_entry_text": [
+      "bicg",
+      "mvt"
+    ],
+    "source_prices_and_outputs": "The original shared and tiled compilers used the identical programs, inputs, output shapes and source reports."
+  },
+  "interpretation": "The full live shared prepare-to-finish interval reads every matrix element once. The extra MVT stack load executes once outside the row/column multiplication loops. The two JIT bodies grow by 456 bytes apiece. These are memory traffic and generated-code observations."
+}

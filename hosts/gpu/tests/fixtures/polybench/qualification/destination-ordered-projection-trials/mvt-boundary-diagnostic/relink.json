@@ -1,0 +1,409 @@
+{
+  "previous": {
+    "file": "8febaac70d19369a12cd41d02e36c5577f68a29773e1106b194256d7b4a34687",
+    "header": [
+      16777228,
+      0,
+      2,
+      10485893,
+      0
+    ],
+    "mapped_segments": {
+      "__PAGEZERO": [
+        0,
+        4294967296,
+        0,
+        0,
+        0,
+        0
+      ],
+      "__TEXT": [
+        4294967296,
+        360448,
+        0,
+        360448,
+        5,
+        5
+      ],
+      "__DATA_CONST": [
+        4295327744,
+        16384,
+        360448,
+        16384,
+        3,
+        3
+      ],
+      "__DATA": [
+        4295344128,
+        16384,
+        376832,
+        16384,
+        3,
+        3
+      ]
+    },
+    "loaded_sections": {
+      "__TEXT/__text": [
+        4294977536,
+        259884,
+        10240,
+        7,
+        2147484672,
+        "73e81091a96fc4bc1f6df0a9d0680373fde75242e83569d18c2f04c6d1508bca"
+      ],
+      "__TEXT/__stubs": [
+        4295237420,
+        852,
+        270124,
+        2,
+        2147484680,
+        "6cb245f551ae155e9ed0bcd47632e0e94b1ccfccf1e046c26e61f8ba844bf3de"
+      ],
+      "__TEXT/__stub_helper": [
+        4295238272,
+        876,
+        270976,
+        2,
+        2147484672,
+        "a0c8c3998f88d4c74781305be5a223714a4e40fb9f863c93f3ee5a689a911f77"
+      ],
+      "__TEXT/__const": [
+        4295239152,
+        44044,
+        271856,
+        4,
+        0,
+        "7a253215a4d92535804044d80539680518de713bdc16dc69bb37327d0d673a05"
+      ],
+      "__TEXT/__cstring": [
+        4295283196,
+        7145,
+        315900,
+        0,
+        2,
+        "506ec68b6ca438c11e8d570e815ee5704b893aaec836a5caaa8df9345cd38bc3"
+      ],
+      "__TEXT/__gcc_except_tab": [
+        4295290344,
+        4504,
+        323048,
+        2,
+        0,
+        "19ca243d10dbd6a983902fcfba098a7bb44f5dfc9dda6760cba658be9d7e96e0"
+      ],
+      "__TEXT/__unwind_info": [
+        4295294848,
+        5288,
+        327552,
+        2,
+        0,
+        "ae84b975a2e93e41fc269f4b2ee0ec01a3d178e77ce0b9a705b934105c033138"
+      ],
+      "__TEXT/__eh_frame": [
+        4295300136,
+        27560,
+        332840,
+        3,
+        1744830475,
+        "1576b6eccd27bd35b50f7759b21a94c5babfa9e29da666612e5de6aba34e7d21"
+      ],
+      "__DATA_CONST/__got": [
+        4295327744,
+        16,
+        360448,
+        3,
+        6,
+        "25df1a9a374c473c1986f2c5df5b0cca91017545a9a97c6eb836db1602d31a20"
+      ],
+      "__DATA_CONST/__const": [
+        4295327760,
+        9968,
+        360464,
+        3,
+        0,
+        "637063646e5f80df066a20f996a9991c5bcecab9e5b4b95e7730f27df86e2ea8"
+      ],
+      "__DATA/__la_symbol_ptr": [
+        4295344128,
+        568,
+        376832,
+        3,
+        7,
+        "30fd3ac1d146afdab224829c8acd4150ad9a7f5750f97645900688d268e0e02d"
+      ],
+      "__DATA/__data": [
+        4295344696,
+        2512,
+        377400,
+        3,
+        0,
+        "41db45a389622df522eafeb95acda594b0eec41aa367015f404640ed28cfc90e"
+      ],
+      "__DATA/__thread_vars": [
+        4295347208,
+        144,
+        379912,
+        3,
+        19,
+        "019ff5a9883ce662ade0aac508c34889962c5f33519f865c632130f6f173832d"
+      ],
+      "__DATA/__thread_data": [
+        4295347352,
+        32,
+        380056,
+        3,
+        17,
+        "59e7addb5e068640de3f8fb015017e7aa7495430d2533f87d4ece9f7ee548fa3"
+      ],
+      "__DATA/__thread_bss": [
+        4295347384,
+        49,
+        380088,
+        3,
+        18,
+        null
+      ],
+      "__DATA/__common": [
+        4295347440,
+        40,
+        0,
+        3,
+        1,
+        null
+      ],
+      "__DATA/__bss": [
+        4295347480,
+        136,
+        0,
+        3,
+        1,
+        null
+      ]
+    },
+    "load_and_fixup_records": {
+      "rebase": "12ae3bf302de7c0c2593e356ee0a3d8dfcfdbe4c7393a9830fe48c8f9ddd17f9",
+      "bind": "7cd1e11d5aa497b262704c9419331b58a2e25b944fe502cd3fdf7bbbf5d813b2",
+      "weak_bind": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "lazy_bind": "b282399b30015f6ea7282f0c10ff357c28fbe7cb81b8f7cf89e2b8b43a212aa7",
+      "export": "24577783cc20e7b59c2e4c0aba18a41d5a44d99c8f389ed08f5b6f2c72f5ad3b",
+      "load_dylinker": [
+        "44316cf4f366f41aa06996613c44af75e34479362928faf61a168c2a203b5999"
+      ],
+      "build_version": [
+        "bcfa1ee13301bead059bc9c1d3b86e4d1be5dc962e1d015234323674a0764912"
+      ],
+      "main": [
+        "c5bae008c88c24432be879a070c63f96a6528ab9745b6f48206c2425ae78939a"
+      ],
+      "load_dylib": [
+        "bfe28b83a70d5899ebf7d2f5214d5588ed758a62a4534c0dbf231e0cd7975978"
+      ],
+      "function_starts": "8f13db3e21b1a9b3d22cf0710cdae2cf987343503be4dd4dc39ae109ce6035c8",
+      "data_in_code": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "current": {
+    "file": "6e76e8bdbb79f51d239462066573dbaf9b4d331875e33bd9c68acd1717dac563",
+    "header": [
+      16777228,
+      0,
+      2,
+      10485893,
+      0
+    ],
+    "mapped_segments": {
+      "__PAGEZERO": [
+        0,
+        4294967296,
+        0,
+        0,
+        0,
+        0
+      ],
+      "__TEXT": [
+        4294967296,
+        360448,
+        0,
+        360448,
+        5,
+        5
+      ],
+      "__DATA_CONST": [
+        4295327744,
+        16384,
+        360448,
+        16384,
+        3,
+        3
+      ],
+      "__DATA": [
+        4295344128,
+        16384,
+        376832,
+        16384,
+        3,
+        3
+      ]
+    },
+    "loaded_sections": {
+      "__TEXT/__text": [
+        4294977536,
+        259884,
+        10240,
+        7,
+        2147484672,
+        "73e81091a96fc4bc1f6df0a9d0680373fde75242e83569d18c2f04c6d1508bca"
+      ],
+      "__TEXT/__stubs": [
+        4295237420,
+        852,
+        270124,
+        2,
+        2147484680,
+        "6cb245f551ae155e9ed0bcd47632e0e94b1ccfccf1e046c26e61f8ba844bf3de"
+      ],
+      "__TEXT/__stub_helper": [
+        4295238272,
+        876,
+        270976,
+        2,
+        2147484672,
+        "a0c8c3998f88d4c74781305be5a223714a4e40fb9f863c93f3ee5a689a911f77"
+      ],
+      "__TEXT/__const": [
+        4295239152,
+        44044,
+        271856,
+        4,
+        0,
+        "7a253215a4d92535804044d80539680518de713bdc16dc69bb37327d0d673a05"
+      ],
+      "__TEXT/__cstring": [
+        4295283196,
+        7145,
+        315900,
+        0,
+        2,
+        "506ec68b6ca438c11e8d570e815ee5704b893aaec836a5caaa8df9345cd38bc3"
+      ],
+      "__TEXT/__gcc_except_tab": [
+        4295290344,
+        4504,
+        323048,
+        2,
+        0,
+        "19ca243d10dbd6a983902fcfba098a7bb44f5dfc9dda6760cba658be9d7e96e0"
+      ],
+      "__TEXT/__unwind_info": [
+        4295294848,
+        5288,
+        327552,
+        2,
+        0,
+        "ae84b975a2e93e41fc269f4b2ee0ec01a3d178e77ce0b9a705b934105c033138"
+      ],
+      "__TEXT/__eh_frame": [
+        4295300136,
+        27560,
+        332840,
+        3,
+        1744830475,
+        "1576b6eccd27bd35b50f7759b21a94c5babfa9e29da666612e5de6aba34e7d21"
+      ],
+      "__DATA_CONST/__got": [
+        4295327744,
+        16,
+        360448,
+        3,
+        6,
+        "25df1a9a374c473c1986f2c5df5b0cca91017545a9a97c6eb836db1602d31a20"
+      ],
+      "__DATA_CONST/__const": [
+        4295327760,
+        9968,
+        360464,
+        3,
+        0,
+        "637063646e5f80df066a20f996a9991c5bcecab9e5b4b95e7730f27df86e2ea8"
+      ],
+      "__DATA/__la_symbol_ptr": [
+        4295344128,
+        568,
+        376832,
+        3,
+        7,
+        "30fd3ac1d146afdab224829c8acd4150ad9a7f5750f97645900688d268e0e02d"
+      ],
+      "__DATA/__data": [
+        4295344696,
+        2512,
+        377400,
+        3,
+        0,
+        "41db45a389622df522eafeb95acda594b0eec41aa367015f404640ed28cfc90e"
+      ],
+      "__DATA/__thread_vars": [
+        4295347208,
+        144,
+        379912,
+        3,
+        19,
+        "019ff5a9883ce662ade0aac508c34889962c5f33519f865c632130f6f173832d"
+      ],
+      "__DATA/__thread_data": [
+        4295347352,
+        32,
+        380056,
+        3,
+        17,
+        "59e7addb5e068640de3f8fb015017e7aa7495430d2533f87d4ece9f7ee548fa3"
+      ],
+      "__DATA/__thread_bss": [
+        4295347384,
+        49,
+        380088,
+        3,
+        18,
+        null
+      ],
+      "__DATA/__common": [
+        4295347440,
+        40,
+        0,
+        3,
+        1,
+        null
+      ],
+      "__DATA/__bss": [
+        4295347480,
+        136,
+        0,
+        3,
+        1,
+        null
+      ]
+    },
+    "load_and_fixup_records": {
+      "rebase": "12ae3bf302de7c0c2593e356ee0a3d8dfcfdbe4c7393a9830fe48c8f9ddd17f9",
+      "bind": "7cd1e11d5aa497b262704c9419331b58a2e25b944fe502cd3fdf7bbbf5d813b2",
+      "weak_bind": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "lazy_bind": "b282399b30015f6ea7282f0c10ff357c28fbe7cb81b8f7cf89e2b8b43a212aa7",
+      "export": "24577783cc20e7b59c2e4c0aba18a41d5a44d99c8f389ed08f5b6f2c72f5ad3b",
+      "load_dylinker": [
+        "44316cf4f366f41aa06996613c44af75e34479362928faf61a168c2a203b5999"
+      ],
+      "build_version": [
+        "bcfa1ee13301bead059bc9c1d3b86e4d1be5dc962e1d015234323674a0764912"
+      ],
+      "main": [
+        "c5bae008c88c24432be879a070c63f96a6528ab9745b6f48206c2425ae78939a"
+      ],
+      "load_dylib": [
+        "bfe28b83a70d5899ebf7d2f5214d5588ed758a62a4534c0dbf231e0cd7975978"
+      ],
+      "function_starts": "8f13db3e21b1a9b3d22cf0710cdae2cf987343503be4dd4dc39ae109ce6035c8",
+      "data_in_code": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "changed": {}
+}

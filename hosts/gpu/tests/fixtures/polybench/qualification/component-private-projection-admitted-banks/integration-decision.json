@@ -1,0 +1,50 @@
+{
+  "cases": [
+    "gramschmidt"
+  ],
+  "decision": "Retain the fused projection through checked private spans. Fresh paired comparisons improved Gram-Schmidt by 8.90% on complete calls and 21.11% at compiled entry.",
+  "retained_for_suite": true,
+  "measured_source": "2f82584c4369908e39348d418ad2a64b7113ed30",
+  "previous_source": "3bc4f07994c755c130bfd1667603bd5ea35c93c5",
+  "physical_compatibility": {
+    "separate": {
+      "counts": {
+        "packed_divide": 300,
+        "stack_vector_store": 300,
+        "normalization_word_copy_load": 600,
+        "stack_vector_load": 290
+      },
+      "Object_sha256": "fa8ee867a1eec74ec18539cb130e49621f6fc7d842edd678ed0621916ec0001c",
+      "phase": {
+        "code_bytes": 3628,
+        "stack_bytes": 576
+      }
+    },
+    "forwarded": {
+      "counts": {
+        "packed_divide": 300,
+        "stack_vector_store": 300,
+        "stack_vector_load": 525
+      },
+      "Object_sha256": "e7e10aed8dc0b506d86fe739bb2fa34cff528171ca3507069ec8b85efce1aee7",
+      "phase": {
+        "code_bytes": 3484,
+        "stack_bytes": 736
+      }
+    },
+    "admitted": {
+      "counts": {
+        "packed_divide": 300,
+        "stack_vector_store": 270,
+        "stack_vector_load": 255
+      },
+      "Object_sha256": "920c2c746afbffc4d47c8251d614e89a931270d93ef477b35f5b257d7ef126a0",
+      "phase": {
+        "code_bytes": 3168,
+        "stack_bytes": 720
+      }
+    }
+  },
+  "matched_component_plan": "62f5e88fdfb142699e5183abfe6055a415e31cdb5a549c9d36b01099dc77fd2d",
+  "physical_evidence_sha256": "f8f03cd4fd71d01b1a3cf94686a1027c57e700fcb819704536763c32ebb8bfdc"
+}

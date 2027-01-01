@@ -1,0 +1,27 @@
+{
+  "schema": "mech.polybench.training-selection.v5",
+  "created_at": "2026-11-30T13:33:35.918631+00:00",
+  "compiler_fingerprint": "f940e5b8553d73b3382309de1f53243e1460ee465600b43b9b880a617f087fc9",
+  "driver_sha256": "a3f4213e8a2061ca1b642254a72dbf7c8cb3756b874a66c924ba79b89e9ef804",
+  "selected": false,
+  "summary": {
+    "count": 15,
+    "geomean_raw_speedup_vs_accepted70": 0.9890221221020516,
+    "regressions_over_five_percent": 2,
+    "all_counters_match": true,
+    "all_work_not_reduced": true,
+    "all_other_counters_match": true,
+    "all_source_visits_proved": true,
+    "chosen_case_raw_speedups": {
+      "gramschmidt": 0.9580267347930123
+    },
+    "selected": false
+  },
+  "observations": 210,
+  "gate_passed": true,
+  "physical_gate_passed": true,
+  "formal_gate": "At most one210-observation O15 probe,7samples per actor/case; raw equal-weight incumbent/candidate median GM>1 selects. No target/per-case veto or exclusion/retry. Selected source/driver is frozen+pushed for one independent975-observation formal72, O525 including75matchedincumbent controls and H450report-only. Promotion only unchangedv5 O paired-block lower95%>1, seed142071/10000resamples/five Williams blocks; H never chooses/vetoes/rollsback/retries.",
+  "decision": "Unselected solely because the sole raw O15 median geometric-mean speedup did not exceed1. Preserve all210 observations and regressions, then restore exactaccepted70; no H observation, formal run, retry or exclusion.",
+  "accepted_round": 70,
+  "history_entries": 72
+}

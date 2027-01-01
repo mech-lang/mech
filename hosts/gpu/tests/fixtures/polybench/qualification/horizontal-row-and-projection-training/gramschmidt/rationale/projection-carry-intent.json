@@ -1,0 +1,7 @@
+{
+  "scope": "Gram–Schmidt only on optimization15, ordinary complete and standard prepared entries",
+  "target": "Eliminate repeated traversals and backup writes by carrying a source-proved suffix bound through a closed tail latch.",
+  "expected_mini": {"matrix_seed_reads": 560, "fresh_factor_reads": 560, "nonempty_certificate_seeds": 1, "nonempty_certificate_reuses": 27, "empty_suffix": 1, "backup_bytes": 0},
+  "control": "Current accepted journal route and unchanged strict C, measured fresh",
+  "decision": "Only arm a certificate at committed projection success. Source/decoded alias, fallback, modified carry, domain regression, nonfinite and bounded denial witnesses before timings."
+}

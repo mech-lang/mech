@@ -1,0 +1,92 @@
+{
+  "A": {
+    "original": {
+      "object_sha256": "27fcedd1fb7cc6891c196343ba6e6d8689b40e18c7eeb22907f445cf4a587cfa",
+      "body_counts": {
+        "lsl": 1,
+        "add": 4,
+        "ldr": 80,
+        "fmul.2d": 80,
+        "fadd.2d": 40,
+        "str": 42,
+        "fsub.2d": 40,
+        "b": 1
+      },
+      "wide_tiles": 98,
+      "guard": [
+        "00000000000005a4\tcmp\tx9, #0x1b",
+        "00000000000005a8\tb.lo\t0x820"
+      ],
+      "backedge": "0000000000000c9c\tb\t0x5a0",
+      "post_tile_extra_unconditional_branches": 98,
+      "post_tile_extra_zero_vector_initializations": 98
+    },
+    "decoded": {
+      "object_sha256": "27fcedd1fb7cc6891c196343ba6e6d8689b40e18c7eeb22907f445cf4a587cfa",
+      "body_counts": {
+        "lsl": 1,
+        "add": 4,
+        "ldr": 80,
+        "fmul.2d": 80,
+        "fadd.2d": 40,
+        "str": 42,
+        "fsub.2d": 40,
+        "b": 1
+      },
+      "wide_tiles": 98,
+      "guard": [
+        "00000000000005a4\tcmp\tx9, #0x1b",
+        "00000000000005a8\tb.lo\t0x820"
+      ],
+      "backedge": "0000000000000c9c\tb\t0x5a0",
+      "post_tile_extra_unconditional_branches": 98,
+      "post_tile_extra_zero_vector_initializations": 98
+    }
+  },
+  "B": {
+    "original": {
+      "object_sha256": "e124feecef617dfb34e2f882500c8af867702db605ad5feea0c1bb6b1ad12a44",
+      "body_counts": {
+        "lsl": 1,
+        "add": 4,
+        "ldr": 80,
+        "fmul.2d": 80,
+        "fadd.2d": 40,
+        "str": 42,
+        "fsub.2d": 40,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "wide_tiles": 98,
+      "guard": [
+        "00000000000005a4\tcmp\tx10, #0x1b",
+        "00000000000005a8\tb.hs\t0xa30"
+      ],
+      "backedge": "0000000000000a2c\tb.lo\t0x5ac",
+      "post_tile_extra_unconditional_branches": 0,
+      "post_tile_extra_zero_vector_initializations": 0
+    },
+    "decoded": {
+      "object_sha256": "e124feecef617dfb34e2f882500c8af867702db605ad5feea0c1bb6b1ad12a44",
+      "body_counts": {
+        "lsl": 1,
+        "add": 4,
+        "ldr": 80,
+        "fmul.2d": 80,
+        "fadd.2d": 40,
+        "str": 42,
+        "fsub.2d": 40,
+        "cmp": 1,
+        "b.lo": 1
+      },
+      "wide_tiles": 98,
+      "guard": [
+        "00000000000005a4\tcmp\tx10, #0x1b",
+        "00000000000005a8\tb.hs\t0xa30"
+      ],
+      "backedge": "0000000000000a2c\tb.lo\t0x5ac",
+      "post_tile_extra_unconditional_branches": 0,
+      "post_tile_extra_zero_vector_initializations": 0
+    }
+  }
+}

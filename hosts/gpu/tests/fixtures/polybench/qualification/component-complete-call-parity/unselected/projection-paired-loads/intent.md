@@ -1,0 +1,1 @@
+In the four-column ordered projection tile, each row has two adjacent F64x2 reads on each pass. Use an AArch64 paired load with a base shared across its displacement band. Both passes visit the original cells and preserve the order of each dot and residual update.

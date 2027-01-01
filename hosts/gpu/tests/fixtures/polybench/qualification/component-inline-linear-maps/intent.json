@@ -1,0 +1,27 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "compact-linear-maps",
+  "optimization_cases": [
+    "correlation",
+    "deriche",
+    "durbin",
+    "gramschmidt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-linear-maps/intent.md",
+      "sha256": "7ab289fec3f3ae1a8f95b742d8bfd1b7ee729f3fbbef9e3f262a32b763e88759"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-linear-maps/work-evidence.json",
+      "sha256": "6e2fbb15b9e741b109984bfc9ea132e85a948e5553db071f8344f012c05aacca"
+    }
+  ],
+  "hypothesis": "Use the shared scalar map emitter for closed F64 scalar comprehensions and construct the exact private result.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

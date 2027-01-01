@@ -32,8 +32,10 @@ use std::ffi::c_void;
 
 mod call_inputs;
 mod collections;
-#[cfg(feature = "canonical-native-program")]
+// Preparation prices this frame even when loading without code generation.
 pub(in crate::native_artifact) use collections::numeric_map::Frame as NativeNumericMapFrame;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) use collections::numeric_map::MatrixView as NativeNumericMapMatrixView;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) use collections::uniform_words::Frame as NativeUniformFillFrame;
 
@@ -45,6 +47,7 @@ mod session;
 pub(in crate::native_artifact) use crate::native_artifact::program::runtime::session::CheckedEntry;
 #[cfg(feature = "canonical-native-program-host-runtime")]
 pub use crate::native_artifact::program::runtime::session::NativeProgramExecutionSession;
+pub(in crate::native_artifact) use session::SetupGeometry;
 
 #[derive(Clone, Debug)]
 pub enum NativeProgramExecutionError {
@@ -155,7 +158,10 @@ fn amount(count: usize, scale: u64, base: u64) -> Result<u64, NativeProgramExecu
         .and_then(|n| n.checked_add(base))
         .ok_or_else(|| invalid("program size/work overflow"))
 }
-fn bits(value: &Value, kind: NativeScalarKind) -> Result<u64, NativeProgramExecutionError> {
+pub(super) fn bits(
+    value: &Value,
+    kind: NativeScalarKind,
+) -> Result<u64, NativeProgramExecutionError> {
     match (kind, value.data()) {
         (NativeScalarKind::Bool, ValueData::Bool(v)) => Ok(u64::from(*v)),
         (NativeScalarKind::U8, ValueData::U8(v)) => Ok(u64::from(*v)),
@@ -167,6 +173,7 @@ fn bits(value: &Value, kind: NativeScalarKind) -> Result<u64, NativeProgramExecu
         _ => Err(invalid("canonical scalar payload/type mismatch")),
     }
 }
+
 pub(in crate::native_artifact) fn execute<F: FnMut(*mut Frame) -> u64>(
     descriptor: &NativeProgramDescriptor,
     entry: F,
@@ -271,7 +278,6 @@ pub(in crate::native_artifact) fn prepare_hosted<'a>(
     NativeProgramExecutionSession::prepare(descriptor, entry, admission, limits, memory)
 }
 
-// Ordinary pure evaluation drives the SAME generated phases internally.
 // Fresh input/output transport begins only after closed activation succeeds.
 fn execute_prepared<F: FnMut(*mut Frame) -> u64>(
     descriptor: &NativeProgramDescriptor,
@@ -282,9 +288,9 @@ fn execute_prepared<F: FnMut(*mut Frame) -> u64>(
     limits: NativeProgramExecutionLimits,
     memory: &ManagedMemoryBudget,
 ) -> Result<NativeProgramExecutionReport, NativeProgramExecutionError> {
-    let mut prepared = session::Prepared::new(descriptor, limits, memory)?;
-    prepared.activate(&mut entry)?;
-    prepared.finish(&mut entry, inputs, observations, outputs)
+    let mut prepared = session::Prepared::new_complete(descriptor, limits, memory)?;
+    prepared.activate_fresh(&mut entry)?;
+    prepared.finish_in_place(&mut entry, inputs, observations, outputs)
 }
 
 #[cfg(all(test, feature = "canonical-native-program"))]
@@ -336,6 +342,7 @@ mod hooks;
 mod state;
 use self::hooks::{admit, helper};
 use self::invocation::Invocation;
+pub(in crate::native_artifact) use self::invocation::ProductGeometries;
 use self::state::{ExecutionState, RuntimeStats};
 
 mod buffer_frames;

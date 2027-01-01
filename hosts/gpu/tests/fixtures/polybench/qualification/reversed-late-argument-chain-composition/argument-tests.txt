@@ -1,0 +1,12 @@
+
+running 8 tests
+test argument_jumps::tests::preserves_parameters_used_outside_the_jump_including_aliases ... ok
+test argument_jumps::tests::retains_the_cold_boundary_and_debug_contract ... ok
+test argument_jumps::tests::composes_distinct_parallel_edges_and_transitive_permutations ... ok
+test argument_jumps::tests::retains_a_definition_needed_by_the_previous_iteration ... ok
+test argument_jumps::tests::refuses_unextracted_union_uses_of_a_transport_parameter ... ok
+test argument_jumps::tests::composes_latch_arguments_used_by_a_later_relay ... ok
+test argument_jumps::tests::retains_parameter_definition_when_a_relay_can_be_reentered ... ok
+test argument_jumps::tests::stops_at_backward_edges_and_preserves_loop_arguments ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

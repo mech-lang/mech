@@ -1,0 +1,2 @@
+test native_artifact::program::codegen::numeric_product::view_tests::numeric_product_gram_matches_dense_words_for_tiles_empty_domains_and_nan_payloads ... ok
+test native_artifact::program::runtime::composition_tests::compact_phase_product_views::compact_gram_needs_an_unescaped_transpose_and_the_same_source_root ... ok

@@ -1,0 +1,149 @@
+{
+  "schema": "mech.polybench.formal-audit.v3",
+  "created_at": "2026-12-02T02:13:30.015117+00:00",
+  "compiler_implementation_commit": "76cff37752a4b1bbea2f0b266fc93b13ffd4cc39",
+  "source_freeze_commit": "c0592df362b57d221d573e39d187dd859419ebeb",
+  "compiler_fingerprint": "04c6ae7c8071dd4177c7f8c6be5af6255f83df9341155cdf5958289378f4ea1c",
+  "driver_sha256": "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2",
+  "source_frozen_for_both_sets": true,
+  "owned_raw_observations_reconciled": 1050,
+  "partitions": {
+    "optimization": {
+      "counts": {
+        "kernel_mech": 75,
+        "kernel_c": 75,
+        "kernel_incumbent": 75,
+        "kernel_reference": 75,
+        "fresh_mech": 75,
+        "fresh_c": 75,
+        "fresh_reference": 75
+      },
+      "finite_liveouts": 595070,
+      "individual_parity": {
+        "previous_at_or_below_C": [],
+        "candidate_at_or_below_C": [],
+        "count": 15,
+        "program_with_largest_candidate_ratio": "durbin",
+        "largest_candidate_ratio": 15.223065549451723
+      }
+    },
+    "holdout": {
+      "counts": {
+        "kernel_mech": 75,
+        "kernel_c": 75,
+        "kernel_incumbent": 75,
+        "kernel_reference": 75,
+        "fresh_mech": 75,
+        "fresh_c": 75,
+        "fresh_reference": 75
+      },
+      "finite_liveouts": 436800,
+      "individual_parity": {
+        "previous_at_or_below_C": [],
+        "candidate_at_or_below_C": [],
+        "count": 15,
+        "program_with_largest_candidate_ratio": "jacobi-1d",
+        "largest_candidate_ratio": 365.75269028145385
+      }
+    }
+  },
+  "matched_confirmation": {
+    "schema": "mech.polybench.matched-confirmation.v1",
+    "partition": "optimization",
+    "count": 15,
+    "samples_per_actor_case": 5,
+    "optimization_observations": 525,
+    "geomean_incumbent_over_candidate_kernel": 1.0050633767600787,
+    "case_speedups": {
+      "2mm": 1.0164376356104938,
+      "3mm": 1.0391764705882354,
+      "atax": 1.088526912181303,
+      "bicg": 1.1250478743776333,
+      "cholesky": 0.994957949297138,
+      "correlation": 0.9047004062743832,
+      "covariance": 1.0555384615384615,
+      "deriche": 0.979312929925336,
+      "doitgen": 1.1135824175824174,
+      "durbin": 0.9982043533482241,
+      "gemm": 0.860258064516129,
+      "gramschmidt": 0.9727523883839131,
+      "mvt": 0.9526003949967085,
+      "nussinov": 1.0143044936284373,
+      "seidel-2d": 0.9971590909090909
+    },
+    "interval": [
+      0.9613847732813139,
+      1.079039751485373
+    ],
+    "classification": "inconclusive",
+    "uncertainty": {
+      "method": "paired-block-percentile-bootstrap-of-geomean-of-median-ratios",
+      "replicates": 10000,
+      "seed": 142071,
+      "confidence": 0.95,
+      "resampling": "Resample five whole actor blocks with replacement independently within each fixed optimization case; retain all fifteen cases with equal weight.",
+      "interpretation": "Conditional sampling uncertainty for this fixed campaign; does not establish effects across machines or eliminate persistent ordering effects."
+    },
+    "holdout_used": false,
+    "incumbent": {
+      "history_index": 89,
+      "label": "round-89-matrix-result-shapes",
+      "compiler_fingerprint": "b37cd6e6e70f4ea1072c2451c2c13ee0cd2e3f550feac6af542dbc9accc624f8",
+      "driver_sha256": "e376f70cd9d089475752811715670ea268c05377eecdaefd7e9a60ac92618257"
+    },
+    "confirmation_protocol_sha256": "0a95d8c999be8ea7ea4db08a68555092b8816a307aae3539e4ece196e66a8b55",
+    "selection_policy_sha256": "aa91f7e040bdf57b5bfb3050b3b26c5fc3107b3e5e3204a7d79cedcb731c1bcf"
+  },
+  "matched_comparisons": "round-92-progress.json",
+  "qualification_checks": 16,
+  "passing_tests": 1087,
+  "passing_focused": 15,
+  "known_native_tests": [
+    "native_artifact::program::runtime::composition_tests::virtual_retirement::private_segment_temporaries_keep_prices_publication_errors_and_retry_without_retirement",
+    "native_artifact::program::runtime::composition_tests::word_collection_vectors::vector_word_clamps_preserve_widths_tails_and_current_captures",
+    "native_artifact::program::runtime::composition_tests::word_collections::unsigned_word_collection_widths_extents_and_work_match_ordinary_execution",
+    "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_duplicate_body_yield_exact_temporary_peak_and_one_short_recover",
+    "native_artifact::program::runtime::histogram_observation_tests::actual_histogram_growth_and_finish_exact_local_caps_precede_mutation_and_recover",
+    "native_artifact::program::runtime::invocation::caller_geometry::tests::generated_caller_geometry_covers_live_collection_builder_families",
+    "native_artifact::program::runtime::lines::tests::emitted_scanner_uses_no_matrix_and_preserves_owner_over_activation_and_errors",
+    "native_artifact::program::runtime::structural_projection_tests::native_structural_map_states_execute_all_seven_counting_widths"
+  ],
+  "history_append_only": true,
+  "performance_acceptance": {
+    "history_index": 92,
+    "label": "round-92-matrix-product-cost",
+    "source_commit": "c0592df362b57d221d573e39d187dd859419ebeb",
+    "history_entry_sha256": "ff0ceb903926242f7ae196182cf21451f2776bed29a904491ac99f31e4258b17",
+    "scores": {
+      "optimization": 5.7974035725126605,
+      "holdout": 19.64741004353078
+    },
+    "previous_measured_index": 91,
+    "run_outcome": "mixed_or_tied",
+    "compared_to_accepted_index": 89,
+    "multipliers_vs_accepted": {
+      "optimization": 0.9949621318643598,
+      "holdout": 1.006527794176746
+    },
+    "performance_gate": "not_promoted",
+    "selection_partition": "optimization",
+    "selection_outcome": "inconclusive",
+    "holdout_use": "reported_only",
+    "selection_policy": "matched-confirmation-v5",
+    "geomean_incumbent_over_candidate_kernel": 1.0050633767600787,
+    "matched_effect_interval": [
+      0.9613847732813139,
+      1.079039751485373
+    ],
+    "run_outcome_metric": "total_mech_over_c_kernel",
+    "comparison_basis": "incumbent and candidate measured in the same campaign",
+    "reporting_protocol_sha256": "f00c178ed06cb4f4a4b77723d19f0ee14fd65a47a1ef46f8c0d142777cf6c0e2",
+    "accepted_index_after_run": 89
+  },
+  "raw_evidence": {
+    "path": "qualification/round-197-matrix-product-cost/formal-raw-observations.tar.gz",
+    "sha256": "4e637ee576e31fb5a0d6e90012aaab44b9be62bcdb50547e5be1f4482e6f2ddb",
+    "bytes": 2781550
+  },
+  "holdout_use": "Reporting only."
+}

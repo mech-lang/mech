@@ -2,8 +2,7 @@
 use crate::native_artifact::abi::{NO_NODE, NativeEntryFrame as Frame, STATUS_ABI, STATUS_OK};
 use crate::native_artifact::codegen::backend as codegen_backend;
 use crate::native_artifact::compiler::{
-    admit, backend, compiled_stack_bytes, frame_load, guard, host_supported, limit, offset,
-    primitive, set_origin,
+    admit, backend, frame_load, guard, host_supported, limit, offset, primitive, set_origin,
 };
 use crate::native_artifact::control_abi::{
     ENTRY, Entry, NativeMatchDescriptor, STATUS_REJECT, VERSION,
@@ -11,6 +10,7 @@ use crate::native_artifact::control_abi::{
 use crate::native_artifact::control_runtime::{
     NativeMatchExecutionError, NativeMatchExecutionReport,
 };
+use crate::native_artifact::program::footprint::{MachineBodies, ObjectText};
 use crate::native_artifact::{NativeCompileError, NativeCompileLimits, NativeExecutionLimits};
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, Value, types};
@@ -38,7 +38,7 @@ impl JitMatchArtifact {
     ) -> Result<Self, NativeCompileError> {
         host_supported()?;
         let mut module = codegen_backend::jit(codegen_backend::CONTROL_FLAGS)?;
-        let (function, descriptor) = define(plan, &mut module, limits)?;
+        let (function, descriptor, _) = define(plan, &mut module, limits)?;
         module.finalize_definitions().map_err(backend)?;
         // SAFETY: the one checked definition emits the private repr(C) ABI;
         // this owner retains its module for every synchronous invocation.
@@ -122,7 +122,7 @@ pub fn emit_match_object_with_limits(
         "mech_canonical_scalar_match",
         codegen_backend::CONTROL_FLAGS,
     )?;
-    let (_, descriptor) = define(plan, &mut module, limits)?;
+    let (_, descriptor, text) = define(plan, &mut module, limits)?;
     let identity =
         crate::native_artifact::control_identity::NativeMatchObjectIdentity::from_descriptor(
             &descriptor,
@@ -135,7 +135,9 @@ pub fn emit_match_object_with_limits(
     data.define(identity.bytes().to_vec().into_boxed_slice());
     data.set_align(8);
     module.define_data(id, &data).map_err(backend)?;
-    let bytes = module.finish().emit().map_err(backend)?;
+    let product = module.finish();
+    text.verify(&product)?;
+    let bytes = product.emit().map_err(backend)?;
     Ok(NativeMatchObject {
         bytes,
         descriptor,
@@ -337,7 +339,7 @@ fn define<M: Module>(
     plan: &NativeMatchArtifactPlan,
     module: &mut M,
     limits: NativeCompileLimits,
-) -> Result<(FuncId, NativeMatchDescriptor), NativeCompileError> {
+) -> Result<(FuncId, NativeMatchDescriptor, ObjectText), NativeCompileError> {
     host_supported()?;
     if module.target_config().pointer_type() != types::I64 {
         return Err(NativeCompileError::UnsupportedHost);
@@ -536,22 +538,18 @@ fn define<M: Module>(
         b.seal_all_blocks();
         b.finalize();
     }
-    module
-        .define_function(function, &mut context)
-        .map_err(backend)?;
-    let compiled = context
-        .compiled_code()
-        .ok_or(NativeCompileError::StackMetadata {
-            reason: "Match compiled code missing",
-        })?;
-    let stack = compiled_stack_bytes(&compiled.buffer)?;
-    let code = compiled.code_info().total_size as u64;
-    limit("Match stack", stack, limits.max_stack_bytes)?;
-    limit("Match code", code, limits.max_code_bytes)?;
-    Ok((
+    let measured = MachineBodies::default().finish_entry(
+        module,
         function,
-        NativeMatchDescriptor::from_plan(plan, stack, code).map_err(backend)?,
-    ))
+        &mut context,
+        limits,
+        "Match stack",
+        "Match code",
+    )?;
+    let usage = measured.footprint;
+    let descriptor = NativeMatchDescriptor::from_plan(plan, usage.stack_bytes, usage.code_bytes)
+        .map_err(backend)?;
+    Ok((function, descriptor, measured.text))
 }
 
 /// One maintained scalar semantic emitter, shared by acyclic and loop CFGs.
@@ -622,6 +620,23 @@ pub(in crate::native_artifact) fn emit_scalar_terminator(
     })
 }
 
+/// Language literal equality shared by ordinary CFGs and admitted native
+/// regions. Signed zeros match; NaNs do not compare equal to their own bits.
+pub(in crate::native_artifact) fn literal_equal(
+    b: &mut FunctionBuilder<'_>,
+    kind: NativeScalarKind,
+    left: Value,
+    right: Value,
+) -> Value {
+    if kind == NativeScalarKind::F64 {
+        let left = b.ins().bitcast(types::F64, MemFlags::new(), left);
+        let right = b.ins().bitcast(types::F64, MemFlags::new(), right);
+        b.ins().fcmp(FloatCC::Equal, left, right)
+    } else {
+        b.ins().icmp(IntCC::Equal, left, right)
+    }
+}
+
 /// The same native branches serve scalar and mixed-value CFGs. A mixed value
 /// never acquires a fictitious scalar type merely to reuse this emitter.
 pub(in crate::native_artifact) fn emit_branch_terminator(
@@ -659,15 +674,7 @@ pub(in crate::native_artifact) fn emit_branch_terminator(
             })?;
             let left = load(b, locals, left)?;
             let right = load(b, locals, right)?;
-            // Match literal equality is language equality, not raw
-            // transport-bit identity: signed zeros match, NaNs do not.
-            let condition = if kind == NativeScalarKind::F64 {
-                let left = b.ins().bitcast(types::F64, MemFlags::new(), left);
-                let right = b.ins().bitcast(types::F64, MemFlags::new(), right);
-                b.ins().fcmp(FloatCC::Equal, left, right)
-            } else {
-                b.ins().icmp(IntCC::Equal, left, right)
-            };
+            let condition = literal_equal(b, kind, left, right);
             b.ins().brif(
                 condition,
                 blocks[yes as usize].expect("reachable successor"),

@@ -1,0 +1,316 @@
+{
+  "schema": "mech.polybench.reduction-epilogues-qualification.v1",
+  "complete": true,
+  "compiler_fingerprint": "c7e6808d88c713f96bd1934cc73e82eae0234f8346722157942d333d7f759057",
+  "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+  "tests": {
+    "compiler_fingerprint": "c7e6808d88c713f96bd1934cc73e82eae0234f8346722157942d333d7f759057",
+    "stages": {
+      "focused": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--lib",
+          "--",
+          "numeric_reduction_producers",
+          "numeric_reduction_broadcasts",
+          "numeric_unary",
+          "numeric_product_epilogues",
+          "numeric_matrix_sums",
+          "numeric_product_tiles",
+          "numeric_product_views",
+          "numeric_product_checked",
+          "--test-threads=1"
+        ],
+        "tests": 62,
+        "log_sha256": "1181cffe2465e017f1dc1f6547fe9d8d7b6b07b3a2bebbf9a850bea5e682ccb6"
+      },
+      "build": {
+        "command": [
+          "cargo",
+          "build",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--example",
+          "polybench_qualification"
+        ],
+        "tests": 0,
+        "log_sha256": "ef50cda0e52ab1fa81b995a5a164b8b0b7b19e4a57c7127efe23d03368999560"
+      },
+      "polybench": {
+        "command": [
+          "cargo",
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program",
+          "--test",
+          "canonical_artifact_polybench",
+          "--",
+          "--test-threads=1"
+        ],
+        "tests": 30,
+        "log_sha256": "560dbb9884011f8802d941b98ec55f57b1a8fb64dffd60dd949e9235267d09cd"
+      },
+      "runtime-only": {
+        "command": [
+          "cargo",
+          "check",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "mech-gpu",
+          "--no-default-features",
+          "--features",
+          "canonical-native-program-runtime"
+        ],
+        "tests": 0,
+        "log_sha256": "aa91b9ac4408f319beb4c99a1c7b8677faf984816ebd7a61d8c96b4c1559a505"
+      }
+    }
+  },
+  "programs_with_exact_output_bits": 30,
+  "outputs_verified": 29482,
+  "accounting_report_changes": {
+    "correlation": {
+      "work": [
+        110926627744,
+        110930850912
+      ],
+      "comparison_work": [
+        5210318619,
+        5210322203
+      ],
+      "visits": [
+        23,
+        22
+      ]
+    }
+  },
+  "charge_basis": "Every original operator, managed operand, logical publication and source step is funded by the maintained geometry and replay checks. The measured fast path can consume fewer physical dispatch visits.",
+  "checked_reduction": {
+    "complete": true,
+    "scope": "Correlation source-proved producer, ordered sum, divide and square root.",
+    "working": {
+      "complete": true,
+      "scope": "Live second checked invocation with exact correlation inputs and JIT binding.",
+      "elapsed_observations": 0,
+      "holdout_observations": 0,
+      "driver_sha256": "984b2ccaa1f7294bb6dfcdee304c9025193ba20412c5ca0e18b529199e08836c",
+      "object_sha256": "b9b3a6a8a594b48a7052cd34c784006a4ace07e99abc98b5f7783d05a13093d3",
+      "calls": [
+        {
+          "site": 2,
+          "operation": "prepare",
+          "allocations": 6,
+          "allocations_by_kind": {
+            "alloc": 4,
+            "dealloc": 2,
+            "realloc": 0,
+            "alloc_zeroed": 2
+          }
+        },
+        {
+          "site": 2,
+          "operation": "finish",
+          "allocations": 4,
+          "allocations_by_kind": {
+            "alloc": 4,
+            "dealloc": 2,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        },
+        {
+          "site": 5,
+          "operation": "prepare",
+          "allocations": 4,
+          "allocations_by_kind": {
+            "alloc": 3,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 1
+          }
+        },
+        {
+          "site": 5,
+          "operation": "finish",
+          "allocations": 4,
+          "allocations_by_kind": {
+            "alloc": 4,
+            "dealloc": 2,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        },
+        {
+          "site": 7,
+          "operation": "prepare",
+          "allocations": 5,
+          "allocations_by_kind": {
+            "alloc": 3,
+            "dealloc": 1,
+            "realloc": 0,
+            "alloc_zeroed": 2
+          }
+        },
+        {
+          "site": 7,
+          "operation": "finish",
+          "allocations": 4,
+          "allocations_by_kind": {
+            "alloc": 4,
+            "dealloc": 2,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        },
+        {
+          "site": 31,
+          "operation": "prepare",
+          "allocations": 4,
+          "allocations_by_kind": {
+            "alloc": 4,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        },
+        {
+          "site": 31,
+          "operation": "finish",
+          "allocations": 4,
+          "allocations_by_kind": {
+            "alloc": 4,
+            "dealloc": 2,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        }
+      ],
+      "pid": 53496
+    },
+    "reduction": {
+      "complete": true,
+      "scope": "Live second checked invocation with exact correlation inputs and JIT binding.",
+      "elapsed_observations": 0,
+      "holdout_observations": 0,
+      "driver_sha256": "ff6d9e4d507c7db2b863875bbb237c364dcd74a53522df39d88fbc768b377a11",
+      "object_sha256": "c31b8aab10308fe90228b2d340fe4d5c48d6e6e7dc46fbee872bab3d3ec3f29e",
+      "calls": [
+        {
+          "site": 2,
+          "operation": "prepare",
+          "allocations": 6,
+          "allocations_by_kind": {
+            "alloc": 4,
+            "dealloc": 2,
+            "realloc": 0,
+            "alloc_zeroed": 2
+          }
+        },
+        {
+          "site": 2,
+          "operation": "finish",
+          "allocations": 4,
+          "allocations_by_kind": {
+            "alloc": 4,
+            "dealloc": 2,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        },
+        {
+          "site": 5,
+          "operation": "prepare",
+          "allocations": 6,
+          "allocations_by_kind": {
+            "alloc": 3,
+            "dealloc": 2,
+            "realloc": 0,
+            "alloc_zeroed": 3
+          }
+        },
+        {
+          "site": 5,
+          "operation": "finish",
+          "allocations": 4,
+          "allocations_by_kind": {
+            "alloc": 4,
+            "dealloc": 2,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        },
+        {
+          "site": 31,
+          "operation": "prepare",
+          "allocations": 4,
+          "allocations_by_kind": {
+            "alloc": 4,
+            "dealloc": 0,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        },
+        {
+          "site": 31,
+          "operation": "finish",
+          "allocations": 4,
+          "allocations_by_kind": {
+            "alloc": 4,
+            "dealloc": 2,
+            "realloc": 0,
+            "alloc_zeroed": 0
+          }
+        }
+      ],
+      "pid": 53927
+    },
+    "finished_regions": [
+      2,
+      1
+    ],
+    "heap_allocations_in_changed_region": [
+      17,
+      10
+    ],
+    "heap_allocations_removed": 7,
+    "changed_optimization_text": [
+      "correlation"
+    ],
+    "durbin_instructions_identical": true,
+    "elapsed_observations": 0,
+    "holdout_observations": 0
+  },
+  "changed_optimization_text": [
+    "correlation"
+  ],
+  "typed_ir_version": 505,
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "archive": {
+    "path": "qualification/round-217-reduction-epilogues/qualification.tar.gz",
+    "sha256": "b55f46294c731e06d24a8957e1f751c9087acaa86bddcf3ff7a1e60c63bd225b"
+  }
+}

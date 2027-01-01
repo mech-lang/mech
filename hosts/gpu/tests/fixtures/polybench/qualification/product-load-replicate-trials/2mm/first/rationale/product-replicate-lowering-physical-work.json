@@ -1,0 +1,262 @@
+[
+  {
+    "case": "2mm",
+    "form": "original",
+    "variant": "plain",
+    "full_kernel": {
+      "dup.2d": 2,
+      "fmul.2d": 6960,
+      "fadd.2d": 6816,
+      "ld1r.2d": 6624
+    },
+    "reduction_loops": {
+      "loop instructions": 37704,
+      "loop products": 6816,
+      "1 packed products per loop": 0,
+      "2 packed products per loop": 0,
+      "4 packed products per loop": 1704
+    },
+    "arithmetic": {
+      "code_bytes": 1956,
+      "stack_bytes": 8256,
+      "symbol": "mech_compact_f64_products"
+    },
+    "object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3",
+    "word_trace_sha256": "13349860f075726b76c15c77cff3ed28c92f86dd7c77ffc6e41b37f06c6ada3a"
+  },
+  {
+    "case": "2mm",
+    "form": "original",
+    "variant": "plain-ordered",
+    "full_kernel": {
+      "SIMD frame accesses": 6,
+      "dup.2d": 5954,
+      "fmul.2d": 6960,
+      "fadd.2d": 6816,
+      "ld1r.2d": 672
+    },
+    "reduction_loops": {
+      "loop instructions": 38508,
+      "loop products": 6816,
+      "1 packed products per loop": 0,
+      "2 packed products per loop": 0,
+      "16 packed products per loop": 372,
+      "4 packed products per loop": 216
+    },
+    "arithmetic": {
+      "code_bytes": 2780,
+      "stack_bytes": 8320,
+      "symbol": "mech_compact_f64_products"
+    },
+    "object_sha256": "4290327856f85fe3be29277f8e94bc43514b65bbc1aa5ce847ceebaa076e3b0c",
+    "word_trace_sha256": "50aa7b77881fe782ee1ad293659f602371c9a5c1f56d3c4300b9b868ad7c9d55"
+  },
+  {
+    "case": "2mm",
+    "form": "original",
+    "variant": "retained-ordered",
+    "full_kernel": {
+      "SIMD frame accesses": 6,
+      "dup.2d": 2,
+      "fmul.2d": 6960,
+      "fadd.2d": 6816,
+      "ld1r.2d": 6624
+    },
+    "reduction_loops": {
+      "loop instructions": 34044,
+      "loop products": 6816,
+      "1 packed products per loop": 0,
+      "2 packed products per loop": 0,
+      "16 packed products per loop": 372,
+      "4 packed products per loop": 216
+    },
+    "arithmetic": {
+      "code_bytes": 2684,
+      "stack_bytes": 8320,
+      "symbol": "mech_compact_f64_products"
+    },
+    "object_sha256": "e1df135ac702cba205e513c9eaa801862f5bd19db8ad9e1d399434af596831b0",
+    "word_trace_sha256": "a17ebd50eea6413a009c85cde0768a1c75004dd1baa230267c5236dbf43e92aa"
+  },
+  {
+    "case": "2mm",
+    "form": "decoded",
+    "variant": "plain",
+    "full_kernel": {
+      "dup.2d": 2,
+      "fmul.2d": 6960,
+      "fadd.2d": 6816,
+      "ld1r.2d": 6624
+    },
+    "reduction_loops": {
+      "loop instructions": 37704,
+      "loop products": 6816,
+      "1 packed products per loop": 0,
+      "2 packed products per loop": 0,
+      "4 packed products per loop": 1704
+    },
+    "arithmetic": {
+      "code_bytes": 1956,
+      "stack_bytes": 8256,
+      "symbol": "mech_compact_f64_products"
+    },
+    "object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3",
+    "word_trace_sha256": "2dc932d4da7c6a0db1326ba8ad0022918484b2a1973e804101e0cb681c8aca67"
+  },
+  {
+    "case": "2mm",
+    "form": "decoded",
+    "variant": "plain-ordered",
+    "full_kernel": {
+      "SIMD frame accesses": 6,
+      "dup.2d": 5954,
+      "fmul.2d": 6960,
+      "fadd.2d": 6816,
+      "ld1r.2d": 672
+    },
+    "reduction_loops": {
+      "loop instructions": 38508,
+      "loop products": 6816,
+      "1 packed products per loop": 0,
+      "2 packed products per loop": 0,
+      "16 packed products per loop": 372,
+      "4 packed products per loop": 216
+    },
+    "arithmetic": {
+      "code_bytes": 2780,
+      "stack_bytes": 8320,
+      "symbol": "mech_compact_f64_products"
+    },
+    "object_sha256": "4290327856f85fe3be29277f8e94bc43514b65bbc1aa5ce847ceebaa076e3b0c",
+    "word_trace_sha256": "d583cb98e58a259ab203a997e1710a97c54ccca8418f4d30a97046b4fa1c5c30"
+  },
+  {
+    "case": "2mm",
+    "form": "decoded",
+    "variant": "retained-ordered",
+    "full_kernel": {
+      "SIMD frame accesses": 6,
+      "dup.2d": 2,
+      "fmul.2d": 6960,
+      "fadd.2d": 6816,
+      "ld1r.2d": 6624
+    },
+    "reduction_loops": {
+      "loop instructions": 34044,
+      "loop products": 6816,
+      "1 packed products per loop": 0,
+      "2 packed products per loop": 0,
+      "16 packed products per loop": 372,
+      "4 packed products per loop": 216
+    },
+    "arithmetic": {
+      "code_bytes": 2684,
+      "stack_bytes": 8320,
+      "symbol": "mech_compact_f64_products"
+    },
+    "object_sha256": "e1df135ac702cba205e513c9eaa801862f5bd19db8ad9e1d399434af596831b0",
+    "word_trace_sha256": "e3d2fc3edb2cec2571b3dd8f36f13345a970ef777e47195ed882b4e98296a310"
+  },
+  {
+    "case": "3mm",
+    "form": "original",
+    "variant": "plain",
+    "full_kernel": {
+      "ld1r.2d": 1520,
+      "fmul.2d": 10800,
+      "fadd.2d": 10800,
+      "dup.2d": 4640
+    },
+    "reduction_loops": {
+      "loop instructions": 51424,
+      "loop products": 10800,
+      "1 packed products per loop": 0,
+      "2 packed products per loop": 264,
+      "4 packed products per loop": 248,
+      "8 packed products per loop": 1160
+    },
+    "arithmetic": {
+      "code_bytes": 3536,
+      "stack_bytes": 8240,
+      "symbol": "mech_compact_f64_products"
+    },
+    "object_sha256": "b11fd919554fbb15d57fa8c5a3425c742bea57367e0206e940ab514a7d9b1b8c",
+    "word_trace_sha256": "335d128b8c6709de343add9331f21701e285f633e170fdebf8a81497b1d8af7f"
+  },
+  {
+    "case": "3mm",
+    "form": "original",
+    "variant": "retained",
+    "full_kernel": {
+      "ld1r.2d": 6160,
+      "fmul.2d": 10800,
+      "fadd.2d": 10800
+    },
+    "reduction_loops": {
+      "loop instructions": 47944,
+      "loop products": 10800,
+      "1 packed products per loop": 0,
+      "2 packed products per loop": 264,
+      "4 packed products per loop": 248,
+      "8 packed products per loop": 1160
+    },
+    "arithmetic": {
+      "code_bytes": 3492,
+      "stack_bytes": 8224,
+      "symbol": "mech_compact_f64_products"
+    },
+    "object_sha256": "f4ccff4132d98e902ecd3d59070f84b0d5029b9d6035eae42370483df6e89ef9",
+    "word_trace_sha256": "6dd5ccfea3da21cb3c7f0fd56ff07efab698f052ba62991f9acb4c9793e0398f"
+  },
+  {
+    "case": "3mm",
+    "form": "decoded",
+    "variant": "plain",
+    "full_kernel": {
+      "ld1r.2d": 1520,
+      "fmul.2d": 10800,
+      "fadd.2d": 10800,
+      "dup.2d": 4640
+    },
+    "reduction_loops": {
+      "loop instructions": 51424,
+      "loop products": 10800,
+      "1 packed products per loop": 0,
+      "2 packed products per loop": 264,
+      "4 packed products per loop": 248,
+      "8 packed products per loop": 1160
+    },
+    "arithmetic": {
+      "code_bytes": 3536,
+      "stack_bytes": 8240,
+      "symbol": "mech_compact_f64_products"
+    },
+    "object_sha256": "b11fd919554fbb15d57fa8c5a3425c742bea57367e0206e940ab514a7d9b1b8c",
+    "word_trace_sha256": "76bf19d263c5a7af3ce8b874d76d859d8a0025d39a304e7a5299872e694bb98f"
+  },
+  {
+    "case": "3mm",
+    "form": "decoded",
+    "variant": "retained",
+    "full_kernel": {
+      "ld1r.2d": 6160,
+      "fmul.2d": 10800,
+      "fadd.2d": 10800
+    },
+    "reduction_loops": {
+      "loop instructions": 47944,
+      "loop products": 10800,
+      "1 packed products per loop": 0,
+      "2 packed products per loop": 264,
+      "4 packed products per loop": 248,
+      "8 packed products per loop": 1160
+    },
+    "arithmetic": {
+      "code_bytes": 3492,
+      "stack_bytes": 8224,
+      "symbol": "mech_compact_f64_products"
+    },
+    "object_sha256": "f4ccff4132d98e902ecd3d59070f84b0d5029b9d6035eae42370483df6e89ef9",
+    "word_trace_sha256": "cc7dd5fc2eca43407e21ef9ffc2949dc72d7bdb1ae7c1323b434091de01b7a2d"
+  }
+]

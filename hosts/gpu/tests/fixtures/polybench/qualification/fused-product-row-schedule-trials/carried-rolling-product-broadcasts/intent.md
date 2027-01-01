@@ -1,0 +1,1 @@
+Carry the two left row addresses independently through the rolling output row pair. The combined replicate instruction needs a plain register address. Preparing both row bases before the term loop lets both coefficient loads issue without constructing the second address from the first. Keep both epilogues and all source checks exact.

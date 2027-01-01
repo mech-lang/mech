@@ -1,0 +1,144 @@
+{
+  "timed_compiler_sha256": "7e390d2b15eb421feb02e89bf3c26019192d04f1a76f3aa21bc2db7f69f4e1b1",
+  "checked_compiler_sha256": "cad8c1b8410b5cc000d574e33084e0308dcd276be1e8676d59e265f9bb2b93a2",
+  "original_and_decoded_outputs_metadata_objects_and_entry_workers_match": 60,
+  "original_and_decoded_benchmarks_with_matching_whole_and_entry_workers": 30,
+  "checked_workers_in_timing_batches": {
+    "focused": {
+      "adi": {
+        "optimization-whole": "259c0187775d0f644d55ddc65358d1c609a34773764784f0632e9dccf2a25be3",
+        "optimization-entry": "c959c0e1ca3b8057031c12ac364eeba3a9db5855473bfcd2a3c19036ffa9262c"
+      }
+    },
+    "confirmation": {
+      "adi": {
+        "optimization-whole": "259c0187775d0f644d55ddc65358d1c609a34773764784f0632e9dccf2a25be3",
+        "optimization-entry": "c959c0e1ca3b8057031c12ac364eeba3a9db5855473bfcd2a3c19036ffa9262c"
+      }
+    },
+    "integration": {
+      "fdtd-2d": {
+        "optimization-whole": "897105a6cf85eb4877d22cd259ccc73c94177636bf672add9223ceec2a3d88e4",
+        "optimization-entry": "b6485ac06beeba3604c3c5ff3c97f9ccef27f023ae3f3fb31341f226cc5c4c42"
+      },
+      "syrk": {
+        "optimization-whole": "7a15380b0e080d9013181ace347ce3e00fab291d9ce7b566801464e51f718da2",
+        "optimization-entry": "d786c106df4d4ec3265725730470d7e2e051c88e2587c889d215d420dbbec037"
+      },
+      "floyd-warshall": {
+        "optimization-whole": "396d4cf2ff83532dd013012c6efdc10b650a07f3e9e9aa384ab455347a5b3702",
+        "optimization-entry": "194825bd5d7ba4583e7f6893975338bc377b8567baa0114ed43ec52143d7dba4"
+      },
+      "jacobi-2d": {
+        "optimization-whole": "b7871c2d90ed01f3c10d62f08c22ef8d97a53fd55b885042b4c6df3e58c8b24f",
+        "optimization-entry": "e7b6bf9d41b382dd1dcf0d67c6c96bdd511ce742eaf4705ad1143c597802938f"
+      },
+      "syr2k": {
+        "optimization-whole": "1e9140b234a907ccf26f01bea74def18ecf57e22799b29d2ca0bf25033abe764",
+        "optimization-entry": "60186b658fb953d0e06fc3071eac52faccc3c7911459004ea960619e89537612"
+      },
+      "trisolv": {
+        "optimization-whole": "5f83c1b8b6d98b11f7d5cda7b15339a4954a7e3ea50689d32748d452ee5fb40f",
+        "optimization-entry": "a26e29395812be644a4e717a425096596e2b0b63d11149744442216bf8758bc2"
+      },
+      "symm": {
+        "optimization-whole": "b1cf7fa8b7d641a540f85d69395abc95f58c5e7eed42b8932a4654dcad8e1339",
+        "optimization-entry": "ea71c5f06184b7e0c22fd8ffbdb4e10dac42ff826bab188ee4f46e418b7ffeb2"
+      },
+      "gemver": {
+        "optimization-whole": "33da7ab822350744dbc422e808043f50aee94eceb5ff3e8db1d0491b7d26b2e6",
+        "optimization-entry": "3a41720ed2dbbf858b323b1252fa82766c2e24081a8c57a101ebb6ca59511150"
+      },
+      "heat-3d": {
+        "optimization-whole": "df2845daa982e8459c0ccdd499157a45873df1d1b3c9a7f30793b0df17d27875",
+        "optimization-entry": "c834d91b9eea4945f5f6b20ab723d6e1b8ee64f0a3e50667696b8cf2b991beae"
+      },
+      "trmm": {
+        "optimization-whole": "351ce40f41c792383efd0cde5a037bd334dc4e8bc574552239def83d37623764",
+        "optimization-entry": "204d4ec2dedeed3d3598cfe9f2635189f0b9deb8af6a28f58f4eb1ef3176ea89"
+      },
+      "ludcmp": {
+        "optimization-whole": "52e0d382c664ee11298b47485f156dcc81fa8f1c5f4ca2392f0686dc7c2c9de0",
+        "optimization-entry": "e38ceb863834a38ef72b92e87468b9b7890f2b3be6c0719a2a7326001bb2d1af"
+      },
+      "lu": {
+        "optimization-whole": "1aa7aecbef997aac08437eb0632e00b26b0220d2f641f69ee5cfd4d16db84805",
+        "optimization-entry": "fc07ae1834d16dde10f88c5022b2355044e67187e8b5fcd76da0fe881bba7646"
+      },
+      "jacobi-1d": {
+        "optimization-whole": "c0de820fe6d42e5ac2f44d086e017fae2eb989166a6595fd5f20ab4fa10ae5f3",
+        "optimization-entry": "56b2d8d9d93c19aa45e692275069b8264512ef84240e1e1b5bcda468bbfa0e6d"
+      },
+      "gesummv": {
+        "optimization-whole": "21cc02b34d0d9d2a8c8ed3c2a40d38a4090b624f66de048cddda3975ac21f7f9",
+        "optimization-entry": "00e0f365dad43e21911518804959f24a5da9d0fec3d0f12f36e9fa0b373fea85"
+      },
+      "adi": {
+        "optimization-whole": "259c0187775d0f644d55ddc65358d1c609a34773764784f0632e9dccf2a25be3",
+        "optimization-entry": "c959c0e1ca3b8057031c12ac364eeba3a9db5855473bfcd2a3c19036ffa9262c"
+      }
+    },
+    "integration-repeat": {
+      "trmm": {
+        "optimization-whole": "351ce40f41c792383efd0cde5a037bd334dc4e8bc574552239def83d37623764",
+        "optimization-entry": "204d4ec2dedeed3d3598cfe9f2635189f0b9deb8af6a28f58f4eb1ef3176ea89"
+      },
+      "adi": {
+        "optimization-whole": "259c0187775d0f644d55ddc65358d1c609a34773764784f0632e9dccf2a25be3",
+        "optimization-entry": "c959c0e1ca3b8057031c12ac364eeba3a9db5855473bfcd2a3c19036ffa9262c"
+      },
+      "floyd-warshall": {
+        "optimization-whole": "396d4cf2ff83532dd013012c6efdc10b650a07f3e9e9aa384ab455347a5b3702",
+        "optimization-entry": "194825bd5d7ba4583e7f6893975338bc377b8567baa0114ed43ec52143d7dba4"
+      },
+      "trisolv": {
+        "optimization-whole": "5f83c1b8b6d98b11f7d5cda7b15339a4954a7e3ea50689d32748d452ee5fb40f",
+        "optimization-entry": "a26e29395812be644a4e717a425096596e2b0b63d11149744442216bf8758bc2"
+      },
+      "ludcmp": {
+        "optimization-whole": "52e0d382c664ee11298b47485f156dcc81fa8f1c5f4ca2392f0686dc7c2c9de0",
+        "optimization-entry": "e38ceb863834a38ef72b92e87468b9b7890f2b3be6c0719a2a7326001bb2d1af"
+      },
+      "lu": {
+        "optimization-whole": "1aa7aecbef997aac08437eb0632e00b26b0220d2f641f69ee5cfd4d16db84805",
+        "optimization-entry": "fc07ae1834d16dde10f88c5022b2355044e67187e8b5fcd76da0fe881bba7646"
+      },
+      "jacobi-1d": {
+        "optimization-whole": "c0de820fe6d42e5ac2f44d086e017fae2eb989166a6595fd5f20ab4fa10ae5f3",
+        "optimization-entry": "56b2d8d9d93c19aa45e692275069b8264512ef84240e1e1b5bcda468bbfa0e6d"
+      },
+      "syrk": {
+        "optimization-whole": "7a15380b0e080d9013181ace347ce3e00fab291d9ce7b566801464e51f718da2",
+        "optimization-entry": "d786c106df4d4ec3265725730470d7e2e051c88e2587c889d215d420dbbec037"
+      },
+      "jacobi-2d": {
+        "optimization-whole": "b7871c2d90ed01f3c10d62f08c22ef8d97a53fd55b885042b4c6df3e58c8b24f",
+        "optimization-entry": "e7b6bf9d41b382dd1dcf0d67c6c96bdd511ce742eaf4705ad1143c597802938f"
+      },
+      "fdtd-2d": {
+        "optimization-whole": "897105a6cf85eb4877d22cd259ccc73c94177636bf672add9223ceec2a3d88e4",
+        "optimization-entry": "b6485ac06beeba3604c3c5ff3c97f9ccef27f023ae3f3fb31341f226cc5c4c42"
+      },
+      "heat-3d": {
+        "optimization-whole": "df2845daa982e8459c0ccdd499157a45873df1d1b3c9a7f30793b0df17d27875",
+        "optimization-entry": "c834d91b9eea4945f5f6b20ab723d6e1b8ee64f0a3e50667696b8cf2b991beae"
+      },
+      "gesummv": {
+        "optimization-whole": "21cc02b34d0d9d2a8c8ed3c2a40d38a4090b624f66de048cddda3975ac21f7f9",
+        "optimization-entry": "00e0f365dad43e21911518804959f24a5da9d0fec3d0f12f36e9fa0b373fea85"
+      },
+      "symm": {
+        "optimization-whole": "b1cf7fa8b7d641a540f85d69395abc95f58c5e7eed42b8932a4654dcad8e1339",
+        "optimization-entry": "ea71c5f06184b7e0c22fd8ffbdb4e10dac42ff826bab188ee4f46e418b7ffeb2"
+      },
+      "syr2k": {
+        "optimization-whole": "1e9140b234a907ccf26f01bea74def18ecf57e22799b29d2ca0bf25033abe764",
+        "optimization-entry": "60186b658fb953d0e06fc3071eac52faccc3c7911459004ea960619e89537612"
+      },
+      "gemver": {
+        "optimization-whole": "33da7ab822350744dbc422e808043f50aee94eceb5ff3e8db1d0491b7d26b2e6",
+        "optimization-entry": "3a41720ed2dbbf858b323b1252fa82766c2e24081a8c57a101ebb6ca59511150"
+      }
+    }
+  }
+}

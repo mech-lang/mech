@@ -1,0 +1,19 @@
+{
+  "study": "compact-exclusive-projection-journal",
+  "selection_input": "optimization15 only",
+  "expected_changed_optimization": [
+    "gramschmidt"
+  ],
+  "candidate_scope": "Only compact fixed-row closed projection groups whose three registered prior matrix owners are unique, exact and mutually disjoint, disjoint from normalized vector and every borrowed port. All remaining sibling map reads finish against original banks before A mutation. Dot failures occur before any store in that tile; residual tests occur only after all stores of a tile, including the odd scalar tail. Restore old raw F64 bits from the prefix of the logged trailing columns before ordinary replay. The streamed-row schedule preserves the previous deferred destination.",
+  "physical_work_hypothesis": "Replace the successful selected A publication with direct stores. Save already loaded old residuals in private scratch for exact exceptional recovery. In normal MINI, remove the 8120 loads from scratch and 29 separate A-window traversals. 64960 B of old data still written into scratch for rollback. Guards, ownership and checked arithmetic are retained; no heap growth and no change to committed Mech program.",
+  "baseline_commit": "bdd35f86a941ec715b2d567e43a3d5b40364a712",
+  "base_sha256": "dd61796ce1b2dcde0dbcdb26a73203208d01927a47865e3f905a011d210c244e",
+  "candidate_patch_sha256": "76b79609b548c6c31571c18cc65830326196cf0f419df154d390534f2a6f22bb",
+  "earlier_profile": {
+    "sha256": "b7304a9545c2ab4b453f9db1ce9f66f31a22ec2c06495da24b4e35c3f8601b3b",
+    "scope": "Two nonharmonic warm sampling periods on e0216ca1c0 prior to normalization-vector placement; A selected publication 13.90% and 14.10%, Q 2.78% and 2.61%. These are not attributed to the new baseline.",
+    "base_evidence": "5df34edbc39274b1d8023342d0aca42c81176cd483823f72509a610eaaeb0a39",
+    "current_physical_check": "Fresh guarded-baseline source-work before/after provided in this study. The prior 34\u21924 improvement did not alter A publication bytes; repeat on guarded compiler."
+  },
+  "timings_observed_before_declaration": 0
+}

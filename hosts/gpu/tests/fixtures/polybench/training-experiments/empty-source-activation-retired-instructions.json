@@ -1,0 +1,96 @@
+{
+  "schema": "mech.polybench.empty-activation-retired-instructions.v1",
+  "complete": true,
+  "case": "doitgen",
+  "selection_sha256": "798baa925a58a314a13f73c868d4978b99d7e3f6567ef0d52a06c296e661b6dd",
+  "compiler_fingerprint": "df80703b4e91c50d564c2fcfb41d5b9c8b09a25c62acb29ea82bd9104ed41933",
+  "observations": 70,
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "checked_process_counters": {
+    "C": {
+      "original_C": {
+        "matched_instructions": [
+          65470,
+          64924,
+          69069,
+          57303,
+          65119,
+          60781,
+          73724
+        ],
+        "median": 65119
+      }
+    },
+    "candidate": {
+      "checked": {
+        "matched_instructions": [
+          70029,
+          71172,
+          72253,
+          82730,
+          65480,
+          83010,
+          93011
+        ],
+        "median": 72253
+      },
+      "generated_turn": {
+        "matched_instructions": [
+          59664,
+          59046,
+          60118,
+          54715,
+          59207,
+          78950,
+          56253
+        ],
+        "median": 59207
+      }
+    },
+    "working194": {
+      "checked": {
+        "matched_instructions": [
+          85408,
+          71949,
+          73108,
+          59642,
+          88416,
+          105772,
+          71733
+        ],
+        "median": 73108
+      },
+      "generated_activation": {
+        "matched_instructions": [
+          5568,
+          -2878,
+          6461,
+          7317,
+          2485,
+          9252,
+          15267
+        ],
+        "median": 6461
+      },
+      "generated_turn": {
+        "matched_instructions": [
+          58343,
+          59299,
+          59204,
+          56756,
+          58289,
+          54631,
+          60915
+        ],
+        "median": 58343
+      }
+    }
+  },
+  "method": "Seven paired one-instruction and complete-region brackets per arm, with validated live generated code and the original C kernel, counting per-process retired instructions.",
+  "archive": {
+    "path": "qualification/round-195-empty-source-activation/retired-instructions.tar.gz",
+    "sha256": "dfab26e53c3aea786f5e304e7ed944f599b02b10ed27090e61e1a3f3e874cf74",
+    "bytes": 96340
+  }
+}

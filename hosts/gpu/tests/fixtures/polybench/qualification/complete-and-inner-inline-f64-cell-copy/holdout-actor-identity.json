@@ -1,0 +1,23 @@
+{
+  "population": [
+    "adi",
+    "fdtd-2d",
+    "floyd-warshall",
+    "gemver",
+    "gesummv",
+    "heat-3d",
+    "jacobi-1d",
+    "jacobi-2d",
+    "lu",
+    "ludcmp",
+    "symm",
+    "syr2k",
+    "syrk",
+    "trisolv",
+    "trmm"
+  ],
+  "identical_original_objects": 12,
+  "identical_decoded_objects": 12,
+  "identical_whole_executables": 12,
+  "identical_entry_executables": 12
+}

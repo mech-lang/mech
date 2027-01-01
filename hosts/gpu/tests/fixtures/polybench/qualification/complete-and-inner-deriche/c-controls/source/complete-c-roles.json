@@ -1,0 +1,403 @@
+{
+  "2mm": {
+    "read_only": [
+      "A",
+      "B",
+      "C"
+    ],
+    "mutable": [
+      "D"
+    ],
+    "owned_returns": [],
+    "scratch": [
+      "tmp"
+    ],
+    "evidence": "D is scaled before accumulation. tmp is fully defined by the first product.",
+    "header_sha256": "1265ba7c461e5d4be896c34fdefab8e91b2b643136ee6426fda6597b2060c037"
+  },
+  "3mm": {
+    "read_only": [
+      "A",
+      "B",
+      "C",
+      "D"
+    ],
+    "mutable": [],
+    "owned_returns": [
+      "G"
+    ],
+    "scratch": [
+      "E",
+      "F"
+    ],
+    "evidence": "Each E, F and G element begins at zero in its own product loop.",
+    "header_sha256": "93158ef7ccd8f9558029303299d000548f888eb77bf52b8b42d618c12d669804"
+  },
+  "adi": {
+    "read_only": [],
+    "mutable": [
+      "u"
+    ],
+    "owned_returns": [],
+    "scratch": [
+      "v",
+      "p",
+      "q"
+    ],
+    "evidence": "Both directional sweeps read incoming u; the four boundary assignments and forward/back substitution define all consumed v, p and q entries.",
+    "header_sha256": "9085eaed851def7b595dd8db254898643150486f676b68ae0b4087335d847658"
+  },
+  "atax": {
+    "read_only": [
+      "A",
+      "x"
+    ],
+    "mutable": [],
+    "owned_returns": [
+      "y"
+    ],
+    "scratch": [
+      "tmp"
+    ],
+    "evidence": "The kernel clears y and fully defines each tmp reduction.",
+    "header_sha256": "b896f0a5fab49f4d52b1fb2ea7bcd7c4afabecb20bfee0deea271ec05b033761"
+  },
+  "bicg": {
+    "read_only": [
+      "A",
+      "p",
+      "r"
+    ],
+    "mutable": [],
+    "owned_returns": [
+      "s",
+      "q"
+    ],
+    "scratch": [],
+    "evidence": "The kernel clears s and initializes every q element before accumulating.",
+    "header_sha256": "489f6d8c2f28fa6d4ef68625a1dc272acb4eade671ba8dcd2ccd8b5457573ecb"
+  },
+  "cholesky": {
+    "read_only": [],
+    "mutable": [
+      "A"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "The kernel factors the incoming matrix in place and preserves the upper triangle.",
+    "header_sha256": "ec01164617696ab24b97db51286ce56332b025396584ffd36e2cfc5cf68728c0"
+  },
+  "correlation": {
+    "read_only": [],
+    "mutable": [
+      "data"
+    ],
+    "owned_returns": [
+      "corr"
+    ],
+    "scratch": [
+      "mean",
+      "stddev"
+    ],
+    "evidence": "Per-column statistics are defined in the kernel. It normalizes incoming data in place and defines both triangles of corr.",
+    "header_sha256": "a01fbab134e2b8fcd9591f5349551dadc8f8c9814d6be03901d1977c156cca6f"
+  },
+  "covariance": {
+    "read_only": [],
+    "mutable": [
+      "data"
+    ],
+    "owned_returns": [
+      "cov"
+    ],
+    "scratch": [
+      "mean"
+    ],
+    "evidence": "The kernel computes mean, centers incoming data in place, then defines both triangles of cov.",
+    "header_sha256": "dd330a7bfc8d88c85d56de14cad9854f9e59b28e1f1e8bcc16e173ab0f201b5f"
+  },
+  "deriche": {
+    "read_only": [
+      "imgIn"
+    ],
+    "mutable": [],
+    "owned_returns": [
+      "imgOut"
+    ],
+    "scratch": [
+      "y1",
+      "y2"
+    ],
+    "evidence": "The initializer accepts imgOut but does not write it. Each causal pass defines its image before use.",
+    "header_sha256": "8570ecf0f1db2dd23ee174861be7797cf636e1d6b87ca1604e34ab15536b3c91"
+  },
+  "doitgen": {
+    "read_only": [
+      "C4"
+    ],
+    "mutable": [
+      "A"
+    ],
+    "owned_returns": [],
+    "scratch": [
+      "sum"
+    ],
+    "evidence": "Every incoming A slice participates in its reduction. The kernel then writes the slice in place.",
+    "header_sha256": "8de32c7d685c028f6c7f2e1992f4013bd5e64cd1548c653a4eed5e93dd318d35"
+  },
+  "durbin": {
+    "read_only": [
+      "r"
+    ],
+    "mutable": [],
+    "owned_returns": [
+      "y"
+    ],
+    "scratch": [],
+    "evidence": "The kernel defines y incrementally. Its C-local z array lives on the kernel stack.",
+    "header_sha256": "fa4fb13ad8dbf44edf1136ecdc9356bcb4ee62c1486432ef40b7dc1397a7f99c"
+  },
+  "fdtd-2d": {
+    "read_only": [
+      "_fict_"
+    ],
+    "mutable": [
+      "ex",
+      "ey",
+      "hz"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "All three fields carry incoming state and are live-outs in published order.",
+    "header_sha256": "3b388b26adaab0b8fd1f1b3f70f69e05adbf36309cf931c25a7a5e74f881bf30"
+  },
+  "floyd-warshall": {
+    "read_only": [],
+    "mutable": [
+      "path"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "Every update reads the incoming path or its predecessor in the in-place recurrence.",
+    "header_sha256": "af409f8e3e9fe878d9ecada09155dc01b198144c730007bbdce9b27e941f42f1"
+  },
+  "gemm": {
+    "read_only": [
+      "A",
+      "B"
+    ],
+    "mutable": [
+      "C"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "The original kernel scales incoming C in place before multiplication and accumulation.",
+    "header_sha256": "69147d88e4d87e4e5e0be1fdfa0e766863072bc23aa73739a9d3fc378304ba52"
+  },
+  "gemver": {
+    "read_only": [
+      "u1",
+      "v1",
+      "u2",
+      "v2",
+      "y",
+      "z"
+    ],
+    "mutable": [
+      "A",
+      "x",
+      "w"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "A, x and w are accumulated in place. w is the published live-out.",
+    "header_sha256": "bd216c5ae35e62511e2a421c744996870eaf0250e32079131b73e98f25211cd5"
+  },
+  "gesummv": {
+    "read_only": [
+      "A",
+      "B",
+      "x"
+    ],
+    "mutable": [],
+    "owned_returns": [
+      "y"
+    ],
+    "scratch": [
+      "tmp"
+    ],
+    "evidence": "The kernel initializes each tmp and y element before its ordered reduction.",
+    "header_sha256": "b3482553e2e74e9ff6f1840d71e0c00b1e7ed40e5f3d39784848757fe2402ec3"
+  },
+  "gramschmidt": {
+    "read_only": [],
+    "mutable": [
+      "A",
+      "R",
+      "Q"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "The established control takes the initialized A, R and Q from the caller and returns all three. The strict lower R triangle survives.",
+    "header_sha256": "cdd62972c51689f2c0408da9aa5fd331e8883453ab4b29b653630f94edbba0c5"
+  },
+  "heat-3d": {
+    "read_only": [],
+    "mutable": [
+      "A",
+      "B"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "Interiors alternate in place; untouched initialized boundaries of both tensors feed the stencil. Only A is a published live-out.",
+    "header_sha256": "5d656fd597b04aef46d24606b7bbe5fe35986bcaac4179d111e316a964ace182"
+  },
+  "jacobi-1d": {
+    "read_only": [],
+    "mutable": [
+      "A",
+      "B"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "Both initialized vector endpoints survive and feed interior cells in alternating sweeps.",
+    "header_sha256": "5a0e5ad77e99cbbe979edbb98b2d0feae641d4930660695b6d786105b10efb85"
+  },
+  "jacobi-2d": {
+    "read_only": [],
+    "mutable": [
+      "A",
+      "B"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "Both initialized matrix borders survive and feed interior cells in alternating sweeps.",
+    "header_sha256": "6ccf8928f16646cbf2f90a509c8d01a231063a08a76a670b7802b3b979f61770"
+  },
+  "lu": {
+    "read_only": [],
+    "mutable": [
+      "A"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "The packed factors overwrite the incoming dense matrix.",
+    "header_sha256": "db525ac282f3abb84a0c9e022adff6c0087ddff3dd8acd1d858a685e8919867b"
+  },
+  "ludcmp": {
+    "read_only": [
+      "b"
+    ],
+    "mutable": [
+      "A"
+    ],
+    "owned_returns": [
+      "x"
+    ],
+    "scratch": [
+      "y"
+    ],
+    "evidence": "The kernel factors incoming A in place, writes every y in increasing order and every x in decreasing order before reading them. Initializer writes to x and y have no users.",
+    "header_sha256": "42794ff65a92c637f74323c0dd745d8daa57e684ec2c35ab361c252479a5d0e8"
+  },
+  "mvt": {
+    "read_only": [
+      "A",
+      "y_1",
+      "y_2"
+    ],
+    "mutable": [
+      "x1",
+      "x2"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "Both published x vectors are initialized accumulators.",
+    "header_sha256": "d4fc8f75f08150eeab3b5f94083912f2b61cb6404660ffbb3116107355ad18cd"
+  },
+  "nussinov": {
+    "read_only": [
+      "seq"
+    ],
+    "mutable": [
+      "table"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "The recurrence compares against incoming table cells. Lower triangle and diagonal survive.",
+    "header_sha256": "50a7e9304987abe020311c31676f3f00d9adf8dd4c11bb44b2388a7d215cd297"
+  },
+  "seidel-2d": {
+    "read_only": [],
+    "mutable": [
+      "A"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "The in-place ordered stencil requires incoming A including every edge.",
+    "header_sha256": "762333078b1c5041925203fbe9b06d423385b612ae5a0e0953cd0a55490a04a9"
+  },
+  "symm": {
+    "read_only": [
+      "A",
+      "B"
+    ],
+    "mutable": [
+      "C"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "The triangular product accumulates into incoming C.",
+    "header_sha256": "daf3694a58a9497b70cf178952e5a2c755ce3b84b0d76fa2c101e1ae067e1c80"
+  },
+  "syr2k": {
+    "read_only": [
+      "A",
+      "B"
+    ],
+    "mutable": [
+      "C"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "Only the lower triangle is scaled and updated; caller-provided upper entries survive.",
+    "header_sha256": "605bf60a6dc8649cc4af39b205762bf89e25ce66818d735ff0b896b07326508d"
+  },
+  "syrk": {
+    "read_only": [
+      "A"
+    ],
+    "mutable": [
+      "C"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "Only the lower triangle is scaled and updated; caller-provided upper entries survive.",
+    "header_sha256": "ba42fddf7484d3f75398f0a2cd95fb4ee8701b2c8fa04506a23ecc515b1a026c"
+  },
+  "trisolv": {
+    "read_only": [
+      "L",
+      "b"
+    ],
+    "mutable": [],
+    "owned_returns": [
+      "x"
+    ],
+    "scratch": [],
+    "evidence": "The first operation in each row sets x[i] from b[i]. Only previously solved x[j] is read. Initializer sentinel values have no users.",
+    "header_sha256": "85480b302ede62139db11019f733f8942dd4df52ebcc64f89bf73aa038930804"
+  },
+  "trmm": {
+    "read_only": [
+      "A"
+    ],
+    "mutable": [
+      "B"
+    ],
+    "owned_returns": [],
+    "scratch": [],
+    "evidence": "The triangular product reads and updates incoming B in place.",
+    "header_sha256": "a72505ee819713260fa79ffff65f0e0577dec85751958dfb6928dafe9806b665"
+  }
+}

@@ -246,7 +246,9 @@ fn hash_window_generated_loop_performs_library_updates_and_stops_on_failure() {
         cranelift_jit::JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names())
             .unwrap();
     let mut module = cranelift_jit::JITModule::new(builder);
-    let (id, ir, stack, _) = window_codegen::define(&mut module, &region).unwrap();
+    let (body, ir) = window_codegen::define(&mut module, &region).unwrap();
+    let id = body.id;
+    let stack = body.usage.stack_bytes;
     assert!(
         stack >= 128 * 16,
         "batch scratch must be in the admitted stack: {stack}"

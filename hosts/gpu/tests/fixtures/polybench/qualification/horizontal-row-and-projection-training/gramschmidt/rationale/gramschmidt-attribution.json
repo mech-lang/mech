@@ -1,0 +1,171 @@
+{
+  "strict_actor_identity": "/private/tmp/mech-polybench-optimization/gram-next-control/profile/binding.json",
+  "strict_actor_identity_sha256": "b2925344933f002056e8921712f624c8590b2e26a0d7cc1e9737c3d55e355016",
+  "pinned_c_numerical_address": "0x1000025f4",
+  "numerical_bytes": 2664,
+  "kernel_sha256": "0976a0ef7a5d78df1c36c984dbc35b1887fd8a0095adf14439268dfb399e3445",
+  "strict_pc_samples": {
+    "127": {
+      "stage_one_hits": 22749,
+      "hits_inside_numerical_range": 22743,
+      "raw_sha256": "3385da95f2dd75ace7d5a1afbc16dde4c7a69533d95ba6d00602d6d8be6441f0"
+    },
+    "223": {
+      "stage_one_hits": 12669,
+      "hits_inside_numerical_range": 12662,
+      "raw_sha256": "55dac788b7576dcecfe300ee0138ff3b24979ad9c03f95838a08e03c304bd748"
+    }
+  },
+  "accepted_mech_samples": {
+    "driver": "b1530502d9e22f956e1bf6a3ea8b717601535c337322afa8ee03f877350c76b3",
+    "object": "d9e6a22a34d8b95ed81ff92efb8bf3587deb512b43f97d3f5d21a9544166b917",
+    "loaded_body": "041ab77355dbad056a9f275d801f3e1cbecb4431e34829e94853878e1219d28a",
+    "bytes": 40628,
+    "linked_relocations": 208,
+    "spans": {
+      "ordered SIMD dot and loads": [
+        12228,
+        12756
+      ],
+      "dot finite checks": [
+        12756,
+        12784
+      ],
+      "residual calculation and journal writes": [
+        12792,
+        13568
+      ],
+      "residual finite checks and tile end": [
+        13568,
+        13828
+      ]
+    },
+    "instructions_in_spans": {
+      "ordered SIMD dot and loads": {
+        "mov": 3,
+        "lsl": 1,
+        "ldr": 48,
+        "add": 19,
+        "movi.16b": 1,
+        "dup.2d": 20,
+        "fmul.2d": 20,
+        "fadd.2d": 20
+      },
+      "dot finite checks": {
+        "mov": 1,
+        "dup.2d": 1,
+        "and.16b": 1,
+        "cmeq.2d": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbz": 1
+      },
+      "residual calculation and journal writes": {
+        "str": 41,
+        "ldr": 48,
+        "mov": 7,
+        "add": 58,
+        "fmul.2d": 20,
+        "fsub.2d": 20
+      },
+      "residual finite checks and tile end": {
+        "movi.16b": 1,
+        "and.16b": 20,
+        "cmeq.2d": 20,
+        "orr.16b": 20,
+        "add": 1,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbz": 1
+      }
+    },
+    "samples": {
+      "127": {
+        "entries": 8930,
+        "by_span": {
+          "ordered SIMD dot and loads": [
+            1001,
+            11.209
+          ],
+          "dot finite checks": [
+            222,
+            2.486
+          ],
+          "residual calculation and journal writes": [
+            1470,
+            16.461
+          ],
+          "residual finite checks and tile end": [
+            801,
+            8.97
+          ],
+          "all direct PCs at projection site 48": [
+            5173,
+            57.928
+          ],
+          "SIMD finite checks and tile end": [
+            1023,
+            11.456
+          ]
+        }
+      },
+      "223": {
+        "entries": 4836,
+        "by_span": {
+          "ordered SIMD dot and loads": [
+            520,
+            10.753
+          ],
+          "dot finite checks": [
+            112,
+            2.316
+          ],
+          "residual calculation and journal writes": [
+            808,
+            16.708
+          ],
+          "residual finite checks and tile end": [
+            454,
+            9.388
+          ],
+          "all direct PCs at projection site 48": [
+            2860,
+            59.14
+          ],
+          "SIMD finite checks and tile end": [
+            566,
+            11.704
+          ]
+        }
+      }
+    }
+  },
+  "strict_c_nearest_regions": {
+    "127": {
+      "compiled_entry_samples": 22749,
+      "segments": {
+        "two-column projection and residual loop": {
+          "offset_bytes": [
+            992,
+            1688
+          ],
+          "samples": 17712,
+          "percent": 77.85836740076486
+        }
+      }
+    },
+    "223": {
+      "compiled_entry_samples": 12669,
+      "segments": {
+        "two-column projection and residual loop": {
+          "offset_bytes": [
+            992,
+            1688
+          ],
+          "samples": 9790,
+          "percent": 77.27523877180519
+        }
+      }
+    }
+  }
+}

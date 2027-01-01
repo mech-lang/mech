@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.confidence-campaign.v1",
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-factor-lane-lowering/matched-factor-lane-lowering/sweep-01/plan.json",
+      "sha256": "a333d5978ec959b4b2073191c95a3facf1fed04d30592db037ce1f4457f7ebfc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-factor-lane-lowering/matched-factor-lane-lowering/sweep-02/plan.json",
+      "sha256": "4089f4e498db2e7057c1c287fe46abedd0ec548022a81cd397d2729ed85465b4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-factor-lane-lowering/matched-factor-lane-lowering/sweep-03/plan.json",
+      "sha256": "cd855e39ff4e9270cc2eba32215e39350b9244bfc9b5c558ec6a711988e1f4cf"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-factor-lane-lowering/matched-factor-lane-lowering/sweep-04/plan.json",
+      "sha256": "ed30454bd68dbb341ed0c295ab5045a9b08aca4c50b927bac361dc53169ba51f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-factor-lane-lowering/matched-factor-lane-lowering/sweep-05/plan.json",
+      "sha256": "cbbd529a4e03d87ebcb1a8f8cfc2ebc1775d69466cc465b259d52ea58855a5f0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-factor-lane-lowering/matched-factor-lane-lowering/sweep-06/plan.json",
+      "sha256": "ae71b2e23c23dc2cedc82e820e92a0e082c708db2bd114ce7a24af5826aaaa9e"
+    }
+  ],
+  "blocks_per_sweep": 24,
+  "confidence": "Two-sided 95% paired bootstrap over sweeps and matched blocks",
+  "gate": "Upper endpoint of each benchmark against C is below 1.0"
+}

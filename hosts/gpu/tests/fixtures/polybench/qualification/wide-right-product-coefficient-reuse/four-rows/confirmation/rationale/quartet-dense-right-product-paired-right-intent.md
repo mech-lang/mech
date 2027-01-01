@@ -1,0 +1,1 @@
+Use a four-row ordered dot tile for up to eight columns of a private dense right producer. This keeps sixteen SIMD accumulators while sharing each RHS load across four rows. The two-row tail shares the same column tiling and every dot keeps source order.

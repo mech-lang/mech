@@ -1,0 +1,26 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "fp-register-lane-multiply",
+  "optimization_cases": [
+    "atax",
+    "bicg",
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/fp-register-lane-multiply/intent.md",
+      "sha256": "43604a5d76cb93179bd76d6d79f0a310bcafd23f27115424045b7e0618e7e3b1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/fp-register-lane-multiply/scope.json",
+      "sha256": "34401346dec691ad33f1f968b3a28e021ba238240fd5f87cd92a310ddda7dd05"
+    }
+  ],
+  "hypothesis": "Independently time floating-point register-lane multiply on all changed optimization cases against the frozen countdown compiler.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

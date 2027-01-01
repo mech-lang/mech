@@ -1,9 +1,10 @@
 //! Retain one definition for identical local direct-call numeric bodies.
 use super::body_relocations::matching_relocations;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
+use crate::native_artifact::program::compact::object::ResourceModule;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{Context, control::ControlPlane, ir::Signature};
-use cranelift_module::{FuncId, Module, ModuleError, ModuleReloc};
+use cranelift_module::{FuncId, ModuleError, ModuleReloc};
 use std::collections::BTreeMap;
 
 struct PhaseBody {
@@ -28,7 +29,7 @@ impl PhaseBodies {
     }
 }
 
-pub(super) fn define_body<M: Module>(
+pub(super) fn define_body<M: ResourceModule>(
     compiler_inputs: &CompilationInputs,
     module: &mut M,
     function: FuncId,
@@ -59,7 +60,7 @@ pub(super) fn prepare_body(
     Ok(())
 }
 
-pub(super) fn define_prepared_body<M: Module>(
+pub(super) fn define_prepared_body<M: ResourceModule>(
     module: &mut M,
     function: FuncId,
     symbol: &str,
@@ -101,6 +102,10 @@ pub(super) fn define_prepared_body<M: Module>(
     module
         .define_function_bytes(function, alignment.into(), bytes, &relocs)
         .map_err(backend)?;
+    module.published_frame(
+        function,
+        crate::native_artifact::compiler::compiled_stack_bytes(buffer),
+    );
     if let Some(candidates) = candidates {
         candidates.push(PhaseBody {
             signature: context.func.signature.clone(),

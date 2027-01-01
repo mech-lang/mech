@@ -149,7 +149,7 @@ impl OwnerFlow {
                         }
                     }
                     Recipe::Read { source, .. } => uses[site].extend(owners(source.get())),
-                    Recipe::Buffer { operands, .. } => {
+                    Recipe::Buffer { operands, .. } | Recipe::Numeric { operands, .. } => {
                         // Includes the helper's owner inspection and all source
                         // payloads, even when the resulting value is unused.
                         for value in operands {
@@ -191,7 +191,8 @@ impl OwnerFlow {
                     },
                     Recipe::Aggregate(Aggregate::Observe { .. })
                     | Recipe::Length { .. }
-                    | Recipe::StringEqual { .. } => {}
+                    | Recipe::StringEqual { .. }
+                    | Recipe::F64Math { .. } => {}
                     Recipe::Pending(_) => {
                         return Err(backend(
                             "compact owner proof encountered an unresolved operation",
@@ -338,6 +339,16 @@ impl OwnerFlow {
                     && self.last_use_with_guards(flow, guards, site, *slot)
             })
             .collect()
+    }
+    /// Known copy/buffer connectivity is a conservative reason to decline an
+    /// optimization. Absence of an edge never grants exclusive access.
+    pub(super) fn connected_owners(&self, first: usize, second: usize) -> bool {
+        match (self.ids.get(&first), self.ids.get(&second)) {
+            (Some(&first), Some(&second)) => {
+                self.alias_families[first] == self.alias_families[second]
+            }
+            _ => true,
+        }
     }
     pub fn live_at_entry(&self, site: usize, slot: usize) -> bool {
         contains(&self.live_in[site], self.ids[&slot])

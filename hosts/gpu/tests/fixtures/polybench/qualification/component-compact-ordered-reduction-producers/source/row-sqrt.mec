@@ -1,0 +1,4 @@
++> stats
++> math
+a := left<[f64]>
+math/sqrt(stats/sum/row(a * a) / gain<f64>)

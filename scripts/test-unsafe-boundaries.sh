@@ -83,6 +83,16 @@ UNSAFE_BOUNDARY_ROOT="$fixture" \
 grep -Fq "unsafe boundary audit passed" "$output"
 
 reset_fixture
+printf 'struct Worker;\nunsafe impl Send for Worker {}\n' > "$fixture/src/allowed.rs"
+printf 'src/allowed.rs|ffi|owner|pointer validity|documented fixture\n' > "$allowlist"
+expect_rejection "allowlisted unsafe Send" "globally prohibited"
+
+reset_fixture
+printf 'fn main() {}\n' > "$fixture/src/ordinary.rs"
+printf 'static ACTIVE_RUNTIME_PROGRAM_HOST: u64 = 1;\n' > "$fixture/src/global only.rs"
+expect_rejection "global without unsafe syntax" "globally prohibited"
+
+reset_fixture
 mkdir -p "$fixture/src/core/src"
 printf '%s\n' \
   'pub struct OperationId(u64);' \
@@ -98,5 +108,20 @@ UNSAFE_BOUNDARY_ROOT="$fixture" \
   UNSAFE_BOUNDARY_ALLOWLIST="$allowlist" \
   "$audit" > "$output" 2>&1
 grep -Fq "unsafe boundary audit passed" "$output"
+
+reset_fixture
+snapshot=hosts/gpu/tests/fixtures/polybench/qualification/example/driver.rs
+mkdir -p "$(dirname "$fixture/$snapshot")"
+printf 'fn main() { unsafe {} }\n' > "$fixture/$snapshot"
+printf '%s|polybench-snapshot|mech-gpu|test fixture|archived benchmark driver sha256=9e9a30b5ae673791d98988c44f737f9671b78a55336c0e4b2102b55cc8ef0092\n' "$snapshot" > "$allowlist"
+UNSAFE_BOUNDARY_ROOT="$fixture" UNSAFE_BOUNDARY_ALLOWLIST="$allowlist" "$audit" > "$output" 2>&1
+grep -Fq "unsafe boundary audit passed" "$output"
+cp "$fixture/$snapshot" "$fixture/$snapshot.copy.rs"
+expect_rejection "unlisted driver copy" "outside the exact allowlist"
+rm "$fixture/$snapshot.copy.rs"
+printf 'unsafe fn added() {}\n' >> "$fixture/$snapshot"
+expect_rejection "changed driver" "qualification source changed"
+printf '%s|ffi|owner|test fixture|unpinned\n' "$snapshot" > "$allowlist"
+expect_rejection "unpinned driver" "qualification source needs an exact snapshot"
 
 echo "unsafe boundary audit fixtures passed"

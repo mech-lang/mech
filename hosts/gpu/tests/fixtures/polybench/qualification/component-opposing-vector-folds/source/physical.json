@@ -1,0 +1,117 @@
+{
+  "forms": {
+    "A": {
+      "original": {
+        "object_sha256": "545e00b0986b80ea760f562f28421bc8ec0507a01fc3e0954c0fa9f550bcd11e",
+        "instrumented_object_sha256": "9e482261ce58a63578754abefd8320852a554c505c3f4e748a34669f66bdd2e1",
+        "phase_code_bytes": 2088,
+        "phase_stack_bytes": 832,
+        "entry_code_bytes": 7628,
+        "entry_stack_bytes": 1408,
+        "storage": {
+          "requests": 1,
+          "requested_bytes": 320,
+          "copied_bytes_runtime_counter": 320,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 320
+        },
+        "phase_calls": 1,
+        "paired_schedule": []
+      },
+      "decoded": {
+        "object_sha256": "545e00b0986b80ea760f562f28421bc8ec0507a01fc3e0954c0fa9f550bcd11e",
+        "instrumented_object_sha256": "9e482261ce58a63578754abefd8320852a554c505c3f4e748a34669f66bdd2e1",
+        "phase_code_bytes": 2088,
+        "phase_stack_bytes": 832,
+        "entry_code_bytes": 7628,
+        "entry_stack_bytes": 1408,
+        "storage": {
+          "requests": 1,
+          "requested_bytes": 320,
+          "copied_bytes_runtime_counter": 320,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 320
+        },
+        "phase_calls": 1,
+        "paired_schedule": []
+      }
+    },
+    "B": {
+      "original": {
+        "object_sha256": "1975346490db59ccd41e29b6046123ce6fe0928df143a285cf90fe29a313f675",
+        "instrumented_object_sha256": "6ae9b46e48784957745a403db5efd15cd9da833da1a25bb0dad6b8a3d06a0629",
+        "phase_code_bytes": 2376,
+        "phase_stack_bytes": 832,
+        "entry_code_bytes": 7628,
+        "entry_stack_bytes": 1408,
+        "storage": {
+          "requests": 1,
+          "requested_bytes": 320,
+          "copied_bytes_runtime_counter": 320,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 320
+        },
+        "phase_calls": 1,
+        "paired_schedule": [
+          "0000000000000180\tb\t0x1bc",
+          "0000000000000184\tldur\tq1, [x19, #-0x8]",
+          "0000000000000188\tldr\tq2, [x20]",
+          "000000000000018c\tsub\tx19, x19, #0x10",
+          "0000000000000190\tadd\tx20, x20, #0x10",
+          "0000000000000194\tsub\tx1, x21, #0x1",
+          "0000000000000198\text.16b\tv1, v1, v1, #0x8",
+          "000000000000019c\tfmul.2d\tv1, v1, v2",
+          "00000000000001a0\tfadd\td2, d16, d1",
+          "00000000000001a4\tmov\td1, v1[1]",
+          "00000000000001a8\tfadd\td16, d2, d1",
+          "00000000000001ac\tcmp\tx21, #0x1",
+          "00000000000001b0\tb.eq\t0x1bc",
+          "00000000000001b4\tmov\tx21, x1",
+          "00000000000001b8\tb\t0x184"
+        ]
+      },
+      "decoded": {
+        "object_sha256": "1975346490db59ccd41e29b6046123ce6fe0928df143a285cf90fe29a313f675",
+        "instrumented_object_sha256": "6ae9b46e48784957745a403db5efd15cd9da833da1a25bb0dad6b8a3d06a0629",
+        "phase_code_bytes": 2376,
+        "phase_stack_bytes": 832,
+        "entry_code_bytes": 7628,
+        "entry_stack_bytes": 1408,
+        "storage": {
+          "requests": 1,
+          "requested_bytes": 320,
+          "copied_bytes_runtime_counter": 320,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 320
+        },
+        "phase_calls": 1,
+        "paired_schedule": [
+          "0000000000000180\tb\t0x1bc",
+          "0000000000000184\tldur\tq1, [x19, #-0x8]",
+          "0000000000000188\tldr\tq2, [x20]",
+          "000000000000018c\tsub\tx19, x19, #0x10",
+          "0000000000000190\tadd\tx20, x20, #0x10",
+          "0000000000000194\tsub\tx1, x21, #0x1",
+          "0000000000000198\text.16b\tv1, v1, v1, #0x8",
+          "000000000000019c\tfmul.2d\tv1, v1, v2",
+          "00000000000001a0\tfadd\td2, d16, d1",
+          "00000000000001a4\tmov\td1, v1[1]",
+          "00000000000001a8\tfadd\td16, d2, d1",
+          "00000000000001ac\tcmp\tx21, #0x1",
+          "00000000000001b0\tb.eq\t0x1bc",
+          "00000000000001b4\tmov\tx21, x1",
+          "00000000000001b8\tb\t0x184"
+        ]
+      }
+    }
+  },
+  "nonempty_dots": 39,
+  "source_terms": 780,
+  "paired_multiply_iterations": 380,
+  "scalar_multiply_tails": 20,
+  "scope": "Source-derived reached prefix counts for the normal finite MINI input. The two additions stay scalar and in source order.",
+  "same_phase_ordinary_fold_recovery": true,
+  "edge_witness_sha256": "8cb45db9dc00276d62e04bf37e1aeda450cbe8fe6e2de27170960c786853d295",
+  "changed_strict_c_witness_sha256": "89a146405c15c64b686385707db4d0cf069667d79d47f658b3ed77b25272cfb5",
+  "matched_calls": 608
+}

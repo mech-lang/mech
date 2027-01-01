@@ -1,0 +1,66 @@
+{
+  "A": {
+    "original": {
+      "object_sha256": "deebed705044afa1619e8bc24b0b6d0480abd8806b0ca86f794abc864d63d3ac",
+      "arithmetic": {
+        "code_bytes": 3916,
+        "stack_bytes": 8288,
+        "symbol": "mech_compact_f64_products"
+      },
+      "counts_sha256": "f98be11f57b65db29e6521bf51566d369c37b70b8c95aab0d2020c3f7bb59e3e",
+      "liveout_sha256": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "counts": {
+        "mov": 95,
+        "fmov": 2,
+        "mov.16b": 336
+      }
+    },
+    "decoded": {
+      "object_sha256": "deebed705044afa1619e8bc24b0b6d0480abd8806b0ca86f794abc864d63d3ac",
+      "arithmetic": {
+        "code_bytes": 3916,
+        "stack_bytes": 8288,
+        "symbol": "mech_compact_f64_products"
+      },
+      "counts_sha256": "c2d1fd24e44cfa713ea3b54d45f4779eaef111a7cac4dd5d7285f09b6b243988",
+      "liveout_sha256": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "counts": {
+        "mov": 95,
+        "fmov": 2,
+        "mov.16b": 336
+      }
+    }
+  },
+  "B": {
+    "original": {
+      "object_sha256": "7c9bf096f6a9c2f432533d3dd68d540ebdf86818dd96e784ed7e11bd490c556f",
+      "arithmetic": {
+        "code_bytes": 22748,
+        "stack_bytes": 8320,
+        "symbol": "mech_compact_f64_products"
+      },
+      "counts_sha256": "5ad2cde4f88712ede8ec865fd8553d847cc4032d09788e61bf5d4676415df709",
+      "liveout_sha256": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "counts": {
+        "mov": 60,
+        "fmov": 2,
+        "mov.16b": 336
+      }
+    },
+    "decoded": {
+      "object_sha256": "7c9bf096f6a9c2f432533d3dd68d540ebdf86818dd96e784ed7e11bd490c556f",
+      "arithmetic": {
+        "code_bytes": 22748,
+        "stack_bytes": 8320,
+        "symbol": "mech_compact_f64_products"
+      },
+      "counts_sha256": "4c3c258b185fbc4de26c863b273df8de8fe3aad61ab67a372bdc2f5420f3480c",
+      "liveout_sha256": "a5423a8f60b7f802cc80ab52bedd1a65083d5be7fe35e95eeeaea2b1d77d4705",
+      "counts": {
+        "mov": 60,
+        "fmov": 2,
+        "mov.16b": 336
+      }
+    }
+  }
+}

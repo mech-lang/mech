@@ -1,0 +1,208 @@
+{
+  "stage": "confirm",
+  "lane": "compact-system-entry",
+  "scope": [
+    "durbin"
+  ],
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-reflected-verified-ordinary/intent.json",
+    "sha256": "9315f0a41799f33d0b6aaae0e82c008e93158775d4fec2386653ce1f05ac41cb"
+  },
+  "binding": {
+    "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/study-reflected-verified-ordinary/binding.json",
+    "sha256": "b5eaeed8aca0a9281207d891f2839b8315c15aa7332222c44c1f441b82888e48"
+  },
+  "actor_hashes": {
+    "durbin": {
+      "A": {
+        "worker": "964cbe823e6091e35b82241b2fbb55e970c2578719e914921949fe7e06e831c4",
+        "object": "51cbd1406bb37be886800584dec02139b4e1b171448132cfc384870bf7d7a088"
+      },
+      "B": {
+        "worker": "26f97db63f7c13656158c6f0c0f6016f150cc95759c5d16568a1021a1207b3ea",
+        "object": "7d7068f9e4c45f3ba189de8e6a98ee67c8b6c4285c33ace99a831a6ee25d3ce7"
+      },
+      "C": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748"
+    }
+  },
+  "seed": 17744899763219446628,
+  "schedule": [
+    {
+      "block": 0,
+      "order": "ACB",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 1,
+      "order": "BCA",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 2,
+      "order": "ABC",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 3,
+      "order": "CAB",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 4,
+      "order": "BAC",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 5,
+      "order": "CBA",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 6,
+      "order": "ACB",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 7,
+      "order": "BAC",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 8,
+      "order": "ABC",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 9,
+      "order": "BCA",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 10,
+      "order": "CAB",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 11,
+      "order": "CBA",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 12,
+      "order": "ABC",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 13,
+      "order": "CAB",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 14,
+      "order": "CBA",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 15,
+      "order": "ACB",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 16,
+      "order": "BAC",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 17,
+      "order": "BCA",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 18,
+      "order": "ACB",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 19,
+      "order": "BCA",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 20,
+      "order": "CAB",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 21,
+      "order": "ABC",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 22,
+      "order": "CBA",
+      "cases": [
+        "durbin"
+      ]
+    },
+    {
+      "block": 23,
+      "order": "BAC",
+      "cases": [
+        "durbin"
+      ]
+    }
+  ],
+  "blocks": 24,
+  "platform": "Darwin-25.2.0-arm64-arm-64bit-Mach-O",
+  "start_unix": 1796242100.757453,
+  "start_load": [
+    7.72119140625,
+    9.68408203125,
+    9.20703125
+  ],
+  "repo_head_before_execution": "cedade075f3ea8f839733e3e4d594aa2c98352f3"
+}

@@ -1,0 +1,88 @@
+{
+  "whole": {
+    "cases": {
+      "mvt": {
+        "previous_ratio": 1.178930094155061,
+        "new_ratio": 1.139747683117076,
+        "speedup_percent": 3.4378144933644883,
+        "interval95_percent": [
+          -0.6543577349470864,
+          8.505611542524939
+        ]
+      },
+      "bicg": {
+        "previous_ratio": 0.6047108071538106,
+        "new_ratio": 0.6547279027512193,
+        "speedup_percent": -7.639371315508747,
+        "interval95_percent": [
+          -11.84615022493778,
+          -1.130703356067242
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.8443410263717054,
+        "new_ratio": 0.8638429314596517,
+        "speedup_percent": -2.257575350532026,
+        "interval95_percent": [
+          -5.015071857693975,
+          2.031040441896259
+        ]
+      }
+    },
+    "campaigns": [
+      "separate-shared-product-entry",
+      "separate-shared-product-entry-recheck",
+      "separate-shared-product-entry-confirm-three",
+      "separate-shared-product-entry-confirm-four"
+    ],
+    "observation_sha256": [
+      "c2a04daf9937185e0e10f79fed009c165e5db4244f8cf107fc336a3074dd2a95",
+      "8e80aebcb41188cd0904185c700bdf74c9aeb692450c0ffd1de76d5b1fe0d863",
+      "f3f8c166d3a5be0274ffec6bfb5f47f3bed9ff13768cdc1bda1b690c95a2fbd4",
+      "d08097d96d4e20e497e42942f9c1947b3fd9615fd92161c71dcf91b3a642e59c"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "mvt": {
+        "previous_ratio": 0.8564776109953132,
+        "new_ratio": 0.8676554456206306,
+        "speedup_percent": -1.288280351576876,
+        "interval95_percent": [
+          -5.726422892666427,
+          5.196358691923009
+        ]
+      },
+      "bicg": {
+        "previous_ratio": 0.6338469421570534,
+        "new_ratio": 0.6609848656610251,
+        "speedup_percent": -4.105680010817214,
+        "interval95_percent": [
+          -8.869296544973192,
+          3.911685759510264
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.7368010007833578,
+        "new_ratio": 0.7573025275037772,
+        "speedup_percent": -2.707177907882685,
+        "interval95_percent": [
+          -5.72442215102118,
+          2.719931681400345
+        ]
+      }
+    },
+    "campaigns": [
+      "separate-shared-product-entry",
+      "separate-shared-product-entry-recheck",
+      "separate-shared-product-entry-confirm-three",
+      "separate-shared-product-entry-confirm-four"
+    ],
+    "observation_sha256": [
+      "bd2eb58b7d3d55f97f08569f8443ff92b4a9baf65f12bad6113cd85bd4ec106a",
+      "8bee6f1295de929a94b3e2224b5607583641cea8e7c53b98a088304d9914fae2",
+      "ff9b2b4f79b8077d8b7d6e95e38d3202e8a0a5f4e75b5a7f92efc1bae0c27949",
+      "e2cc896ed4cd6ebf8f294ce9aea82d6e75eb731837d2e248dc7a00bab5ea8565"
+    ]
+  }
+}

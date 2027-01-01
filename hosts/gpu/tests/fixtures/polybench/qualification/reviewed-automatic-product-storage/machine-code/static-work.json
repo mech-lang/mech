@@ -1,0 +1,357 @@
+{
+  "scope": "Static arm64 instructions decoded within each exact native symbol. Dynamic invocation work is reported separately.",
+  "symbols": {
+    "3mm/original": {
+      "arithmetic": {
+        "code_bytes": 2684,
+        "stack_bytes": 8240,
+        "symbol": "mech_compact_f64_products",
+        "static_instruction_slots": 671,
+        "static_call_sites": []
+      },
+      "ordinary_entry": {
+        "code_bytes": 1408,
+        "stack_bytes": 368,
+        "symbol": "mech_compact_closed_v2",
+        "static_instruction_slots": 352,
+        "static_call_sites": [
+          {
+            "pc": 8724,
+            "opcode": "blr",
+            "operand": "x6"
+          },
+          {
+            "pc": 8840,
+            "opcode": "bl",
+            "operand": "0x2288 <_mech_compact_closed_v2+0x488>"
+          },
+          {
+            "pc": 8940,
+            "opcode": "bl",
+            "operand": "0x22ec <_mech_compact_closed_v2+0x4ec>"
+          }
+        ]
+      },
+      "direct_entry": {
+        "code_bytes": 1720,
+        "stack_bytes": 208,
+        "symbol": "mech_compact_f64_into_v1",
+        "static_instruction_slots": 430,
+        "static_call_sites": [
+          {
+            "pc": 10532,
+            "opcode": "bl",
+            "operand": "0x2924 <_mech_compact_f64_into_v1+0x5a4>"
+          }
+        ]
+      },
+      "dynamic_fallback": {
+        "code_bytes": 4948,
+        "stack_bytes": 320,
+        "symbol": "mech_compact_closed_dynamic",
+        "static_instruction_slots": 1237,
+        "static_call_sites": [
+          {
+            "pc": 656,
+            "opcode": "blr",
+            "operand": "x6"
+          },
+          {
+            "pc": 804,
+            "opcode": "blr",
+            "operand": "x8"
+          },
+          {
+            "pc": 848,
+            "opcode": "blr",
+            "operand": "x2"
+          },
+          {
+            "pc": 1248,
+            "opcode": "blr",
+            "operand": "x6"
+          },
+          {
+            "pc": 1392,
+            "opcode": "blr",
+            "operand": "x13"
+          },
+          {
+            "pc": 1436,
+            "opcode": "blr",
+            "operand": "x2"
+          },
+          {
+            "pc": 1840,
+            "opcode": "blr",
+            "operand": "x6"
+          },
+          {
+            "pc": 1976,
+            "opcode": "blr",
+            "operand": "x2"
+          },
+          {
+            "pc": 2020,
+            "opcode": "blr",
+            "operand": "x2"
+          },
+          {
+            "pc": 2084,
+            "opcode": "blr",
+            "operand": "x2"
+          }
+        ]
+      }
+    },
+    "3mm/decoded": {
+      "arithmetic": {
+        "code_bytes": 2684,
+        "stack_bytes": 8240,
+        "symbol": "mech_compact_f64_products",
+        "static_instruction_slots": 671,
+        "static_call_sites": []
+      },
+      "ordinary_entry": {
+        "code_bytes": 1408,
+        "stack_bytes": 368,
+        "symbol": "mech_compact_closed_v2",
+        "static_instruction_slots": 352,
+        "static_call_sites": [
+          {
+            "pc": 8724,
+            "opcode": "blr",
+            "operand": "x6"
+          },
+          {
+            "pc": 8840,
+            "opcode": "bl",
+            "operand": "0x2288 <_mech_compact_closed_v2+0x488>"
+          },
+          {
+            "pc": 8940,
+            "opcode": "bl",
+            "operand": "0x22ec <_mech_compact_closed_v2+0x4ec>"
+          }
+        ]
+      },
+      "direct_entry": {
+        "code_bytes": 1720,
+        "stack_bytes": 208,
+        "symbol": "mech_compact_f64_into_v1",
+        "static_instruction_slots": 430,
+        "static_call_sites": [
+          {
+            "pc": 10532,
+            "opcode": "bl",
+            "operand": "0x2924 <_mech_compact_f64_into_v1+0x5a4>"
+          }
+        ]
+      },
+      "dynamic_fallback": {
+        "code_bytes": 4948,
+        "stack_bytes": 320,
+        "symbol": "mech_compact_closed_dynamic",
+        "static_instruction_slots": 1237,
+        "static_call_sites": [
+          {
+            "pc": 656,
+            "opcode": "blr",
+            "operand": "x6"
+          },
+          {
+            "pc": 804,
+            "opcode": "blr",
+            "operand": "x8"
+          },
+          {
+            "pc": 848,
+            "opcode": "blr",
+            "operand": "x2"
+          },
+          {
+            "pc": 1248,
+            "opcode": "blr",
+            "operand": "x6"
+          },
+          {
+            "pc": 1392,
+            "opcode": "blr",
+            "operand": "x13"
+          },
+          {
+            "pc": 1436,
+            "opcode": "blr",
+            "operand": "x2"
+          },
+          {
+            "pc": 1840,
+            "opcode": "blr",
+            "operand": "x6"
+          },
+          {
+            "pc": 1976,
+            "opcode": "blr",
+            "operand": "x2"
+          },
+          {
+            "pc": 2020,
+            "opcode": "blr",
+            "operand": "x2"
+          },
+          {
+            "pc": 2084,
+            "opcode": "blr",
+            "operand": "x2"
+          }
+        ]
+      }
+    },
+    "doitgen/original": {
+      "arithmetic": {
+        "code_bytes": 892,
+        "stack_bytes": 16,
+        "symbol": "mech_compact_f64_products",
+        "static_instruction_slots": 223,
+        "static_call_sites": []
+      },
+      "ordinary_entry": {
+        "code_bytes": 724,
+        "stack_bytes": 240,
+        "symbol": "mech_compact_closed_v2",
+        "static_instruction_slots": 181,
+        "static_call_sites": [
+          {
+            "pc": 3168,
+            "opcode": "blr",
+            "operand": "x6"
+          },
+          {
+            "pc": 3228,
+            "opcode": "bl",
+            "operand": "0xc9c <_mech_compact_closed_v2+0x21c>"
+          },
+          {
+            "pc": 3324,
+            "opcode": "bl",
+            "operand": "0xcfc <_mech_compact_closed_v2+0x27c>"
+          }
+        ]
+      },
+      "direct_entry": {
+        "code_bytes": 804,
+        "stack_bytes": 80,
+        "symbol": "mech_compact_f64_into_v1",
+        "static_instruction_slots": 201,
+        "static_call_sites": [
+          {
+            "pc": 4192,
+            "opcode": "bl",
+            "operand": "0x1060 <_mech_compact_f64_into_v1+0x2e0>"
+          }
+        ]
+      },
+      "dynamic_fallback": {
+        "code_bytes": 1756,
+        "stack_bytes": 224,
+        "symbol": "mech_compact_closed_dynamic",
+        "static_instruction_slots": 439,
+        "static_call_sites": [
+          {
+            "pc": 520,
+            "opcode": "blr",
+            "operand": "x6"
+          },
+          {
+            "pc": 652,
+            "opcode": "blr",
+            "operand": "x2"
+          },
+          {
+            "pc": 696,
+            "opcode": "blr",
+            "operand": "x2"
+          },
+          {
+            "pc": 760,
+            "opcode": "blr",
+            "operand": "x2"
+          }
+        ]
+      }
+    },
+    "doitgen/decoded": {
+      "arithmetic": {
+        "code_bytes": 892,
+        "stack_bytes": 16,
+        "symbol": "mech_compact_f64_products",
+        "static_instruction_slots": 223,
+        "static_call_sites": []
+      },
+      "ordinary_entry": {
+        "code_bytes": 724,
+        "stack_bytes": 240,
+        "symbol": "mech_compact_closed_v2",
+        "static_instruction_slots": 181,
+        "static_call_sites": [
+          {
+            "pc": 3168,
+            "opcode": "blr",
+            "operand": "x6"
+          },
+          {
+            "pc": 3228,
+            "opcode": "bl",
+            "operand": "0xc9c <_mech_compact_closed_v2+0x21c>"
+          },
+          {
+            "pc": 3324,
+            "opcode": "bl",
+            "operand": "0xcfc <_mech_compact_closed_v2+0x27c>"
+          }
+        ]
+      },
+      "direct_entry": {
+        "code_bytes": 804,
+        "stack_bytes": 80,
+        "symbol": "mech_compact_f64_into_v1",
+        "static_instruction_slots": 201,
+        "static_call_sites": [
+          {
+            "pc": 4192,
+            "opcode": "bl",
+            "operand": "0x1060 <_mech_compact_f64_into_v1+0x2e0>"
+          }
+        ]
+      },
+      "dynamic_fallback": {
+        "code_bytes": 1756,
+        "stack_bytes": 224,
+        "symbol": "mech_compact_closed_dynamic",
+        "static_instruction_slots": 439,
+        "static_call_sites": [
+          {
+            "pc": 520,
+            "opcode": "blr",
+            "operand": "x6"
+          },
+          {
+            "pc": 652,
+            "opcode": "blr",
+            "operand": "x2"
+          },
+          {
+            "pc": 696,
+            "opcode": "blr",
+            "operand": "x2"
+          },
+          {
+            "pc": 760,
+            "opcode": "blr",
+            "operand": "x2"
+          }
+        ]
+      }
+    }
+  }
+}

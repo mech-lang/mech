@@ -1,0 +1,22 @@
+{
+  "directory": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch",
+  "arm": "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/full-candidate/arm/arm.json",
+  "programs": [
+    "gramschmidt"
+  ],
+  "qualification_scope": [
+    "gramschmidt"
+  ],
+  "components": {
+    "gramschmidt": [
+      "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/studies/shadow-seed-prefetch",
+      "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/studies/shadow-seed-prefetch-recheck",
+      "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/studies/shadow-seed-prefetch-confirm-three",
+      "/private/tmp/mech-polybench-optimization/shadow-seed-prefetch/studies/shadow-seed-prefetch-confirm-four"
+    ]
+  },
+  "description": "bounded prefetch for private inherited seed rows",
+  "work": "The private shadow entry issues 16 proved inherited-row read hints before result reservation and 16 write hints after successful reservation. The numerical phase bytes match. The cache sweep and both timed boundaries use the published definitions. Retain the compiler prefetch after the optimization-only comparisons. Gram\u2013Schmidt complete calls moved from 1.052\u00d7 to 1.010\u00d7 C (+4.08%, 95% interval +1.74% to +6.65%). The compiled-entry estimate moved from 0.997\u00d7 to 0.989\u00d7 C (+0.77%, with the interval spanning zero).",
+  "decision": "Retain the compiler prefetch after the optimization-only comparisons. Gram\u2013Schmidt complete calls moved from 1.052\u00d7 to 1.010\u00d7 C (+4.08%, 95% interval +1.74% to +6.65%). The compiled-entry estimate moved from 0.997\u00d7 to 0.989\u00d7 C (+0.77%, with the interval spanning zero).",
+  "source": "caaa6376264b1053f4b37e30c378798d2dcaec79"
+}

@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.1996437754391425,
+        "new_ratio": 1.1105518637615839,
+        "speedup_percent": 8.022309860954424,
+        "interval95_percent": [
+          2.9547665863426387,
+          12.713465279908288
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 2.032557652683605,
+        "new_ratio": 2.0163524031435096,
+        "speedup_percent": 0.8036913346511909,
+        "interval95_percent": [
+          -7.552853799889403,
+          7.469272536169669
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.5615201363617062,
+        "new_ratio": 1.4964170272057096,
+        "speedup_percent": 4.350599329758031,
+        "interval95_percent": [
+          -0.669727415328647,
+          8.30896556255627
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-paired-rows",
+      "shared-matvec-paired-rows-recheck"
+    ],
+    "observation_sha256": [
+      "0709571b334423d4a7d0f5eeb97d4be773eed5e2fc7c437bbe87ef00783831d5",
+      "b25c75add457efc3b601268011829b67d4884afb051a6c7d8b896dc98430988c"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.179603028268883,
+        "new_ratio": 1.1469460421424282,
+        "speedup_percent": 2.847299256157987,
+        "interval95_percent": [
+          -3.676887793749717,
+          10.105487559905924
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.379825755950027,
+        "new_ratio": 1.330815466984699,
+        "speedup_percent": 3.6827261315480087,
+        "interval95_percent": [
+          -2.91113898040134,
+          14.53112204813336
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.2757925537492578,
+        "new_ratio": 1.2354649054829634,
+        "speedup_percent": 3.2641678519010453,
+        "interval95_percent": [
+          -1.2369329872151558,
+          9.689627688817716
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-paired-rows",
+      "shared-matvec-paired-rows-recheck"
+    ],
+    "observation_sha256": [
+      "3393b8942cae6e0500b910902b62c0701a4a7a705ec3e91116d4f5def7ab391f",
+      "b76331d42b6604156aa14d847bd9d0fb6da4a1930877de3cc4be22c9bb4b39ad"
+    ]
+  }
+}

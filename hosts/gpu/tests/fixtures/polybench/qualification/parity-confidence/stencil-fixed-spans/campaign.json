@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.confidence-campaign.v1",
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-stencil-fixed-spans/matched-stencil-fixed-spans/sweep-01/plan.json",
+      "sha256": "3e770adbe0725a7208a97a4f366ad9d01dd9984394c2b06836edcae779bba24c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-stencil-fixed-spans/matched-stencil-fixed-spans/sweep-02/plan.json",
+      "sha256": "2898a475a0d8f931a608e4b1bce066c6071f9354b69f177d7e59e9987ab011ee"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-stencil-fixed-spans/matched-stencil-fixed-spans/sweep-03/plan.json",
+      "sha256": "4b9fe38abcc2ac73a9aa5fb91c116c7ad7a15cd1990fecaee4a4b13206e212f1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-stencil-fixed-spans/matched-stencil-fixed-spans/sweep-04/plan.json",
+      "sha256": "5a550b8766ca6b89f5a982d9fe629143c97272c1b18887b8e4cbe3db51cd7dd8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-stencil-fixed-spans/matched-stencil-fixed-spans/sweep-05/plan.json",
+      "sha256": "37f4d4010bbb94c379467b6b296500ede3bb54019090d11a0af1dd93310eac8c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-stencil-fixed-spans/matched-stencil-fixed-spans/sweep-06/plan.json",
+      "sha256": "ac2b7b8cbc3c651aaf7f0fe0c8671051b9cee7f2fb3cd5880d3952673f510b72"
+    }
+  ],
+  "blocks_per_sweep": 24,
+  "confidence": "Two-sided 95% paired bootstrap over sweeps and matched blocks",
+  "gate": "Upper endpoint of each benchmark against C is below 1.0"
+}

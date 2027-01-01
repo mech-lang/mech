@@ -1,0 +1,350 @@
+{
+  "A": {
+    "bicg/original": {
+      "object_sha256": "bb4155a00860c2468d5feedcfb6758e8a779c30174e298355a527f99a7676716",
+      "loops": [
+        {
+          "first": 1076,
+          "backedge": 1308,
+          "probe": 1128,
+          "columns": 8,
+          "instructions_per_pair": 59,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 21
+        },
+        {
+          "first": 1964,
+          "backedge": 2200,
+          "probe": 2020,
+          "columns": 8,
+          "instructions_per_pair": 60,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 63
+        }
+      ],
+      "row_pairs_by_column_width": {
+        "8": 84,
+        "10": 0
+      },
+      "stack_instructions_in_shared_loops": 0,
+      "count_manifest_sha256": "2c8410e4bd1ec4c8811a6727036072452431fdbb28ea4aa0e6eedf0bf1f6c38f",
+      "entry_code_bytes": 6188,
+      "entry_stack_bytes": 368
+    },
+    "bicg/decoded": {
+      "object_sha256": "bb4155a00860c2468d5feedcfb6758e8a779c30174e298355a527f99a7676716",
+      "loops": [
+        {
+          "first": 1076,
+          "backedge": 1308,
+          "probe": 1128,
+          "columns": 8,
+          "instructions_per_pair": 59,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 21
+        },
+        {
+          "first": 1964,
+          "backedge": 2200,
+          "probe": 2020,
+          "columns": 8,
+          "instructions_per_pair": 60,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 63
+        }
+      ],
+      "row_pairs_by_column_width": {
+        "8": 84,
+        "10": 0
+      },
+      "stack_instructions_in_shared_loops": 0,
+      "count_manifest_sha256": "f73e573ec052befba685ed637b4559f0d1cbc030bcfc286a7e4833cdfdbee3b3",
+      "entry_code_bytes": 6188,
+      "entry_stack_bytes": 368
+    },
+    "mvt/original": {
+      "object_sha256": "c4548d6f51a6ad717fa8af28256f91a8a1a71a9e92cec2e2a09ddd5e2d409aac",
+      "loops": [
+        {
+          "first": 1528,
+          "backedge": 1760,
+          "probe": 1580,
+          "columns": 8,
+          "instructions_per_pair": 59,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 20
+        },
+        {
+          "first": 2596,
+          "backedge": 2832,
+          "probe": 2652,
+          "columns": 8,
+          "instructions_per_pair": 60,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 80
+        }
+      ],
+      "row_pairs_by_column_width": {
+        "8": 100,
+        "10": 0
+      },
+      "stack_instructions_in_shared_loops": 0,
+      "count_manifest_sha256": "f3c40aa249518ab98e130fe70d40671233423f651e8160fb013940740c6afcef",
+      "entry_code_bytes": 10776,
+      "entry_stack_bytes": 544
+    },
+    "mvt/decoded": {
+      "object_sha256": "c4548d6f51a6ad717fa8af28256f91a8a1a71a9e92cec2e2a09ddd5e2d409aac",
+      "loops": [
+        {
+          "first": 1528,
+          "backedge": 1760,
+          "probe": 1580,
+          "columns": 8,
+          "instructions_per_pair": 59,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 20
+        },
+        {
+          "first": 2596,
+          "backedge": 2832,
+          "probe": 2652,
+          "columns": 8,
+          "instructions_per_pair": 60,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 80
+        }
+      ],
+      "row_pairs_by_column_width": {
+        "8": 100,
+        "10": 0
+      },
+      "stack_instructions_in_shared_loops": 0,
+      "count_manifest_sha256": "d18a7b9ece0f11ea28d58a7aef4e29919c867bebf8f8f1ecb9cac5b9ed4e641d",
+      "entry_code_bytes": 10776,
+      "entry_stack_bytes": 544
+    }
+  },
+  "B": {
+    "bicg/original": {
+      "object_sha256": "f45ecad8ccec5a3ea2923a8aaacbba196e52a062bf9f6ec8d8777d8527573598",
+      "loops": [
+        {
+          "first": 1140,
+          "backedge": 1372,
+          "probe": 1192,
+          "columns": 8,
+          "instructions_per_pair": 59,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 21
+        },
+        {
+          "first": 1868,
+          "backedge": 2104,
+          "probe": 1924,
+          "columns": 8,
+          "instructions_per_pair": 60,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 63
+        },
+        {
+          "first": 2340,
+          "backedge": 2624,
+          "probe": 2404,
+          "columns": 10,
+          "instructions_per_pair": 72,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 10,
+          "pairs": 0
+        },
+        {
+          "first": 2892,
+          "backedge": 3180,
+          "probe": 2960,
+          "columns": 10,
+          "instructions_per_pair": 73,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 10,
+          "pairs": 0
+        }
+      ],
+      "row_pairs_by_column_width": {
+        "8": 84,
+        "10": 0
+      },
+      "stack_instructions_in_shared_loops": 0,
+      "count_manifest_sha256": "ee88a3f0d6941681c19ed23adf9a4c29b61f56539675111fa377c73ee0e5b2a8",
+      "entry_code_bytes": 7080,
+      "entry_stack_bytes": 384
+    },
+    "bicg/decoded": {
+      "object_sha256": "f45ecad8ccec5a3ea2923a8aaacbba196e52a062bf9f6ec8d8777d8527573598",
+      "loops": [
+        {
+          "first": 1140,
+          "backedge": 1372,
+          "probe": 1192,
+          "columns": 8,
+          "instructions_per_pair": 59,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 21
+        },
+        {
+          "first": 1868,
+          "backedge": 2104,
+          "probe": 1924,
+          "columns": 8,
+          "instructions_per_pair": 60,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 63
+        },
+        {
+          "first": 2340,
+          "backedge": 2624,
+          "probe": 2404,
+          "columns": 10,
+          "instructions_per_pair": 72,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 10,
+          "pairs": 0
+        },
+        {
+          "first": 2892,
+          "backedge": 3180,
+          "probe": 2960,
+          "columns": 10,
+          "instructions_per_pair": 73,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 10,
+          "pairs": 0
+        }
+      ],
+      "row_pairs_by_column_width": {
+        "8": 84,
+        "10": 0
+      },
+      "stack_instructions_in_shared_loops": 0,
+      "count_manifest_sha256": "1eeb2550d0f466ddbcb9b7773379d5dc725abf95f89b480f23c1672a0e65b19f",
+      "entry_code_bytes": 7080,
+      "entry_stack_bytes": 384
+    },
+    "mvt/original": {
+      "object_sha256": "b1c6cc67d28b6d21d92b26cd68677d9d698b95ebf8a75f0641fe97ccf5c15d61",
+      "loops": [
+        {
+          "first": 1592,
+          "backedge": 1824,
+          "probe": 1644,
+          "columns": 8,
+          "instructions_per_pair": 59,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 0
+        },
+        {
+          "first": 2316,
+          "backedge": 2552,
+          "probe": 2372,
+          "columns": 8,
+          "instructions_per_pair": 60,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 0
+        },
+        {
+          "first": 2788,
+          "backedge": 3072,
+          "probe": 2852,
+          "columns": 10,
+          "instructions_per_pair": 72,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 10,
+          "pairs": 20
+        },
+        {
+          "first": 3552,
+          "backedge": 3840,
+          "probe": 3620,
+          "columns": 10,
+          "instructions_per_pair": 73,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 10,
+          "pairs": 60
+        }
+      ],
+      "row_pairs_by_column_width": {
+        "8": 0,
+        "10": 80
+      },
+      "stack_instructions_in_shared_loops": 0,
+      "count_manifest_sha256": "aeacb58d1bfb82cf08bd5a47958e1f697a0623c5aef388c5cca20a4e4bed67e7",
+      "entry_code_bytes": 11716,
+      "entry_stack_bytes": 560
+    },
+    "mvt/decoded": {
+      "object_sha256": "b1c6cc67d28b6d21d92b26cd68677d9d698b95ebf8a75f0641fe97ccf5c15d61",
+      "loops": [
+        {
+          "first": 1592,
+          "backedge": 1824,
+          "probe": 1644,
+          "columns": 8,
+          "instructions_per_pair": 59,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 0
+        },
+        {
+          "first": 2316,
+          "backedge": 2552,
+          "probe": 2372,
+          "columns": 8,
+          "instructions_per_pair": 60,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 8,
+          "pairs": 0
+        },
+        {
+          "first": 2788,
+          "backedge": 3072,
+          "probe": 2852,
+          "columns": 10,
+          "instructions_per_pair": 72,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 10,
+          "pairs": 20
+        },
+        {
+          "first": 3552,
+          "backedge": 3840,
+          "probe": 3620,
+          "columns": 10,
+          "instructions_per_pair": 73,
+          "stack_instructions_per_pair": 0,
+          "shuffles_per_pair": 10,
+          "pairs": 60
+        }
+      ],
+      "row_pairs_by_column_width": {
+        "8": 0,
+        "10": 80
+      },
+      "stack_instructions_in_shared_loops": 0,
+      "count_manifest_sha256": "f1bed7c46efd98b4fb7124c50b0041d20d3b727c026ae82921f7f111b61c7703",
+      "entry_code_bytes": 11716,
+      "entry_stack_bytes": 560
+    }
+  }
+}

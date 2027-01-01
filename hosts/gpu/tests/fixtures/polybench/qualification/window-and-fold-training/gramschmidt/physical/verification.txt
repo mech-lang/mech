@@ -1,0 +1,1 @@
+Verified 496 files; 29 finite range certificates, 8,960 integer input inspections, no A journal on normal MINI; 8,320 B combined save/restore on late overflow. All source and decoded output words, 40 paired shape/alias/retry comparisons, 80 bounded calls and 16 arithmetic cases agreed. Native worker invocations replayed: 0.

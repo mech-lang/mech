@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 1.0893856775063646,
+        "new_ratio": 1.1913176229836866,
+        "speedup_percent": -8.556235844310834,
+        "interval95_percent": [
+          -14.891516366230684,
+          -5.022194761748122
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.0893856775063646,
+        "new_ratio": 1.1913176229836866,
+        "speedup_percent": -8.556235844310834,
+        "interval95_percent": [
+          -14.891516366230684,
+          -5.022194761748122
+        ]
+      }
+    },
+    "campaigns": [
+      "native-product-row-arguments",
+      "native-product-row-arguments-recheck",
+      "native-product-row-arguments-confirm-three",
+      "native-product-row-arguments-confirm-four"
+    ],
+    "observation_sha256": [
+      "b0d9e2a43df2efc191eff97e14fe7a9d490e0e986c8012ad11ee8d3e279a4307",
+      "0080d6f6e5e0c7a7516d70e01987cb21c839c01f14275af05454b567b7a97931",
+      "0b1087ad667fd9737bc98263f391ca7e79b31d3287b31598f5d9e4843cd68eeb",
+      "37a87bf66a96bd9503a189999001af626065c1c7f37dca3aa5ae3c7320b12938"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "2mm": {
+        "previous_ratio": 1.8516406648349686,
+        "new_ratio": 1.8692372425925377,
+        "speedup_percent": -0.9413774429811506,
+        "interval95_percent": [
+          -3.5329653245742,
+          2.782571663841793
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.8516406648349686,
+        "new_ratio": 1.8692372425925377,
+        "speedup_percent": -0.9413774429811506,
+        "interval95_percent": [
+          -3.5329653245742,
+          2.782571663841793
+        ]
+      }
+    },
+    "campaigns": [
+      "native-product-row-arguments",
+      "native-product-row-arguments-recheck",
+      "native-product-row-arguments-confirm-three",
+      "native-product-row-arguments-confirm-four"
+    ],
+    "observation_sha256": [
+      "4897f9fdde9bb3d93b53a8936b994274cd71590ca6ea0885ebdeb4f79d3aea6b",
+      "a5f9fa91084e9702328492d32495f8b68aaf9a0a26f4d682743b6fe2b5345491",
+      "3c3098083f7052c152207bf7c37ec4b87a2e60c27bd4803eefd49581ff47e27b",
+      "b923ffd41d791a56d660f94b1a249c457d7b2227eb46df208a83438dada2eb21"
+    ]
+  }
+}

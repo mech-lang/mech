@@ -1,0 +1,65 @@
+{
+  "frozen_plan_sha256": "7fd80033186cdc690ce5350ed894d310739285be0b1ae9ff09e4e921a99887ec",
+  "cases": {
+    "entry": {
+      "mech": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/final-selected/qualified/entry/gramschmidt/original/worker",
+          "sample"
+        ],
+        "sha256": "2a13e8d92b810866ad6c84cdd03ac1c2e3777e0a8a34e3cbc435a30a0d57f405"
+      },
+      "strict": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/rebuilt-c/gramschmidt",
+          "1"
+        ],
+        "sha256": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53"
+      },
+      "mech_no_sweep": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/projection-current-head/ordinary/entry-mech_no_sweep",
+          "sample"
+        ],
+        "sha256": "14449ff1d08bd4b0a2fe17351218d816461c92b6818fd54885916110a9dd7095"
+      },
+      "strict_no_sweep": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/projection-current-head/ordinary/entry-strict_no_sweep",
+          "1"
+        ],
+        "sha256": "57c9786375073a893b253740411c43d82a840dfae67f05cb76044ab84e8b6965"
+      }
+    },
+    "whole": {
+      "mech": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/inline-terminal-f64-pair/final-selected/qualified/arm/whole/arm/gramschmidt/original/worker",
+          "whole"
+        ],
+        "sha256": "bb25696fad7fecf05c4c918cc7f1a77881f43baa1ac12bdfd14bbfe7e9bdf4e0"
+      },
+      "strict": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gramschmidt/strict-complete",
+          "whole"
+        ],
+        "sha256": "85a02071e837cabf2f4509ff12f28ae64af49f97fb26ca9a944d7ac3473bdde6"
+      },
+      "mech_no_sweep": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/projection-current-head/ordinary/whole-mech_no_sweep",
+          "whole"
+        ],
+        "sha256": "31185eda4d94c9f8a5e5df7541d4e9ea0ed9589141996bb41214ee5bf56051a0"
+      },
+      "strict_no_sweep": {
+        "argv": [
+          "/private/tmp/mech-polybench-optimization/projection-current-head/ordinary/whole-strict_no_sweep",
+          "whole"
+        ],
+        "sha256": "3acf7683400fa47520fbbc16f74e14ef69ea1c58a6a64850e3b9b75ca32d1d83"
+      }
+    }
+  }
+}

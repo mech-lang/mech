@@ -1,0 +1,2034 @@
+diff --git a/hosts/gpu/src/native_artifact/codegen/options.rs b/hosts/gpu/src/native_artifact/codegen/options.rs
+index 22e04f1a19..2683472ca7 100644
+--- a/hosts/gpu/src/native_artifact/codegen/options.rs
++++ b/hosts/gpu/src/native_artifact/codegen/options.rs
+@@ -82,0 +83,2 @@ pub(in crate::native_artifact) enum OptimizationPass {
++    /// Reuse immutable carried-map facts after its first successful private update.
++    TransactionalMapFacts,
+diff --git a/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs b/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs
+index d94c29417c..c4e892303f 100644
+--- a/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs
++++ b/hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs
+@@ -78 +78,4 @@ pub(super) fn transactional_cell<'p>(
+-    let mut targets = replacement.arrays.iter().enumerate()
++    let mut targets = replacement
++        .arrays
++        .iter()
++        .enumerate()
+@@ -81,4 +84,5 @@ pub(super) fn transactional_cell<'p>(
+-    if targets.next().is_some() { return None; }
+-    let authority = super::numeric_map_dots::SameCell::derive(
+-        plan, &replacement.source.region, matrix,
+-    )?;
++    if targets.next().is_some() {
++        return None;
++    }
++    let authority =
++        super::numeric_map_dots::SameCell::derive(plan, &replacement.source.region, matrix)?;
+@@ -165 +169,2 @@ pub(super) fn emit(
+-        let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3));
++        let slot =
++            b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3));
+@@ -268,3 +273,16 @@ pub(super) fn emit(
+-            b, &source.region, plan, first, count, &matrices, &captures,
+-            typed_folds, ordered_dots, affine_cells, Some((scratch, capacity)),
+-            selection.as_ref(), whole_output_initialized, source.count, miss, slots,
++            b,
++            &source.region,
++            plan,
++            first,
++            count,
++            &matrices,
++            &captures,
++            typed_folds,
++            ordered_dots,
++            affine_cells,
++            Some((scratch, capacity)),
++            selection.as_ref(),
++            whole_output_initialized,
++            source.count,
++            miss,
++            slots,
+@@ -275,3 +293,14 @@ pub(super) fn emit(
+-            b, &source.region, plan, first, count, &matrices, &captures,
+-            typed_folds, ordered_dots, affine_cells, Some((scratch, capacity)),
+-            selection.as_ref(), whole_output_initialized, miss,
++            b,
++            &source.region,
++            plan,
++            first,
++            count,
++            &matrices,
++            &captures,
++            typed_folds,
++            ordered_dots,
++            affine_cells,
++            Some((scratch, capacity)),
++            selection.as_ref(),
++            whole_output_initialized,
++            miss,
+@@ -292 +321,9 @@ pub(super) fn emit(
+-        publish_selected(b, selection, scratch, base, width, source.elements, &mut loop_bounds)?;
++        publish_selected(
++            b,
++            selection,
++            scratch,
++            base,
++            width,
++            source.elements,
++            &mut loop_bounds,
++        )?;
+@@ -329,5 +366,15 @@ pub(super) fn emit(
+-/// Emit the selected same-cell map into an already admitted private bank.
+-/// The enclosing whole-phase transaction owns rollback of every miss, and the
+-/// caller has charged this exact source action before entering this routine.
+-#[allow(dead_code)]
+-pub(super) fn emit_transactional(
++/// One common numerical body consumes these already established views.
++struct TransactionInputs {
++    first: cranelift_codegen::ir::Value,
++    count: cranelift_codegen::ir::Value,
++    bytes: u32,
++    destination: cranelift_codegen::ir::Value,
++    destination_end: cranelift_codegen::ir::Value,
++    matrices: Vec<[cranelift_codegen::ir::Value; 4]>,
++    old: cranelift_codegen::ir::Value,
++    initialized: cranelift_codegen::ir::Value,
++}
++
++/// Original target validation is shared by the ordinary transactional route
++/// and the first-use edge. It does not perform a source debit or mutation.
++fn checked_transaction_inputs(
+@@ -339,7 +385,0 @@ pub(super) fn emit_transactional(
+-    plan: &Plan,
+-    mask: &crate::native_artifact::program::prepare::numeric_phase::masks::Mask,
+-    same_cell: &super::numeric_map_dots::SameCell<'_>,
+-    dirty: cranelift_frontend::Variable,
+-    typed_folds: bool,
+-    ordered_dots: bool,
+-    affine_cells: bool,
+@@ -347,2 +387 @@ pub(super) fn emit_transactional(
+-    slots: Option<&super::numeric_phase_reductions::SourceSlots<'_>>,
+-) -> Result<MapEmission, NativeCompileError> {
++) -> Result<TransactionInputs, NativeCompileError> {
+@@ -350 +388,0 @@ pub(super) fn emit_transactional(
+-    let mut loop_bounds = Vec::new();
+@@ -354 +392,3 @@ pub(super) fn emit_transactional(
+-    let bank = proof.map_bank(target).ok_or_else(|| backend("transactional map lacks bank"))?;
++    let bank = proof
++        .map_bank(target)
++        .ok_or_else(|| backend("transactional map lacks bank"))?;
+@@ -356 +396,5 @@ pub(super) fn emit_transactional(
+-    for (lane, expected) in [(1, source.elements), (2, source.extents[0]), (3, source.extents[1])] {
++    for (lane, expected) in [
++        (1, source.elements),
++        (2, source.extents[0]),
++        (3, source.extents[1]),
++    ] {
+@@ -378,2 +422,5 @@ pub(super) fn emit_transactional(
+-    let bytes = source.elements.checked_mul(u64::from(width))
+-        .and_then(|n| u32::try_from(n).ok()).filter(|&n| n > 0 && n <= 65536)
++    let bytes = source
++        .elements
++        .checked_mul(u64::from(width))
++        .and_then(|n| u32::try_from(n).ok())
++        .filter(|&n| n > 0 && n <= 65536)
+@@ -384,3 +431,5 @@ pub(super) fn emit_transactional(
+-    let matrices = replacement.arrays.iter().map(|&array| {
+-        std::array::from_fn(|lane| words.read(b, shadow + proof.view(array) + lane))
+-    }).collect::<Vec<[_; 4]>>();
++    let matrices = replacement
++        .arrays
++        .iter()
++        .map(|&array| std::array::from_fn(|lane| words.read(b, shadow + proof.view(array) + lane)))
++        .collect::<Vec<[_; 4]>>();
+@@ -391,2 +440,6 @@ pub(super) fn emit_transactional(
+-    let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, old_end, destination);
+-    let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, destination_end, old);
++    let before = b
++        .ins()
++        .icmp(IntCC::UnsignedLessThanOrEqual, old_end, destination);
++    let after = b
++        .ins()
++        .icmp(IntCC::UnsignedLessThanOrEqual, destination_end, old);
+@@ -401,0 +455,101 @@ pub(super) fn emit_transactional(
++    Ok(TransactionInputs {
++        first,
++        count,
++        bytes,
++        destination,
++        destination_end,
++        matrices,
++        old,
++        initialized: equal,
++    })
++}
++
++/// Emit the selected same-cell map into an already admitted private bank.
++/// The enclosing whole-phase transaction owns rollback of every miss, and the
++/// caller has charged this exact source action before entering this routine.
++#[allow(dead_code)]
++pub(super) fn emit_transactional(
++    b: &mut FunctionBuilder<'_>,
++    words: &Words,
++    shadow: usize,
++    proof: &Proof,
++    replacement: &Replacement,
++    plan: &Plan,
++    mask: &crate::native_artifact::program::prepare::numeric_phase::masks::Mask,
++    same_cell: &super::numeric_map_dots::SameCell<'_>,
++    dirty: cranelift_frontend::Variable,
++    first_use: Option<
++        &crate::native_artifact::program::prepare::numeric_transaction::FirstUseMapFacts,
++    >,
++    typed_folds: bool,
++    ordered_dots: bool,
++    affine_cells: bool,
++    miss: Block,
++    slots: Option<&super::numeric_phase_reductions::SourceSlots<'_>>,
++) -> Result<MapEmission, NativeCompileError> {
++    let source = &replacement.source;
++    let mut loop_bounds = Vec::new();
++    let target = replacement.target;
++    let width = proof.arrays[target].width;
++    let view = shadow + proof.view(target);
++    let inputs = if let Some(fact) = first_use {
++        if fact.target != target
++            || fact.first != 1
++            || fact.count != source.count
++            || fact.elements != source.elements
++            || fact.extents != source.extents
++            || fact.width != width
++            || fact.bytes == 0
++        {
++            return Err(backend("transactional first-use facts differ from source"));
++        }
++        let bank = proof
++            .map_bank(target)
++            .ok_or_else(|| backend("transactional map lacks bank"))?;
++        let destination = words.read(b, shadow + bank);
++        let old = words.read(b, view);
++        let matrices = replacement
++            .arrays
++            .iter()
++            .map(|&array| {
++                std::array::from_fn(|lane| words.read(b, shadow + proof.view(array) + lane))
++            })
++            .collect();
++        let bytes_word = b.ins().iconst(types::I64, i64::from(fact.bytes));
++        let destination_end = b.ins().iadd(destination, bytes_word);
++        let first = b.ins().iconst(types::I64, fact.first as i64);
++        let count = b.ins().iconst(types::I64, fact.count as i64);
++        let private = words.read(b, shadow + proof.private_flag(target));
++        let initialized = b.ins().icmp_imm(IntCC::NotEqual, private, 0);
++        let establish = b.create_block();
++        let established = b.create_block();
++        b.ins().brif(initialized, established, &[], establish, &[]);
++        b.switch_to_block(establish);
++        // The first mutation still observes and checks its original owner.
++        // Every later private-state setter is this source site's checked success.
++        checked_transaction_inputs(b, words, shadow, proof, replacement, miss)?;
++        b.ins().jump(established, &[]);
++        b.switch_to_block(established);
++        TransactionInputs {
++            first,
++            count,
++            bytes: fact.bytes,
++            destination,
++            destination_end,
++            matrices,
++            old,
++            initialized,
++        }
++    } else {
++        checked_transaction_inputs(b, words, shadow, proof, replacement, miss)?
++    };
++    let TransactionInputs {
++        first,
++        count,
++        bytes,
++        destination,
++        destination_end,
++        matrices,
++        old,
++        initialized,
++    } = inputs;
+@@ -404 +558,3 @@ pub(super) fn emit_transactional(
+-        if array == target { continue; }
++        if array == target {
++            continue;
++        }
+@@ -408 +564,3 @@ pub(super) fn emit_transactional(
+-        let width = b.ins().iconst(types::I64, i64::from(proof.arrays[array].width));
++        let width = b
++            .ins()
++            .iconst(types::I64, i64::from(proof.arrays[array].width));
+@@ -415,2 +573,6 @@ pub(super) fn emit_transactional(
+-        let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, destination);
+-        let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, destination_end, pointer);
++        let before = b
++            .ins()
++            .icmp(IntCC::UnsignedLessThanOrEqual, end, destination);
++        let after = b
++            .ins()
++            .icmp(IntCC::UnsignedLessThanOrEqual, destination_end, pointer);
+@@ -426 +588 @@ pub(super) fn emit_transactional(
+-    b.ins().brif(equal, ready, &[], initialize, &[]);
++    b.ins().brif(initialized, ready, &[], initialize, &[]);
+@@ -431,2 +593,6 @@ pub(super) fn emit_transactional(
+-    let captures = source.region.captures.iter()
+-        .map(|&value| (value, words.read(b, value as usize))).collect::<BTreeMap<_, _>>();
++    let captures = source
++        .region
++        .captures
++        .iter()
++        .map(|&value| (value, words.read(b, value as usize)))
++        .collect::<BTreeMap<_, _>>();
+@@ -437,3 +603,16 @@ pub(super) fn emit_transactional(
+-        b, &source.region, plan, first, count, &matrices, &captures,
+-        typed_folds, ordered_dots, affine_cells, Some((destination, capacity)),
+-        Some(&selection), Some(initialized), same_cell, miss, slots,
++        b,
++        &source.region,
++        plan,
++        first,
++        count,
++        &matrices,
++        &captures,
++        typed_folds,
++        ordered_dots,
++        affine_cells,
++        Some((destination, capacity)),
++        Some(&selection),
++        Some(initialized),
++        same_cell,
++        miss,
++        slots,
+@@ -446,4 +625,7 @@ pub(super) fn emit_transactional(
+-        mask: Some((mask.selector(), match mask.axis() {
+-            crate::native_artifact::program::prepare::numeric_phase::masks::Axis::Row => 0,
+-            crate::native_artifact::program::prepare::numeric_phase::masks::Axis::Column => 1,
+-        })),
++        mask: Some((
++            mask.selector(),
++            match mask.axis() {
++                crate::native_artifact::program::prepare::numeric_phase::masks::Axis::Row => 0,
++                crate::native_artifact::program::prepare::numeric_phase::masks::Axis::Column => 1,
++            },
++        )),
+@@ -468 +650,3 @@ pub(super) fn mark_transaction_bank(
+-    let bank = proof.map_bank(target).ok_or_else(|| backend("transactional map lacks bank"))?;
++    let bank = proof
++        .map_bank(target)
++        .ok_or_else(|| backend("transactional map lacks bank"))?;
+@@ -470,4 +654,10 @@ pub(super) fn mark_transaction_bank(
+-    let elements = proof.map_banks.iter().find(|item| item.array == target)
+-        .ok_or_else(|| backend("transactional map lacks bank geometry"))?.elements;
+-    let bytes = elements.checked_mul(u64::from(array.width))
+-        .and_then(|n| u32::try_from(n).ok()).filter(|&n| n > 0 && n <= 65536)
++    let elements = proof
++        .map_banks
++        .iter()
++        .find(|item| item.array == target)
++        .ok_or_else(|| backend("transactional map lacks bank geometry"))?
++        .elements;
++    let bytes = elements
++        .checked_mul(u64::from(array.width))
++        .and_then(|n| u32::try_from(n).ok())
++        .filter(|&n| n > 0 && n <= 65536)
+@@ -492 +682,2 @@ pub(super) fn reset_dirty_bank(
+-    let bytes = elements.checked_mul(u64::from(width))
++    let bytes = elements
++        .checked_mul(u64::from(width))
+@@ -509 +700,3 @@ pub(super) fn reset_dirty_bank(
+-    let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, ordinal, elements as i64);
++    let more = b
++        .ins()
++        .icmp_imm(IntCC::UnsignedLessThan, ordinal, elements as i64);
+@@ -573 +766,3 @@ fn initialize_scratch(
+-            header: copy, latches: [copy].into_iter().collect(), maximum: u64::from(packed / 16),
++            header: copy,
++            latches: [copy].into_iter().collect(),
++            maximum: u64::from(packed / 16),
+@@ -616 +811,3 @@ fn publish_selected(
+-        header: head, latches: [body].into_iter().collect(), maximum,
++        header: head,
++        latches: [body].into_iter().collect(),
++        maximum,
+@@ -653 +850,2 @@ fn publish_complete(
+-        header: copy, latches: [copy].into_iter().collect(),
++        header: copy,
++        latches: [copy].into_iter().collect(),
+diff --git a/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs b/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs
+index 6c084a738b..50c59e8e48 100644
+--- a/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs
++++ b/hosts/gpu/src/native_artifact/program/codegen/readonly_numeric.rs
+@@ -53 +53,3 @@ fn transaction_cold_work(
+-        let ValueDef::Result(inst, 0) = function.dfg.value_def(value) else { return None };
++        let ValueDef::Result(inst, 0) = function.dfg.value_def(value) else {
++            return None;
++        };
+@@ -55 +57,5 @@ fn transaction_cold_work(
+-            InstructionData::UnaryImm { opcode: Opcode::Iconst, imm, .. } => Some(imm.bits() as u64),
++            InstructionData::UnaryImm {
++                opcode: Opcode::Iconst,
++                imm,
++                ..
++            } => Some(imm.bits() as u64),
+@@ -59 +65,3 @@ fn transaction_cold_work(
+-    if !cold.blocks.contains(&cold.entry) { return Err("cold boundary entry is absent"); }
++    if !cold.blocks.contains(&cold.entry) {
++        return Err("cold boundary entry is absent");
++    }
+@@ -63 +71,3 @@ fn transaction_cold_work(
+-        if !reachable.insert(block) { continue; }
++        if !reachable.insert(block) {
++            continue;
++        }
+@@ -65,2 +75,3 @@ fn transaction_cold_work(
+-            if cold.blocks.contains(&next) { pending.push(next); }
+-            else if next != cold.ordinary && next != error {
++            if cold.blocks.contains(&next) {
++                pending.push(next);
++            } else if next != cold.ordinary && next != error {
+@@ -71 +82,3 @@ fn transaction_cold_work(
+-    if reachable != cold.blocks { return Err("cold boundary has unreachable emitted blocks"); }
++    if reachable != cold.blocks {
++        return Err("cold boundary has unreachable emitted blocks");
++    }
+@@ -78,2 +91,5 @@ fn transaction_cold_work(
+-            if reachable.contains(&pred.block) { degree += 1; }
+-            else if block != cold.entry { return Err("cold boundary has an unknown internal entry"); }
++            if reachable.contains(&pred.block) {
++                degree += 1;
++            } else if block != cold.entry {
++                return Err("cold boundary has an unknown internal entry");
++            }
+@@ -87 +103,3 @@ fn transaction_cold_work(
+-                if opcode != Opcode::CallIndirect { return Err("cold boundary has an unknown call"); }
++                if opcode != Opcode::CallIndirect {
++                    return Err("cold boundary has an unknown call");
++                }
+@@ -90,2 +108,4 @@ fn transaction_cold_work(
+-                    || function.dfg.resolve_aliases(args[0]) != function.dfg.resolve_aliases(cold.function)
+-                    || function.dfg.resolve_aliases(args[1]) != function.dfg.resolve_aliases(cold.context)
++                    || function.dfg.resolve_aliases(args[0])
++                        != function.dfg.resolve_aliases(cold.function)
++                    || function.dfg.resolve_aliases(args[1])
++                        != function.dfg.resolve_aliases(cold.context)
+@@ -93 +113,5 @@ fn transaction_cold_work(
+-                    || literal(args[3]) != Some(crate::native_artifact::program::protocol::GlobalHelper::ClosedTailEnd.raw())
++                    || literal(args[3])
++                        != Some(
++                            crate::native_artifact::program::protocol::GlobalHelper::ClosedTailEnd
++                                .raw(),
++                        )
+@@ -95,2 +119,5 @@ fn transaction_cold_work(
+-                    || function.dfg.resolve_aliases(args[7]) != function.dfg.resolve_aliases(cold.result)
+-                { return Err("cold boundary call is not its sealed source settlement"); }
++                    || function.dfg.resolve_aliases(args[7])
++                        != function.dfg.resolve_aliases(cold.result)
++                {
++                    return Err("cold boundary call is not its sealed source settlement");
++                }
+@@ -99 +126,4 @@ fn transaction_cold_work(
+-            if opcode.is_return() || opcode == Opcode::Debugtrap || function.dfg.insts[inst].trap_code().is_some() {
++            if opcode.is_return()
++                || opcode == Opcode::Debugtrap
++                || function.dfg.insts[inst].trap_code().is_some()
++            {
+@@ -105,2 +135,7 @@ fn transaction_cold_work(
+-    if calls != 1 { return Err("cold boundary does not contain its single existing settlement call"); }
+-    let mut ready = indegree.iter().filter_map(|(&block, &n)| (n == 0).then_some(block)).collect::<Vec<_>>();
++    if calls != 1 {
++        return Err("cold boundary does not contain its single existing settlement call");
++    }
++    let mut ready = indegree
++        .iter()
++        .filter_map(|(&block, &n)| (n == 0).then_some(block))
++        .collect::<Vec<_>>();
+@@ -113 +148,3 @@ fn transaction_cold_work(
+-            if *n == 0 { ready.push(next); }
++            if *n == 0 {
++                ready.push(next);
++            }
+@@ -116 +153,3 @@ fn transaction_cold_work(
+-    if visited != reachable.len() { return Err("cold boundary contains a cycle"); }
++    if visited != reachable.len() {
++        return Err("cold boundary contains a cycle");
++    }
+@@ -188,0 +228,3 @@ pub(in crate::native_artifact) struct Report {
++    /// Source site, target, outer count, fixed axes and bank bytes. Diagnostic
++    /// only; ephemeral first-use evidence is never descriptor/image authority.
++    pub transactional_map_first_use_facts: Vec<(usize, usize, u64, [u64; 2], u32)>,
+@@ -477,0 +520 @@ pub(in crate::native_artifact) fn emit_entry(
++    let mut entry_zero_words = BTreeSet::new();
+@@ -534,0 +578 @@ pub(in crate::native_artifact) fn emit_entry(
++                        entry_zero_words.insert(relative);
+@@ -729,6 +773,20 @@ pub(in crate::native_artifact) fn emit_entry(
+-            if !controls.enabled(OptimizationPass::AffineMapCells) { return Err("maintained affine cells are disabled"); }
+-            if !controls.enabled(OptimizationPass::MaskedMatrixMaps) { return Err("masked matrix maps are disabled"); }
+-            if !controls.enabled(OptimizationPass::SelectiveScratchInitialization) { return Err("selective scratch initialization is disabled"); }
+-            if matches!(outline, super::numeric_outlined::Entry::PacketBody { .. }) { return Err("packet-body stack ownership is unsupported"); }
+-            if region.numeric_tree.is_some() || !versions.is_empty() { return Err("numeric trees or window versions are unsupported"); }
+-            if !proof.phase.as_ref().is_some_and(|phase| !phase.checked_children && phase.loops.len() == 1) {
++            if !controls.enabled(OptimizationPass::AffineMapCells) {
++                return Err("maintained affine cells are disabled");
++            }
++            if !controls.enabled(OptimizationPass::MaskedMatrixMaps) {
++                return Err("masked matrix maps are disabled");
++            }
++            if !controls.enabled(OptimizationPass::SelectiveScratchInitialization) {
++                return Err("selective scratch initialization is disabled");
++            }
++            if matches!(outline, super::numeric_outlined::Entry::PacketBody { .. }) {
++                return Err("packet-body stack ownership is unsupported");
++            }
++            if region.numeric_tree.is_some() || !versions.is_empty() {
++                return Err("numeric trees or window versions are unsupported");
++            }
++            if !proof
++                .phase
++                .as_ref()
++                .is_some_and(|phase| !phase.checked_children && phase.loops.len() == 1)
++            {
+@@ -737,4 +795,13 @@ pub(in crate::native_artifact) fn emit_entry(
+-            if proof.arrays.iter().any(|array| array.appends) { return Err("append-capable arrays are unsupported"); }
+-            if !proof.actions.iter().all(|(_, action)| matches!(action,
+-                Operation::Frame | Operation::ArrayCopy | Operation::Reduce { .. }
+-                | Operation::Map { .. } | Operation::Fallback)) {
++            if proof.arrays.iter().any(|array| array.appends) {
++                return Err("append-capable arrays are unsupported");
++            }
++            if !proof.actions.iter().all(|(_, action)| {
++                matches!(
++                    action,
++                    Operation::Frame
++                        | Operation::ArrayCopy
++                        | Operation::Reduce { .. }
++                        | Operation::Map { .. }
++                        | Operation::Fallback
++                )
++            }) {
+@@ -746,2 +813,6 @@ pub(in crate::native_artifact) fn emit_entry(
+-                let Operation::Map { replacement } = action else { continue };
+-                if !targets.insert(replacement.target) || proof.map_bank(replacement.target).is_none() {
++                let Operation::Map { replacement } = action else {
++                    continue;
++                };
++                if !targets.insert(replacement.target)
++                    || proof.map_bank(replacement.target).is_none()
++                {
+@@ -751,2 +822,8 @@ pub(in crate::native_artifact) fn emit_entry(
+-                    &program.metadata().plan, proof, replacement,
+-                ).is_some() { direct += 1; }
++                    &program.metadata().plan,
++                    proof,
++                    replacement,
++                )
++                .is_some()
++                {
++                    direct += 1;
++                }
+@@ -754 +831,5 @@ pub(in crate::native_artifact) fn emit_entry(
+-            if !proof.map_banks.iter().all(|bank| targets.contains(&bank.array)) {
++            if !proof
++                .map_banks
++                .iter()
++                .all(|bank| targets.contains(&bank.array))
++            {
+@@ -757 +838,3 @@ pub(in crate::native_artifact) fn emit_entry(
+-            if direct == 0 { return Err("no source-proved same-cell affine map was admitted"); }
++            if direct == 0 {
++                return Err("no source-proved same-cell affine map was admitted");
++            }
+@@ -759,2 +842,4 @@ pub(in crate::native_artifact) fn emit_entry(
+-                &program.metadata().plan.facts(), &program.metadata().buffer_frames,
+-                &program.metadata().scalar_aggregates, &region.tail,
++                &program.metadata().plan.facts(),
++                &program.metadata().buffer_frames,
++                &program.metadata().scalar_aggregates,
++                &region.tail,
+@@ -769 +854,4 @@ pub(in crate::native_artifact) fn emit_entry(
+-            Err(reason) => { transaction_decline = Some(reason); None }
++            Err(reason) => {
++                transaction_decline = Some(reason);
++                None
++            }
+@@ -771 +859,3 @@ pub(in crate::native_artifact) fn emit_entry(
+-    } else { None };
++    } else {
++        None
++    };
+@@ -774,4 +864,18 @@ pub(in crate::native_artifact) fn emit_entry(
+-        let per_compute = phase.loops[0].compute.checked_add(phase.replay_credit)
+-            .and_then(|start| phase.summaries.iter().try_fold(start, |n, debit| n.checked_add(debit.compute)));
+-        let per_comparison = phase.loops[0].comparison.checked_add(phase.replay_comparison)
+-            .and_then(|start| phase.summaries.iter().try_fold(start, |n, debit| n.checked_add(debit.comparison)));
++        let per_compute = phase.loops[0]
++            .compute
++            .checked_add(phase.replay_credit)
++            .and_then(|start| {
++                phase
++                    .summaries
++                    .iter()
++                    .try_fold(start, |n, debit| n.checked_add(debit.compute))
++            });
++        let per_comparison = phase.loops[0]
++            .comparison
++            .checked_add(phase.replay_comparison)
++            .and_then(|start| {
++                phase
++                    .summaries
++                    .iter()
++                    .try_fold(start, |n, debit| n.checked_add(debit.comparison))
++            });
+@@ -779 +883,5 @@ pub(in crate::native_artifact) fn emit_entry(
+-            let transaction_blocks = proof.sites.iter().map(|&at| (at as u32, b.create_block())).collect::<BTreeMap<_, _>>();
++            let transaction_blocks = proof
++                .sites
++                .iter()
++                .map(|&at| (at as u32, b.create_block()))
++                .collect::<BTreeMap<_, _>>();
+@@ -784,4 +892,8 @@ pub(in crate::native_artifact) fn emit_entry(
+-            let dirty = proof.map_banks.iter().map(|bank| {
+-                let var = b.declare_var(types::I64);
+-                (bank.array, var)
+-            }).collect::<BTreeMap<_, _>>();
++            let dirty = proof
++                .map_banks
++                .iter()
++                .map(|bank| {
++                    let var = b.declare_var(types::I64);
++                    (bank.array, var)
++                })
++                .collect::<BTreeMap<_, _>>();
+@@ -789 +901,11 @@ pub(in crate::native_artifact) fn emit_entry(
+-            Some((transaction_blocks, rollback, dirty, entry, baseline_post, candidate_post, root, per_compute, per_comparison))
++            Some((
++                transaction_blocks,
++                rollback,
++                dirty,
++                entry,
++                baseline_post,
++                candidate_post,
++                root,
++                per_compute,
++                per_comparison,
++            ))
+@@ -857,0 +980 @@ pub(in crate::native_artifact) fn emit_entry(
++        transactional_map_first_use_facts: Vec::new(),
+@@ -934,3 +1057,15 @@ pub(in crate::native_artifact) fn emit_entry(
+-    let emitted_sites = proof.sites.iter().map(|&site| (None, site, false)).chain(
+-        versions.iter().flat_map(|version| version.sites.iter().map(move |&site| (Some(version), site, false))),
+-    ).chain(transaction.iter().flat_map(|_| proof.sites.iter().map(|&site| (None, site, true))));
++    let emitted_sites = proof
++        .sites
++        .iter()
++        .map(|&site| (None, site, false))
++        .chain(versions.iter().flat_map(|version| {
++            version
++                .sites
++                .iter()
++                .map(move |&site| (Some(version), site, false))
++        }))
++        .chain(
++            transaction
++                .iter()
++                .flat_map(|_| proof.sites.iter().map(|&site| (None, site, true))),
++        );
+@@ -943 +1078,3 @@ pub(in crate::native_artifact) fn emit_entry(
+-                Operation::Reduce { fold } => transaction_slots.preflight(*site, &fold.source.region, false, None),
++                Operation::Reduce { fold } => {
++                    transaction_slots.preflight(*site, &fold.source.region, false, None)
++                }
+@@ -946,4 +1083,12 @@ pub(in crate::native_artifact) fn emit_entry(
+-                        &program.metadata().plan, proof, replacement,
+-                    ).is_some();
+-                    let scratch = if direct { Some(None) } else {
+-                        replacement.source.elements.checked_mul(u64::from(proof.arrays[replacement.target].width))
++                        &program.metadata().plan,
++                        proof,
++                        replacement,
++                    )
++                    .is_some();
++                    let scratch = if direct {
++                        Some(None)
++                    } else {
++                        replacement
++                            .source
++                            .elements
++                            .checked_mul(u64::from(proof.arrays[replacement.target].width))
+@@ -951 +1096,2 @@ pub(in crate::native_artifact) fn emit_entry(
+-                            .filter(|&bytes| bytes > 0 && bytes <= 65536).map(Some)
++                            .filter(|&bytes| bytes > 0 && bytes <= 65536)
++                            .map(Some)
+@@ -953 +1099,8 @@ pub(in crate::native_artifact) fn emit_entry(
+-                    scratch.is_some_and(|scratch| transaction_slots.preflight(*site, &replacement.source.region, direct, scratch))
++                    scratch.is_some_and(|scratch| {
++                        transaction_slots.preflight(
++                            *site,
++                            &replacement.source.region,
++                            direct,
++                            scratch,
++                        )
++                    })
+@@ -958,2 +1111,4 @@ pub(in crate::native_artifact) fn emit_entry(
+-                report.transactional_phase_decline = Some("candidate source stack inventory differs from baseline".into());
+-                let (_, _, _, _, baseline_post, candidate_post, _, _, _) = transaction.as_ref().unwrap();
++                report.transactional_phase_decline =
++                    Some("candidate source stack inventory differs from baseline".into());
++                let (_, _, _, _, baseline_post, candidate_post, _, _, _) =
++                    transaction.as_ref().unwrap();
+@@ -999,2 +1154,10 @@ pub(in crate::native_artifact) fn emit_entry(
+-            .then(|| if transactional { transaction.as_ref().unwrap().1 } else { b.create_block() });
+-        if matches!(proof.action(site), Some(Operation::Fallback)) || (reduction_miss.is_some() && !transactional) {
++            .then(|| {
++                if transactional {
++                    transaction.as_ref().unwrap().1
++                } else {
++                    b.create_block()
++                }
++            });
++        if matches!(proof.action(site), Some(Operation::Fallback))
++            || (reduction_miss.is_some() && !transactional)
++        {
+@@ -1004,2 +1167,6 @@ pub(in crate::native_artifact) fn emit_entry(
+-            } else { None };
+-            if transaction.is_some() && version.is_none() { transaction_external.insert(cold); }
++            } else {
++                None
++            };
++            if transaction.is_some() && version.is_none() {
++                transaction_external.insert(cold);
++            }
+@@ -1054 +1221,6 @@ pub(in crate::native_artifact) fn emit_entry(
+-                let mut emitted = b.func.layout.blocks().filter(|block| !before.contains(block)).collect::<BTreeSet<_>>();
++                let mut emitted = b
++                    .func
++                    .layout
++                    .blocks()
++                    .filter(|block| !before.contains(block))
++                    .collect::<BTreeSet<_>>();
+@@ -1056 +1228,2 @@ pub(in crate::native_artifact) fn emit_entry(
+-                let [_, _, function, context, result, _, _] = hooks.numeric_outline_arguments(frame, locals);
++                let [_, _, function, context, result, _, _] =
++                    hooks.numeric_outline_arguments(frame, locals);
+@@ -1059 +1232,2 @@ pub(in crate::native_artifact) fn emit_entry(
+-                    ordinary: ordinary_blocks[site].ok_or_else(|| backend("cold numeric continuation is absent"))?,
++                    ordinary: ordinary_blocks[site]
++                        .ok_or_else(|| backend("cold numeric continuation is absent"))?,
+@@ -1075 +1249,3 @@ pub(in crate::native_artifact) fn emit_entry(
+-        } else { None };
++        } else {
++            None
++        };
+@@ -1120 +1296,5 @@ pub(in crate::native_artifact) fn emit_entry(
+-            let bailout = if transactional { transaction.as_ref().unwrap().1 } else { bailouts[&site] };
++            let bailout = if transactional {
++                transaction.as_ref().unwrap().1
++            } else {
++                bailouts[&site]
++            };
+@@ -1238,2 +1418 @@ pub(in crate::native_artifact) fn emit_entry(
+-                b.ins()
+-                    .brif(unrefined_enough, preview, &[], bailout, &[]);
++                b.ins().brif(unrefined_enough, preview, &[], bailout, &[]);
+@@ -1256,2 +1435 @@ pub(in crate::native_artifact) fn emit_entry(
+-                b.ins()
+-                    .brif(refined_enough, funded, &[], bailout, &[]);
++                b.ins().brif(refined_enough, funded, &[], bailout, &[]);
+@@ -1297 +1475,12 @@ pub(in crate::native_artifact) fn emit_entry(
+-            if let Some((_, _, dirty, entry, baseline_post, candidate_post, root, per_compute, per_comparison)) = &transaction {
++            if let Some((
++                _,
++                _,
++                dirty,
++                entry,
++                baseline_post,
++                candidate_post,
++                root,
++                per_compute,
++                per_comparison,
++            )) = &transaction
++            {
+@@ -1302 +1491,3 @@ pub(in crate::native_artifact) fn emit_entry(
+-                    let paid_from = b.current_block().ok_or_else(|| backend("transaction lost its paid candidate header"))?;
++                    let paid_from = b
++                        .current_block()
++                        .ok_or_else(|| backend("transaction lost its paid candidate header"))?;
+@@ -1315 +1506,4 @@ pub(in crate::native_artifact) fn emit_entry(
+-                    let snapshot = slots.iter().map(|&slot| (slot, words.read(b, slot))).collect::<Vec<_>>();
++                    let snapshot = slots
++                        .iter()
++                        .map(|&slot| (slot, words.read(b, slot)))
++                        .collect::<Vec<_>>();
+@@ -1330 +1524,2 @@ pub(in crate::native_artifact) fn emit_entry(
+-                    let (comparison, comparison_overflow) = b.ins().umul_overflow(trips, comparison);
++                    let (comparison, comparison_overflow) =
++                        b.ins().umul_overflow(trips, comparison);
+@@ -1333,2 +1528,8 @@ pub(in crate::native_artifact) fn emit_entry(
+-                    let enough = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, work_remaining, compute);
+-                    let enough_comparisons = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, comparisons_remaining, comparison);
++                    let enough =
++                        b.ins()
++                            .icmp(IntCC::UnsignedGreaterThanOrEqual, work_remaining, compute);
++                    let enough_comparisons = b.ins().icmp(
++                        IntCC::UnsignedGreaterThanOrEqual,
++                        comparisons_remaining,
++                        comparison,
++                    );
+@@ -1347 +1548,2 @@ pub(in crate::native_artifact) fn emit_entry(
+-                    b.ins().brif(ready, *candidate_post, &[], *baseline_post, &[]);
++                    b.ins()
++                        .brif(ready, *candidate_post, &[], *baseline_post, &[]);
+@@ -1436 +1638,2 @@ pub(in crate::native_artifact) fn emit_entry(
+-                let miss = reduction_miss.ok_or_else(|| backend("phase fold lost its original cold edge"))?;
++                let miss = reduction_miss
++                    .ok_or_else(|| backend("phase fold lost its original cold edge"))?;
+@@ -1439 +1642,6 @@ pub(in crate::native_artifact) fn emit_entry(
+-                        b, &words, shadow, proof, fold, &program.metadata().plan,
++                        b,
++                        &words,
++                        shadow,
++                        proof,
++                        fold,
++                        &program.metadata().plan,
+@@ -1442 +1650,3 @@ pub(in crate::native_artifact) fn emit_entry(
+-                        controls.enabled(OptimizationPass::AffineMapCells), miss, source_slots.as_ref(),
++                        controls.enabled(OptimizationPass::AffineMapCells),
++                        miss,
++                        source_slots.as_ref(),
+@@ -1447 +1657,6 @@ pub(in crate::native_artifact) fn emit_entry(
+-                        b, &words, shadow, proof, fold, &program.metadata().plan,
++                        b,
++                        &words,
++                        shadow,
++                        proof,
++                        fold,
++                        &program.metadata().plan,
+@@ -1450 +1665,2 @@ pub(in crate::native_artifact) fn emit_entry(
+-                        controls.enabled(OptimizationPass::AffineMapCells), miss,
++                        controls.enabled(OptimizationPass::AffineMapCells),
++                        miss,
+@@ -1460,3 +1676,9 @@ pub(in crate::native_artifact) fn emit_entry(
+-                let transactional_cell = transactional.then(|| super::numeric_phase_maps::transactional_cell(
+-                    &program.metadata().plan, proof, replacement,
+-                )).flatten();
++                let transactional_cell = transactional
++                    .then(|| {
++                        super::numeric_phase_maps::transactional_cell(
++                            &program.metadata().plan,
++                            proof,
++                            replacement,
++                        )
++                    })
++                    .flatten();
+@@ -1463,0 +1686,14 @@ pub(in crate::native_artifact) fn emit_entry(
++                    let first_use = controls.enabled(OptimizationPass::TransactionalMapFacts).then(|| {
++                        crate::native_artifact::program::prepare::numeric_transaction::derive_map_first_use(
++                            &program.metadata().plan.facts(), proof, site, replacement, &entry_zero_words,
++                        )
++                    }).flatten();
++                    if let Some(fact) = &first_use {
++                        report.transactional_map_first_use_facts.push((
++                            site,
++                            fact.target,
++                            fact.count,
++                            fact.extents,
++                            fact.bytes,
++                        ));
++                    }
+@@ -1465,2 +1701,10 @@ pub(in crate::native_artifact) fn emit_entry(
+-                        b, &words, shadow, proof, replacement, &program.metadata().plan,
+-                        mask, same_cell, transaction.as_ref().unwrap().2[&replacement.target],
++                        b,
++                        &words,
++                        shadow,
++                        proof,
++                        replacement,
++                        &program.metadata().plan,
++                        mask,
++                        same_cell,
++                        transaction.as_ref().unwrap().2[&replacement.target],
++                        first_use.as_ref(),
+@@ -1470 +1714,2 @@ pub(in crate::native_artifact) fn emit_entry(
+-                        reduction_miss.ok_or_else(|| backend("transactional map lost rollback"))?, source_slots.as_ref(),
++                        reduction_miss.ok_or_else(|| backend("transactional map lost rollback"))?,
++                        source_slots.as_ref(),
+@@ -1475 +1720,5 @@ pub(in crate::native_artifact) fn emit_entry(
+-                            b, &words, shadow, proof, replacement.target,
++                            b,
++                            &words,
++                            shadow,
++                            proof,
++                            replacement.target,
+@@ -1477 +1726,2 @@ pub(in crate::native_artifact) fn emit_entry(
+-                            reduction_miss.ok_or_else(|| backend("transactional map lost rollback"))?,
++                            reduction_miss
++                                .ok_or_else(|| backend("transactional map lost rollback"))?,
+@@ -1481 +1731,6 @@ pub(in crate::native_artifact) fn emit_entry(
+-                        b, &words, shadow, proof, replacement, &program.metadata().plan,
++                        b,
++                        &words,
++                        shadow,
++                        proof,
++                        replacement,
++                        &program.metadata().plan,
+@@ -1489 +1744,3 @@ pub(in crate::native_artifact) fn emit_entry(
+-                        reduction_miss.ok_or_else(|| backend("phase map lost its original cold edge"))?, source_slots.as_ref(),
++                        reduction_miss
++                            .ok_or_else(|| backend("phase map lost its original cold edge"))?,
++                        source_slots.as_ref(),
+@@ -1505,3 +1762,5 @@ pub(in crate::native_artifact) fn emit_entry(
+-                        report
+-                            .guarded_map_initializations
+-                            .push((site, mask.source_selector, bytes));
++                        report.guarded_map_initializations.push((
++                            site,
++                            mask.source_selector,
++                            bytes,
++                        ));
+@@ -2222 +2481,6 @@ pub(in crate::native_artifact) fn emit_entry(
+-                let mut blocks = b.func.layout.blocks().filter(|block| !before.contains(block)).collect::<BTreeSet<_>>();
++                let mut blocks = b
++                    .func
++                    .layout
++                    .blocks()
++                    .filter(|block| !before.contains(block))
++                    .collect::<BTreeSet<_>>();
+@@ -2224 +2488,3 @@ pub(in crate::native_artifact) fn emit_entry(
+-                if let Some((_, _, _, entry, _, _, _, _, _)) = &transaction { blocks.remove(entry); }
++                if let Some((_, _, _, entry, _, _, _, _, _)) = &transaction {
++                    blocks.remove(entry);
++                }
+@@ -2260 +2526,6 @@ pub(in crate::native_artifact) fn emit_entry(
+-            let mut blocks = b.func.layout.blocks().filter(|block| !before.contains(block)).collect::<BTreeSet<_>>();
++            let mut blocks = b
++                .func
++                .layout
++                .blocks()
++                .filter(|block| !before.contains(block))
++                .collect::<BTreeSet<_>>();
+@@ -2262 +2533,3 @@ pub(in crate::native_artifact) fn emit_entry(
+-            if let Some((_, _, _, entry, _, _, _, _, _)) = &transaction { blocks.remove(entry); }
++            if let Some((_, _, _, entry, _, _, _, _, _)) = &transaction {
++                blocks.remove(entry);
++            }
+@@ -2267,2 +2540,6 @@ pub(in crate::native_artifact) fn emit_entry(
+-    if let Some((_, rollback, dirty, _, baseline_post, _, _, _, _)) = transaction.as_ref().filter(|_| transaction_inventory_ok) {
+-        let snapshot = transaction_snapshot.as_ref().ok_or_else(|| backend("transaction lost its post-debit snapshot"))?;
++    if let Some((_, rollback, dirty, _, baseline_post, _, _, _, _)) =
++        transaction.as_ref().filter(|_| transaction_inventory_ok)
++    {
++        let snapshot = transaction_snapshot
++            .as_ref()
++            .ok_or_else(|| backend("transaction lost its post-debit snapshot"))?;
+@@ -2273 +2550,5 @@ pub(in crate::native_artifact) fn emit_entry(
+-                b, pointer, dirty[&bank.array], bank.elements, proof.arrays[bank.array].width,
++                b,
++                pointer,
++                dirty[&bank.array],
++                bank.elements,
++                proof.arrays[bank.array].width,
+@@ -2277 +2558,3 @@ pub(in crate::native_artifact) fn emit_entry(
+-        for &(slot, value) in snapshot { words.write(b, slot, value); }
++        for &(slot, value) in snapshot {
++            words.write(b, slot, value);
++        }
+@@ -2280,2 +2563,6 @@ pub(in crate::native_artifact) fn emit_entry(
+-    let transaction_body_layout = b.func.layout.blocks()
+-        .filter(|block| !transaction_layout_before.contains(block)).collect::<BTreeSet<_>>();
++    let transaction_body_layout = b
++        .func
++        .layout
++        .blocks()
++        .filter(|block| !transaction_layout_before.contains(block))
++        .collect::<BTreeSet<_>>();
+@@ -2390 +2677,3 @@ pub(in crate::native_artifact) fn emit_entry(
+-    if let Some((_, rollback, _, entry, _, candidate_post, _, _, _)) = transaction.as_ref().filter(|_| transaction_inventory_ok) {
++    if let Some((_, rollback, _, entry, _, candidate_post, _, _, _)) =
++        transaction.as_ref().filter(|_| transaction_inventory_ok)
++    {
+@@ -2393,55 +2682,20 @@ pub(in crate::native_artifact) fn emit_entry(
+-        let certificate = (|| -> Result<super::numeric_transaction::CertificateReport, &'static str> {
+-            use super::numeric_transaction::{Coverage, LoopBound, Part, certify_with_context};
+-            let phase = proof.phase.as_ref().ok_or("transaction lost its phase schedule")?;
+-            let root = phase.loops.first().ok_or("transaction lost its root debit")?;
+-            let boundary_limit = proof.boundary_work.min(phase.boundary_work);
+-            // A successful speculative handoff and a baseline/replay handoff
+-            // are mutually exclusive. The existing boundary allowance pays for
+-            // at most one original cold path; do not spend that work twice.
+-            let mut cold_blocks = BTreeSet::new();
+-            let mut cold_work = 0u64;
+-            for cold in &transaction_cold {
+-                if !cold_blocks.is_disjoint(&cold.blocks) { return Err("cold boundaries overlap"); }
+-                cold_work = cold_work.max(transaction_cold_work(b.func, &cfg, cold, error)?);
+-                cold_blocks.extend(&cold.blocks);
+-            }
+-            let boundary_slack = boundary_limit.checked_sub(report.fixed_template_instructions as u64)
+-                .and_then(|remaining| remaining.checked_sub(cold_work))
+-                .ok_or("existing cold handoff exhausts the entry allowance")?;
+-            let root_price = root.compute.checked_sub(phase.boundary_work).ok_or("root debit does not contain its boundary allowance")?;
+-            let mut boundary_part = Part {
+-                name: "entry and rollback controls".into(),
+-                static_limit: boundary_slack, compute_limit: boundary_slack,
+-                comparison_limit: 0, ..Part::default()
+-            };
+-            boundary_part.auxiliary.insert(*entry);
+-            boundary_part.auxiliary.insert(*rollback);
+-            let mut root_part = Part {
+-                name: "source root traversal".into(),
+-                static_limit: root_price, compute_limit: root_price,
+-                comparison_limit: root.comparison, ..Part::default()
+-            };
+-            let mut summaries = BTreeMap::<usize, Part>::new();
+-            for (&(speculative, site), blocks) in &transaction_site_blocks {
+-                let part = if let Some(action) = proof.action(site).filter(|action| action.summary_budget().is_some()) {
+-                    if !summaries.contains_key(&site) {
+-                        let budget = action.summary_budget().ok_or("summary lost its original debit")?;
+-                        let maximum = match action {
+-                            Operation::Map { replacement } => replacement.source.elements,
+-                            Operation::Reduce { fold } => fold.source.maximum,
+-                            _ => return Err("summary has no supported source maximum"),
+-                        };
+-                        // Both epochs and any reset must fit within portions of
+-                        // this SAME already-debited summary's original price.
+-                        let allowed = maximum.checked_add(1).and_then(|n| n.checked_mul(budget.native_step))
+-                            .and_then(|n| n.checked_add(budget.setup)).ok_or("summary physical allowance overflows")?;
+-                        if allowed > budget.compute { return Err("summary physical allowance exceeds its original debit"); }
+-                        let static_limit = u64::try_from(report.register_words).ok()
+-                            .and_then(|words| words.checked_mul(2))
+-                            .and_then(|words| budget.native_step.checked_add(OVERHEAD).and_then(|n| n.checked_add(words)))
+-                            .ok_or("summary static envelope overflows")?;
+-                        summaries.insert(site, Part {
+-                            name: format!("source summary {site}"),
+-                            static_limit, compute_limit: allowed,
+-                            comparison_limit: budget.comparison, ..Part::default()
+-                        });
++        let certificate =
++            (|| -> Result<super::numeric_transaction::CertificateReport, &'static str> {
++                use super::numeric_transaction::{Coverage, LoopBound, Part, certify_with_context};
++                let phase = proof
++                    .phase
++                    .as_ref()
++                    .ok_or("transaction lost its phase schedule")?;
++                let root = phase
++                    .loops
++                    .first()
++                    .ok_or("transaction lost its root debit")?;
++                let boundary_limit = proof.boundary_work.min(phase.boundary_work);
++                // A successful speculative handoff and a baseline/replay handoff
++                // are mutually exclusive. The existing boundary allowance pays for
++                // at most one original cold path; do not spend that work twice.
++                let mut cold_blocks = BTreeSet::new();
++                let mut cold_work = 0u64;
++                for cold in &transaction_cold {
++                    if !cold_blocks.is_disjoint(&cold.blocks) {
++                        return Err("cold boundaries overlap");
+@@ -2449,3 +2703,17 @@ pub(in crate::native_artifact) fn emit_entry(
+-                    summaries.get_mut(&site).ok_or("summary owner is absent")?
+-                } else {
+-                    &mut root_part
++                    cold_work = cold_work.max(transaction_cold_work(b.func, &cfg, cold, error)?);
++                    cold_blocks.extend(&cold.blocks);
++                }
++                let boundary_slack = boundary_limit
++                    .checked_sub(report.fixed_template_instructions as u64)
++                    .and_then(|remaining| remaining.checked_sub(cold_work))
++                    .ok_or("existing cold handoff exhausts the entry allowance")?;
++                let root_price = root
++                    .compute
++                    .checked_sub(phase.boundary_work)
++                    .ok_or("root debit does not contain its boundary allowance")?;
++                let mut boundary_part = Part {
++                    name: "entry and rollback controls".into(),
++                    static_limit: boundary_slack,
++                    compute_limit: boundary_slack,
++                    comparison_limit: 0,
++                    ..Part::default()
+@@ -2453,44 +2721,56 @@ pub(in crate::native_artifact) fn emit_entry(
+-                if speculative { part.speculative.extend(blocks); }
+-                else { part.baseline.extend(blocks); }
+-            }
+-            let mut loops = transaction_loops.clone();
+-            for &(array, maximum, clear, header, latch, done) in &transaction_resets {
+-                boundary_part.auxiliary.insert(done);
+-                let mut sites = proof.actions.iter().filter_map(|(site, action)| match action {
+-                    Operation::Map { replacement } if replacement.target == array => Some(*site),
+-                    _ => None,
+-                });
+-                let site = sites.next().ok_or("reset bank has no owning summary")?;
+-                if sites.next().is_some() { return Err("reset bank has multiple owning summaries"); }
+-                let part = summaries.get_mut(&site).ok_or("summary owner is absent")?;
+-                part.auxiliary.extend([clear, header, latch]);
+-                loops.push(LoopBound { header, latches: BTreeSet::from([latch]), maximum });
+-            }
+-            let mut parts = vec![boundary_part, root_part];
+-            parts.extend(summaries.into_values());
+-            let covered = parts.iter().flat_map(|part| part.speculative.iter()
+-                .chain(&part.baseline).chain(&part.auxiliary)).copied().collect::<BTreeSet<_>>();
+-            // Inventory from the entire emitted-body layout, independently of
+-            // source-price attribution. The only omissions allowed here are
+-            // exact pre-existing source-cold continuations, never a same-loan
+-            // bridge or an unpriced newly generated block.
+-            let unowned = transaction_body_layout.iter().filter(|block| {
+-                !covered.contains(block) && !cold_blocks.contains(block)
+-            }).copied().collect::<Vec<_>>();
+-            if !unowned.is_empty() {
+-                let details = unowned.iter().take(16).map(|&block| {
+-                    let predecessors = cfg.pred_iter(block).map(|pred| pred.block).take(16).collect::<Vec<_>>();
+-                    let successors = cfg.succ_iter(block).take(16).collect::<Vec<_>>();
+-                    format!("{block}:pred={predecessors:?}:succ={successors:?}")
+-                }).collect::<Vec<_>>();
+-                unowned_detail = Some(format!("unpriced transaction blocks ({} total): {}", unowned.len(), details.join(", ")));
+-                return Err("an emitted transaction block has no source price or canonical exit");
+-            }
+-            let mut exits = BTreeSet::new();
+-            for &block in &covered {
+-                for next in cfg.succ_iter(block) {
+-                    if !covered.contains(&next) {
+-                        if !transaction_external.contains(&next)
+-                            && !bailouts.values().any(|&bailout| bailout == next)
+-                            && next != exit && next != failed {
+-                            return Err("transaction has an unproved outgoing edge");
++                boundary_part.auxiliary.insert(*entry);
++                boundary_part.auxiliary.insert(*rollback);
++                let mut root_part = Part {
++                    name: "source root traversal".into(),
++                    static_limit: root_price,
++                    compute_limit: root_price,
++                    comparison_limit: root.comparison,
++                    ..Part::default()
++                };
++                let mut summaries = BTreeMap::<usize, Part>::new();
++                for (&(speculative, site), blocks) in &transaction_site_blocks {
++                    let part = if let Some(action) = proof
++                        .action(site)
++                        .filter(|action| action.summary_budget().is_some())
++                    {
++                        if !summaries.contains_key(&site) {
++                            let budget = action
++                                .summary_budget()
++                                .ok_or("summary lost its original debit")?;
++                            let maximum = match action {
++                                Operation::Map { replacement } => replacement.source.elements,
++                                Operation::Reduce { fold } => fold.source.maximum,
++                                _ => return Err("summary has no supported source maximum"),
++                            };
++                            // Both epochs and any reset must fit within portions of
++                            // this SAME already-debited summary's original price.
++                            let allowed = maximum
++                                .checked_add(1)
++                                .and_then(|n| n.checked_mul(budget.native_step))
++                                .and_then(|n| n.checked_add(budget.setup))
++                                .ok_or("summary physical allowance overflows")?;
++                            if allowed > budget.compute {
++                                return Err(
++                                    "summary physical allowance exceeds its original debit",
++                                );
++                            }
++                            let static_limit = u64::try_from(report.register_words)
++                                .ok()
++                                .and_then(|words| words.checked_mul(2))
++                                .and_then(|words| {
++                                    budget
++                                        .native_step
++                                        .checked_add(OVERHEAD)
++                                        .and_then(|n| n.checked_add(words))
++                                })
++                                .ok_or("summary static envelope overflows")?;
++                            summaries.insert(
++                                site,
++                                Part {
++                                    name: format!("source summary {site}"),
++                                    static_limit,
++                                    compute_limit: allowed,
++                                    comparison_limit: budget.comparison,
++                                    ..Part::default()
++                                },
++                            );
+@@ -2498 +2778,8 @@ pub(in crate::native_artifact) fn emit_entry(
+-                        exits.insert(next);
++                        summaries.get_mut(&site).ok_or("summary owner is absent")?
++                    } else {
++                        &mut root_part
++                    };
++                    if speculative {
++                        part.speculative.extend(blocks);
++                    } else {
++                        part.baseline.extend(blocks);
+@@ -2501,11 +2788,24 @@ pub(in crate::native_artifact) fn emit_entry(
+-            }
+-            // Baseline root backedges originate in the original proved source
+-            // latch. The first candidate visit enters candidate_post directly,
+-            // so its natural cycle returns from the already-debited candidate
+-            // header continuation to candidate_post instead.
+-            let mut paid_backedges = BTreeSet::new();
+-            let header = *blocks.get(&region.tail.header()).ok_or("baseline root header is absent")?;
+-            let latch_blocks = transaction_site_blocks.get(&(false, root.latch)).ok_or("baseline source latch is absent")?;
+-            for pred in cfg.pred_iter(header) {
+-                if latch_blocks.contains(&pred.block) {
+-                    paid_backedges.insert((pred.block, header));
++                let mut loops = transaction_loops.clone();
++                for &(array, maximum, clear, header, latch, done) in &transaction_resets {
++                    boundary_part.auxiliary.insert(done);
++                    let mut sites =
++                        proof
++                            .actions
++                            .iter()
++                            .filter_map(|(site, action)| match action {
++                                Operation::Map { replacement } if replacement.target == array => {
++                                    Some(*site)
++                                }
++                                _ => None,
++                            });
++                    let site = sites.next().ok_or("reset bank has no owning summary")?;
++                    if sites.next().is_some() {
++                        return Err("reset bank has multiple owning summaries");
++                    }
++                    let part = summaries.get_mut(&site).ok_or("summary owner is absent")?;
++                    part.auxiliary.extend([clear, header, latch]);
++                    loops.push(LoopBound {
++                        header,
++                        latches: BTreeSet::from([latch]),
++                        maximum,
++                    });
+@@ -2513,13 +2813,96 @@ pub(in crate::native_artifact) fn emit_entry(
+-            }
+-            let (paid_from, paid_to) = transaction_candidate_paid_edge.ok_or("candidate paid edge is absent")?;
+-            let candidate_header_blocks = transaction_site_blocks.get(&(true, region.tail.header() as usize)).ok_or("candidate root header is absent")?;
+-            if !candidate_header_blocks.contains(&paid_from) || paid_to != *candidate_post {
+-                return Err("candidate paid edge does not match its proved post-debit continuation");
+-            }
+-            paid_backedges.insert((paid_from, paid_to));
+-            let coverage = Coverage {
+-                blocks: covered, entries: BTreeSet::from([*blocks.get(&region.tail.header()).ok_or("certificate entry is absent")?]),
+-                exits, paid_backedges,
+-            };
+-            certify_with_context(b.func, &coverage, &parts, &loops, &mut unowned_detail)
+-        })();
++                let mut parts = vec![boundary_part, root_part];
++                parts.extend(summaries.into_values());
++                let covered = parts
++                    .iter()
++                    .flat_map(|part| {
++                        part.speculative
++                            .iter()
++                            .chain(&part.baseline)
++                            .chain(&part.auxiliary)
++                    })
++                    .copied()
++                    .collect::<BTreeSet<_>>();
++                // Inventory from the entire emitted-body layout, independently of
++                // source-price attribution. The only omissions allowed here are
++                // exact pre-existing source-cold continuations, never a same-loan
++                // bridge or an unpriced newly generated block.
++                let unowned = transaction_body_layout
++                    .iter()
++                    .filter(|block| !covered.contains(block) && !cold_blocks.contains(block))
++                    .copied()
++                    .collect::<Vec<_>>();
++                if !unowned.is_empty() {
++                    let details = unowned
++                        .iter()
++                        .take(16)
++                        .map(|&block| {
++                            let predecessors = cfg
++                                .pred_iter(block)
++                                .map(|pred| pred.block)
++                                .take(16)
++                                .collect::<Vec<_>>();
++                            let successors = cfg.succ_iter(block).take(16).collect::<Vec<_>>();
++                            format!("{block}:pred={predecessors:?}:succ={successors:?}")
++                        })
++                        .collect::<Vec<_>>();
++                    unowned_detail = Some(format!(
++                        "unpriced transaction blocks ({} total): {}",
++                        unowned.len(),
++                        details.join(", ")
++                    ));
++                    return Err(
++                        "an emitted transaction block has no source price or canonical exit",
++                    );
++                }
++                let mut exits = BTreeSet::new();
++                for &block in &covered {
++                    for next in cfg.succ_iter(block) {
++                        if !covered.contains(&next) {
++                            if !transaction_external.contains(&next)
++                                && !bailouts.values().any(|&bailout| bailout == next)
++                                && next != exit
++                                && next != failed
++                            {
++                                return Err("transaction has an unproved outgoing edge");
++                            }
++                            exits.insert(next);
++                        }
++                    }
++                }
++                // Baseline root backedges originate in the original proved source
++                // latch. The first candidate visit enters candidate_post directly,
++                // so its natural cycle returns from the already-debited candidate
++                // header continuation to candidate_post instead.
++                let mut paid_backedges = BTreeSet::new();
++                let header = *blocks
++                    .get(&region.tail.header())
++                    .ok_or("baseline root header is absent")?;
++                let latch_blocks = transaction_site_blocks
++                    .get(&(false, root.latch))
++                    .ok_or("baseline source latch is absent")?;
++                for pred in cfg.pred_iter(header) {
++                    if latch_blocks.contains(&pred.block) {
++                        paid_backedges.insert((pred.block, header));
++                    }
++                }
++                let (paid_from, paid_to) =
++                    transaction_candidate_paid_edge.ok_or("candidate paid edge is absent")?;
++                let candidate_header_blocks = transaction_site_blocks
++                    .get(&(true, region.tail.header() as usize))
++                    .ok_or("candidate root header is absent")?;
++                if !candidate_header_blocks.contains(&paid_from) || paid_to != *candidate_post {
++                    return Err(
++                        "candidate paid edge does not match its proved post-debit continuation",
++                    );
++                }
++                paid_backedges.insert((paid_from, paid_to));
++                let coverage = Coverage {
++                    blocks: covered,
++                    entries: BTreeSet::from([*blocks
++                        .get(&region.tail.header())
++                        .ok_or("certificate entry is absent")?]),
++                    exits,
++                    paid_backedges,
++                };
++                certify_with_context(b.func, &coverage, &parts, &loops, &mut unowned_detail)
++            })();
+@@ -2530,12 +2913,16 @@ pub(in crate::native_artifact) fn emit_entry(
+-                report.transactional_phase_prices = certificate.parts.into_iter().map(|part| TransactionPartReport {
+-                    name: part.name,
+-                    static_instructions: part.static_instructions,
+-                    speculative_compute: part.speculative_compute,
+-                    baseline_compute: part.baseline_compute,
+-                    auxiliary_compute: part.auxiliary_compute,
+-                    combined_compute: part.combined_compute,
+-                    static_limit: part.static_limit,
+-                    compute_limit: part.compute_limit,
+-                    comparison_work: part.comparison_work,
+-                    comparison_limit: part.comparison_limit,
+-                }).collect();
++                report.transactional_phase_prices = certificate
++                    .parts
++                    .into_iter()
++                    .map(|part| TransactionPartReport {
++                        name: part.name,
++                        static_instructions: part.static_instructions,
++                        speculative_compute: part.speculative_compute,
++                        baseline_compute: part.baseline_compute,
++                        auxiliary_compute: part.auxiliary_compute,
++                        combined_compute: part.combined_compute,
++                        static_limit: part.static_limit,
++                        compute_limit: part.compute_limit,
++                        comparison_work: part.comparison_work,
++                        comparison_limit: part.comparison_limit,
++                    })
++                    .collect();
+diff --git a/hosts/gpu/src/native_artifact/program/prepare/numeric_transaction.rs b/hosts/gpu/src/native_artifact/program/prepare/numeric_transaction.rs
+index 3be89697e9..568d678fa6 100644
+--- a/hosts/gpu/src/native_artifact/program/prepare/numeric_transaction.rs
++++ b/hosts/gpu/src/native_artifact/program/prepare/numeric_transaction.rs
+@@ -6,2 +6,2 @@ use mech_engine::native_artifact::{
+-    NativeMatchValue, NativeProgramFacts, NativeProgramProducerRole,
+-    NativeScalarAggregates, NativeScalarKind, NativeScalarOp, NativeTailLoop,
++    NativeMatchValue, NativeProgramFacts, NativeProgramProducerRole, NativeScalarAggregates,
++    NativeScalarKind, NativeScalarOp, NativeTailLoop,
+@@ -46 +46,4 @@ impl RootBound {
+-fn immutable_limit(facts: &NativeProgramFacts<'_>, mut value: NativeMatchValue) -> Option<RootLimit> {
++fn immutable_limit(
++    facts: &NativeProgramFacts<'_>,
++    mut value: NativeMatchValue,
++) -> Option<RootLimit> {
+@@ -202,0 +206,136 @@ pub(in crate::native_artifact) fn derive_root(
++/// Ephemeral compiler evidence for the existing private-bank state. No image
++/// can supply this record, and it adds no runtime field or ownership grant.
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub(in crate::native_artifact) struct FirstUseMapFacts {
++    pub site: usize,
++    pub target: usize,
++    pub first: u64,
++    pub last: u64,
++    pub count: u64,
++    pub elements: u64,
++    pub extents: [u64; 2],
++    pub width: u8,
++    pub bytes: u32,
++}
++
++/// Only a unique carried-root map may establish this state. Entry evidence is
++/// the set of shadow homes actually initialized to zero by the current emitter.
++/// Frame/identity copies and reductions do not write normalized view/bank/flag
++/// homes; the sole map changes only its pointer/flag after checked success.
++/// Both the ordinary and transactional versions of that site validate the
++/// same immutable facts before establishing private state. Rollback restores
++/// the original snapshot, and the next invocation initializes afresh.
++pub(in crate::native_artifact) fn derive_map_first_use(
++    facts: &NativeProgramFacts<'_>,
++    proof: &super::readonly_numeric::Proof,
++    site: usize,
++    replacement: &super::numeric_phase::matrix_maps::Replacement,
++    entry_zero_words: &BTreeSet<usize>,
++) -> Option<FirstUseMapFacts> {
++    use super::{numeric_plan::Operation, readonly_numeric::ArrayStorage};
++    use mech_engine::native_artifact::{
++        NativeCollectionPrimitive as Primitive, NativeCollectionSource as CollectionSource,
++        NativeControlLoop,
++    };
++    let source = &replacement.source;
++    let target = replacement.target;
++    let array = proof.arrays.get(target)?;
++    if !array.writable
++        || array.appends
++        || !matches!(
++            array.storage,
++            ArrayStorage::Carrier { .. } | ArrayStorage::TaggedCarrier { .. }
++        )
++        || !matches!(array.width, 1 | 2 | 4 | 8)
++        || array.width != source.region.output_width
++        || !entry_zero_words.contains(&proof.private_flag(target))
++        || proof.arrays.iter().any(|array| array.appends)
++        || !proof.actions.iter().all(|(_, action)| {
++            matches!(
++                action,
++                Operation::Frame
++                    | Operation::ArrayCopy
++                    | Operation::Reduce { .. }
++                    | Operation::Map { .. }
++                    | Operation::Fallback
++            )
++        })
++    {
++        return None;
++    }
++    let mut owners = proof
++        .actions
++        .iter()
++        .filter_map(|(at, action)| match action {
++            Operation::Map { replacement } if replacement.target == target => {
++                Some((*at, replacement))
++            }
++            _ => None,
++        });
++    let (owner, current) = owners.next()?;
++    if owners.next().is_some() || owner != site || current.as_ref() != replacement {
++        return None;
++    }
++    let mut banks = proof.map_banks.iter().filter(|bank| bank.array == target);
++    let bank = banks.next()?;
++    if banks.next().is_some()
++        || bank.elements != source.elements
++        || bank.extents != source.extents
++        || proof.map_bank(target).is_none()
++    {
++        return None;
++    }
++    let plan = facts.plan();
++    let NativeControlLoop::Collection(control) =
++        plan.iterations().get(source.region.iteration as usize)?
++    else {
++        return None;
++    };
++    let CollectionSource::U64Range(cursor) = control.source() else {
++        return None;
++    };
++    let [first_value, last_value] = cursor.operands();
++    if [first_value.get(), last_value.get()] != [source.first, source.last] {
++        return None;
++    }
++    let inclusive = match cursor.template().primitive() {
++        Primitive::RangeInclusive => true,
++        Primitive::RangeExclusive => false,
++        _ => return None,
++    };
++    if inclusive != source.inclusive {
++        return None;
++    }
++    let RootLimit::Constant(first) = immutable_limit(facts, *first_value)? else {
++        return None;
++    };
++    let RootLimit::Constant(last) = immutable_limit(facts, *last_value)? else {
++        return None;
++    };
++    let count = last.checked_sub(first)?.checked_add(u64::from(inclusive))?;
++    let elements = source.extents[0].checked_mul(source.extents[1])?;
++    let bytes = elements.checked_mul(u64::from(array.width))?;
++    if first != 1
++        || count == 0
++        || count != source.count
++        || source.extents[0] == 0
++        || source.extents[1] != count
++        || elements != source.elements
++        || bytes == 0
++        || bytes > 65536
++    {
++        return None;
++    }
++    Some(FirstUseMapFacts {
++        site,
++        target,
++        first,
++        last,
++        count,
++        elements,
++        extents: source.extents,
++        width: array.width,
++        bytes: u32::try_from(bytes).ok()?,
++    })
++}
++
+@@ -230 +369,5 @@ mod tests {
+-                        if if inclusive { coordinate <= n } else { coordinate < n } {
++                        if if inclusive {
++                            coordinate <= n
++                        } else {
++                            coordinate < n
++                        } {
+diff --git a/hosts/gpu/src/native_artifact/program/runtime/composition_tests/transactional_numeric_phases.rs b/hosts/gpu/src/native_artifact/program/runtime/composition_tests/transactional_numeric_phases.rs
+index 7516352fc7..7600fbae8a 100644
+--- a/hosts/gpu/src/native_artifact/program/runtime/composition_tests/transactional_numeric_phases.rs
++++ b/hosts/gpu/src/native_artifact/program/runtime/composition_tests/transactional_numeric_phases.rs
+@@ -27,4 +27 @@ fn late_failure_source(arithmetic: bool) -> String {
+-        .replace(
+-            "Q<[f64]:3,6>, n<u64>)",
+-            "Q<[f64]:3,6>, n<u64>, fault<u64>)",
+-        );
++        .replace("Q<[f64]:3,6>, n<u64>)", "Q<[f64]:3,6>, n<u64>, fault<u64>)");
+@@ -68 +65,7 @@ fn arguments(
+-            ("A", matrix(&[1., 0., 2., 3., 4., 5., 0., 1., 3., 4., 5., 6., 0., 0., 1., 2., 3., 4.]), &[3, 6]),
++            (
++                "A",
++                matrix(&[
++                    1., 0., 2., 3., 4., 5., 0., 1., 3., 4., 5., 6., 0., 0., 1., 2., 3., 4.,
++                ]),
++                &[3, 6],
++            ),
+@@ -77,3 +80,7 @@ fn arguments(
+-            artifact.inputs().iter().position(|input| {
+-                mech_engine::decode_source_input_name(&input.name).as_deref() == Some(name)
+-            }).unwrap()
++            artifact
++                .inputs()
++                .iter()
++                .position(|input| {
++                    mech_engine::decode_source_input_name(&input.name).as_deref() == Some(name)
++                })
++                .unwrap()
+@@ -118 +125,2 @@ fn pair(artifact: &ProgramArtifact) -> (JitProgramArtifact, JitProgramArtifact)
+-        ).unwrap(),
++        )
++        .unwrap(),
+@@ -135 +143,5 @@ fn compare(
+-    let run = if restored { observe::run_restored } else { observe::run };
++    let run = if restored {
++        observe::run_restored
++    } else {
++        observe::run
++    };
+@@ -147 +159,5 @@ fn compare(
+-        assert_eq!(output(outputs), retained, "failed call replaced an old output");
++        assert_eq!(
++            output(outputs),
++            retained,
++            "failed call replaced an old output"
++        );
+@@ -150 +166,5 @@ fn compare(
+-    assert_eq!(contents(args), before, "entry owners or retained aliases changed");
++    assert_eq!(
++        contents(args),
++        before,
++        "entry owners or retained aliases changed"
++    );
+@@ -156,11 +176,17 @@ fn assert_admitted_root(jit: &JitProgramArtifact) {
+-    assert!(metadata.closed_tails.regions.iter().any(|region| {
+-        let Some(proof) = region.numeric.as_ref() else { return false };
+-        proof.phase.is_some()
+-            && proof.map_banks.len() == 5
+-            && derive_root(
+-                &metadata.plan.facts(),
+-                &metadata.buffer_frames,
+-                &metadata.scalar_aggregates,
+-                &region.tail,
+-            ).is_ok_and(|root| matches!(root.limit, RootLimit::Capture(_)))
+-    }), "source-general captured root and five private banks must be admitted");
++    assert!(
++        metadata.closed_tails.regions.iter().any(|region| {
++            let Some(proof) = region.numeric.as_ref() else {
++                return false;
++            };
++            proof.phase.is_some()
++                && proof.map_banks.len() == 5
++                && derive_root(
++                    &metadata.plan.facts(),
++                    &metadata.buffer_frames,
++                    &metadata.scalar_aggregates,
++                    &region.tail,
++                )
++                .is_ok_and(|root| matches!(root.limit, RootLimit::Capture(_)))
++        }),
++        "source-general captured root and five private banks must be admitted"
++    );
+@@ -184 +210,10 @@ fn transactional_numeric_phases_original_decoded_restored_reports_finite_caps_an
+-                    let success = compare(&fast, &baseline, &args, &memory, finite_limits(), restored, &mut outputs, &mut old);
++                    let success = compare(
++                        &fast,
++                        &baseline,
++                        &args,
++                        &memory,
++                        finite_limits(),
++                        restored,
++                        &mut outputs,
++                        &mut old,
++                    );
+@@ -198 +233,10 @@ fn transactional_numeric_phases_original_decoded_restored_reports_finite_caps_an
+-                            compare(&fast, &baseline, &args, &memory, limits, restored, &mut outputs, &mut old);
++                            compare(
++                                &fast,
++                                &baseline,
++                                &args,
++                                &memory,
++                                limits,
++                                restored,
++                                &mut outputs,
++                                &mut old,
++                            );
+@@ -201 +245,10 @@ fn transactional_numeric_phases_original_decoded_restored_reports_finite_caps_an
+-                    compare(&fast, &baseline, &args, &memory, finite_limits(), restored, &mut outputs, &mut old);
++                    compare(
++                        &fast,
++                        &baseline,
++                        &args,
++                        &memory,
++                        finite_limits(),
++                        restored,
++                        &mut outputs,
++                        &mut old,
++                    );
+@@ -205 +258,4 @@ fn transactional_numeric_phases_original_decoded_restored_reports_finite_caps_an
+-                    assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), retained);
++                    assert_eq!(
++                        (memory.used_bytes(), memory.retained_snapshot_nodes()),
++                        retained
++                    );
+@@ -209 +265,4 @@ fn transactional_numeric_phases_original_decoded_restored_reports_finite_caps_an
+-        assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
++        assert_eq!(
++            (memory.used_bytes(), memory.retained_snapshot_nodes()),
++            (0, 0)
++        );
+@@ -223,2 +282,14 @@ fn transactional_numeric_phases_late_nonfinite_and_arithmetic_failure_keep_prefi
+-                assert!(compare(&fast, &baseline, &args, &memory, finite_limits(), restored, &mut outputs, &mut old));
+-                assert_eq!(output(&outputs).iter().map(nonfinite_count).sum::<usize>(), 0);
++                assert!(compare(
++                    &fast,
++                    &baseline,
++                    &args,
++                    &memory,
++                    finite_limits(),
++                    restored,
++                    &mut outputs,
++                    &mut old
++                ));
++                assert_eq!(
++                    output(&outputs).iter().map(nonfinite_count).sum::<usize>(),
++                    0
++                );
+@@ -226 +297,10 @@ fn transactional_numeric_phases_late_nonfinite_and_arithmetic_failure_keep_prefi
+-                let success = compare(&fast, &baseline, &args, &memory, finite_limits(), restored, &mut outputs, &mut old);
++                let success = compare(
++                    &fast,
++                    &baseline,
++                    &args,
++                    &memory,
++                    finite_limits(),
++                    restored,
++                    &mut outputs,
++                    &mut old,
++                );
+@@ -235 +315,10 @@ fn transactional_numeric_phases_late_nonfinite_and_arithmetic_failure_keep_prefi
+-                assert!(compare(&fast, &baseline, &retry, &memory, finite_limits(), restored, &mut outputs, &mut old));
++                assert!(compare(
++                    &fast,
++                    &baseline,
++                    &retry,
++                    &memory,
++                    finite_limits(),
++                    restored,
++                    &mut outputs,
++                    &mut old
++                ));
+@@ -239 +328,4 @@ fn transactional_numeric_phases_late_nonfinite_and_arithmetic_failure_keep_prefi
+-            assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
++            assert_eq!(
++                (memory.used_bytes(), memory.retained_snapshot_nodes()),
++                (0, 0)
++            );
+@@ -257 +349,6 @@ fn transactional_numeric_phases_reject_nonunit_mutable_limit_and_cross_cell_proo
+-        (plain.replace("k <= columns", "k <= (columns - k)"), true, false, false),
++        (
++            plain.replace("k <= columns", "k <= (columns - k)"),
++            true,
++            false,
++            false,
++        ),
+@@ -266,4 +363,8 @@ fn transactional_numeric_phases_reject_nonunit_mutable_limit_and_cross_cell_proo
+-                    region.numeric.is_none() || derive_root(
+-                        &metadata.plan.facts(), &metadata.buffer_frames,
+-                        &metadata.scalar_aggregates, &region.tail,
+-                    ).is_err()
++                    region.numeric.is_none()
++                        || derive_root(
++                            &metadata.plan.facts(),
++                            &metadata.buffer_frames,
++                            &metadata.scalar_aggregates,
++                            &region.tail,
++                        )
++                        .is_err()
+@@ -289,2 +390,4 @@ fn transactional_numeric_phases_reject_nonunit_mutable_limit_and_cross_cell_proo
+-                let (frames, _) = metadata.buffer_frames
+-                    .numeric_prefix_projection(&metadata.plan, tail.carrier()).unwrap();
++                let (frames, _) = metadata
++                    .buffer_frames
++                    .numeric_prefix_projection(&metadata.plan, tail.carrier())
++                    .unwrap();
+@@ -292,3 +395,11 @@ fn transactional_numeric_phases_reject_nonunit_mutable_limit_and_cross_cell_proo
+-                assert!(matrix_maps::destinations(
+-                    &metadata.plan.facts(), tail, &frames, &metadata.calls, &maps,
+-                ).is_err(), "one map result cannot grant independent mutable banks to aliased carrier fields");
++                assert!(
++                    matrix_maps::destinations(
++                        &metadata.plan.facts(),
++                        tail,
++                        &frames,
++                        &metadata.calls,
++                        &maps,
++                    )
++                    .is_err(),
++                    "one map result cannot grant independent mutable banks to aliased carrier fields"
++                );
+@@ -301 +412,10 @@ fn transactional_numeric_phases_reject_nonunit_mutable_limit_and_cross_cell_proo
+-                assert!(compare(&fast, &baseline, &args, &memory, finite_limits(), restored, &mut outputs, &mut old));
++                assert!(compare(
++                    &fast,
++                    &baseline,
++                    &args,
++                    &memory,
++                    finite_limits(),
++                    restored,
++                    &mut outputs,
++                    &mut old
++                ));
+@@ -303 +423,4 @@ fn transactional_numeric_phases_reject_nonunit_mutable_limit_and_cross_cell_proo
+-            assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
++            assert_eq!(
++                (memory.used_bytes(), memory.retained_snapshot_nodes()),
++                (0, 0)
++            );
+@@ -327 +450,10 @@ fn transactional_numeric_phases_private_owner_denials_release_and_retry() {
+-                    if compare(&fast, &baseline, &args, &bounded, finite_limits(), restored, &mut outputs, &mut old) {
++                    if compare(
++                        &fast,
++                        &baseline,
++                        &args,
++                        &bounded,
++                        finite_limits(),
++                        restored,
++                        &mut outputs,
++                        &mut old,
++                    ) {
+@@ -334 +466,4 @@ fn transactional_numeric_phases_private_owner_denials_release_and_retry() {
+-                    assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), retained);
++                    assert_eq!(
++                        (memory.used_bytes(), memory.retained_snapshot_nodes()),
++                        retained
++                    );
+@@ -337 +472,4 @@ fn transactional_numeric_phases_private_owner_denials_release_and_retry() {
+-            assert!(denied > 0 && succeeded > 0, "must exercise both admission refusal and success");
++            assert!(
++                denied > 0 && succeeded > 0,
++                "must exercise both admission refusal and success"
++            );
+@@ -340 +478,10 @@ fn transactional_numeric_phases_private_owner_denials_release_and_retry() {
+-            assert!(compare(&fast, &baseline, &args, &memory, finite_limits(), restored, &mut outputs, &mut old));
++            assert!(compare(
++                &fast,
++                &baseline,
++                &args,
++                &memory,
++                finite_limits(),
++                restored,
++                &mut outputs,
++                &mut old
++            ));
+@@ -343 +490,4 @@ fn transactional_numeric_phases_private_owner_denials_release_and_retry() {
+-            assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), retained);
++            assert_eq!(
++                (memory.used_bytes(), memory.retained_snapshot_nodes()),
++                retained
++            );
+@@ -346 +496,4 @@ fn transactional_numeric_phases_private_owner_denials_release_and_retry() {
+-        assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
++        assert_eq!(
++            (memory.used_bytes(), memory.retained_snapshot_nodes()),
++            (0, 0)
++        );
+@@ -350 +502,0 @@ fn transactional_numeric_phases_private_owner_denials_release_and_retry() {
+-
+@@ -362,2 +514,5 @@ fn transactional_numeric_phases_full_shape_rank_deficiency_preserves_bits_and_re
+-        assert!(rows.iter().any(|row| row["transactional_phase_certified"] == true),
+-            "the full-shape witness must exercise a certified transaction: {rows:?}");
++        assert!(
++            rows.iter()
++                .any(|row| row["transactional_phase_certified"] == true),
++            "the full-shape witness must exercise a certified transaction: {rows:?}"
++        );
+@@ -378 +533,2 @@ fn transactional_numeric_phases_full_shape_rank_deficiency_preserves_bits_and_re
+-                    &artifact, &memory,
++                    &artifact,
++                    &memory,
+@@ -386,4 +542,14 @@ fn transactional_numeric_phases_full_shape_rank_deficiency_preserves_bits_and_re
+-                assert!(compare(&fast, &baseline, &args, &memory, finite_limits(), restored,
+-                    &mut outputs, &mut old));
+-                assert_eq!(output(&outputs).iter().map(nonfinite_count).sum::<usize>() > 0,
+-                    rank_deficient);
++                assert!(compare(
++                    &fast,
++                    &baseline,
++                    &args,
++                    &memory,
++                    finite_limits(),
++                    restored,
++                    &mut outputs,
++                    &mut old
++                ));
++                assert_eq!(
++                    output(&outputs).iter().map(nonfinite_count).sum::<usize>() > 0,
++                    rank_deficient
++                );
+@@ -396 +562,217 @@ fn transactional_numeric_phases_full_shape_rank_deficiency_preserves_bits_and_re
+-        assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
++        assert_eq!(
++            (memory.used_bytes(), memory.retained_snapshot_nodes()),
++            (0, 0)
++        );
++    }
++}
++
++#[test]
++fn transactional_map_first_use_facts_source_proof_requires_zero_entry_unique_writer_and_fixed_bank()
++{
++    use crate::native_artifact::program::prepare::{
++        numeric_transaction::derive_map_first_use, readonly_numeric::ArrayStorage,
++    };
++    use std::collections::BTreeSet;
++    for artifact in artifacts(&source()) {
++        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
++        let metadata = jit.descriptor().metadata();
++        let proof = metadata
++            .closed_tails
++            .regions
++            .iter()
++            .filter_map(|r| r.numeric.as_ref())
++            .find(|p| p.phase.is_some() && p.map_banks.len() == 5)
++            .unwrap();
++        let zeroes = proof
++            .map_banks
++            .iter()
++            .map(|bank| proof.private_flag(bank.array))
++            .collect::<BTreeSet<_>>();
++        let selected = proof
++            .actions
++            .iter()
++            .filter_map(|(site, operation)| {
++                let Operation::Map { replacement } = operation else {
++                    return None;
++                };
++                derive_map_first_use(&metadata.plan.facts(), proof, *site, replacement, &zeroes)
++                    .map(|fact| (*site, replacement.clone(), fact))
++            })
++            .collect::<Vec<_>>();
++        assert_eq!(
++            selected.len(),
++            3,
++            "only the carried roots, not the two local producers"
++        );
++        for (site, replacement, fact) in selected {
++            assert!(matches!(
++                proof.arrays[fact.target].storage,
++                ArrayStorage::Carrier { .. } | ArrayStorage::TaggedCarrier { .. }
++            ));
++            assert_eq!(fact.first, 1);
++            assert_eq!(fact.count, 6);
++            assert_eq!(u64::from(fact.bytes), fact.elements * u64::from(fact.width));
++            let derive = |p: &crate::native_artifact::program::prepare::readonly_numeric::Proof,
++                          zeros: &BTreeSet<usize>| {
++                derive_map_first_use(&metadata.plan.facts(), p, site, &replacement, zeros)
++            };
++            assert!(
++                derive(proof, &BTreeSet::new()).is_none(),
++                "no assumed incoming private state"
++            );
++            let mut duplicate = proof.clone();
++            duplicate.actions.push((
++                site,
++                Operation::Map {
++                    replacement: replacement.clone(),
++                },
++            ));
++            assert!(
++                derive(&duplicate, &zeroes).is_none(),
++                "another writer invalidates reuse"
++            );
++            let mut other_width = proof.clone();
++            other_width.arrays[fact.target].width = 4;
++            assert!(derive(&other_width, &zeroes).is_none());
++            let mut local = proof.clone();
++            local.arrays[fact.target].storage = ArrayStorage::PhaseLocal {
++                value: replacement.source.output,
++                extents: replacement.source.extents,
++            };
++            assert!(derive(&local, &zeroes).is_none());
++            let mut changed_bank = proof.clone();
++            changed_bank
++                .map_banks
++                .iter_mut()
++                .find(|bank| bank.array == fact.target)
++                .unwrap()
++                .elements = 0;
++            assert!(derive(&changed_bank, &zeroes).is_none());
++            let mut duplicate_bank = proof.clone();
++            duplicate_bank.map_banks.push(
++                proof
++                    .map_banks
++                    .iter()
++                    .find(|bank| bank.array == fact.target)
++                    .unwrap()
++                    .clone(),
++            );
++            assert!(derive(&duplicate_bank, &zeroes).is_none());
++            // A changed metadata endpoint cannot manufacture a literal proof
++            // for a different source range/capture.
++            let mut changed = replacement.clone();
++            changed.source.last = changed.source.first;
++            let mut changed_proof = proof.clone();
++            *changed_proof
++                .actions
++                .iter_mut()
++                .find(|(at, _)| *at == site)
++                .unwrap() = (
++                site,
++                Operation::Map {
++                    replacement: changed.clone(),
++                },
++            );
++            assert!(
++                derive_map_first_use(
++                    &metadata.plan.facts(),
++                    &changed_proof,
++                    site,
++                    &changed,
++                    &zeroes
++                )
++                .is_none()
++            );
++        }
++    }
++}
++
++#[test]
++fn transactional_map_first_use_facts_emit_only_on_the_certified_direct_source_sites() {
++    let source = include_str!("../../../../../tests/fixtures/polybench/gramschmidt.mec");
++    for artifact in artifacts(source) {
++        let catalog = mech_stdlib::source_catalog();
++        let fast = crate::native_artifact::emit_program_object(&artifact, &catalog).unwrap();
++        let baseline = crate::native_artifact::program::compiler::emit_program_object_for_test(
++            &artifact,
++            &catalog,
++            OptimizationPass::TransactionalMapFacts,
++        )
++        .unwrap();
++        for (object, expected) in [(&fast, 3), (&baseline, 0)] {
++            let metadata = object.metadata();
++            let rows = metadata["compiled_numeric_write_loops"].as_array().unwrap();
++            let row = rows
++                .iter()
++                .find(|row| row["transactional_phase_certified"] == true)
++                .unwrap();
++            assert_eq!(
++                row["transactional_map_first_use_facts"]
++                    .as_array()
++                    .unwrap()
++                    .len(),
++                expected
++            );
++        }
++    }
++}
++
++#[test]
++fn transactional_map_first_use_facts_ablation_preserves_skips_aliases_caps_late_failure_and_retry()
++{
++    for source in [
++        source(),
++        late_failure_source(false),
++        late_failure_source(true),
++    ] {
++        for artifact in artifacts(&source) {
++            let catalog = mech_stdlib::source_catalog();
++            let fast = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
++            let baseline = JitProgramArtifact::compile_for_test(
++                &artifact,
++                &catalog,
++                OptimizationPass::TransactionalMapFacts,
++            )
++            .unwrap();
++            let memory = NativeProgramLimitMode::NoLimits.memory_budget();
++            for restored in [false, true] {
++                for alias in [false, true] {
++                    let mut outputs = vec![None; artifact.outputs().len()];
++                    let mut old = outputs.clone();
++                    for (n, fault) in [
++                        (0, u64::MAX),
++                        (1, u64::MAX),
++                        (2, u64::MAX),
++                        (2, 2),
++                        (2, u64::MAX),
++                    ] {
++                        let args = arguments(&artifact, &memory, n, fault, alias);
++                        for denial in 0..4 {
++                            let mut limits = finite_limits();
++                            match denial {
++                                1 => limits.library.max_compute_work = Some(0),
++                                2 => limits.library.max_cloned_bytes = Some(0),
++                                3 => limits.library.max_output_elements = Some(1),
++                                _ => {}
++                            }
++                            compare(
++                                &fast,
++                                &baseline,
++                                &args,
++                                &memory,
++                                limits,
++                                restored,
++                                &mut outputs,
++                                &mut old,
++                            );
++                        }
++                    }
++                    outputs.fill(None);
++                    old.fill(None);
++                }
++            }
++            assert_eq!(
++                (memory.used_bytes(), memory.retained_snapshot_nodes()),
++                (0, 0)
++            );
++        }

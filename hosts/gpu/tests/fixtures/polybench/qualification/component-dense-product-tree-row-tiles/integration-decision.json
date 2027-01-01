@@ -1,0 +1,220 @@
+{
+  "cases": [
+    "3mm"
+  ],
+  "decision": "Keep this schedule as a measured tradeoff. The complete-call point estimate crossed parity with an inconclusive change. The ordinary entry trended substantially slower. The retained right matrix and the row-band schedule increased callee-save transfers while preserving the reached arithmetic and its broadcast loads. No production selection applies this schedule to the independent three-product tree.",
+  "retained_for_suite": false,
+  "measured_source": "Working-tree change from 4d725bfab06def7b0fa7c8711dadbe8b2af2811b with source/measured-source.patch.gz",
+  "previous_source": "4d725bfab06def7b0fa7c8711dadbe8b2af2811b",
+  "physical_compatibility": {
+    "case": "3mm",
+    "work": "Bound the unique initialized intermediate addresses while preserving all ordered products and epilogues.",
+    "eligible_for_timing": true,
+    "untimed_original_variants": {
+      "A": {
+        "arithmetic": {
+          "code_bytes": 3536,
+          "stack_bytes": 8240,
+          "symbol": "mech_compact_f64_products"
+        },
+        "row_tiled_schedule": null,
+        "measured_unique_intermediate_bytes_written": 5472,
+        "counts": {
+          "direct stack access": 6,
+          "matrix store": 518,
+          "fmul": 0,
+          "fadd": 0,
+          "ld1r.2d": 1520,
+          "fmul.2d": 10800,
+          "fadd.2d": 10800,
+          "f64_products_including_epilogues": 21600,
+          "f64_additions_including_epilogues": 21600
+        },
+        "probe": {
+          "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/census/3mm/A/counts.json",
+          "sha256": "59ee3f18b262554c1e0fa7b76caf212174d8dfff990c4529d280dba068ac0914"
+        }
+      },
+      "B": {
+        "arithmetic": {
+          "code_bytes": 3420,
+          "stack_bytes": 8288,
+          "symbol": "mech_compact_f64_products"
+        },
+        "row_tiled_schedule": {
+          "capacity_rule": "admitted complete scratch slots bound the retained right matrix and one left row band",
+          "consumer": 4,
+          "maximum_producer_rows": 4,
+          "producer": 2,
+          "retained_right_product": 3
+        },
+        "measured_unique_intermediate_bytes_written": 3744,
+        "counts": {
+          "direct stack access": 12,
+          "matrix store": 518,
+          "fmul": 0,
+          "fadd": 0,
+          "ld1r.2d": 1520,
+          "fmul.2d": 10800,
+          "fadd.2d": 10800,
+          "f64_products_including_epilogues": 21600,
+          "f64_additions_including_epilogues": 21600
+        },
+        "probe": {
+          "path": "/private/tmp/mech-polybench-optimization/automatic-producer-row-tiles/census/3mm/B/counts.json",
+          "sha256": "6068632b16243ba49f4b8bd5e445f4fde64fa492f20297ca48295a0320148125"
+        }
+      }
+    },
+    "protected_original_and_decoded_workers": {
+      "gemm": {
+        "original": {
+          "object": "3f696e7ce132917185e87185df1e4d2b29ded3183cc61189258a11b0e57e0c4d",
+          "entry": "70adfe19f5d2e82971dd7072da65d77a10e0daca805fb7f75e18bc4799897f90",
+          "whole": "591c6c8a1dc4a2a772dfefbe341d06498171f99ef2f1aaedba0d1ee91e699c15",
+          "arguments": [
+            "whole"
+          ],
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "max_absolute_error": 7.105427357601002e-15,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+          },
+          "inputs": "b452a3e197e9b2e0634315649e0e8d09402adb9531b213d383db2620713c8609",
+          "mech_source": "3f738611433fdade00258c76485f6c63634268fc95bf4f9e74b9a685ad178111"
+        },
+        "decoded": {
+          "object": "3f696e7ce132917185e87185df1e4d2b29ded3183cc61189258a11b0e57e0c4d",
+          "entry": "70adfe19f5d2e82971dd7072da65d77a10e0daca805fb7f75e18bc4799897f90",
+          "whole": "591c6c8a1dc4a2a772dfefbe341d06498171f99ef2f1aaedba0d1ee91e699c15",
+          "arguments": [
+            "whole"
+          ],
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                25
+              ]
+            ],
+            "cells": 500,
+            "max_absolute_error": 7.105427357601002e-15,
+            "liveout_sha256": "9cf155f68f26cd13a1f3d78d34e32091f7a9d7041768007c5d51dc468c69f7d4"
+          },
+          "inputs": "b452a3e197e9b2e0634315649e0e8d09402adb9531b213d383db2620713c8609",
+          "mech_source": "3f738611433fdade00258c76485f6c63634268fc95bf4f9e74b9a685ad178111"
+        }
+      },
+      "atax": {
+        "original": {
+          "object": "b09b35d8983b6c7d854ed99faa38cf7e96649986e77a44600dcbbebea64050a1",
+          "entry": "d96516234ee0711a2c6212f39fcd5659d68419414f4a75eccafe3b1621d093be",
+          "whole": "d2020d1a96daa2276208baa75286633abf8b91db865d034a99cc854ccf29b466",
+          "arguments": [
+            "whole"
+          ],
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c"
+          },
+          "inputs": "581eefbc82dca0c7d69b73cab71423c70128c5d189c0a82e6c8854ab337eb0f4",
+          "mech_source": "509a9938a750b830994e8d5f4846c247e6eead3471a395038fa435b012c7cfb9"
+        },
+        "decoded": {
+          "object": "b09b35d8983b6c7d854ed99faa38cf7e96649986e77a44600dcbbebea64050a1",
+          "entry": "d96516234ee0711a2c6212f39fcd5659d68419414f4a75eccafe3b1621d093be",
+          "whole": "d2020d1a96daa2276208baa75286633abf8b91db865d034a99cc854ccf29b466",
+          "arguments": [
+            "whole"
+          ],
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                42,
+                1
+              ]
+            ],
+            "cells": 42,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "963499cc00a080b984260879807faeaf2fe44a0d7ac38d54ff1e4b027b64e56c"
+          },
+          "inputs": "581eefbc82dca0c7d69b73cab71423c70128c5d189c0a82e6c8854ab337eb0f4",
+          "mech_source": "509a9938a750b830994e8d5f4846c247e6eead3471a395038fa435b012c7cfb9"
+        }
+      },
+      "doitgen": {
+        "original": {
+          "object": "135d1e4b6b71a6e14e5d3c7f80076a50f841e9c618a46c553b6b15826bb944d4",
+          "entry": "61abd65419298a7ef6487d24a3b8bd2cfd76d95742b4f0bf30c0c4803c8bacd3",
+          "whole": "ded75b2b0905d7677872bb785d6d30e1cffee88a217707e3ab7423eb279cb610",
+          "arguments": [
+            "whole"
+          ],
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87"
+          },
+          "inputs": "326624fe233ddb1f0b17681f9820a9e495c7f411f3df5192ea6c322b531b7985",
+          "mech_source": "fdcdb96925e013d913ed4ed88043636116c13e225d4124d0a0495dec97e81f37"
+        },
+        "decoded": {
+          "object": "135d1e4b6b71a6e14e5d3c7f80076a50f841e9c618a46c553b6b15826bb944d4",
+          "entry": "61abd65419298a7ef6487d24a3b8bd2cfd76d95742b4f0bf30c0c4803c8bacd3",
+          "whole": "ded75b2b0905d7677872bb785d6d30e1cffee88a217707e3ab7423eb279cb610",
+          "arguments": [
+            "whole"
+          ],
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                80,
+                12
+              ]
+            ],
+            "cells": 960,
+            "max_absolute_error": 0.0,
+            "liveout_sha256": "7916bdef051a3353e5f75a2d9d3cfd095a64c05f7ca180cf89d8f327fb6e6e87"
+          },
+          "inputs": "326624fe233ddb1f0b17681f9820a9e495c7f411f3df5192ea6c322b531b7985",
+          "mech_source": "fdcdb96925e013d913ed4ed88043636116c13e225d4124d0a0495dec97e81f37"
+        }
+      }
+    },
+    "edge_qualification_sha256": "44d4b0f3b5180e73b0acae33534b110cef882987e127d6f416e9ef190db73e5d",
+    "measured_source_sha256": "4c637ba22df78c016a1e8694b4fd92518d8cc3982d2195d2b75c6788dfa392e0"
+  },
+  "matched_component_plan": "e47134a67cc2d45e0f6c1ba7beb472b5e6f5207a1d7a27494737ae1ac71b50b4",
+  "physical_evidence_sha256": "a486aaf2a1622b941b20e30e76d9d06794ca8252911215bd2fe0ae1a790cb645"
+}

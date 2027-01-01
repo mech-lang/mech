@@ -1,0 +1,1299 @@
+{
+  "92bb246eb3280cf42c7d496fb1b7544c7f239cfde894039b2de26eaef7ab32c5": [
+    "A/2mm/original/object",
+    "A/2mm/decoded/object",
+    "B/2mm/original/object",
+    "B/2mm/decoded/object"
+  ],
+  "55344fb31e076a8d0f2bb79c5545a02e27cadc703a7d76a29d27d25fcf60855c": [
+    "A/2mm/original/metadata",
+    "A/2mm/decoded/metadata",
+    "B/2mm/original/metadata",
+    "B/2mm/decoded/metadata"
+  ],
+  "5f7d0b90814f08b6dc82bb9f64019a4469aa81c3bfceaf941763c80720ebb9a2": [
+    "A/2mm/original/worker",
+    "A/2mm/decoded/worker",
+    "B/2mm/original/worker",
+    "B/2mm/decoded/worker",
+    "scored/2mm/entry/A",
+    "scored/2mm/entry/B"
+  ],
+  "e5734645bd1efef333ecffba723da06c78c4b54247e57ff4b742ebf89d09374d": [
+    "A/2mm/original/whole",
+    "A/2mm/decoded/whole",
+    "B/2mm/original/whole",
+    "B/2mm/decoded/whole",
+    "scored/2mm/whole/A",
+    "scored/2mm/whole/B"
+  ],
+  "453178798d08466d7ee499f3f0b571142b18ad0b3ac0f94dbd7f8e4a3f4c5478": [
+    "A/2mm/original/whole-receipt",
+    "B/2mm/original/whole-receipt"
+  ],
+  "32270ffffe67b85cc5e286be70397333c486bc5b04d0b22425859f73f8af662a": [
+    "A/2mm/decoded/whole-receipt",
+    "B/2mm/decoded/whole-receipt"
+  ],
+  "abcb6a21bb5066a55cfc94625148e39f9594e09c3a1571f5d3ebcb696b9d8047": [
+    "A/3mm/original/object",
+    "A/3mm/decoded/object",
+    "B/3mm/original/object",
+    "B/3mm/decoded/object"
+  ],
+  "44a488f76b0c2590a5533ebe807918d0ea2841392521b9b99b2eb7351852dbda": [
+    "A/3mm/original/metadata",
+    "A/3mm/decoded/metadata",
+    "B/3mm/original/metadata",
+    "B/3mm/decoded/metadata"
+  ],
+  "fb346114fa092af6d9de80f5a32e0f7c534f5803ec0697ef7034eb5f4b8e2230": [
+    "A/3mm/original/worker",
+    "A/3mm/decoded/worker",
+    "B/3mm/original/worker",
+    "B/3mm/decoded/worker",
+    "scored/3mm/entry/A",
+    "scored/3mm/entry/B"
+  ],
+  "f6ce934f18acfcff59c68eb29d12aa46b24fbdae2148fb8285e1757dfb6f6ce4": [
+    "A/3mm/original/whole",
+    "A/3mm/decoded/whole",
+    "B/3mm/original/whole",
+    "B/3mm/decoded/whole",
+    "scored/3mm/whole/A",
+    "scored/3mm/whole/B"
+  ],
+  "ea3374a2f203ea744161f576e6f07c98707ba74c300b99102901bbf1e00eacc1": [
+    "A/3mm/original/whole-receipt",
+    "B/3mm/original/whole-receipt"
+  ],
+  "3b4f4b2359f3e666ae0708dad63398621ec2619bfba14dc7b81d73dd6536e47e": [
+    "A/3mm/decoded/whole-receipt",
+    "B/3mm/decoded/whole-receipt"
+  ],
+  "081f516380cf4d02e7806f09a370b4fd322eedb470378c2ced5f52ad3fe9d57f": [
+    "A/atax/original/object",
+    "A/atax/decoded/object",
+    "B/atax/original/object",
+    "B/atax/decoded/object"
+  ],
+  "6f44fcc440c4555fca363e6bf109d34c6a32ad424af6e5b5ae7f62931af411c2": [
+    "A/atax/original/metadata",
+    "A/atax/decoded/metadata",
+    "B/atax/original/metadata",
+    "B/atax/decoded/metadata"
+  ],
+  "e0aad1d77710d37f1b0bed3b0194596da43c37e4b371c011f893678709383c9f": [
+    "A/atax/original/worker",
+    "A/atax/decoded/worker",
+    "B/atax/original/worker",
+    "B/atax/decoded/worker",
+    "scored/atax/entry/A",
+    "scored/atax/entry/B"
+  ],
+  "581773e2bb008b990d2b34db84899a077e0c4121fe75059e73785ea8bf823dd0": [
+    "A/atax/original/whole",
+    "A/atax/decoded/whole",
+    "B/atax/original/whole",
+    "B/atax/decoded/whole",
+    "scored/atax/whole/A",
+    "scored/atax/whole/B"
+  ],
+  "da5b63e25f6cc9192cf10875e17653f0ddcc0ff22324f2056504d052720c51a6": [
+    "A/atax/original/whole-receipt",
+    "B/atax/original/whole-receipt"
+  ],
+  "04e2375696908df9e4059b316fc9a7389fb0acc7efc08f24f656f51ff2162337": [
+    "A/atax/decoded/whole-receipt",
+    "B/atax/decoded/whole-receipt"
+  ],
+  "5bda1c31c98f6bbe2a57ae219298d7a97662b946a9ab81a9e97978053ce4d40a": [
+    "A/bicg/original/object",
+    "A/bicg/decoded/object",
+    "B/bicg/original/object",
+    "B/bicg/decoded/object"
+  ],
+  "6ee276d26f697a250eef9be74d05833b5bf0c3b5128f7b45078a459e08393a9d": [
+    "A/bicg/original/metadata",
+    "A/bicg/decoded/metadata",
+    "B/bicg/original/metadata",
+    "B/bicg/decoded/metadata"
+  ],
+  "578fb415b7124cbad7e713d4d3f00cce37f90aae0eae17fb184bb92156bca2dd": [
+    "A/bicg/original/worker",
+    "A/bicg/decoded/worker",
+    "B/bicg/original/worker",
+    "B/bicg/decoded/worker",
+    "scored/bicg/entry/A",
+    "scored/bicg/entry/B"
+  ],
+  "4e331c0ee448910134ff2bf317402368008f7315518609795e049cc678f98eea": [
+    "A/bicg/original/whole",
+    "A/bicg/decoded/whole",
+    "B/bicg/original/whole",
+    "B/bicg/decoded/whole",
+    "scored/bicg/whole/A",
+    "scored/bicg/whole/B"
+  ],
+  "27a40fc33d32ec456f30605f87c8fe20852af23f2c907ed5d3d08935ffff0a4f": [
+    "A/bicg/original/whole-receipt",
+    "B/bicg/original/whole-receipt"
+  ],
+  "6e59bd3e55c09f7d2c6f2edd148e14d7cdaf9df981eeb7071f3f6b110bb36b72": [
+    "A/bicg/decoded/whole-receipt",
+    "B/bicg/decoded/whole-receipt"
+  ],
+  "b80273f731e2a2b1572861be86bac67ee6a75a37c19c11b52f503f1e1bd9a5f3": [
+    "A/cholesky/original/object",
+    "A/cholesky/decoded/object",
+    "B/cholesky/original/object",
+    "B/cholesky/decoded/object"
+  ],
+  "4a6f128ebfb1d3b1c026554b7a65f16f416edd48dfdad0db6aa3335bf729334f": [
+    "A/cholesky/original/metadata",
+    "A/cholesky/decoded/metadata",
+    "B/cholesky/original/metadata",
+    "B/cholesky/decoded/metadata"
+  ],
+  "4e6cfcdd8495ff5a178994a79cdbbe110c1b32105f03a4186c7f0e6baeafc608": [
+    "A/cholesky/original/worker",
+    "A/cholesky/decoded/worker",
+    "B/cholesky/original/worker",
+    "B/cholesky/decoded/worker",
+    "scored/cholesky/entry/A",
+    "scored/cholesky/entry/B"
+  ],
+  "6c499d30ec6b44e1cb7a18c9ac4f8a368237244e4299ad4b01455980717c0871": [
+    "A/cholesky/original/whole",
+    "A/cholesky/decoded/whole",
+    "B/cholesky/original/whole",
+    "B/cholesky/decoded/whole",
+    "scored/cholesky/whole/A",
+    "scored/cholesky/whole/B"
+  ],
+  "4dabfbc8d134a554b727db06893c549f8d631054626c449db69ede4bac0df952": [
+    "A/cholesky/original/whole-receipt",
+    "B/cholesky/original/whole-receipt"
+  ],
+  "6596ec64809d810fc1d531e60d04d09e0424de6bf0aca0366cfc6c86ddda3cda": [
+    "A/cholesky/decoded/whole-receipt",
+    "B/cholesky/decoded/whole-receipt"
+  ],
+  "dc5afa6df160776f50433e96d2a87fff34577925bc45d3c342927ca7319cd94b": [
+    "A/correlation/original/object",
+    "A/correlation/decoded/object",
+    "B/correlation/original/object",
+    "B/correlation/decoded/object"
+  ],
+  "7887c5acaec7c33322b0919892886f97fee3fafc639666c5049f0eb3d52bc3dd": [
+    "A/correlation/original/metadata",
+    "A/correlation/decoded/metadata",
+    "B/correlation/original/metadata",
+    "B/correlation/decoded/metadata"
+  ],
+  "bf2d716a42a39038e87661134153d1f745c5f80b1475b2bc8491282977c64b81": [
+    "A/correlation/original/worker",
+    "A/correlation/decoded/worker",
+    "B/correlation/original/worker",
+    "B/correlation/decoded/worker",
+    "scored/correlation/entry/A",
+    "scored/correlation/entry/B"
+  ],
+  "e009a2192ba801fb09d79649b82c2690ff529be3e3f9199e0d1ae8f682266dd7": [
+    "A/correlation/original/whole",
+    "A/correlation/decoded/whole",
+    "B/correlation/original/whole",
+    "B/correlation/decoded/whole",
+    "scored/correlation/whole/A",
+    "scored/correlation/whole/B"
+  ],
+  "a33643e5a1bbfc6d74bf6d40866683dacdf1a5b261cf3a0d99506eae983df4fb": [
+    "A/correlation/original/whole-receipt",
+    "B/correlation/original/whole-receipt"
+  ],
+  "c2010d87c01cb0836dfd21cb78fdc55eedbfdf3be592ff8f33071bd8f07eb95f": [
+    "A/correlation/decoded/whole-receipt",
+    "B/correlation/decoded/whole-receipt"
+  ],
+  "c2662e3dd1e18546b3d9a52eccf0969c186ebab1700faedb562fc1617561f024": [
+    "A/covariance/original/object",
+    "A/covariance/decoded/object",
+    "B/covariance/original/object",
+    "B/covariance/decoded/object"
+  ],
+  "149ba2c41db33d74e4a2ddaa9b9befb612e33204ab9a0380b4faa6b50c37519e": [
+    "A/covariance/original/metadata",
+    "A/covariance/decoded/metadata",
+    "B/covariance/original/metadata",
+    "B/covariance/decoded/metadata"
+  ],
+  "fd1318fce1aeea7cac9b44e69bcdee941404d1e66162a3fe82b4fea380444c74": [
+    "A/covariance/original/worker",
+    "A/covariance/decoded/worker",
+    "B/covariance/original/worker",
+    "B/covariance/decoded/worker",
+    "scored/covariance/entry/A",
+    "scored/covariance/entry/B"
+  ],
+  "88e74bc3f0c0f38fc01c16163e9a0f6aa23a63a7db8f71455f4a7cc8bfe0ef86": [
+    "A/covariance/original/whole",
+    "A/covariance/decoded/whole",
+    "B/covariance/original/whole",
+    "B/covariance/decoded/whole",
+    "scored/covariance/whole/A",
+    "scored/covariance/whole/B"
+  ],
+  "ad2b560d522cf13f2b6c6e95964da2f72e1a57bc4185cff621f36dfb1624b844": [
+    "A/covariance/original/whole-receipt",
+    "B/covariance/original/whole-receipt"
+  ],
+  "fa8ffe63bc0a25263b6be974274304d64a6546fcd105195383f97410743d6a7f": [
+    "A/covariance/decoded/whole-receipt",
+    "B/covariance/decoded/whole-receipt"
+  ],
+  "df95038a733fb2335270d0f07d0798847044bd7886606cefea3ec9d01a9e04fb": [
+    "A/deriche/original/object",
+    "A/deriche/decoded/object",
+    "B/deriche/original/object",
+    "B/deriche/decoded/object"
+  ],
+  "8bfaed07866d6109181a668866b826417cfb9ee07b8be42660ac0cf7c5aaefa1": [
+    "A/deriche/original/metadata",
+    "A/deriche/decoded/metadata",
+    "B/deriche/original/metadata",
+    "B/deriche/decoded/metadata"
+  ],
+  "ebbf3ed620c75ae7866ada8fd55c42dcd6f14113d76851a4f2dbb71b62510d8d": [
+    "A/deriche/original/worker",
+    "A/deriche/decoded/worker",
+    "B/deriche/original/worker",
+    "B/deriche/decoded/worker",
+    "scored/deriche/entry/A",
+    "scored/deriche/entry/B"
+  ],
+  "eb1cba8bdbaea9dd5e2b4f560091e017e5e9bb4c4baddb5064aaac77ca5ed390": [
+    "A/deriche/original/whole",
+    "A/deriche/decoded/whole",
+    "B/deriche/original/whole",
+    "B/deriche/decoded/whole",
+    "scored/deriche/whole/A",
+    "scored/deriche/whole/B"
+  ],
+  "4dab82a887d9419edc39a98aafa4a5c20abf402b048080b6952073ce53c310f8": [
+    "A/deriche/original/whole-receipt",
+    "B/deriche/original/whole-receipt"
+  ],
+  "c31e28526dc5d84413233ab40bd045684b61dbe67952309a1f34807d11337d35": [
+    "A/deriche/decoded/whole-receipt",
+    "B/deriche/decoded/whole-receipt"
+  ],
+  "135d1e4b6b71a6e14e5d3c7f80076a50f841e9c618a46c553b6b15826bb944d4": [
+    "A/doitgen/original/object",
+    "A/doitgen/decoded/object",
+    "B/doitgen/original/object",
+    "B/doitgen/decoded/object"
+  ],
+  "96f8935ce15d9b4469df874de49c3c371788248fd499e8667dbc930158b29dce": [
+    "A/doitgen/original/metadata",
+    "A/doitgen/decoded/metadata",
+    "B/doitgen/original/metadata",
+    "B/doitgen/decoded/metadata"
+  ],
+  "61abd65419298a7ef6487d24a3b8bd2cfd76d95742b4f0bf30c0c4803c8bacd3": [
+    "A/doitgen/original/worker",
+    "A/doitgen/decoded/worker",
+    "B/doitgen/original/worker",
+    "B/doitgen/decoded/worker",
+    "scored/doitgen/entry/A",
+    "scored/doitgen/entry/B"
+  ],
+  "c0844dbd9b713d25cd8c3ee40812d8aedb2f6ec383da73226fe3f0b4abfc4643": [
+    "A/doitgen/original/whole",
+    "A/doitgen/decoded/whole",
+    "B/doitgen/original/whole",
+    "B/doitgen/decoded/whole",
+    "scored/doitgen/whole/A",
+    "scored/doitgen/whole/B"
+  ],
+  "b689ce229aaba74806a55f3d6a83a7aa0d97aed741dcc80275db9a588a273956": [
+    "A/doitgen/original/whole-receipt",
+    "B/doitgen/original/whole-receipt"
+  ],
+  "b5b2a06a8f220427cfbe2dca7c816e2b3c2f7a575da55bcd85fbb1f3d8f26ade": [
+    "A/doitgen/decoded/whole-receipt",
+    "B/doitgen/decoded/whole-receipt"
+  ],
+  "25ecb2084c9796cc06fe6fc5ccb7de79bf0364702dcda63fdada7d4af6a9d53a": [
+    "A/durbin/original/object",
+    "A/durbin/decoded/object",
+    "B/durbin/original/object",
+    "B/durbin/decoded/object"
+  ],
+  "ae55c3484066fede9b0c40cb650bad52f8f24fafc72ac54c3b9bad352730109c": [
+    "A/durbin/original/metadata",
+    "A/durbin/decoded/metadata",
+    "B/durbin/original/metadata",
+    "B/durbin/decoded/metadata"
+  ],
+  "1a546e776bb3170cb52e41c4c25a312e621c972bd476356efe65732d7bfda675": [
+    "A/durbin/original/worker",
+    "A/durbin/decoded/worker",
+    "B/durbin/original/worker",
+    "B/durbin/decoded/worker",
+    "scored/durbin/entry/A",
+    "scored/durbin/entry/B"
+  ],
+  "87cb043a69593d84a6b428189e4435fa7c683499ffaf6f2d47225fafdc0325f2": [
+    "A/durbin/original/whole",
+    "A/durbin/decoded/whole",
+    "B/durbin/original/whole",
+    "B/durbin/decoded/whole",
+    "scored/durbin/whole/A",
+    "scored/durbin/whole/B"
+  ],
+  "709042dc90ee22e9e761af39b35f53cc6ae3c8bb25b2002d70d3698f9a05fa86": [
+    "A/durbin/original/whole-receipt",
+    "B/durbin/original/whole-receipt"
+  ],
+  "ddbd6b0e00d5c0e33ea32b599987b3481a2c8dee13139731045c70fc057dbc36": [
+    "A/durbin/decoded/whole-receipt",
+    "B/durbin/decoded/whole-receipt"
+  ],
+  "727d9257bdaf997013cc810a9986df247ce4fd68af65246e2c4b3e026e743899": [
+    "A/gemm/original/object",
+    "A/gemm/decoded/object",
+    "B/gemm/original/object",
+    "B/gemm/decoded/object"
+  ],
+  "6c5fce61beb96a17ed43355cd0912e6e946df7f77ff6cf0b86cfe168a6d61ff0": [
+    "A/gemm/original/metadata",
+    "A/gemm/decoded/metadata",
+    "B/gemm/original/metadata",
+    "B/gemm/decoded/metadata"
+  ],
+  "596414600bfb322625fef2a145b000bd3bc179ce9921a4bd57f4478c1ecae6df": [
+    "A/gemm/original/worker",
+    "A/gemm/decoded/worker",
+    "B/gemm/original/worker",
+    "B/gemm/decoded/worker",
+    "scored/gemm/entry/A",
+    "scored/gemm/entry/B"
+  ],
+  "9c61446d9b57855f3c13d9f678026f22230297a95dc0bd572e73b7ce74adf705": [
+    "A/gemm/original/whole",
+    "A/gemm/decoded/whole",
+    "B/gemm/original/whole",
+    "B/gemm/decoded/whole",
+    "scored/gemm/whole/A",
+    "scored/gemm/whole/B"
+  ],
+  "c0d2ed1d2537a022c4184101644b9264350eb631c7c30d39ebe25a4cec1f01f6": [
+    "A/gemm/original/whole-receipt",
+    "B/gemm/original/whole-receipt"
+  ],
+  "f35d074aa225950eed140bac54552a9fd8b94809b8a7e84a59a3a564f41217ca": [
+    "A/gemm/decoded/whole-receipt",
+    "B/gemm/decoded/whole-receipt"
+  ],
+  "bf4fc7b267ef48e7bc806f946e635be08088ed3820ab91f0754a882bf5827a24": [
+    "A/gramschmidt/original/object",
+    "A/gramschmidt/decoded/object"
+  ],
+  "65d47360d3939239bf6cfa51dad0a1b29c3f924f2a74fdfa17db2c4e33932b05": [
+    "A/gramschmidt/original/metadata",
+    "A/gramschmidt/decoded/metadata"
+  ],
+  "5a55390bf322ad8278b43cec27a52a7f617b938a41999db21c3460a6d6fb9062": [
+    "A/gramschmidt/original/worker",
+    "A/gramschmidt/decoded/worker",
+    "scored/gramschmidt/entry/A"
+  ],
+  "ea0f563a40d4157652d47e93d3f764b329a10a845da65ed542034b510e6b0a0e": [
+    "A/gramschmidt/original/whole",
+    "A/gramschmidt/decoded/whole",
+    "scored/gramschmidt/whole/A"
+  ],
+  "611ca304917348e2b283041cabfcdb37043d525c21f268147c177d1fc6342787": [
+    "A/gramschmidt/original/whole-receipt"
+  ],
+  "7abd03fe92dc87ebede35ec81610ae1139e4c83a9fb577aee8072240739d07e1": [
+    "A/gramschmidt/decoded/whole-receipt"
+  ],
+  "72f7f7b876c1b1e968c0c6d7c08f5023fe8dd27b952c32f00e080ef94c4f0631": [
+    "A/mvt/original/object",
+    "A/mvt/decoded/object",
+    "B/mvt/original/object",
+    "B/mvt/decoded/object"
+  ],
+  "d6dc687f05472252ede09dc842ee1534c8fb35fd6c1652a31008faa687ed57a8": [
+    "A/mvt/original/metadata",
+    "A/mvt/decoded/metadata",
+    "B/mvt/original/metadata",
+    "B/mvt/decoded/metadata"
+  ],
+  "903c8ae017bbbf457216c114dae68fcc27f636650e94a79733f26e2bc6eed892": [
+    "A/mvt/original/worker",
+    "A/mvt/decoded/worker",
+    "B/mvt/original/worker",
+    "B/mvt/decoded/worker",
+    "scored/mvt/entry/A",
+    "scored/mvt/entry/B"
+  ],
+  "f2d184f2725ccbfaba6e29e3d8b0e0006c048a11553fdd7188ad1ff5252da06c": [
+    "A/mvt/original/whole",
+    "A/mvt/decoded/whole",
+    "B/mvt/original/whole",
+    "B/mvt/decoded/whole",
+    "scored/mvt/whole/A",
+    "scored/mvt/whole/B"
+  ],
+  "abf66d8eb3096365955262444265a5962c189e6cf444f800294e28cc7595d76b": [
+    "A/mvt/original/whole-receipt",
+    "B/mvt/original/whole-receipt"
+  ],
+  "52d5eb65776b0385e5427fbb8f65f9ee24b06f56f0d8f4c7852494012d6826b0": [
+    "A/mvt/decoded/whole-receipt",
+    "B/mvt/decoded/whole-receipt"
+  ],
+  "f67ea64f327c144a8b63e3141a89f2e763cc8498cc141ca2ead02a04cdd60578": [
+    "A/nussinov/original/object",
+    "A/nussinov/decoded/object",
+    "B/nussinov/original/object",
+    "B/nussinov/decoded/object"
+  ],
+  "e5c6a5550e98f419d07328d8074f481cbf859b8a09fe0dc8c88d5378dfa0ec0c": [
+    "A/nussinov/original/metadata",
+    "A/nussinov/decoded/metadata",
+    "B/nussinov/original/metadata",
+    "B/nussinov/decoded/metadata"
+  ],
+  "cb9da20213b4a4df772e0b41746cc50d08c293d935a728457b12b0f01d4bf329": [
+    "A/nussinov/original/worker",
+    "A/nussinov/decoded/worker",
+    "B/nussinov/original/worker",
+    "B/nussinov/decoded/worker",
+    "scored/nussinov/entry/A",
+    "scored/nussinov/entry/B"
+  ],
+  "71f7175c70d1eab5f3a1030169b177338cca8d65c14014df9596d62bfa3a8593": [
+    "A/nussinov/original/whole",
+    "A/nussinov/decoded/whole",
+    "B/nussinov/original/whole",
+    "B/nussinov/decoded/whole",
+    "scored/nussinov/whole/A",
+    "scored/nussinov/whole/B"
+  ],
+  "3d352b36cb31a595b0b68fe8f58fe716d1c50360f09bde1f41160f31028bac5c": [
+    "A/nussinov/original/whole-receipt",
+    "B/nussinov/original/whole-receipt"
+  ],
+  "ca53bf963173c5d2a734958839cc205dff157cdc169f6998b761701958706476": [
+    "A/nussinov/decoded/whole-receipt",
+    "B/nussinov/decoded/whole-receipt"
+  ],
+  "492bad5afa258f02f30a842709a255291feb7ef69647022002bd45f6e3d1f3f7": [
+    "A/seidel-2d/original/object",
+    "A/seidel-2d/decoded/object",
+    "B/seidel-2d/original/object",
+    "B/seidel-2d/decoded/object"
+  ],
+  "b41b4ecf167afe54c6548e3301b2599f862b14f0eabdb03b4369c93b2eaa49d6": [
+    "A/seidel-2d/original/metadata",
+    "A/seidel-2d/decoded/metadata",
+    "B/seidel-2d/original/metadata",
+    "B/seidel-2d/decoded/metadata"
+  ],
+  "db95cf63dcfec68e079071b6637a4ceb62036a89cc7e78db1853bbef87c08d19": [
+    "A/seidel-2d/original/worker",
+    "A/seidel-2d/decoded/worker",
+    "B/seidel-2d/original/worker",
+    "B/seidel-2d/decoded/worker",
+    "scored/seidel-2d/entry/A",
+    "scored/seidel-2d/entry/B"
+  ],
+  "2ed637458fc43da7765d1f85352d3176339f46748bbbceb8dcedbfe2065165ce": [
+    "A/seidel-2d/original/whole",
+    "A/seidel-2d/decoded/whole",
+    "B/seidel-2d/original/whole",
+    "B/seidel-2d/decoded/whole",
+    "scored/seidel-2d/whole/A",
+    "scored/seidel-2d/whole/B"
+  ],
+  "d91182549691f63e8ac9862f6141d92d6d9eb6bab65ad52e89b1dcbd8f338791": [
+    "A/seidel-2d/original/whole-receipt",
+    "B/seidel-2d/original/whole-receipt"
+  ],
+  "8380ad3f3896d51ec6f28b12b041aad07eefd3516f59bb661a19e9d93de39fa1": [
+    "A/seidel-2d/decoded/whole-receipt",
+    "B/seidel-2d/decoded/whole-receipt"
+  ],
+  "875f5e18e82eab71a4f2aa0ef355ebde32a85bcc6e9c162ba0a6131a9b6ecf9f": [
+    "A/adi/original/object",
+    "A/adi/decoded/object",
+    "B/adi/original/object",
+    "B/adi/decoded/object"
+  ],
+  "e227fcf025024ec1c8827d402aa5e4cefc43b0c2144ed64cb36dd93ffdfd6000": [
+    "A/adi/original/metadata",
+    "A/adi/decoded/metadata",
+    "B/adi/original/metadata",
+    "B/adi/decoded/metadata"
+  ],
+  "0eb8274e405202eb6f6456292ed59c81bbf65029d9c64648ca79c621a30c9e6d": [
+    "A/adi/original/worker",
+    "A/adi/decoded/worker",
+    "B/adi/original/worker",
+    "B/adi/decoded/worker",
+    "scored/adi/entry/A",
+    "scored/adi/entry/B"
+  ],
+  "6782b1fc923fbec623f29666053f9098f7f2431e01f042381a0a7c423cecda5b": [
+    "A/adi/original/whole",
+    "A/adi/decoded/whole",
+    "B/adi/original/whole",
+    "B/adi/decoded/whole",
+    "scored/adi/whole/A",
+    "scored/adi/whole/B"
+  ],
+  "0ededb210d4a5b6bdf5b719e9f3574b244641f41c92353fbfd71b34705214e7d": [
+    "A/adi/original/whole-receipt",
+    "B/adi/original/whole-receipt"
+  ],
+  "f741a71bd2e0a8889bcc48523da051c63b5f7a9bf3986d6ebb94d78bffc7811c": [
+    "A/adi/decoded/whole-receipt",
+    "B/adi/decoded/whole-receipt"
+  ],
+  "0827c14f942d0d2e14d01c43ee4e2c1b0dfe4e63cd94d36583f9a570f0e7933d": [
+    "A/fdtd-2d/original/object",
+    "A/fdtd-2d/decoded/object",
+    "B/fdtd-2d/original/object",
+    "B/fdtd-2d/decoded/object"
+  ],
+  "bee181ba3fd0025b603785c948f38cadaa45b1b00fcc11cfeaefb16cea28c690": [
+    "A/fdtd-2d/original/metadata",
+    "A/fdtd-2d/decoded/metadata",
+    "B/fdtd-2d/original/metadata",
+    "B/fdtd-2d/decoded/metadata"
+  ],
+  "ca60305356c39349e00994f1719c04d911303635b5091057c40e9037c3e9febf": [
+    "A/fdtd-2d/original/worker",
+    "A/fdtd-2d/decoded/worker",
+    "B/fdtd-2d/original/worker",
+    "B/fdtd-2d/decoded/worker",
+    "scored/fdtd-2d/entry/A",
+    "scored/fdtd-2d/entry/B"
+  ],
+  "f3e7bbf93d87b7c51643645002c102ec9dcfbbef26571ea67dca62b825d4ec90": [
+    "A/fdtd-2d/original/whole",
+    "A/fdtd-2d/decoded/whole",
+    "B/fdtd-2d/original/whole",
+    "B/fdtd-2d/decoded/whole",
+    "scored/fdtd-2d/whole/A",
+    "scored/fdtd-2d/whole/B"
+  ],
+  "fad2bd75b29c3dcb83ff8f36ce98f667aa5a3ff2f19b213a31f1e4912d3cd490": [
+    "A/fdtd-2d/original/whole-receipt",
+    "B/fdtd-2d/original/whole-receipt"
+  ],
+  "15cd14a206c4d85f3fe4d60870b9c239757f86da3fc5528ce58c85791bc87d3d": [
+    "A/fdtd-2d/decoded/whole-receipt",
+    "B/fdtd-2d/decoded/whole-receipt"
+  ],
+  "3345f533e868b7455351d6be6e5b01570e656818cb6d4c406de9f68e4f0044d1": [
+    "A/floyd-warshall/original/object",
+    "A/floyd-warshall/decoded/object",
+    "B/floyd-warshall/original/object",
+    "B/floyd-warshall/decoded/object"
+  ],
+  "d57f06bc0bdf1d01ba26d579dddd8977dd075412bd73250ac9cc0d7d33ec9d31": [
+    "A/floyd-warshall/original/metadata",
+    "A/floyd-warshall/decoded/metadata",
+    "B/floyd-warshall/original/metadata",
+    "B/floyd-warshall/decoded/metadata"
+  ],
+  "2e01ccb49cb780797902780d1734d7f1c4c0c93b76519fec89b41190f24f166b": [
+    "A/floyd-warshall/original/worker",
+    "A/floyd-warshall/decoded/worker",
+    "B/floyd-warshall/original/worker",
+    "B/floyd-warshall/decoded/worker",
+    "scored/floyd-warshall/entry/A",
+    "scored/floyd-warshall/entry/B"
+  ],
+  "b2e0c763a0e7e79f0a207ca21ed8bab4167b241f34e24f6931f8c89ef2b08abb": [
+    "A/floyd-warshall/original/whole",
+    "A/floyd-warshall/decoded/whole",
+    "B/floyd-warshall/original/whole",
+    "B/floyd-warshall/decoded/whole",
+    "scored/floyd-warshall/whole/A",
+    "scored/floyd-warshall/whole/B"
+  ],
+  "9213f1060f2e69e4d468962595dc752f00160a7703693f25eaabd9477f9f3bc6": [
+    "A/floyd-warshall/original/whole-receipt",
+    "B/floyd-warshall/original/whole-receipt"
+  ],
+  "e67c6b91a01eca0881578bd1ef3f535c61f4ef71135a78cda1093f2269260c0f": [
+    "A/floyd-warshall/decoded/whole-receipt",
+    "B/floyd-warshall/decoded/whole-receipt"
+  ],
+  "78f64ceb89985a2fab197be874a89e7cc676bc0459e39fb47460006d37d4de5b": [
+    "A/gemver/original/object",
+    "A/gemver/decoded/object",
+    "B/gemver/original/object",
+    "B/gemver/decoded/object"
+  ],
+  "0eaa7dd2d48f8aab15c71e6c93a222c7dabdf4abe76b1457d42c06148ee234a8": [
+    "A/gemver/original/metadata",
+    "A/gemver/decoded/metadata",
+    "B/gemver/original/metadata",
+    "B/gemver/decoded/metadata"
+  ],
+  "5be4bd6f41ba6ff8f7486b4a686b9d6139f3631cdf818f51b176ac25725e2a6a": [
+    "A/gemver/original/worker",
+    "A/gemver/decoded/worker",
+    "B/gemver/original/worker",
+    "B/gemver/decoded/worker",
+    "scored/gemver/entry/A",
+    "scored/gemver/entry/B"
+  ],
+  "7a81d38bbfdc88f6ec2aa4fb25b0b01284f968f6e8f6d62164a91322d3edd96b": [
+    "A/gemver/original/whole",
+    "A/gemver/decoded/whole",
+    "B/gemver/original/whole",
+    "B/gemver/decoded/whole",
+    "scored/gemver/whole/A",
+    "scored/gemver/whole/B"
+  ],
+  "6a63d3e14c146dbe7028fcc992fee4ac1b3c98a147aec5e20213d60c69adf476": [
+    "A/gemver/original/whole-receipt",
+    "B/gemver/original/whole-receipt"
+  ],
+  "c0b42d99429ddc4fd56448d1d7112cb51ab43be6cbb04f6404006bd000378b6d": [
+    "A/gemver/decoded/whole-receipt",
+    "B/gemver/decoded/whole-receipt"
+  ],
+  "2326fc99d93d938399bb1fa6b7df8ce3b0e4b0339ee55ea43f99fc9c583c8997": [
+    "A/gesummv/original/object",
+    "A/gesummv/decoded/object",
+    "B/gesummv/original/object",
+    "B/gesummv/decoded/object"
+  ],
+  "10a5b43351a7348f234a5ab8ccaed5cdb025667871ebffd02eea3d043f046526": [
+    "A/gesummv/original/metadata",
+    "A/gesummv/decoded/metadata",
+    "B/gesummv/original/metadata",
+    "B/gesummv/decoded/metadata"
+  ],
+  "264084d1799cc99cd099daa575d9e978f5a96b99fe477a69a66331cb3ce67418": [
+    "A/gesummv/original/worker",
+    "A/gesummv/decoded/worker",
+    "B/gesummv/original/worker",
+    "B/gesummv/decoded/worker",
+    "scored/gesummv/entry/A",
+    "scored/gesummv/entry/B"
+  ],
+  "84dbe03fe58ae4723f6cbfc2e61100ce7abe93430c69dd2777cb4034e947ecc1": [
+    "A/gesummv/original/whole",
+    "A/gesummv/decoded/whole",
+    "B/gesummv/original/whole",
+    "B/gesummv/decoded/whole",
+    "scored/gesummv/whole/A",
+    "scored/gesummv/whole/B"
+  ],
+  "692ce50c3501d4cbc3158b9d62689cdf6f2774b2c7eca606f1e6136f1c48cfe1": [
+    "A/gesummv/original/whole-receipt",
+    "B/gesummv/original/whole-receipt"
+  ],
+  "1412c83a6348fa25c28f92133fbf46fb151112207fb3c65d966a235e85fb7b1d": [
+    "A/gesummv/decoded/whole-receipt",
+    "B/gesummv/decoded/whole-receipt"
+  ],
+  "60300bc3ad0c01b750ebe46b12f5fdb9a48bf1075107e16cc18f253a71d6df21": [
+    "A/heat-3d/original/object",
+    "A/heat-3d/decoded/object",
+    "B/heat-3d/original/object",
+    "B/heat-3d/decoded/object"
+  ],
+  "f50cb72e955cf0aa4726d28d7c0e984bcc863825012d0fdc6fb4f168a67044e0": [
+    "A/heat-3d/original/metadata",
+    "A/heat-3d/decoded/metadata",
+    "B/heat-3d/original/metadata",
+    "B/heat-3d/decoded/metadata"
+  ],
+  "213fecab1410ba1b0cc819cbc401e4ecf46a4e0e7ae13985d94d0f147339727b": [
+    "A/heat-3d/original/worker",
+    "A/heat-3d/decoded/worker",
+    "B/heat-3d/original/worker",
+    "B/heat-3d/decoded/worker",
+    "scored/heat-3d/entry/A",
+    "scored/heat-3d/entry/B"
+  ],
+  "e9c0e20fe39ad7a3c7536b3a106e428b97208f60b40fe355493145107c3f7a55": [
+    "A/heat-3d/original/whole",
+    "A/heat-3d/decoded/whole",
+    "B/heat-3d/original/whole",
+    "B/heat-3d/decoded/whole",
+    "scored/heat-3d/whole/A",
+    "scored/heat-3d/whole/B"
+  ],
+  "20c86c248a1f4a592561959ef8a5da4fdf7b02dfdcf7df04ac90b2e199b83345": [
+    "A/heat-3d/original/whole-receipt",
+    "B/heat-3d/original/whole-receipt"
+  ],
+  "6c015b1fdffaa7a867dde3ce54fef9c47d7b3013598c18df28893e8824b3a124": [
+    "A/heat-3d/decoded/whole-receipt",
+    "B/heat-3d/decoded/whole-receipt"
+  ],
+  "420b7073066c1dfe6e00bed8f95777816e790fd2248a56d21ad96201bee60fcf": [
+    "A/jacobi-1d/original/object",
+    "A/jacobi-1d/decoded/object",
+    "B/jacobi-1d/original/object",
+    "B/jacobi-1d/decoded/object"
+  ],
+  "3573765215e66ff4f54b6246b0ae2cc22f501aa936489dd40700ded9e7de9f36": [
+    "A/jacobi-1d/original/metadata",
+    "A/jacobi-1d/decoded/metadata",
+    "B/jacobi-1d/original/metadata",
+    "B/jacobi-1d/decoded/metadata"
+  ],
+  "6d438070237f4972d533ba4437ccdcc74639692f7738f1ac416866bcb0704e0c": [
+    "A/jacobi-1d/original/worker",
+    "A/jacobi-1d/decoded/worker",
+    "B/jacobi-1d/original/worker",
+    "B/jacobi-1d/decoded/worker",
+    "scored/jacobi-1d/entry/A",
+    "scored/jacobi-1d/entry/B"
+  ],
+  "2ce011345bd6ae701dc0b7c3dab900f0caf4c84187b6aff27de355a12fc70d5b": [
+    "A/jacobi-1d/original/whole",
+    "A/jacobi-1d/decoded/whole",
+    "B/jacobi-1d/original/whole",
+    "B/jacobi-1d/decoded/whole",
+    "scored/jacobi-1d/whole/A",
+    "scored/jacobi-1d/whole/B"
+  ],
+  "d22e6f9970eedfbc41cf68f30647ada1a6fdd92349849d82c75aa5c8a7486473": [
+    "A/jacobi-1d/original/whole-receipt",
+    "B/jacobi-1d/original/whole-receipt"
+  ],
+  "66aead4c5f350a8ad19a0d2181a9b13a7aa008dc367a93fd7c2521718f07f0e3": [
+    "A/jacobi-1d/decoded/whole-receipt",
+    "B/jacobi-1d/decoded/whole-receipt"
+  ],
+  "c7286fd675c8f874a14b6f5d3b64563881f60fc5f087783a233ea1f31bbbfc55": [
+    "A/jacobi-2d/original/object",
+    "A/jacobi-2d/decoded/object",
+    "B/jacobi-2d/original/object",
+    "B/jacobi-2d/decoded/object"
+  ],
+  "ea73974c16b647cda33eac7585be3d70953000bd0cbd8039f6c6b8c55e69502d": [
+    "A/jacobi-2d/original/metadata",
+    "A/jacobi-2d/decoded/metadata",
+    "B/jacobi-2d/original/metadata",
+    "B/jacobi-2d/decoded/metadata"
+  ],
+  "9d03f0c33f8c9ec217f6c7877a4ae0c62b5e97fb539572d0b40d1af3547daed4": [
+    "A/jacobi-2d/original/worker",
+    "A/jacobi-2d/decoded/worker",
+    "B/jacobi-2d/original/worker",
+    "B/jacobi-2d/decoded/worker",
+    "scored/jacobi-2d/entry/A",
+    "scored/jacobi-2d/entry/B"
+  ],
+  "add503524965e3ab08810a349cc5fa4874ff53351c829ccb32e36904859d4a23": [
+    "A/jacobi-2d/original/whole",
+    "A/jacobi-2d/decoded/whole",
+    "B/jacobi-2d/original/whole",
+    "B/jacobi-2d/decoded/whole",
+    "scored/jacobi-2d/whole/A",
+    "scored/jacobi-2d/whole/B"
+  ],
+  "3bb3139576fc876e99f05b922789aa0e029e72914b5818b067c59e0f907b87de": [
+    "A/jacobi-2d/original/whole-receipt",
+    "B/jacobi-2d/original/whole-receipt"
+  ],
+  "5c970572c2571a8655c86b766c62ed77326ddc88a08764258e274ad7079d09e5": [
+    "A/jacobi-2d/decoded/whole-receipt",
+    "B/jacobi-2d/decoded/whole-receipt"
+  ],
+  "9327ff8af3880ca154ba9136f96302b9703ea55422d825f01c3b0b2c5aa47abd": [
+    "A/lu/original/object",
+    "A/lu/decoded/object",
+    "B/lu/original/object",
+    "B/lu/decoded/object"
+  ],
+  "f7f344dacac8fcb7fc4c3bcdc01acc98458498812c0aad25bfefa5b4e21be347": [
+    "A/lu/original/metadata",
+    "A/lu/decoded/metadata",
+    "B/lu/original/metadata",
+    "B/lu/decoded/metadata"
+  ],
+  "374b52bcbd519c7478f8575f1eddc987936cb88a5b2a4c7028d99e0dae80c2ef": [
+    "A/lu/original/worker",
+    "A/lu/decoded/worker",
+    "B/lu/original/worker",
+    "B/lu/decoded/worker",
+    "scored/lu/entry/A",
+    "scored/lu/entry/B"
+  ],
+  "5fbca23b3a35815b12a1ea32e499111aea4686cef9cb9c36c2b60734b87abe51": [
+    "A/lu/original/whole",
+    "A/lu/decoded/whole",
+    "B/lu/original/whole",
+    "B/lu/decoded/whole",
+    "scored/lu/whole/A",
+    "scored/lu/whole/B"
+  ],
+  "9f7ec3475d86404ce03b1d1f00a4277765a189c8d30335aab097e585e2d7ce71": [
+    "A/lu/original/whole-receipt",
+    "B/lu/original/whole-receipt"
+  ],
+  "160b042679ebb6e02b39ac783f31fc6359ca1438eff4e9ac79815a1d9d29de2c": [
+    "A/lu/decoded/whole-receipt",
+    "B/lu/decoded/whole-receipt"
+  ],
+  "4ebf718604336981d5e493bd773fe1b919edff5968810de41dd50e93e3f0c1b1": [
+    "A/ludcmp/original/object",
+    "A/ludcmp/decoded/object",
+    "B/ludcmp/original/object",
+    "B/ludcmp/decoded/object"
+  ],
+  "42471fbde934a5c849192b5e8ea680b3e130f230d1f2cc85366ec26fc3dfb162": [
+    "A/ludcmp/original/metadata",
+    "A/ludcmp/decoded/metadata",
+    "B/ludcmp/original/metadata",
+    "B/ludcmp/decoded/metadata"
+  ],
+  "f5a6728e3cf3d1a6caddd247c16d9751737c349501416b217b4044c3c115604d": [
+    "A/ludcmp/original/worker",
+    "A/ludcmp/decoded/worker",
+    "B/ludcmp/original/worker",
+    "B/ludcmp/decoded/worker",
+    "scored/ludcmp/entry/A",
+    "scored/ludcmp/entry/B"
+  ],
+  "472afe64ec1039d972113b07e6145737ba62304ab6a10fbf9ea9f368943d5e96": [
+    "A/ludcmp/original/whole",
+    "A/ludcmp/decoded/whole",
+    "B/ludcmp/original/whole",
+    "B/ludcmp/decoded/whole",
+    "scored/ludcmp/whole/A",
+    "scored/ludcmp/whole/B"
+  ],
+  "89b11907a59efb61653235734f68e159b7871847db6b8d8b3b63679ac2ecf70d": [
+    "A/ludcmp/original/whole-receipt",
+    "B/ludcmp/original/whole-receipt"
+  ],
+  "92d703220bcb01f66f122fed386cf6ba55826b56707bce15b5a1d5a2637cd30b": [
+    "A/ludcmp/decoded/whole-receipt",
+    "B/ludcmp/decoded/whole-receipt"
+  ],
+  "3f49ad5e1fbe5c37baa898eb22fe11e4b04bbb9fac28e615ed7f87f6c610ae83": [
+    "A/symm/original/object",
+    "A/symm/decoded/object",
+    "B/symm/original/object",
+    "B/symm/decoded/object"
+  ],
+  "1ee8d5157c1d36e2776a61f847d21cfa72ef73843500feeb0ed38b2bffb5702f": [
+    "A/symm/original/metadata",
+    "A/symm/decoded/metadata",
+    "B/symm/original/metadata",
+    "B/symm/decoded/metadata"
+  ],
+  "76b2c681c7d8b58036f73bf6e4bbd48c2b1b4a7bfca5e3053a3f295917be3b88": [
+    "A/symm/original/worker",
+    "A/symm/decoded/worker",
+    "B/symm/original/worker",
+    "B/symm/decoded/worker",
+    "scored/symm/entry/A",
+    "scored/symm/entry/B"
+  ],
+  "183a82941f759c0ec1b9a3417ee6e861fe02c92a6e3479ced99f295fc3e3bde6": [
+    "A/symm/original/whole",
+    "A/symm/decoded/whole",
+    "B/symm/original/whole",
+    "B/symm/decoded/whole",
+    "scored/symm/whole/A",
+    "scored/symm/whole/B"
+  ],
+  "b647e7291dc17460bebc86da86527bbd45d71869b7bb2e0618da015527f5e802": [
+    "A/symm/original/whole-receipt",
+    "B/symm/original/whole-receipt"
+  ],
+  "23291db61f756592287c266266641feb0df8941cf7e320532fa6f19440172e77": [
+    "A/symm/decoded/whole-receipt",
+    "B/symm/decoded/whole-receipt"
+  ],
+  "75e5bd59ba27b80cb57bf376a6bed006cc9c9787d76d4552493ce71d3e551bbd": [
+    "A/syr2k/original/object",
+    "A/syr2k/decoded/object",
+    "B/syr2k/original/object",
+    "B/syr2k/decoded/object"
+  ],
+  "01408b9595381efb6892c4e780c6f9dd60b11fec2b061e56606acbeb14e6e92d": [
+    "A/syr2k/original/metadata",
+    "A/syr2k/decoded/metadata",
+    "B/syr2k/original/metadata",
+    "B/syr2k/decoded/metadata"
+  ],
+  "dc75908083aefcf40b0e1496df9ad60cd76567f8990906ac01c480591bbb969c": [
+    "A/syr2k/original/worker",
+    "A/syr2k/decoded/worker",
+    "B/syr2k/original/worker",
+    "B/syr2k/decoded/worker",
+    "scored/syr2k/entry/A",
+    "scored/syr2k/entry/B"
+  ],
+  "1a5793d1523e5bb5174bb6fac07e2b00b0419aeeb55357cedf53e3598cff581b": [
+    "A/syr2k/original/whole",
+    "A/syr2k/decoded/whole",
+    "B/syr2k/original/whole",
+    "B/syr2k/decoded/whole",
+    "scored/syr2k/whole/A",
+    "scored/syr2k/whole/B"
+  ],
+  "cd6fd109717006a2072c9f56af3e55fb241193f5cb812f4d00b4e2764e9fe1a0": [
+    "A/syr2k/original/whole-receipt",
+    "B/syr2k/original/whole-receipt"
+  ],
+  "77e09a9e2da6b9cbae184bbc3c28328178cb29295ad861a3fd4e017822d2d3a6": [
+    "A/syr2k/decoded/whole-receipt",
+    "B/syr2k/decoded/whole-receipt"
+  ],
+  "213a1b0c05e0089d7ecddf62217221fbca22ce6fe9ae9dea5f656e11f4c3bc10": [
+    "A/syrk/original/object",
+    "A/syrk/decoded/object",
+    "B/syrk/original/object",
+    "B/syrk/decoded/object"
+  ],
+  "746b2519a150e312cd6ba53bce254ec3e1bdd95a09e8f85fa2529cc3a93d0d70": [
+    "A/syrk/original/metadata",
+    "A/syrk/decoded/metadata",
+    "B/syrk/original/metadata",
+    "B/syrk/decoded/metadata"
+  ],
+  "285ed2754e99b31ff8ec629cabf309ba0ec83deb6f4d009af428b585e8fbee4f": [
+    "A/syrk/original/worker",
+    "A/syrk/decoded/worker",
+    "B/syrk/original/worker",
+    "B/syrk/decoded/worker",
+    "scored/syrk/entry/A",
+    "scored/syrk/entry/B"
+  ],
+  "54e44a19727a2394ad6865561758104e7f0fba53e318c5610d75871a8c86d5c7": [
+    "A/syrk/original/whole",
+    "A/syrk/decoded/whole",
+    "B/syrk/original/whole",
+    "B/syrk/decoded/whole",
+    "scored/syrk/whole/A",
+    "scored/syrk/whole/B"
+  ],
+  "8f35d0d9cbba11420b657184418e22ead12957d6da96d48cd22cc96b4adbf706": [
+    "A/syrk/original/whole-receipt",
+    "B/syrk/original/whole-receipt"
+  ],
+  "caaa5cf3d2d6a599bf6344b032c366d4ee597be7e00e23c2ac82eaf852243237": [
+    "A/syrk/decoded/whole-receipt",
+    "B/syrk/decoded/whole-receipt"
+  ],
+  "6337da0fb79e9a09a4f37b470778c86cf02da97f828a829625db84b8a1b825e9": [
+    "A/trisolv/original/object",
+    "A/trisolv/decoded/object",
+    "B/trisolv/original/object",
+    "B/trisolv/decoded/object"
+  ],
+  "1fe0c82c5c1eb2341f296d454c46e5d3bab485d3a7b2bef4954a68716816676e": [
+    "A/trisolv/original/metadata",
+    "A/trisolv/decoded/metadata",
+    "B/trisolv/original/metadata",
+    "B/trisolv/decoded/metadata"
+  ],
+  "efad2dcb66047a2a636c697c052e29d771901d92ba1a9890bffa4024dd66ecd1": [
+    "A/trisolv/original/worker",
+    "A/trisolv/decoded/worker",
+    "B/trisolv/original/worker",
+    "B/trisolv/decoded/worker",
+    "scored/trisolv/entry/A",
+    "scored/trisolv/entry/B"
+  ],
+  "67e1dbf658cd17d4c799b447775a39dec426b4bfc3f059743989db436a39bf9c": [
+    "A/trisolv/original/whole",
+    "A/trisolv/decoded/whole",
+    "B/trisolv/original/whole",
+    "B/trisolv/decoded/whole",
+    "scored/trisolv/whole/A",
+    "scored/trisolv/whole/B"
+  ],
+  "931b0344f79f1a02f8554c4b4cf3b621c26be47b01f380dc8db036e5aec76ab4": [
+    "A/trisolv/original/whole-receipt",
+    "B/trisolv/original/whole-receipt"
+  ],
+  "9871f7bbf43b014540216957fdcebc696f65faf6fba4ad3477db28dab35ab3ed": [
+    "A/trisolv/decoded/whole-receipt",
+    "B/trisolv/decoded/whole-receipt"
+  ],
+  "be96176b1f31fcb2806ff33ff5f4bd04d0487232169b54f1600177df524fc8fc": [
+    "A/trmm/original/object",
+    "A/trmm/decoded/object",
+    "B/trmm/original/object",
+    "B/trmm/decoded/object"
+  ],
+  "5c48262d7a2aba55788990a2e4f6c3629148ae8523617408a967108ea1edfcfb": [
+    "A/trmm/original/metadata",
+    "A/trmm/decoded/metadata",
+    "B/trmm/original/metadata",
+    "B/trmm/decoded/metadata"
+  ],
+  "030beeca829bc05bb08c834db7cd34242ff62e8f886ab05f24c67ca280280f57": [
+    "A/trmm/original/worker",
+    "A/trmm/decoded/worker",
+    "B/trmm/original/worker",
+    "B/trmm/decoded/worker",
+    "scored/trmm/entry/A",
+    "scored/trmm/entry/B"
+  ],
+  "5575b558e5c486dcc6691117e96683e23bcfdb4d2642e6dbcce5e057eab72ff0": [
+    "A/trmm/original/whole",
+    "A/trmm/decoded/whole",
+    "B/trmm/original/whole",
+    "B/trmm/decoded/whole",
+    "scored/trmm/whole/A",
+    "scored/trmm/whole/B"
+  ],
+  "5c9a8b264feb33066d9817b90a880c774e83f3cfeec175065891f76d08216822": [
+    "A/trmm/original/whole-receipt",
+    "B/trmm/original/whole-receipt"
+  ],
+  "22d529be0be694b1b8589e76e846388229f82039965e90f9d8cfce249a92c295": [
+    "A/trmm/decoded/whole-receipt",
+    "B/trmm/decoded/whole-receipt"
+  ],
+  "35a13d1a921bd30639c4eebc2a214060bf7b98d44c61629547398925cbbe1702": [
+    "B/gramschmidt/original/object",
+    "B/gramschmidt/decoded/object"
+  ],
+  "9133e8065d3cf48110365098c41001ecbb264e4df3e9d842ebade5ddc63d6827": [
+    "B/gramschmidt/original/metadata",
+    "B/gramschmidt/decoded/metadata"
+  ],
+  "34ce0d23d12c3678050ac3aa8153cdbffbcb23ac48b5669f097fa70a25f558eb": [
+    "B/gramschmidt/original/worker",
+    "B/gramschmidt/decoded/worker",
+    "scored/gramschmidt/entry/B"
+  ],
+  "f6336457697a471ffd67705af5b99a22c23ee3d3e1179f85519a9c5de48c85fc": [
+    "B/gramschmidt/original/whole",
+    "B/gramschmidt/decoded/whole",
+    "scored/gramschmidt/whole/B"
+  ],
+  "a05b5ad0bebb1b861a4f1cf8ce7ac26d71e2ee93c512f0eb84a9aab71549b8f4": [
+    "B/gramschmidt/original/whole-receipt"
+  ],
+  "761230ad05a514e9b2651f460c8303dbd14153e9a1d4401c88796262ee688da3": [
+    "B/gramschmidt/decoded/whole-receipt"
+  ],
+  "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837": [
+    "scored/2mm/whole/C"
+  ],
+  "f4014bdeb2760846b63ace449b6e611db8e32aaf73ba7ea82826323cf39b0364": [
+    "scored/3mm/whole/C"
+  ],
+  "d23493804ae57b77bc3bbbb3bd5ac79f956ee31c8dba2d85c701c6977592a0f2": [
+    "scored/atax/whole/C"
+  ],
+  "122736fc29cea956f3f3b06e5a95b34b0e2cabf0b22684787b8d7a3e85892e83": [
+    "scored/bicg/whole/C"
+  ],
+  "9f6b50b40132c7bbd1529f566b822daa55a44d9f599c0c5ddd73beb1299d6f1b": [
+    "scored/cholesky/whole/C"
+  ],
+  "60d4da0db0a53fcba820b3bb3eb0c33bf328ae58fce0967de490243e19926a79": [
+    "scored/correlation/whole/C"
+  ],
+  "16c6a5aa7edc916fe376b9f4b949cdc80c7f9ffb94e860f7249bea1858ee92e2": [
+    "scored/covariance/whole/C"
+  ],
+  "4d8860f97b2e13948ac49570c280ed939f0a633e224c9d19877365c355d96561": [
+    "scored/deriche/whole/C"
+  ],
+  "e91ab80f9687f45687bc186c22ec15879a05597acb47e195a489b22450a3919f": [
+    "scored/doitgen/whole/C"
+  ],
+  "7336bf81e1ade3eb0862abd9cc4a948f08da75d43f9c6b771ba9398a8f3a13c5": [
+    "scored/durbin/whole/C"
+  ],
+  "c9beabcb7a8cb71918919de790c6ef2722f433fe72636b7486141f2a885f757b": [
+    "scored/gemm/whole/C"
+  ],
+  "85a02071e837cabf2f4509ff12f28ae64af49f97fb26ca9a944d7ac3473bdde6": [
+    "scored/gramschmidt/whole/C"
+  ],
+  "5ad0edd5ff30242c8b6a35fc80b1fa8fc6eb8628cbe4de439eef9573d535a4dd": [
+    "scored/mvt/whole/C"
+  ],
+  "447b671d1be81c47f1082c43d98faa50c34d098dc94d253cfe56da67f3f48271": [
+    "scored/nussinov/whole/C"
+  ],
+  "0f6317247d5c533047abb01a2f05ffa16caafbc082de946113b484883c166aa9": [
+    "scored/seidel-2d/whole/C"
+  ],
+  "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a": [
+    "scored/2mm/entry/C",
+    "scored/2mm/direct/C"
+  ],
+  "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d": [
+    "scored/3mm/entry/C",
+    "scored/3mm/direct/C"
+  ],
+  "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092": [
+    "scored/atax/entry/C",
+    "scored/atax/direct/C"
+  ],
+  "bd4b0260113dae3f89ec5f3f9cd184afbb52116df96478f9f67f5feb25dbb8a0": [
+    "scored/bicg/entry/C"
+  ],
+  "6710d27fc9e410fa389d06eabf53552a816cbd4c8db3e1ec36958c165039d75f": [
+    "scored/cholesky/entry/C"
+  ],
+  "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b": [
+    "scored/correlation/entry/C"
+  ],
+  "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a": [
+    "scored/covariance/entry/C"
+  ],
+  "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a": [
+    "scored/deriche/entry/C"
+  ],
+  "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e": [
+    "scored/doitgen/entry/C",
+    "scored/doitgen/direct/C"
+  ],
+  "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748": [
+    "scored/durbin/entry/C"
+  ],
+  "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019": [
+    "scored/gemm/entry/C",
+    "scored/gemm/direct/C"
+  ],
+  "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53": [
+    "scored/gramschmidt/entry/C"
+  ],
+  "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8": [
+    "scored/mvt/entry/C"
+  ],
+  "e19004cdcabef6646bf08f7ef74e67132b36824b393c673224cbe77c445a0dd6": [
+    "scored/nussinov/entry/C"
+  ],
+  "b3a0bc6646ebb2a6d75b45334f4349bee5cb385fccaaed979336eebc381419b4": [
+    "scored/seidel-2d/entry/C"
+  ],
+  "c823c64af0b6bf23c53cef6db4a7861a248da7d9dc0052b5f90af9ea1801e064": [
+    "scored/2mm/direct/A",
+    "scored/2mm/direct/B"
+  ],
+  "584b75d01cb3458078bd7bebd35754bb9f07bd6f10a4741982dbd7c86fad1f74": [
+    "scored/3mm/direct/A",
+    "scored/3mm/direct/B"
+  ],
+  "b1f442e92643580ba651f536525faf30feb4a4405c3af5bd606faa72dc2b1515": [
+    "scored/atax/direct/A",
+    "scored/atax/direct/B"
+  ],
+  "f60aafe80ea08c94ed429750fbb8b5418f5a69607f1e5e15e08f56f4463d5a82": [
+    "scored/doitgen/direct/A",
+    "scored/doitgen/direct/B"
+  ],
+  "2c841c8c1549faca18699365a255ff335cc92c7eb14b8f170d30de97afcd4ed4": [
+    "scored/gemm/direct/A",
+    "scored/gemm/direct/B"
+  ],
+  "72052cfdaddc724a063a6125201e10b1203bcf0bfa60137eb767f562e8b3b839": [
+    "scored/adi/whole/C"
+  ],
+  "e7a03836a350a9b0c33597ee5fa1f7b13922c051eae8ea67fba12ac1764538b6": [
+    "scored/fdtd-2d/whole/C"
+  ],
+  "7de71a777054dca036c5eccddc2e7859deadf547705959d2d54c799e65fe7f9c": [
+    "scored/floyd-warshall/whole/C"
+  ],
+  "5f2c820e28f07a5612c5d3a66ee8ece0ec9beeadd4cfe339064f1f2d89198b56": [
+    "scored/gemver/whole/C"
+  ],
+  "7978df364699e48680a419b87f7deb7ab64029f8ccb0816b8e1101b351ba1043": [
+    "scored/gesummv/whole/C"
+  ],
+  "09a3676b50ac7ab3754fc385ecf187e68fdad32a776a72259372084f812fcad0": [
+    "scored/heat-3d/whole/C"
+  ],
+  "28a1a23b5f72a545961272c604bae8074cf783fd410186a15e67492b17f8bad3": [
+    "scored/jacobi-1d/whole/C"
+  ],
+  "328744085c880b84e6e32305f74632500f60fd59687aa484bc557291ad12b28e": [
+    "scored/jacobi-2d/whole/C"
+  ],
+  "a33d6522895d198cd9b38dfc8b844c05a26001209874eec5f14de574037edc5c": [
+    "scored/lu/whole/C"
+  ],
+  "aaad6ca91c24bf47550096c87cb397ebca895f1bfa8c523d15b85ac6004523e5": [
+    "scored/ludcmp/whole/C"
+  ],
+  "07fc6fb2ba23b436f445dcbe130e11f867ae7b4b73d0e5b2ce83c9b484de5adf": [
+    "scored/symm/whole/C"
+  ],
+  "a9e6cfbc784304d5adbdf6be6219d6c9db0f965303d2f4a094b843347e0ebdf4": [
+    "scored/syr2k/whole/C"
+  ],
+  "335645f58d6941ee3ba4afffc184ea1127d0bb2bc0d72206ac97ef24845c611a": [
+    "scored/syrk/whole/C"
+  ],
+  "2a601beaf54686b5242effc052b03ef9703d681e48c0059af9e7c3e114dc9c11": [
+    "scored/trisolv/whole/C"
+  ],
+  "ff8896036afcaea4706b35f0e387d362a9bc08e01359b1a7287082645ecb93e2": [
+    "scored/trmm/whole/C"
+  ],
+  "2cb99d1df6fc1a5875490651e63fc5eec8ff33b7a3acc3d6ebd90bdcd31dd004": [
+    "scored/adi/entry/C"
+  ],
+  "3c55e67a42a3939c265dfa17ae9a1e9a0a2ddc9758d840b8ef335046cb528151": [
+    "scored/fdtd-2d/entry/C"
+  ],
+  "485f53dc282a4022595c61993d3de18a276a6f4b8ec319072cb94652191f8a20": [
+    "scored/floyd-warshall/entry/C"
+  ],
+  "37ff7d7b8f8e5b20a469e7f80483b6c7296f80a2e4e59e53a01868a598c582e7": [
+    "scored/gemver/entry/C"
+  ],
+  "e151f433035736b57a34cda2ce28b7333d71aeb2cafaf282da31b27792dd4db3": [
+    "scored/gesummv/entry/C"
+  ],
+  "b5a4fe7de657ccfd79a986db121e27094261a4a243beb35f9ac6f7c58ce60821": [
+    "scored/heat-3d/entry/C"
+  ],
+  "37faea5e754f4d6cd39c60ab914df36c9ba00f46425084aa8ee4fa2c50192d63": [
+    "scored/jacobi-1d/entry/C"
+  ],
+  "9a7e086656a25f37b77a9b157f1a6a6f246395b7500d1cb208b0dec597c93ec7": [
+    "scored/jacobi-2d/entry/C"
+  ],
+  "6ff3dfb2337b60de20055820e3d8fd332d8fda64a56e3fc18d3aa32880fa33d7": [
+    "scored/lu/entry/C"
+  ],
+  "777200bf9eda48aba5c175cc890f81e62314bd0939216e49085c4fe84ca58034": [
+    "scored/ludcmp/entry/C"
+  ],
+  "a69ae6185b42e898ed754a774ca5fe9208984ee1157b6ea02e1424e0a0f3c537": [
+    "scored/symm/entry/C"
+  ],
+  "acd1ecf30e61385124159b208405d27c3e4bcab42a094f9b7963d65ec0c71a87": [
+    "scored/syr2k/entry/C"
+  ],
+  "2559a74cac6957dcf7ffa9070a095130610b5e4453857874c527eaaeda2e242d": [
+    "scored/syrk/entry/C"
+  ],
+  "8441d7845a4a986f17497f7f28f92b878634b9730e3ddde40fd3c0575e26d638": [
+    "scored/trisolv/entry/C"
+  ],
+  "50dae4618452c8d83110ad406844f4b56f5f1e8fc65e5075ffb994aa6d30fae3": [
+    "scored/trmm/entry/C"
+  ]
+}

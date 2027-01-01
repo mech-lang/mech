@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Paired ATAX complete-call confirmation was 6.95% faster after removing its producer bank. The compiled-entry screen also improved and the entry confirmation favored the same direction with an interval including zero. The existing five winner workers are byte-identical. All thirty source and decoded programs qualify before holdout timing.",
+  "scope": [
+    "atax"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/compiler",
+      "sha256": "30e7d77c078206363d0616e890be12498f39f34a62bd54c1913ae1f1fa9b7e9b"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/compiler",
+      "sha256": "d0e8215c706c455fff8e7440bc7739f61692b892e6314b8f9f7cff9ca9d1e26f"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/studies/compact-streamed-products/intent.json",
+    "sha256": "48f5196f320fa49e59585c0b0656911067f977640efee5607773d11cde47f0a1"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/studies/compact-streamed-products/plan.json",
+    "sha256": "2252bd1cb8f204d693140f0efefdf56e15bb3bc861203fa3ea20f484b95ff232"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/studies/compact-streamed-products/screen-whole/result.json",
+        "sha256": "c535429c358b212083f8ac1a5568f666c56e22843dc30f5451d795eac6f01021"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/studies/compact-streamed-products/screen-whole/observations.jsonl",
+        "sha256": "86e987631c9d622498bccb68865a480688555f189e9af3250377974854d04744"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/studies/compact-streamed-products/screen-entry/result.json",
+        "sha256": "459b124e23f6c6ee94bc9f4958cbd07a732a8d0c17f45039ec76e689971146ba"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/studies/compact-streamed-products/screen-entry/observations.jsonl",
+        "sha256": "57d61677a45f8fc9c419b677cd736c3f741b5a9f99e87a3b20e389db4382ed2e"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/studies/compact-streamed-products/confirm-whole/result.json",
+        "sha256": "a7d8b2f2236739a430ca2ae00842a2ae554599c22673ed64473789e216b1f194"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/studies/compact-streamed-products/confirm-whole/observations.jsonl",
+        "sha256": "5f84d14b48ed65cf0a804d72152486cbcc010d13f0233ac55ea0bc64e71a462b"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/studies/compact-streamed-products/confirm-entry/result.json",
+        "sha256": "2f2c41e446fc077b6ca6da8d87d74c913aa0a56392028c399f920a38a68d39a9"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/studies/compact-streamed-products/confirm-entry/observations.jsonl",
+        "sha256": "07cc0272985d16c35e1ed37251cffcc407e63b1688cdab73221e15a4b8361efe"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/physical.json",
+      "sha256": "4b8629b64e1968a9125f2f6a022ed32680348ea5a72ddfed64f47f1ca0908cd4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/scope.json",
+      "sha256": "628c254aa279c32db9c443505beb597196a9586ab4b069426af39622bd33d167"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/edge-B/qualification.json",
+      "sha256": "6cca0b4b90ebd133606ce4c791c5afd963bcdf2773a8ef310854f03f7cb24f38"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/compact-streamed-products/direct-B/qualification.json",
+      "sha256": "8100c9ae44ca3525d31274d239fdd07405a70269680c456b4e6e4409c9e9c857"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

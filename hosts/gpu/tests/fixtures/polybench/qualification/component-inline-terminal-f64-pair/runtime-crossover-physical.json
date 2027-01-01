@@ -1,0 +1,54 @@
+{
+  "A": {
+    "bicg": {
+      "physical_allocation_bytes": [
+        752
+      ],
+      "physical_release_bytes": [
+        752
+      ],
+      "logical_requests_requested_and_peak_bytes": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "c6c8eb174c07fb66dba909c0e522cdd7d6a7c593a334d7bb38fde69bb0069204"
+    },
+    "mvt": {
+      "physical_allocation_bytes": [
+        752
+      ],
+      "physical_release_bytes": [
+        752
+      ],
+      "logical_requests_requested_and_peak_bytes": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "4b235f753bc191305917bdeb95a0306c509313dfc6823247a126050823cc91dd"
+    }
+  },
+  "B": {
+    "bicg": {
+      "physical_allocation_bytes": [],
+      "physical_release_bytes": [],
+      "logical_requests_requested_and_peak_bytes": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "c6c8eb174c07fb66dba909c0e522cdd7d6a7c593a334d7bb38fde69bb0069204"
+    },
+    "mvt": {
+      "physical_allocation_bytes": [],
+      "physical_release_bytes": [],
+      "logical_requests_requested_and_peak_bytes": [
+        2,
+        640,
+        640
+      ],
+      "object_sha256": "4b235f753bc191305917bdeb95a0306c509313dfc6823247a126050823cc91dd"
+    }
+  }
+}

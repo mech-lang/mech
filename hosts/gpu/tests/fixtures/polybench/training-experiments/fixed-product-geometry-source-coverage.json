@@ -1,0 +1,338 @@
+{
+  "schema": "mech.polybench.fixed-product-geometry-source-coverage.v1",
+  "created_at": "2026-12-01T05:26:36.970973+00:00",
+  "source_commit": "7ba550b9e721ca5d226e0ba408744922d70e186e",
+  "compiler_fingerprint": "9bf57bc0345c58403f1386c7edacb309eb6e5fb8f6873f1b614cc4409187028f",
+  "source_programs": 15,
+  "programs_with_recipes": 8,
+  "standalone_recipes": 11,
+  "aggregate_recipes": 2,
+  "source_fixed_eligible": 0,
+  "cases": {
+    "2mm": {
+      "product": [
+        {
+          "entry": 2,
+          "external_value_ids": [
+            0,
+            1,
+            4
+          ],
+          "external_axes_or_scalar": [
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ],
+            "F64"
+          ]
+        },
+        {
+          "entry": 4,
+          "external_value_ids": [
+            7,
+            2,
+            5,
+            3
+          ],
+          "external_axes_or_scalar": [
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ],
+            "F64",
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "pack": []
+    },
+    "3mm": {
+      "product": [
+        {
+          "entry": 2,
+          "external_value_ids": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "external_axes_or_scalar": [
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "pack": []
+    },
+    "atax": {
+      "product": [
+        {
+          "entry": 2,
+          "external_value_ids": [
+            0,
+            1
+          ],
+          "external_axes_or_scalar": [
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "pack": []
+    },
+    "bicg": {
+      "product": [
+        {
+          "entry": 2,
+          "external_value_ids": [
+            0,
+            1
+          ],
+          "external_axes_or_scalar": [
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "pack": [
+        {
+          "entry": 2,
+          "external_value_ids": [
+            0,
+            1,
+            2
+          ],
+          "external_axes_or_scalar": [
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ]
+    },
+    "correlation": {
+      "product": [
+        {
+          "entry": 31,
+          "external_value_ids": [
+            21
+          ],
+          "external_axes_or_scalar": [
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "pack": []
+    },
+    "covariance": {
+      "product": [
+        {
+          "entry": 5,
+          "external_value_ids": [
+            5
+          ],
+          "external_axes_or_scalar": [
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "pack": []
+    },
+    "gemm": {
+      "product": [
+        {
+          "entry": 2,
+          "external_value_ids": [
+            0,
+            1,
+            3,
+            4,
+            2
+          ],
+          "external_axes_or_scalar": [
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ],
+            "F64",
+            "F64",
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "pack": []
+    },
+    "mvt": {
+      "product": [
+        {
+          "entry": 2,
+          "external_value_ids": [
+            0,
+            2,
+            1
+          ],
+          "external_axes_or_scalar": [
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "entry": 4,
+          "external_value_ids": [
+            0,
+            4,
+            3
+          ],
+          "external_axes_or_scalar": [
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ]
+          ]
+        },
+        {
+          "entry": 5,
+          "external_value_ids": [
+            7,
+            4,
+            3
+          ],
+          "external_axes_or_scalar": [
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ],
+      "pack": [
+        {
+          "entry": 2,
+          "external_value_ids": [
+            0,
+            2,
+            1,
+            4,
+            3
+          ],
+          "external_axes_or_scalar": [
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ],
+            [
+              null,
+              null
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "method": "Lower each unchanged optimization source with the same production frontend, built-in catalog and native plan APIs. Match the source value IDs in the actual production Object inventory to their sealed schemas. All external F64 matrices in these recipes have two parameterized axes. Benchmark JSON extents have no compile-time authority.",
+  "decision": "Implement and verify the fixed-schema family on a genuinely fixed source witness. Keep parameterized shapes on dynamic preparation; this family alone has no eligible route in optimization15 and cannot earn a suite timing run. Independently pursue the nested invariant-view and release-copy experiments on eligible production paths.",
+  "archive": {
+    "path": "qualification/round-177-fixed-product-geometry/source-schema-coverage.tar.gz",
+    "sha256": "bfeafd6d9862df79c06de01bca1121a4df29245cc32bf682cc67b6496953a3ba",
+    "files": 19
+  },
+  "timing_observations": 0,
+  "holdout_observations": 0
+}

@@ -1,0 +1,40 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "quartet-dense-right-product-recheck",
+  "optimization_cases": [
+    "3mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/quartet-dense-right-product/physical-work.json",
+      "sha256": "73437a3a576f85a44a453aabbcd6a0646f06a5316149ccd20c1721b50108ace9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/quartet-dense-right-product/edge-candidate/qualification.json",
+      "sha256": "10e841222df348b86b66b5e0f4d7f539859a180b2ca37f1c8e891221421f7b0e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/quartet-dense-right-product/paired-right-intent.md",
+      "sha256": "35bf85b02b550eb25ec97af5444c7b2e6d76d08be5a13deeca209ac4a051f97d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/quartet-dense-right-product/measured.patch",
+      "sha256": "4080266a1349b88117f7ca9286d01a2ac8f1050500ff1608841568a2d3d515ea"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/quartet-dense-right-product/focused-scope.json",
+      "sha256": "7dab9d28e366aa3c5e0551bcc4d0f09c43d1681c3b188ead4acba162093452c1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/quartet-dense-right-product/strict-profile.json",
+      "sha256": "d5db107140413ae11474895559b449c5155bf5e792ce3c5b3b363d1582a3ea6c"
+    }
+  ],
+  "hypothesis": "Use a four-row ordered dot tile for up to eight columns of a private dense right producer. This keeps sixteen SIMD accumulators while sharing each RHS load across four rows. The two-row tail shares the same column tiling and every dot keeps source order.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

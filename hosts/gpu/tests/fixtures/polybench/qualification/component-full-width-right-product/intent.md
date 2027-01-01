@@ -1,0 +1,1 @@
+For a private right producer consumed by a packed product, keep each full output row in adjacent-column SIMD registers when its width fits. Load and broadcast the left coefficient only once per term for the entire result row. Preserve the exact term order, zero seed, loads within checked spans, and fallback for other shapes.

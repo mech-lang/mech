@@ -1,0 +1,94 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the separate native entry for the shared matrix-vector plan that reuses matrix extents across four distinct column operands. Four fresh scoped comparisons move MVT complete calls from 1.110\u00d7 to 1.034\u00d7 C (+7.33%, paired 95% interval +1.33% to +11.79%). Pooling the four earlier comparisons of the same MVT executables gives 1.144\u00d7 to 1.086\u00d7 C (+5.37%, interval +1.76% to +8.64%). The pooled compiled-entry effect is inconclusive. Both BiCG executables match the previously selected build in each artifact form. The scoped admission and original native replay preserve both owners, arithmetic order and allocation refusal.",
+  "scope": [
+    "mvt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/projection-triangular-seed-loop/compiler",
+      "sha256": "8cd1001c7cb8d9ee7800c14080545d82bd512847aa0eb2cb5f904889f4fc4159"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/compiler",
+      "sha256": "f18f7728f769b45c7635ac3a622300cd65c77b9f97ce150a4856e11f32b050db"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/studies/separate-shared-product-column-entry-recheck/intent.json",
+    "sha256": "9e7183a912a04bb615bb57d80605e86daf2d3e04c96483d5b9792e3068420596"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/studies/separate-shared-product-column-entry-recheck/plan.json",
+    "sha256": "4eb4f5215d860f8d38cb7eb258150cc3f655d5226b51cd5ebf9ec517395f84e2"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/studies/separate-shared-product-column-entry-recheck/screen-whole/result.json",
+        "sha256": "83c0c50ef6bf62b509bc1c2031f1f4b5688f25870166e1a9e99265ba97179bf4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/studies/separate-shared-product-column-entry-recheck/screen-whole/observations.jsonl",
+        "sha256": "89cd245d2334cb8aa8d92ebea1c9a46391c436e91c3518fa8df7885c93f9aefe"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/studies/separate-shared-product-column-entry-recheck/screen-entry/result.json",
+        "sha256": "b66c6b875e8ed31c148487372ff578abd63a64aeeb2bc28b8228003b8efe34db"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/studies/separate-shared-product-column-entry-recheck/screen-entry/observations.jsonl",
+        "sha256": "73bd534c2437e27bf89f34a1744673b5d2c11bba619b4fb1d85972725d57ba21"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/studies/separate-shared-product-column-entry-recheck/confirm-whole/result.json",
+        "sha256": "464632799007e266893e950d5b78345c8e5935cfbb81710df4ae69c8858b6b1d"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/studies/separate-shared-product-column-entry-recheck/confirm-whole/observations.jsonl",
+        "sha256": "e9876f06553e704aba9aa8dc7d21da242ca7f6e389ec16130927765da32b1772"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/studies/separate-shared-product-column-entry-recheck/confirm-entry/result.json",
+        "sha256": "d92e3cfd51b2bdbfd1533b60f27ca3b84da0854ec57cc1d56ae928eefa48f0f3"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/studies/separate-shared-product-column-entry-recheck/confirm-entry/observations.jsonl",
+        "sha256": "462d47de8e1e2edef5932d907d6e40b7fb9c2c2371e0b91e20ae8b29fc6a919d"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/full-actor-identity.json",
+      "sha256": "b62adcce10eb048beac66505a7b4f925e22edd410baec8335407946abb0a9406"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/actor-controls.json",
+      "sha256": "8dafb78af1ca0ad96ed9035a99e6f23548670976cda88f38dd902dcfcc177a97"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/physical-work.json",
+      "sha256": "9ccd1873cb38db9ebab229e90bf13f9d4de959ac987a2b4230c7918de8a3e5f9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/measured.patch",
+      "sha256": "27db9a8ea123e4f8f05e2c40317cbd079170622a87d743a2f906ba978a163279"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/edge-candidate/qualification.json",
+      "sha256": "315527ab5911cd5e2d0e3d4aa448d0d2c302b710bbaaad5c8179ba12cc7cad37"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/separate-shared-product-column-entry/separate-shared-product-column-entry-8-confirmations.json",
+      "sha256": "cb281eb48bf102f07bc1bcc4e84d2a07b8e06390bbd2472236f8ea24fbaf545c"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

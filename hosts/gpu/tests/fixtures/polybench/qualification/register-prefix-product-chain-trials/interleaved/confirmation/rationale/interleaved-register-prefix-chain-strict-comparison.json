@@ -1,0 +1,50 @@
+{
+  "selected_source": "71df3d455b47bda6b256db827bc36a98bd0677aa",
+  "object_sha256": "1d2489679553cadfc0becc071f64d34de9edc4fabbe6a2bc3197cad62a73c5a3",
+  "strict_workers": {
+    "entry": {
+      "original_executable_sha256": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+      "offset": 4294974424,
+      "bytes": 1988
+    },
+    "whole": {
+      "original_executable_sha256": "388c140b730eff7caff453bad756f0ef5b5e1b008d396c54cf31cacc667cd837",
+      "offset": 4294972928,
+      "bytes": 1988
+    }
+  },
+  "strict_arithmetic_static_instructions": {
+    "producer": {
+      "ldp": 11,
+      "fmul.2d lane": 22,
+      "fadd.2d": 22
+    },
+    "consumer": {
+      "ld1r.2d": 18,
+      "fmul.2d lane": 1,
+      "fmul.2d": 18,
+      "fadd.2d": 18,
+      "ldp": 2
+    }
+  },
+  "samples": {
+    "mech-127": {
+      "all": 1511,
+      "arithmetic": 1484
+    },
+    "strict-127": {
+      "all": 1132,
+      "arithmetic": 1131
+    },
+    "strict-223": {
+      "all": 527,
+      "arithmetic": 527
+    },
+    "mech-223": {
+      "all": 702,
+      "arithmetic": 687
+    }
+  },
+  "profile_asm_sha256": "44255f0a9debbe8e6b909b19b4e0ec018ce1d017b51d2a85b54084d5afeb0e38",
+  "profile_summary_sha256": "0c945e565882a64b84b39a1aabbc68cda4c55399b8b7e15b8ec3956ebcb43cc2"
+}

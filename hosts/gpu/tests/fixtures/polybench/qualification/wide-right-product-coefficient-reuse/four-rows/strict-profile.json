@@ -1,0 +1,1148 @@
+{
+  "3mm": {
+    "binding": {
+      "mech_object": "bc857f200f9fb0874096cbd98066bdb2b7b1ec3488dc680b273e19a17e8fccf6",
+      "strict_sources": {
+        "entry": {
+          "original_executable_sha256": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+          "offset": 4294975256,
+          "bytes": 2980
+        },
+        "whole": {
+          "original_executable_sha256": "f4014bdeb2760846b63ace449b6e611db8e32aaf73ba7ea82826323cf39b0364",
+          "offset": 4294974992,
+          "bytes": 2980
+        }
+      },
+      "strict_kernel_sha256": "163e547c11d5f310b9a427f6566591fe3e34504520a0e2634638d67229e66dcf",
+      "diagnostic_workers": {
+        "mech": "453738bb8dd1f598786f065ea22003a0d1a34f5748b89ba2767cf0a1212e26af",
+        "strict": "73db5da8af1a61c36ec363387a8fb205a73e57b334dd4390da479cb065f385f0"
+      }
+    },
+    "mech-127": {
+      "samples": 1748,
+      "regions": {
+        "_malloc_zone_malloc": 1,
+        "ordinary_entry": 9,
+        "_xzm_xzone_malloc_tiny": 5,
+        "xzm_malloc": 2,
+        "packed_arithmetic": 1729,
+        "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 2
+      },
+      "hot": [
+        [
+          [
+            "packed_arithmetic",
+            2392,
+            "cmp",
+            "x14, x8"
+          ],
+          334
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1036,
+            "fmul.2d",
+            "v31, v28, v30[0]"
+          ],
+          161
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1884,
+            "cmp",
+            "x14, x8"
+          ],
+          128
+        ],
+        [
+          [
+            "packed_arithmetic",
+            396,
+            "fmul.2d",
+            "v4, v1, v3[0]"
+          ],
+          127
+        ],
+        [
+          [
+            "packed_arithmetic",
+            2596,
+            "fadd.2d",
+            "v31, v31, v21"
+          ],
+          96
+        ],
+        [
+          [
+            "packed_arithmetic",
+            2568,
+            "dup.2d",
+            "v21, v21[0]"
+          ],
+          66
+        ],
+        [
+          [
+            "packed_arithmetic",
+            2200,
+            "cmp",
+            "x14, x8"
+          ],
+          49
+        ],
+        [
+          [
+            "packed_arithmetic",
+            176,
+            "str",
+            "q0, [x21, x20]"
+          ],
+          30
+        ],
+        [
+          [
+            "packed_arithmetic",
+            664,
+            "fadd.2d",
+            "v27, v27, v4"
+          ],
+          27
+        ],
+        [
+          [
+            "packed_arithmetic",
+            692,
+            "cbnz",
+            "x11, 0x1000391b4 <_mech_compact_f64_products_packed+0x234>"
+          ],
+          27
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1328,
+            "fadd.2d",
+            "v16, v16, v24"
+          ],
+          23
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1356,
+            "cbnz",
+            "x13, 0x10003944c <_mech_compact_f64_products_packed+0x4cc>"
+          ],
+          23
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1048,
+            "fadd.2d",
+            "v5, v5, v29"
+          ],
+          23
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1300,
+            "fmul.2d",
+            "v25, v21, v24[0]"
+          ],
+          21
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1008,
+            "fadd.2d",
+            "v4, v4, v17"
+          ],
+          21
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1060,
+            "cbnz",
+            "x19, 0x100039348 <_mech_compact_f64_products_packed+0x3c8>"
+          ],
+          20
+        ],
+        [
+          [
+            "packed_arithmetic",
+            636,
+            "fmul.2d",
+            "v5, v1, v4[0]"
+          ],
+          19
+        ],
+        [
+          [
+            "packed_arithmetic",
+            2600,
+            "fmul.2d",
+            "v20, v20, v18"
+          ],
+          19
+        ],
+        [
+          [
+            "packed_arithmetic",
+            2016,
+            "cmp",
+            "x14, #2"
+          ],
+          17
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1988,
+            "cmp",
+            "x13, x7"
+          ],
+          16
+        ],
+        [
+          [
+            "packed_arithmetic",
+            400,
+            "fadd.2d",
+            "v26, v26, v4"
+          ],
+          16
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1052,
+            "fmul.2d",
+            "v28, v28, v30[1]"
+          ],
+          15
+        ],
+        [
+          [
+            "packed_arithmetic",
+            404,
+            "fmul.2d",
+            "v2, v2, v3[1]"
+          ],
+          15
+        ],
+        [
+          [
+            "packed_arithmetic",
+            668,
+            "fmul.2d",
+            "v4, v1, v3[0]"
+          ],
+          14
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1040,
+            "fadd.2d",
+            "v2, v2, v31"
+          ],
+          14
+        ],
+        [
+          [
+            "packed_arithmetic",
+            408,
+            "fadd.2d",
+            "v27, v27, v2"
+          ],
+          14
+        ],
+        [
+          [
+            "packed_arithmetic",
+            2540,
+            "ldr",
+            "d19, [x15, x8, lsl #3]"
+          ],
+          14
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1044,
+            "fmul.2d",
+            "v29, v29, v30[1]"
+          ],
+          12
+        ],
+        [
+          [
+            "packed_arithmetic",
+            412,
+            "fmul.2d",
+            "v1, v1, v3[1]"
+          ],
+          12
+        ],
+        [
+          [
+            "packed_arithmetic",
+            420,
+            "cbnz",
+            "x20, 0x1000390c8 <_mech_compact_f64_products_packed+0x148>"
+          ],
+          12
+        ]
+      ]
+    },
+    "strict-127": {
+      "samples": 1759,
+      "regions": {
+        "arithmetic": 1758,
+        "profile_stage": 1
+      },
+      "hot": [
+        [
+          [
+            "arithmetic",
+            2080,
+            "str",
+            "q10, [x12, x14]"
+          ],
+          108
+        ],
+        [
+          [
+            "arithmetic",
+            2948,
+            "str",
+            "q28, [x12, x14]"
+          ],
+          71
+        ],
+        [
+          [
+            "arithmetic",
+            944,
+            "str",
+            "q30, [x12, x14]"
+          ],
+          71
+        ],
+        [
+          [
+            "arithmetic",
+            1868,
+            "ldr",
+            "q11, [x13, #1584]"
+          ],
+          46
+        ],
+        [
+          [
+            "arithmetic",
+            1956,
+            "ldr",
+            "q11, [x13, #2816]"
+          ],
+          43
+        ],
+        [
+          [
+            "arithmetic",
+            1972,
+            "ldr",
+            "q11, [x13, #2992]"
+          ],
+          41
+        ],
+        [
+          [
+            "arithmetic",
+            1832,
+            "ldr",
+            "q11, [x13, #1056]"
+          ],
+          40
+        ],
+        [
+          [
+            "arithmetic",
+            2820,
+            "ldr",
+            "q29, [x13, #1408]"
+          ],
+          35
+        ],
+        [
+          [
+            "arithmetic",
+            1940,
+            "ldr",
+            "q11, [x13, #2640]"
+          ],
+          33
+        ],
+        [
+          [
+            "arithmetic",
+            1904,
+            "ldr",
+            "q11, [x13, #2112]"
+          ],
+          33
+        ],
+        [
+          [
+            "arithmetic",
+            1856,
+            "ldr",
+            "q11, [x13, #1408]"
+          ],
+          33
+        ],
+        [
+          [
+            "arithmetic",
+            2832,
+            "ldr",
+            "q29, [x13, #1584]"
+          ],
+          33
+        ],
+        [
+          [
+            "arithmetic",
+            2844,
+            "ldr",
+            "q29, [x13, #1760]"
+          ],
+          33
+        ],
+        [
+          [
+            "arithmetic",
+            2796,
+            "ldr",
+            "q29, [x13, #1056]"
+          ],
+          32
+        ],
+        [
+          [
+            "arithmetic",
+            1880,
+            "ldr",
+            "q11, [x13, #1760]"
+          ],
+          31
+        ],
+        [
+          [
+            "arithmetic",
+            1892,
+            "ldr",
+            "q11, [x13, #1936]"
+          ],
+          31
+        ],
+        [
+          [
+            "arithmetic",
+            900,
+            "ldr",
+            "q31, [x13, #2448]"
+          ],
+          30
+        ],
+        [
+          [
+            "arithmetic",
+            1916,
+            "ldr",
+            "q11, [x13, #2288]"
+          ],
+          29
+        ],
+        [
+          [
+            "arithmetic",
+            2856,
+            "ldr",
+            "q29, [x13, #1936]"
+          ],
+          29
+        ],
+        [
+          [
+            "arithmetic",
+            2868,
+            "ldr",
+            "q29, [x13, #2112]"
+          ],
+          28
+        ],
+        [
+          [
+            "arithmetic",
+            796,
+            "ldr",
+            "q31, [x13, #1296]"
+          ],
+          28
+        ],
+        [
+          [
+            "arithmetic",
+            844,
+            "ldr",
+            "q31, [x13, #1872]"
+          ],
+          28
+        ],
+        [
+          [
+            "arithmetic",
+            1928,
+            "ldr",
+            "q11, [x13, #2464]"
+          ],
+          27
+        ],
+        [
+          [
+            "arithmetic",
+            1844,
+            "ldr",
+            "q11, [x13, #1232]"
+          ],
+          27
+        ],
+        [
+          [
+            "arithmetic",
+            808,
+            "ldr",
+            "q31, [x13, #1440]"
+          ],
+          25
+        ],
+        [
+          [
+            "arithmetic",
+            2784,
+            "ldr",
+            "q29, [x13, #880]"
+          ],
+          24
+        ],
+        [
+          [
+            "arithmetic",
+            932,
+            "ldr",
+            "q31, [x13, #2736]"
+          ],
+          24
+        ],
+        [
+          [
+            "arithmetic",
+            832,
+            "ldr",
+            "q31, [x13, #1728]"
+          ],
+          24
+        ],
+        [
+          [
+            "arithmetic",
+            2020,
+            "ldr",
+            "q11, [x13, #3520]"
+          ],
+          23
+        ],
+        [
+          [
+            "arithmetic",
+            884,
+            "ldr",
+            "q31, [x13, #2304]"
+          ],
+          23
+        ]
+      ]
+    },
+    "strict-223": {
+      "samples": 887,
+      "regions": {
+        "arithmetic": 886,
+        "profile_stage": 1
+      },
+      "hot": [
+        [
+          [
+            "arithmetic",
+            944,
+            "str",
+            "q30, [x12, x14]"
+          ],
+          53
+        ],
+        [
+          [
+            "arithmetic",
+            2080,
+            "str",
+            "q10, [x12, x14]"
+          ],
+          47
+        ],
+        [
+          [
+            "arithmetic",
+            2948,
+            "str",
+            "q28, [x12, x14]"
+          ],
+          40
+        ],
+        [
+          [
+            "arithmetic",
+            2832,
+            "ldr",
+            "q29, [x13, #1584]"
+          ],
+          24
+        ],
+        [
+          [
+            "arithmetic",
+            1904,
+            "ldr",
+            "q11, [x13, #2112]"
+          ],
+          23
+        ],
+        [
+          [
+            "arithmetic",
+            1940,
+            "ldr",
+            "q11, [x13, #2640]"
+          ],
+          21
+        ],
+        [
+          [
+            "arithmetic",
+            1856,
+            "ldr",
+            "q11, [x13, #1408]"
+          ],
+          21
+        ],
+        [
+          [
+            "arithmetic",
+            796,
+            "ldr",
+            "q31, [x13, #1296]"
+          ],
+          21
+        ],
+        [
+          [
+            "arithmetic",
+            1892,
+            "ldr",
+            "q11, [x13, #1936]"
+          ],
+          20
+        ],
+        [
+          [
+            "arithmetic",
+            1844,
+            "ldr",
+            "q11, [x13, #1232]"
+          ],
+          20
+        ],
+        [
+          [
+            "arithmetic",
+            1956,
+            "ldr",
+            "q11, [x13, #2816]"
+          ],
+          19
+        ],
+        [
+          [
+            "arithmetic",
+            760,
+            "ldr",
+            "q31, [x13, #864]"
+          ],
+          17
+        ],
+        [
+          [
+            "arithmetic",
+            1832,
+            "ldr",
+            "q11, [x13, #1056]"
+          ],
+          16
+        ],
+        [
+          [
+            "arithmetic",
+            1868,
+            "ldr",
+            "q11, [x13, #1584]"
+          ],
+          16
+        ],
+        [
+          [
+            "arithmetic",
+            1916,
+            "ldr",
+            "q11, [x13, #2288]"
+          ],
+          15
+        ],
+        [
+          [
+            "arithmetic",
+            2820,
+            "ldr",
+            "q29, [x13, #1408]"
+          ],
+          15
+        ],
+        [
+          [
+            "arithmetic",
+            856,
+            "ldr",
+            "q31, [x13, #2016]"
+          ],
+          15
+        ],
+        [
+          [
+            "arithmetic",
+            2796,
+            "ldr",
+            "q29, [x13, #1056]"
+          ],
+          14
+        ],
+        [
+          [
+            "arithmetic",
+            2868,
+            "ldr",
+            "q29, [x13, #2112]"
+          ],
+          14
+        ],
+        [
+          [
+            "arithmetic",
+            1972,
+            "ldr",
+            "q11, [x13, #2992]"
+          ],
+          13
+        ],
+        [
+          [
+            "arithmetic",
+            2932,
+            "str",
+            "q28, [x12, x14]"
+          ],
+          13
+        ],
+        [
+          [
+            "arithmetic",
+            2844,
+            "ldr",
+            "q29, [x13, #1760]"
+          ],
+          13
+        ],
+        [
+          [
+            "arithmetic",
+            820,
+            "ldr",
+            "q31, [x13, #1584]"
+          ],
+          13
+        ],
+        [
+          [
+            "arithmetic",
+            1988,
+            "ldr",
+            "q11, [x13, #3168]"
+          ],
+          12
+        ],
+        [
+          [
+            "arithmetic",
+            1880,
+            "ldr",
+            "q11, [x13, #1760]"
+          ],
+          12
+        ],
+        [
+          [
+            "arithmetic",
+            2920,
+            "ldr",
+            "q29, [x13, #2816]"
+          ],
+          12
+        ],
+        [
+          [
+            "arithmetic",
+            2892,
+            "ldr",
+            "q29, [x13, #2464]"
+          ],
+          12
+        ],
+        [
+          [
+            "arithmetic",
+            808,
+            "ldr",
+            "q31, [x13, #1440]"
+          ],
+          12
+        ],
+        [
+          [
+            "arithmetic",
+            1928,
+            "ldr",
+            "q11, [x13, #2464]"
+          ],
+          11
+        ],
+        [
+          [
+            "arithmetic",
+            2784,
+            "ldr",
+            "q29, [x13, #880]"
+          ],
+          11
+        ]
+      ]
+    },
+    "mech-223": {
+      "samples": 830,
+      "regions": {
+        "ordinary_entry": 3,
+        "mech_compact_allocate": 1,
+        "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 2,
+        "_xzm_xzone_malloc_tiny": 1,
+        "_malloc_zone_malloc": 2,
+        "packed_arithmetic": 821
+      },
+      "hot": [
+        [
+          [
+            "packed_arithmetic",
+            2392,
+            "cmp",
+            "x14, x8"
+          ],
+          139
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1036,
+            "fmul.2d",
+            "v31, v28, v30[0]"
+          ],
+          82
+        ],
+        [
+          [
+            "packed_arithmetic",
+            396,
+            "fmul.2d",
+            "v4, v1, v3[0]"
+          ],
+          75
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1884,
+            "cmp",
+            "x14, x8"
+          ],
+          63
+        ],
+        [
+          [
+            "packed_arithmetic",
+            2596,
+            "fadd.2d",
+            "v31, v31, v21"
+          ],
+          60
+        ],
+        [
+          [
+            "packed_arithmetic",
+            2568,
+            "dup.2d",
+            "v21, v21[0]"
+          ],
+          29
+        ],
+        [
+          [
+            "packed_arithmetic",
+            2200,
+            "cmp",
+            "x14, x8"
+          ],
+          20
+        ],
+        [
+          [
+            "packed_arithmetic",
+            2600,
+            "fmul.2d",
+            "v20, v20, v18"
+          ],
+          13
+        ],
+        [
+          [
+            "packed_arithmetic",
+            692,
+            "cbnz",
+            "x11, 0x1000391b4 <_mech_compact_f64_products_packed+0x234>"
+          ],
+          12
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1060,
+            "cbnz",
+            "x19, 0x100039348 <_mech_compact_f64_products_packed+0x3c8>"
+          ],
+          12
+        ],
+        [
+          [
+            "packed_arithmetic",
+            420,
+            "cbnz",
+            "x20, 0x1000390c8 <_mech_compact_f64_products_packed+0x148>"
+          ],
+          11
+        ],
+        [
+          [
+            "packed_arithmetic",
+            2540,
+            "ldr",
+            "d19, [x15, x8, lsl #3]"
+          ],
+          11
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1356,
+            "cbnz",
+            "x13, 0x10003944c <_mech_compact_f64_products_packed+0x4cc>"
+          ],
+          10
+        ],
+        [
+          [
+            "packed_arithmetic",
+            404,
+            "fmul.2d",
+            "v2, v2, v3[1]"
+          ],
+          10
+        ],
+        [
+          [
+            "packed_arithmetic",
+            416,
+            "fadd.2d",
+            "v28, v28, v1"
+          ],
+          10
+        ],
+        [
+          [
+            "packed_arithmetic",
+            2016,
+            "cmp",
+            "x14, #2"
+          ],
+          9
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1300,
+            "fmul.2d",
+            "v25, v21, v24[0]"
+          ],
+          8
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1328,
+            "fadd.2d",
+            "v16, v16, v24"
+          ],
+          8
+        ],
+        [
+          [
+            "packed_arithmetic",
+            176,
+            "str",
+            "q0, [x21, x20]"
+          ],
+          8
+        ],
+        [
+          [
+            "packed_arithmetic",
+            2340,
+            "ld1r.2d",
+            "{ v6 }, [x15]"
+          ],
+          8
+        ],
+        [
+          [
+            "packed_arithmetic",
+            2624,
+            "fadd.2d",
+            "v1, v1, v17"
+          ],
+          8
+        ],
+        [
+          [
+            "packed_arithmetic",
+            640,
+            "fadd.2d",
+            "v24, v24, v5"
+          ],
+          7
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1048,
+            "fadd.2d",
+            "v5, v5, v29"
+          ],
+          7
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1044,
+            "fmul.2d",
+            "v29, v29, v30[1]"
+          ],
+          7
+        ],
+        [
+          [
+            "packed_arithmetic",
+            2608,
+            "dup.2d",
+            "v19, v19[0]"
+          ],
+          7
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1988,
+            "cmp",
+            "x13, x7"
+          ],
+          6
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1324,
+            "fmul.2d",
+            "v24, v22, v23[0]"
+          ],
+          6
+        ],
+        [
+          [
+            "packed_arithmetic",
+            664,
+            "fadd.2d",
+            "v27, v27, v4"
+          ],
+          6
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1040,
+            "fadd.2d",
+            "v2, v2, v31"
+          ],
+          6
+        ],
+        [
+          [
+            "packed_arithmetic",
+            1056,
+            "fadd.2d",
+            "v1, v1, v28"
+          ],
+          6
+        ]
+      ]
+    }
+  }
+}

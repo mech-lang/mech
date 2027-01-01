@@ -1,0 +1,212 @@
+{
+  "schema": "mech.polybench.streamed-product-bank-traffic.v1",
+  "complete": true,
+  "created_at": "2026-12-02T01:46:16.190733+00:00",
+  "compiler_fingerprint": "04c6ae7c8071dd4177c7f8c6be5af6255f83df9341155cdf5958289378f4ea1c",
+  "target_physical_gate": true,
+  "measured_binaries": {
+    "C": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+    "candidate": "762e0ea4daa743a095a6ac60d1dff1c202b73cdb2b524a8dab8da0e45b8732b2",
+    "working196": "bb6afaeafa77af485779be8323715eedcba8fb53f2cdddaff31426f1942d42e4"
+  },
+  "selection_sha256": "f47ee958af817fb8ca0f5451678a353b6481a19a3f51a7535a1caf6625920faa",
+  "fresh_checked_processes": 60,
+  "changes": {
+    "2mm": {
+      "code_bytes": [
+        11704,
+        15224
+      ],
+      "stack_bytes": [
+        112,
+        144
+      ]
+    },
+    "bicg": {
+      "code_bytes": [
+        9108,
+        10296
+      ],
+      "stack_bytes": [
+        112,
+        112
+      ]
+    },
+    "covariance": {
+      "code_bytes": [
+        11020,
+        12320
+      ],
+      "stack_bytes": [
+        112,
+        128
+      ]
+    },
+    "gemm": {
+      "code_bytes": [
+        9148,
+        11692
+      ],
+      "stack_bytes": [
+        112,
+        144
+      ]
+    },
+    "mvt": {
+      "code_bytes": [
+        20888,
+        27160
+      ],
+      "stack_bytes": [
+        144,
+        144
+      ]
+    }
+  },
+  "case": "gemm",
+  "geometry": {
+    "rows": 20,
+    "inner": 30,
+    "columns": 25
+  },
+  "distinct_positions_per_bank": 5,
+  "hardware_watch_hits_per_selected_address": {
+    "C": {
+      "A_read_0": 25,
+      "A_read_30": 25,
+      "A_read_61": 25,
+      "A_read_92": 25,
+      "A_read_599": 25,
+      "B_read_0": 20,
+      "B_read_1": 20,
+      "B_read_24": 20,
+      "B_read_382": 20,
+      "B_read_749": 20,
+      "out_read_0": 31,
+      "out_read_1": 0,
+      "out_read_24": 31,
+      "out_read_58": 31,
+      "out_read_499": 31,
+      "out_write_0": 31,
+      "out_write_1": 30,
+      "out_write_24": 31,
+      "out_write_58": 31,
+      "out_write_499": 31
+    },
+    "candidate": {
+      "A_read_0": 1,
+      "A_read_30": 1,
+      "A_read_61": 1,
+      "A_read_92": 1,
+      "A_read_599": 1,
+      "B_read_0": 5,
+      "B_read_1": 0,
+      "B_read_24": 5,
+      "B_read_382": 0,
+      "B_read_749": 5,
+      "out_read_0": 31,
+      "out_read_1": 0,
+      "out_read_24": 31,
+      "out_read_58": 31,
+      "out_read_499": 31,
+      "out_write_0": 31,
+      "out_write_1": 0,
+      "out_write_24": 31,
+      "out_write_58": 31,
+      "out_write_499": 31
+    },
+    "working196": {
+      "A_read_0": 13,
+      "A_read_30": 13,
+      "A_read_61": 13,
+      "A_read_92": 13,
+      "A_read_599": 13,
+      "B_read_0": 5,
+      "B_read_1": 0,
+      "B_read_24": 5,
+      "B_read_382": 0,
+      "B_read_749": 5,
+      "out_read_0": 0,
+      "out_read_1": 0,
+      "out_read_24": 0,
+      "out_read_58": 0,
+      "out_read_499": 0,
+      "out_write_0": 1,
+      "out_write_1": 0,
+      "out_write_24": 1,
+      "out_write_58": 1,
+      "out_write_499": 1
+    }
+  },
+  "watch_calibration": {
+    "complete": true,
+    "accesses": {
+      "read": [
+        1,
+        1,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0
+      ],
+      "write": [
+        1,
+        1,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0
+      ]
+    },
+    "kind": "AArch64 ldr/str q0 at cell0, ldr/str d0 at cell1, ldp/stp d1,d2 at cell2, ldp/stp q3,q4 at cell4. Each instruction runs once."
+  },
+  "source_schedule_totals": {
+    "left_scalar_loads": [
+      7800,
+      600
+    ],
+    "private_F64_accumulator_cell_reads": [
+      0,
+      15500
+    ],
+    "private_F64_accumulator_cell_writes": [
+      500,
+      15500
+    ]
+  },
+  "physical_witness": "For each of five sampled left matrix elements, hardware watchpoints counted thirteen reads in the previous compiler and one in the candidate. At leading SIMD lanes and the scalar tail, each sampled private output changed from zero reads and one write to thirty-one reads and thirty-one writes. Both Mech schedules read a sampled leading right element five times. A separate known instruction sequence calibrated the watchpoint behavior for upper SIMD lanes. All sixty actual kernel processes and all addresses, including zero-count upper lanes, are retained. Whole-matrix cell transfers are derived separately from the source schedule and measured extents.",
+  "fixture_parser_comparison": {
+    "A": {
+      "elements": 600,
+      "different": 28,
+      "max_ULP": 1,
+      "c_sha256": "3996c487e094f0c4df9f03cdbea624ca5bb913a9af652e719487efe69e7481a6",
+      "mech_sha256": "2d37f75f3ff57e9bc9915d885c7c30bbda9630e4d8c1a24f5a47ee390e94862e"
+    },
+    "B": {
+      "elements": 750,
+      "different": 0,
+      "max_ULP": 0,
+      "c_sha256": "0d59c1d8057a1996ecb5800bc86e01c6d4ada6c9f3ccfa4e15a7b362f37ee9f1",
+      "mech_sha256": "0d59c1d8057a1996ecb5800bc86e01c6d4ada6c9f3ccfa4e15a7b362f37ee9f1"
+    },
+    "C": {
+      "elements": 500,
+      "different": 0,
+      "max_ULP": 0,
+      "c_sha256": "949ecd290462201da48be70525cf8995883869205209fa3e29b975b60e4cf595",
+      "mech_sha256": "949ecd290462201da48be70525cf8995883869205209fa3e29b975b60e4cf595"
+    }
+  },
+  "elapsed_observations": 0,
+  "holdout_observations": 0,
+  "archive": {
+    "path": "qualification/round-197-matrix-product-cost/gemm-bank-accesses.tar.gz",
+    "sha256": "0ae22f7cb96e14c607f4407c33f47cb157d377ca1bbb59a3c8793acb0b437ef5",
+    "bytes": 224209
+  }
+}

@@ -2,36 +2,36 @@
   "schema": "mech.native-linkage-coverage-summary.v1",
   "detail_schema": "mech.native-linkage-coverage.v2",
   "full": {
-    "entry_count": 9740,
-    "linked_entry_count": 9740,
+    "entry_count": 9748,
+    "linked_entry_count": 9748,
     "missing_linkage_count": 0,
-    "runtime_surface_digest": "08f313d20608ce3686d07c19a5cb4af6196fed880236d67cfba199cce492bfca",
-    "installer_surface_digest": "5e6de21c92fb57057d1aa627abadc056e918486d14d6b0864f67e8f14258ba96",
-    "feature_surface_digest": "8283c698abfe53c2e81eaad60a02b55f3de3310cb180dc7d66334357b7b07b88",
-    "runtime_contract_count": 9740,
+    "runtime_surface_digest": "527198a9ee61eaae15628a62a304758bf0c567f2c47d8d9bcd47bd82a61e05c8",
+    "installer_surface_digest": "48232da3bb286602c2f5f96da06882507d492aca88365bfb44c07ffb0bd639c4",
+    "feature_surface_digest": "e4835c6e6a33b36793bd09cb6d4650ac020ffe89b50396d7a843beba0968bfd5",
+    "runtime_contract_count": 9748,
     "missing_contract_count": 0,
-    "runtime_contract_surface_digest": "8fb477a988436e958373ef84fe4d35ec37d600491697e15ec54b08f3425a72dc",
-    "runtime_signature_count": 9740,
+    "runtime_contract_surface_digest": "a58608620bb61c17d6e93192f600340520072ea58f96ec4ee01c253f3ffd7fe4",
+    "runtime_signature_count": 9748,
     "missing_signature_count": 0,
-    "runtime_signature_surface_digest": "127c14663b4805d97edf2e04e0dbab0ce2397f63fc86a1b52140638c23426792"
+    "runtime_signature_surface_digest": "1b56d4dfb821f55a0bbdc56f23762a52bd06067499b31affcf97bd02ab852174"
   },
   "extended": {
-    "entry_count": 121897,
-    "linked_entry_count": 121897,
+    "entry_count": 121929,
+    "linked_entry_count": 121929,
     "missing_linkage_count": 0,
-    "runtime_surface_digest": "f699e8fc4dd368d14fadb507fbf4dc9cbf7a4c8558837cbde93f807beaa57429",
-    "installer_surface_digest": "86b6126d5bb3976fbec7f7ad9e83501d9febfe562c71f5704fd21e8502916c39",
-    "feature_surface_digest": "3c4cda7d89e1fea3110c87038cc326a3a9e12fed595e26f16007e85f69d1aba8",
-    "runtime_contract_count": 121897,
+    "runtime_surface_digest": "afe432aa5f17fd8474dd2f7b4421ff6888d613737466db0470e122c781c5ba4e",
+    "installer_surface_digest": "1c2117abe74eec0762be7c1b29384af49540ddb8efb0dcda95564fb032850718",
+    "feature_surface_digest": "6e2709e606c8474afce639787859571c6cd7749044af148760fb234227ea4232",
+    "runtime_contract_count": 121929,
     "missing_contract_count": 0,
-    "runtime_contract_surface_digest": "d26d7106aeda79a2198fdf30ef64012e72462c90b93c5d0959c63675a7fb14f5",
-    "runtime_signature_count": 121897,
+    "runtime_contract_surface_digest": "6bfd9f8d9d86919d819e974a08b52cc9357434beecb3419d985f475c8770c10a",
+    "runtime_signature_count": 121929,
     "missing_signature_count": 0,
-    "runtime_signature_surface_digest": "9a23039b0921c7964f97a7bcf4ec0217248d4743e6ee0145e00d7ae581880735"
+    "runtime_signature_surface_digest": "178645612a7ca4c48374093b2b53cc1ddaf2000ea74dac0c1d8e5e6d491dcb8a"
   },
   "complete_catalog": {
-    "entry_count": 122107,
-    "runtime_surface_digest": "bf59da97f92818cd4374bfb11bbb63385d208da46343ee67fd69db06ae1d2584",
+    "entry_count": 122139,
+    "runtime_surface_digest": "596c52ad36e5ab8159e45d701b32a090d8e94edb70edccbaba57e5512132a5b5",
     "retained_entry_count": 122083,
     "retained_runtime_surface_digest": "34db793ac637b3b1bc532978c6e8a6e0be1b8be63c33ec5f3043045f765616f5"
   },
@@ -40,21 +40,21 @@
     "representation_feature_missing_count": 0,
     "representation_feature_manually_listed_extra_count": 0,
     "feature_dependent_output_representation_count": 0,
-    "exact_closure_count": 34923,
+    "exact_closure_count": 34955,
     "exact_closure_shard_counts": [
-      4423,
-      4322,
-      4380,
-      4226,
-      4330,
-      4366,
-      4370,
-      4506
+      4425,
+      4326,
+      4387,
+      4230,
+      4335,
+      4369,
+      4373,
+      4510
     ]
   },
   "coverage_digest": {
     "algorithm": "sha256-canonical-json-without-coverage-digest-v2",
-    "sha256": "2f7ec4ffc5d9b1552678b91fb074543e6b49aa500199c9978ab1ca5492adee36"
+    "sha256": "7e98b010d9bd4451fed9059f7fb23773fc601c188fe6a92180fb4a7886d11482"
   },
   "detail_artifact": {
     "path": "target/native-linkage/coverage-full.json",

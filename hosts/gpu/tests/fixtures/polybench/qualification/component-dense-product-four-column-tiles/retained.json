@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Select the four-column SIMD tile for buffered dense product chains after correctness and fresh optimization comparisons.",
+  "scope": [
+    "3mm"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/shared-matvec-six-row-groups/compiler",
+      "sha256": "0581f36ed0b6ebc0bebbae5aea62460f83c5e2d5e571a5f133c021d48947fb21"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/compiler",
+      "sha256": "6ce2d6f33464c028bfa2b2a67e41da3fcdfaa5c75f3bf120995d47ac9cb9543c"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/studies/dense-product-four-column-tiles/intent.json",
+    "sha256": "748323244b895f0ce8c73a711ce16f376fe7ccda844bee49118d7c4b2ce84cf7"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/studies/dense-product-four-column-tiles/plan.json",
+    "sha256": "89880978a593e04551344aa8797c50a2294970ce129aad549badf682fe32697a"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/studies/dense-product-four-column-tiles/screen-whole/result.json",
+        "sha256": "183e8d89387eeb248fc57721b6c28e56effd8ccb7c3f1a0caf5c7f311a4c4db6"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/studies/dense-product-four-column-tiles/screen-whole/observations.jsonl",
+        "sha256": "79c49de3e885f9b773271113c486b08d97b5d05a772ccb8d2dd85082ac600849"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/studies/dense-product-four-column-tiles/screen-entry/result.json",
+        "sha256": "281267b9f6bb59dca092417ce5568507870e5ffbd24032386c2a66ef686a6ab3"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/studies/dense-product-four-column-tiles/screen-entry/observations.jsonl",
+        "sha256": "91ffd1f3cc13e54fe4976e67e06976eba0a3b38d1b9de20bb947c9f8aeede9ac"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/studies/dense-product-four-column-tiles/confirm-whole/result.json",
+        "sha256": "1cc64011aa9a7eab330ae2199fa1e0143cbb1cfacf168ae3a08ba305db2de18c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/studies/dense-product-four-column-tiles/confirm-whole/observations.jsonl",
+        "sha256": "c8b0def5f8bac0a6728e5675cf06fb0c506d15f58d0ac7907a4afde9d9033322"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/studies/dense-product-four-column-tiles/confirm-entry/result.json",
+        "sha256": "12eab7a8a2130bd9083395e559618512eeeedc1817dc9ebfbb41f023fbdfc6f7"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/studies/dense-product-four-column-tiles/confirm-entry/observations.jsonl",
+        "sha256": "8ac6ff230e9f843e6b3fe3d9e765928862a8926cc292dd5eb507b6b44e857911"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/exact-source.patch",
+      "sha256": "4e26f20f0b9d149b297d4296b46a6d6939353a8d4f551f1edf30e156b1e51a0c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/physical.json",
+      "sha256": "4dd2755eb09709a842729d7a629b4157d104abefc274270729d116ea30f60ddb"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/edge-candidate/qualification.json",
+      "sha256": "dcee88b88de006d1dc9c69c44ad628bf1e5279a74acc06e93753d7557f7dbe5f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/dense-product-four-column-tiles/pooled-confirmations.json",
+      "sha256": "2b6e8b9ab7e8226d997ff1f25fc081ef3580365a03f5496a4f404494fe84b4fc"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

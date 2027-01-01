@@ -1,0 +1,10 @@
+{
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/preselected-product-row-widths/archived-crossover/plan.json",
+    "sha256": "d965bf054f80c50c70138a1aea8eaac912368624143465802e9afd5bdde1f007"
+  },
+  "runner": {
+    "path": "/private/tmp/mech-polybench-optimization/preselected-product-row-widths/competitor.py",
+    "sha256": "5642048007957fe40f6914bfc34225e76789ff89e759ac9f09a2a6a9de79159a"
+  }
+}

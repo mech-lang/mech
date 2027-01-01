@@ -1,0 +1,66 @@
+{
+  "A": {
+    "original": {
+      "reached": {
+        "right_loads": 798,
+        "dot_products": 798,
+        "output_products": 798
+      },
+      "grouped_dot_body_instructions": 9756,
+      "code": {
+        "code_bytes": 1296,
+        "stack_bytes": 48,
+        "symbol": "mech_compact_f64_streamed_product_column"
+      },
+      "object_sha256": "d9b48a54cbddf8ac4faa43a2c1400282dfdf9720ca041353cd20ae45c75038dd",
+      "liveout_sha256": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32"
+    },
+    "decoded": {
+      "reached": {
+        "right_loads": 798,
+        "dot_products": 798,
+        "output_products": 798
+      },
+      "grouped_dot_body_instructions": 9756,
+      "code": {
+        "code_bytes": 1296,
+        "stack_bytes": 48,
+        "symbol": "mech_compact_f64_streamed_product_column"
+      },
+      "object_sha256": "d9b48a54cbddf8ac4faa43a2c1400282dfdf9720ca041353cd20ae45c75038dd",
+      "liveout_sha256": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32"
+    }
+  },
+  "B": {
+    "original": {
+      "reached": {
+        "right_loads": 420,
+        "dot_products": 798,
+        "output_products": 798
+      },
+      "grouped_dot_body_instructions": 6048,
+      "code": {
+        "code_bytes": 1188,
+        "stack_bytes": 48,
+        "symbol": "mech_compact_f64_streamed_product_column"
+      },
+      "object_sha256": "b09b35d8983b6c7d854ed99faa38cf7e96649986e77a44600dcbbebea64050a1",
+      "liveout_sha256": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32"
+    },
+    "decoded": {
+      "reached": {
+        "right_loads": 420,
+        "dot_products": 798,
+        "output_products": 798
+      },
+      "grouped_dot_body_instructions": 6048,
+      "code": {
+        "code_bytes": 1188,
+        "stack_bytes": 48,
+        "symbol": "mech_compact_f64_streamed_product_column"
+      },
+      "object_sha256": "b09b35d8983b6c7d854ed99faa38cf7e96649986e77a44600dcbbebea64050a1",
+      "liveout_sha256": "e3b8935c5e388c0f0c46b2d394002049ceefe5bc6006e61d4a250be2d4409f32"
+    }
+  }
+}

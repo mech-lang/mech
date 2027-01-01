@@ -1,0 +1,22 @@
+{
+  "floyd-warshall": {
+    "original": "35f37eaef2a1d2187f708b119229bd10732ec43fc27c6df1f4d5cc493f31d569",
+    "decoded": "35f37eaef2a1d2187f708b119229bd10732ec43fc27c6df1f4d5cc493f31d569"
+  },
+  "heat-3d": {
+    "original": "b4cc6e5b8c9e3be47402f9c760b8b3204a4adc81c9c27ee228f9ad38f6a679da",
+    "decoded": "b4cc6e5b8c9e3be47402f9c760b8b3204a4adc81c9c27ee228f9ad38f6a679da"
+  },
+  "jacobi-1d": {
+    "original": "f79e6e9a5f6d24f723bfa4ee1ca476a5ad00d144c26376093e9c46ba470ab196",
+    "decoded": "f79e6e9a5f6d24f723bfa4ee1ca476a5ad00d144c26376093e9c46ba470ab196"
+  },
+  "jacobi-2d": {
+    "original": "a6a4a648888eb8cd901d0512be30959b1730677a1cb12fe2eedc44535db22e89",
+    "decoded": "a6a4a648888eb8cd901d0512be30959b1730677a1cb12fe2eedc44535db22e89"
+  },
+  "lu": {
+    "original": "8b61850069e98f58c9a38b1839ee54698a76a25425100e53dc1c4eb083e6c5e4",
+    "decoded": "8b61850069e98f58c9a38b1839ee54698a76a25425100e53dc1c4eb083e6c5e4"
+  }
+}

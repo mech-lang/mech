@@ -1,0 +1,210 @@
+{
+  "A/original": {
+    "objects": {
+      "observed": "54327f2e8d74856903569ffb58958091bf7ae12a82a6dafd6f61a2015b681f87",
+      "scored": "fda484fc6db8ed470391ec8fc755b3d32ecc94e172a237509b9d89f8fa093407"
+    },
+    "full_liveout_transcript_matches": true,
+    "run": {
+      "call": [
+        "call warm 0 0",
+        "call actual 0 0"
+      ],
+      "verified": [
+        "verified 784 0.00000000000000000e0",
+        "verified 784 0.00000000000000000e0"
+      ],
+      "storage": [
+        "storage 11 29376 0 0 14560",
+        "storage 11 29376 0 0 14560"
+      ]
+    },
+    "trace": [
+      "source-work warm None Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 0, peak_while_active: 0 }",
+      "source-work warm Some(2) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 224 }",
+      "source-work warm Some(3) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 448 }",
+      "source-work warm Some(4) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 7392 }",
+      "source-work warm Some(5) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 14336, peak_while_active: 14336 }",
+      "source-work warm Some(6) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 14560 }",
+      "source-work warm Some(7) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work warm Some(8) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work warm Some(13) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7424, peak_while_active: 7648 }",
+      "source-work warm Some(26) Row { payload_requests: 1, requested_bytes: 256, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7648, peak_while_active: 7648 }",
+      "source-work warm Some(29) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7648 }",
+      "source-work warm Some(30) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 14560 }",
+      "source-work warm Some(32) Row { payload_requests: 1, requested_bytes: 6272, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 784, phase_calls: 0, live_on_last_exit: 6272, peak_while_active: 13440 }",
+      "source-work warm Some(38) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 1, live_on_last_exit: 6272, peak_while_active: 6272 }",
+      "source-work actual None Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 0, peak_while_active: 0 }",
+      "source-work actual Some(2) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 224 }",
+      "source-work actual Some(3) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 448 }",
+      "source-work actual Some(4) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 7392 }",
+      "source-work actual Some(5) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 14336, peak_while_active: 14336 }",
+      "source-work actual Some(6) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 14560 }",
+      "source-work actual Some(7) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work actual Some(8) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work actual Some(13) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7424, peak_while_active: 7648 }",
+      "source-work actual Some(26) Row { payload_requests: 1, requested_bytes: 256, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7648, peak_while_active: 7648 }",
+      "source-work actual Some(29) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7648 }",
+      "source-work actual Some(30) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 14560 }",
+      "source-work actual Some(32) Row { payload_requests: 1, requested_bytes: 6272, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 784, phase_calls: 0, live_on_last_exit: 6272, peak_while_active: 13440 }",
+      "source-work actual Some(38) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 1, live_on_last_exit: 6272, peak_while_active: 6272 }"
+    ],
+    "timing_observations": 0
+  },
+  "A/decoded": {
+    "objects": {
+      "observed": "54327f2e8d74856903569ffb58958091bf7ae12a82a6dafd6f61a2015b681f87",
+      "scored": "fda484fc6db8ed470391ec8fc755b3d32ecc94e172a237509b9d89f8fa093407"
+    },
+    "full_liveout_transcript_matches": true,
+    "run": {
+      "call": [
+        "call warm 0 0",
+        "call actual 0 0"
+      ],
+      "verified": [
+        "verified 784 0.00000000000000000e0",
+        "verified 784 0.00000000000000000e0"
+      ],
+      "storage": [
+        "storage 11 29376 0 0 14560",
+        "storage 11 29376 0 0 14560"
+      ]
+    },
+    "trace": [
+      "source-work warm None Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 0, peak_while_active: 0 }",
+      "source-work warm Some(2) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 224 }",
+      "source-work warm Some(3) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 448 }",
+      "source-work warm Some(4) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 7392 }",
+      "source-work warm Some(5) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 14336, peak_while_active: 14336 }",
+      "source-work warm Some(6) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 14560 }",
+      "source-work warm Some(7) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work warm Some(8) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work warm Some(13) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7424, peak_while_active: 7648 }",
+      "source-work warm Some(26) Row { payload_requests: 1, requested_bytes: 256, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7648, peak_while_active: 7648 }",
+      "source-work warm Some(29) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7648 }",
+      "source-work warm Some(30) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 14560 }",
+      "source-work warm Some(32) Row { payload_requests: 1, requested_bytes: 6272, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 784, phase_calls: 0, live_on_last_exit: 6272, peak_while_active: 13440 }",
+      "source-work warm Some(38) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 1, live_on_last_exit: 6272, peak_while_active: 6272 }",
+      "source-work actual None Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 0, peak_while_active: 0 }",
+      "source-work actual Some(2) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 224 }",
+      "source-work actual Some(3) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 448 }",
+      "source-work actual Some(4) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 7392 }",
+      "source-work actual Some(5) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 14336, peak_while_active: 14336 }",
+      "source-work actual Some(6) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 14560 }",
+      "source-work actual Some(7) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work actual Some(8) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work actual Some(13) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7424, peak_while_active: 7648 }",
+      "source-work actual Some(26) Row { payload_requests: 1, requested_bytes: 256, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7648, peak_while_active: 7648 }",
+      "source-work actual Some(29) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7648 }",
+      "source-work actual Some(30) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 14560 }",
+      "source-work actual Some(32) Row { payload_requests: 1, requested_bytes: 6272, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 784, phase_calls: 0, live_on_last_exit: 6272, peak_while_active: 13440 }",
+      "source-work actual Some(38) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 1, live_on_last_exit: 6272, peak_while_active: 6272 }"
+    ],
+    "timing_observations": 0
+  },
+  "B/original": {
+    "objects": {
+      "observed": "ca7a0ed935f44b06780cc03f333748b0fbc767e9955a906e971975de44a4f814",
+      "scored": "052b50f5341b8c46ac00fa9f1d25263457aec07c6ae632eabd6701e75a8f2151"
+    },
+    "full_liveout_transcript_matches": true,
+    "run": {
+      "call": [
+        "call warm 0 0",
+        "call actual 0 0"
+      ],
+      "verified": [
+        "verified 784 0.00000000000000000e0",
+        "verified 784 0.00000000000000000e0"
+      ],
+      "storage": [
+        "storage 11 29376 0 0 14560",
+        "storage 11 29376 0 0 14560"
+      ]
+    },
+    "trace": [
+      "source-work warm None Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 0, peak_while_active: 0 }",
+      "source-work warm Some(2) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 224 }",
+      "source-work warm Some(3) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 448 }",
+      "source-work warm Some(4) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 7392 }",
+      "source-work warm Some(5) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 14336, peak_while_active: 14336 }",
+      "source-work warm Some(6) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 14560 }",
+      "source-work warm Some(7) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work warm Some(8) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work warm Some(13) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7424, peak_while_active: 7648 }",
+      "source-work warm Some(26) Row { payload_requests: 1, requested_bytes: 256, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7648, peak_while_active: 7648 }",
+      "source-work warm Some(29) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7648 }",
+      "source-work warm Some(30) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 14560 }",
+      "source-work warm Some(32) Row { payload_requests: 1, requested_bytes: 6272, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 784, phase_calls: 0, live_on_last_exit: 6272, peak_while_active: 13440 }",
+      "source-work warm Some(38) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 1, live_on_last_exit: 6272, peak_while_active: 6272 }",
+      "source-work actual None Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 0, peak_while_active: 0 }",
+      "source-work actual Some(2) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 224 }",
+      "source-work actual Some(3) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 448 }",
+      "source-work actual Some(4) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 7392 }",
+      "source-work actual Some(5) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 14336, peak_while_active: 14336 }",
+      "source-work actual Some(6) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 14560 }",
+      "source-work actual Some(7) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work actual Some(8) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work actual Some(13) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7424, peak_while_active: 7648 }",
+      "source-work actual Some(26) Row { payload_requests: 1, requested_bytes: 256, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7648, peak_while_active: 7648 }",
+      "source-work actual Some(29) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7648 }",
+      "source-work actual Some(30) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 14560 }",
+      "source-work actual Some(32) Row { payload_requests: 1, requested_bytes: 6272, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 784, phase_calls: 0, live_on_last_exit: 6272, peak_while_active: 13440 }",
+      "source-work actual Some(38) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 1, live_on_last_exit: 6272, peak_while_active: 6272 }"
+    ],
+    "timing_observations": 0
+  },
+  "B/decoded": {
+    "objects": {
+      "observed": "ca7a0ed935f44b06780cc03f333748b0fbc767e9955a906e971975de44a4f814",
+      "scored": "052b50f5341b8c46ac00fa9f1d25263457aec07c6ae632eabd6701e75a8f2151"
+    },
+    "full_liveout_transcript_matches": true,
+    "run": {
+      "call": [
+        "call warm 0 0",
+        "call actual 0 0"
+      ],
+      "verified": [
+        "verified 784 0.00000000000000000e0",
+        "verified 784 0.00000000000000000e0"
+      ],
+      "storage": [
+        "storage 11 29376 0 0 14560",
+        "storage 11 29376 0 0 14560"
+      ]
+    },
+    "trace": [
+      "source-work warm None Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 0, peak_while_active: 0 }",
+      "source-work warm Some(2) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 224 }",
+      "source-work warm Some(3) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 448 }",
+      "source-work warm Some(4) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 7392 }",
+      "source-work warm Some(5) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 14336, peak_while_active: 14336 }",
+      "source-work warm Some(6) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 14560 }",
+      "source-work warm Some(7) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work warm Some(8) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work warm Some(13) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7424, peak_while_active: 7648 }",
+      "source-work warm Some(26) Row { payload_requests: 1, requested_bytes: 256, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7648, peak_while_active: 7648 }",
+      "source-work warm Some(29) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7648 }",
+      "source-work warm Some(30) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 14560 }",
+      "source-work warm Some(32) Row { payload_requests: 1, requested_bytes: 6272, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 784, phase_calls: 0, live_on_last_exit: 6272, peak_while_active: 13440 }",
+      "source-work warm Some(38) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 1, live_on_last_exit: 6272, peak_while_active: 6272 }",
+      "source-work actual None Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 0, peak_while_active: 0 }",
+      "source-work actual Some(2) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 224 }",
+      "source-work actual Some(3) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 224, peak_while_active: 448 }",
+      "source-work actual Some(4) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 7392 }",
+      "source-work actual Some(5) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 14336, peak_while_active: 14336 }",
+      "source-work actual Some(6) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 14560 }",
+      "source-work actual Some(7) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work actual Some(8) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7616 }",
+      "source-work actual Some(13) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7424, peak_while_active: 7648 }",
+      "source-work actual Some(26) Row { payload_requests: 1, requested_bytes: 256, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 0, phase_calls: 0, live_on_last_exit: 7648, peak_while_active: 7648 }",
+      "source-work actual Some(29) Row { payload_requests: 1, requested_bytes: 224, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 0, live_on_last_exit: 7392, peak_while_active: 7648 }",
+      "source-work actual Some(30) Row { payload_requests: 1, requested_bytes: 7168, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 896, phase_calls: 0, live_on_last_exit: 7168, peak_while_active: 14560 }",
+      "source-work actual Some(32) Row { payload_requests: 1, requested_bytes: 6272, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 784, phase_calls: 0, live_on_last_exit: 6272, peak_while_active: 13440 }",
+      "source-work actual Some(38) Row { payload_requests: 0, requested_bytes: 0, heap_copy_bytes: 0, emitted_copy_bytes: 0, zeroed_bytes: 0, materialized_cells: 28, phase_calls: 1, live_on_last_exit: 6272, peak_while_active: 6272 }"
+    ],
+    "timing_observations": 0
+  }
+}

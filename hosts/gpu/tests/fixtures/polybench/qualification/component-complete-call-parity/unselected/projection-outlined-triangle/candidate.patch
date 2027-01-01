@@ -1,0 +1,124 @@
+diff --git a/hosts/gpu/src/native_artifact/program/compact/phases.rs b/hosts/gpu/src/native_artifact/program/compact/phases.rs
+index 03f3f9d5cb..57aee8c72d 100644
+--- a/hosts/gpu/src/native_artifact/program/compact/phases.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/phases.rs
+@@ -1069,7 +1069,7 @@ impl Phase {
+             b.switch_to_block(discard);
+             staged.abandon(b, storage, shadow_replay.unwrap(), fallback, error);
+             b.switch_to_block(publish);
+-            staged.finish_seed(b, storage);
++            staged.finish_seed(module, b, storage)?;
+             if let Some((terminal, output)) = shadow_return {
+                 terminal.emit(b, staged, output)?;
+             } else {
+diff --git a/hosts/gpu/src/native_artifact/program/compact/shadow_entry.rs b/hosts/gpu/src/native_artifact/program/compact/shadow_entry.rs
+index 9e6df38258..8b96210f0d 100644
+--- a/hosts/gpu/src/native_artifact/program/compact/shadow_entry.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/shadow_entry.rs
+@@ -252,7 +252,7 @@ impl<'a> ShadowEntry<'a> {
+             b.switch_to_block(discard);
+             stage.abandon(&mut b, &storage, replayed, fallback, error);
+             b.switch_to_block(success);
+-            stage.finish_seed(&mut b, &storage);
++            stage.finish_seed(module, &mut b, &storage)?;
+             self.terminal.emit(&mut b, &stage, output)?;
+ 
+             b.switch_to_block(fallback);
+diff --git a/hosts/gpu/src/native_artifact/program/compact/shadow_phase.rs b/hosts/gpu/src/native_artifact/program/compact/shadow_phase.rs
+index a54cf7e931..674ad113bb 100644
+--- a/hosts/gpu/src/native_artifact/program/compact/shadow_phase.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/shadow_phase.rs
+@@ -5,7 +5,9 @@ use crate::native_artifact::program::prepare::{
+     numeric_phase::projection_consumers::ProjectionConsumers, numeric_plan::ExitKind,
+     readonly_numeric::ResultRecipe,
+ };
+-use cranelift_frontend::Variable;
++use cranelift_codegen::ir::AbiParam;
++use cranelift_frontend::{FunctionBuilderContext, Variable};
++use cranelift_module::{FuncId, FuncOrDataId, Linkage};
+ use mech_engine::native_artifact::{
+     NativeIterationAction as Action, NativeProgramArtifactPlan as Plan,
+ };
+@@ -456,15 +458,33 @@ impl Staged {
+         self.views.extend((base..base + 6).zip([data, len, len, rows, cols, owner]));
+     }
+ 
+-    pub(super) fn finish_seed(&self, b: &mut FunctionBuilder<'_>, storage: &Arrays) {
+-        let Some(triangle) = &self.inherited_triangle else { return };
++    pub(super) fn finish_seed<M: Module>(
++        &self,
++        module: &mut M,
++        b: &mut FunctionBuilder<'_>,
++        storage: &Arrays,
++    ) -> Result<(), NativeCompileError> {
++        let Some(triangle) = &self.inherited_triangle else { return Ok(()) };
+         let copy = b.create_block();
+         let ready = b.create_block();
+         b.ins().brif(triangle.complete, copy, &[], ready, &[]);
+         b.switch_to_block(copy);
+-        copy_strict_lower(b, storage, triangle.destination, triangle.source, triangle.side);
++        if cfg!(all(target_arch = "aarch64", target_os = "macos"))
++            && module.isa().name() == "aarch64"
++            && triangle.side <= 32
++        {
++            let copy = define_small_triangle_copy(module, triangle.side)?;
++            let copy = module.declare_func_in_func(copy, b.func);
++            b.ins().call(copy, &[triangle.destination, triangle.source]);
++            storage.work(b, super::super::arrays::work_events::COPY, |b| {
++                b.ins().iconst(types::I64, (triangle.side * (triangle.side - 1) * 4) as i64)
++            });
++        } else {
++            copy_strict_lower(b, storage, triangle.destination, triangle.source, triangle.side);
++        }
+         b.ins().jump(ready, &[]);
+         b.switch_to_block(ready);
++        Ok(())
+     }
+ 
+     pub(super) fn result_word(&self, slot: usize) -> Value {
+@@ -567,6 +587,45 @@ fn copy_first_column(
+     });
+ }
+ 
++/// Give small fixed triangles a single stack-free copy routine. Its scalar
++/// and vector spans stay inside the inherited prefix of each admitted row.
++fn define_small_triangle_copy<M: Module>(
++    module: &mut M,
++    side: u64,
++) -> Result<FuncId, NativeCompileError> {
++    let symbol = format!("mech_compact_copy_lower_{side}");
++    if let Some(FuncOrDataId::Func(function)) = module.get_name(&symbol) {
++        return Ok(function);
++    }
++    let mut signature = module.make_signature();
++    signature.params.extend([AbiParam::new(types::I64); 2]);
++    let function = module.declare_function(&symbol, Linkage::Local, &signature).map_err(backend)?;
++    let mut context = module.make_context();
++    context.func.signature = signature;
++    {
++        let mut builder = FunctionBuilderContext::new();
++        let mut b = FunctionBuilder::new(&mut context.func, &mut builder);
++        let entry = b.create_block();
++        b.append_block_params_for_function_params(entry);
++        b.switch_to_block(entry);
++        let [destination, source] = <[Value; 2]>::try_from(b.block_params(entry)).unwrap();
++        let flags = MemFlags::new().with_notrap();
++        for row in 1..side {
++            for column in (0..row).step_by(2) {
++                let offset = ((row * side + column) * 8) as i32;
++                let kind = if column + 1 == row { types::I64 } else { types::I64X2 };
++                let bits = b.ins().load(kind, flags, source, offset);
++                b.ins().store(flags, bits, destination, offset);
++            }
++        }
++        b.ins().return_(&[]);
++        b.seal_all_blocks();
++        b.finalize();
++    }
++    module.define_function(function, &mut context).map_err(backend)?;
++    Ok(function)
++}
++
+ fn copy_strict_lower(
+     b: &mut FunctionBuilder<'_>,
+     storage: &Arrays,

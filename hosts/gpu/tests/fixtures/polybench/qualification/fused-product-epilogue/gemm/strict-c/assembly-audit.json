@@ -1,0 +1,17 @@
+{
+  "pinned_kernel": {
+    "bytes": 820,
+    "sha256": "6d091ba556f14463c3c6485778d9735bd9e56a782c422df5cdea0bbf59066150",
+    "call_instructions": 0
+  },
+  "new_control_kernel": {
+    "bytes": 820,
+    "sha256": "6d091ba556f14463c3c6485778d9735bd9e56a782c422df5cdea0bbf59066150",
+    "call_instructions": 0
+  },
+  "restore_after_warm_before_measured": true,
+  "assembly_between_clocks": [
+    "0000000100002b4c\tbl\t_kernel_gemm"
+  ],
+  "kernel_bytes_identical": true
+}

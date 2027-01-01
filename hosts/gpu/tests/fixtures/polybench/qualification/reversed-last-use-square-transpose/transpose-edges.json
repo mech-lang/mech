@@ -1,0 +1,960 @@
+{
+  "2x2": {
+    "original": {
+      "previous": {
+        "object_sha256": "3ab71b09796d1a6067b29bb18f7581c0fe2b4495be67cc2d9d715826d1b6e8e2",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "6fe989ac1cc881dccb12c3b4e2ae7e93a3f8d97343958c68a78a9f7add4b469e",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 32 0 32",
+              "storage local 2 64 0 64",
+              "storage invalid 3 80 0 32"
+            ]
+          },
+          "bounded": {
+            "sha256": "210de0b5738b07432c93831088812178ee86912b61e8f1bfb144f3afd2490ed9",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 32 0 32",
+              "storage local 2 64 0 64",
+              "storage invalid 2 64 0 32"
+            ]
+          },
+          "refuse": {
+            "sha256": "ea086cd3f4d42dc3ae49f83308ee627e242245fcb086b7da29f52c33a27619ec",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 32 0 32",
+              "storage local 1 32 0 32",
+              "storage invalid 1 32 0 32"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "22222bf899857aca250c86a20d91ac6eacb82cdf9175a2613083c872feccbb63",
+        "reuses": [
+          {
+            "operand": 0,
+            "result_owner_slot": 199,
+            "site": 53,
+            "source_owner_slot": 193
+          }
+        ],
+        "scopes": {
+          "system": {
+            "sha256": "2db18f2469f646a80dc404da3634d68f694d42723de055b4618a28650332fdff",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 32 0 32",
+              "storage local 1 32 0 32",
+              "storage invalid 3 80 0 32"
+            ]
+          },
+          "bounded": {
+            "sha256": "210de0b5738b07432c93831088812178ee86912b61e8f1bfb144f3afd2490ed9",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 32 0 32",
+              "storage local 2 64 0 64",
+              "storage invalid 2 64 0 32"
+            ]
+          },
+          "refuse": {
+            "sha256": "ea086cd3f4d42dc3ae49f83308ee627e242245fcb086b7da29f52c33a27619ec",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 32 0 32",
+              "storage local 1 32 0 32",
+              "storage invalid 1 32 0 32"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object_sha256": "3ab71b09796d1a6067b29bb18f7581c0fe2b4495be67cc2d9d715826d1b6e8e2",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "6fe989ac1cc881dccb12c3b4e2ae7e93a3f8d97343958c68a78a9f7add4b469e",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 32 0 32",
+              "storage local 2 64 0 64",
+              "storage invalid 3 80 0 32"
+            ]
+          },
+          "bounded": {
+            "sha256": "210de0b5738b07432c93831088812178ee86912b61e8f1bfb144f3afd2490ed9",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 32 0 32",
+              "storage local 2 64 0 64",
+              "storage invalid 2 64 0 32"
+            ]
+          },
+          "refuse": {
+            "sha256": "ea086cd3f4d42dc3ae49f83308ee627e242245fcb086b7da29f52c33a27619ec",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 32 0 32",
+              "storage local 1 32 0 32",
+              "storage invalid 1 32 0 32"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "22222bf899857aca250c86a20d91ac6eacb82cdf9175a2613083c872feccbb63",
+        "reuses": [
+          {
+            "operand": 0,
+            "result_owner_slot": 199,
+            "site": 53,
+            "source_owner_slot": 193
+          }
+        ],
+        "scopes": {
+          "system": {
+            "sha256": "2db18f2469f646a80dc404da3634d68f694d42723de055b4618a28650332fdff",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 32 0 32",
+              "storage local 1 32 0 32",
+              "storage invalid 3 80 0 32"
+            ]
+          },
+          "bounded": {
+            "sha256": "210de0b5738b07432c93831088812178ee86912b61e8f1bfb144f3afd2490ed9",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 32 0 32",
+              "storage local 2 64 0 64",
+              "storage invalid 2 64 0 32"
+            ]
+          },
+          "refuse": {
+            "sha256": "ea086cd3f4d42dc3ae49f83308ee627e242245fcb086b7da29f52c33a27619ec",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 32 0 32",
+              "storage local 1 32 0 32",
+              "storage invalid 1 32 0 32"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "6x6": {
+    "original": {
+      "previous": {
+        "object_sha256": "adcad1b724ec2985c7592465d797244f12afddb68478364379998b56f76ab1df",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "e759629e78edd58ce959f3fb202cac0ff997684c518be1073c577881c70f6191",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 2 576 0 576",
+              "storage invalid 3 400 0 288"
+            ]
+          },
+          "bounded": {
+            "sha256": "a49ff39d10e684981dbf8737130c8ed19427a3a38cee148d41af950cea59ad14",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 2 576 0 576",
+              "storage invalid 2 352 0 288"
+            ]
+          },
+          "refuse": {
+            "sha256": "9b9792ce8a3e9ddde619028f6b968f82b93c3f053fefee4bf6b02ca7b53e3d68",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 1 288 0 288",
+              "storage invalid 1 288 0 288"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "1fb8740fad77ff4201ea47d89621c38acee0e4fdb958a9347594093063f47f4e",
+        "reuses": [
+          {
+            "operand": 0,
+            "result_owner_slot": 199,
+            "site": 53,
+            "source_owner_slot": 193
+          }
+        ],
+        "scopes": {
+          "system": {
+            "sha256": "e12c59576c2c510aec5e9219d4b4cdd9cf44014dc50cfaf38fb4dd2a16c8f84f",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 1 288 0 288",
+              "storage invalid 3 400 0 288"
+            ]
+          },
+          "bounded": {
+            "sha256": "a49ff39d10e684981dbf8737130c8ed19427a3a38cee148d41af950cea59ad14",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 2 576 0 576",
+              "storage invalid 2 352 0 288"
+            ]
+          },
+          "refuse": {
+            "sha256": "9b9792ce8a3e9ddde619028f6b968f82b93c3f053fefee4bf6b02ca7b53e3d68",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 1 288 0 288",
+              "storage invalid 1 288 0 288"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object_sha256": "adcad1b724ec2985c7592465d797244f12afddb68478364379998b56f76ab1df",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "e759629e78edd58ce959f3fb202cac0ff997684c518be1073c577881c70f6191",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 2 576 0 576",
+              "storage invalid 3 400 0 288"
+            ]
+          },
+          "bounded": {
+            "sha256": "a49ff39d10e684981dbf8737130c8ed19427a3a38cee148d41af950cea59ad14",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 2 576 0 576",
+              "storage invalid 2 352 0 288"
+            ]
+          },
+          "refuse": {
+            "sha256": "9b9792ce8a3e9ddde619028f6b968f82b93c3f053fefee4bf6b02ca7b53e3d68",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 1 288 0 288",
+              "storage invalid 1 288 0 288"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "1fb8740fad77ff4201ea47d89621c38acee0e4fdb958a9347594093063f47f4e",
+        "reuses": [
+          {
+            "operand": 0,
+            "result_owner_slot": 199,
+            "site": 53,
+            "source_owner_slot": 193
+          }
+        ],
+        "scopes": {
+          "system": {
+            "sha256": "e12c59576c2c510aec5e9219d4b4cdd9cf44014dc50cfaf38fb4dd2a16c8f84f",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 1 288 0 288",
+              "storage invalid 3 400 0 288"
+            ]
+          },
+          "bounded": {
+            "sha256": "a49ff39d10e684981dbf8737130c8ed19427a3a38cee148d41af950cea59ad14",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 2 576 0 576",
+              "storage invalid 2 352 0 288"
+            ]
+          },
+          "refuse": {
+            "sha256": "9b9792ce8a3e9ddde619028f6b968f82b93c3f053fefee4bf6b02ca7b53e3d68",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 1 288 0 288",
+              "storage invalid 1 288 0 288"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "6x6-shared": {
+    "original": {
+      "previous": {
+        "object_sha256": "72b0c6807debc6659661d4efb2e0f36b4b35255c11505344aab48cb45955be63",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "59686087f470f3c9ba0e4781a2d03e6d8c594d76e6a02b8cd03291d588d7f426",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 2 576 0 576",
+              "storage invalid 3 400 0 288"
+            ]
+          },
+          "bounded": {
+            "sha256": "8936260054b4dc5b30acee3f28201c4353da58d936b90b7861288360c55567f3",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 2 576 0 576",
+              "storage invalid 2 352 0 288"
+            ]
+          },
+          "refuse": {
+            "sha256": "2af65a843ef3afa41d6569c186a35776dede30ca7d1eee415f317d56d389f120",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 1 288 0 288",
+              "storage invalid 1 288 0 288"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "72b0c6807debc6659661d4efb2e0f36b4b35255c11505344aab48cb45955be63",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "59686087f470f3c9ba0e4781a2d03e6d8c594d76e6a02b8cd03291d588d7f426",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 2 576 0 576",
+              "storage invalid 3 400 0 288"
+            ]
+          },
+          "bounded": {
+            "sha256": "8936260054b4dc5b30acee3f28201c4353da58d936b90b7861288360c55567f3",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 2 576 0 576",
+              "storage invalid 2 352 0 288"
+            ]
+          },
+          "refuse": {
+            "sha256": "2af65a843ef3afa41d6569c186a35776dede30ca7d1eee415f317d56d389f120",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 1 288 0 288",
+              "storage invalid 1 288 0 288"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object_sha256": "72b0c6807debc6659661d4efb2e0f36b4b35255c11505344aab48cb45955be63",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "59686087f470f3c9ba0e4781a2d03e6d8c594d76e6a02b8cd03291d588d7f426",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 2 576 0 576",
+              "storage invalid 3 400 0 288"
+            ]
+          },
+          "bounded": {
+            "sha256": "8936260054b4dc5b30acee3f28201c4353da58d936b90b7861288360c55567f3",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 2 576 0 576",
+              "storage invalid 2 352 0 288"
+            ]
+          },
+          "refuse": {
+            "sha256": "2af65a843ef3afa41d6569c186a35776dede30ca7d1eee415f317d56d389f120",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 1 288 0 288",
+              "storage invalid 1 288 0 288"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "72b0c6807debc6659661d4efb2e0f36b4b35255c11505344aab48cb45955be63",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "59686087f470f3c9ba0e4781a2d03e6d8c594d76e6a02b8cd03291d588d7f426",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 2 576 0 576",
+              "storage invalid 3 400 0 288"
+            ]
+          },
+          "bounded": {
+            "sha256": "8936260054b4dc5b30acee3f28201c4353da58d936b90b7861288360c55567f3",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 2 576 0 576",
+              "storage invalid 2 352 0 288"
+            ]
+          },
+          "refuse": {
+            "sha256": "2af65a843ef3afa41d6569c186a35776dede30ca7d1eee415f317d56d389f120",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 288 0 288",
+              "storage local 1 288 0 288",
+              "storage invalid 1 288 0 288"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "5x5": {
+    "original": {
+      "previous": {
+        "object_sha256": "6b8386ac07388f9aac1c22cb932b020d48c872da5920281aefef34280699ed59",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "57a2865caaa2545d68fbe2dbe03ed95ae98aec5ffa93eaa21363f33b8f9b9b77",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 200 0 200",
+              "storage local 2 400 0 400",
+              "storage invalid 3 304 0 200"
+            ]
+          },
+          "bounded": {
+            "sha256": "4f46d8161ae21cb5c200d93b0053bd82bb0934ca929c1fcaccf5c8e0e705f0bf",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 200 0 200",
+              "storage local 2 400 0 400",
+              "storage invalid 2 264 0 200"
+            ]
+          },
+          "refuse": {
+            "sha256": "64020cb1175de874fd69990fbc0bfdb6db517fa5feed0e0f56a3c3a1e744c4d4",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 200 0 200",
+              "storage local 1 200 0 200",
+              "storage invalid 1 200 0 200"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "6b8386ac07388f9aac1c22cb932b020d48c872da5920281aefef34280699ed59",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "57a2865caaa2545d68fbe2dbe03ed95ae98aec5ffa93eaa21363f33b8f9b9b77",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 200 0 200",
+              "storage local 2 400 0 400",
+              "storage invalid 3 304 0 200"
+            ]
+          },
+          "bounded": {
+            "sha256": "4f46d8161ae21cb5c200d93b0053bd82bb0934ca929c1fcaccf5c8e0e705f0bf",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 200 0 200",
+              "storage local 2 400 0 400",
+              "storage invalid 2 264 0 200"
+            ]
+          },
+          "refuse": {
+            "sha256": "64020cb1175de874fd69990fbc0bfdb6db517fa5feed0e0f56a3c3a1e744c4d4",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 200 0 200",
+              "storage local 1 200 0 200",
+              "storage invalid 1 200 0 200"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object_sha256": "6b8386ac07388f9aac1c22cb932b020d48c872da5920281aefef34280699ed59",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "57a2865caaa2545d68fbe2dbe03ed95ae98aec5ffa93eaa21363f33b8f9b9b77",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 200 0 200",
+              "storage local 2 400 0 400",
+              "storage invalid 3 304 0 200"
+            ]
+          },
+          "bounded": {
+            "sha256": "4f46d8161ae21cb5c200d93b0053bd82bb0934ca929c1fcaccf5c8e0e705f0bf",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 200 0 200",
+              "storage local 2 400 0 400",
+              "storage invalid 2 264 0 200"
+            ]
+          },
+          "refuse": {
+            "sha256": "64020cb1175de874fd69990fbc0bfdb6db517fa5feed0e0f56a3c3a1e744c4d4",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 200 0 200",
+              "storage local 1 200 0 200",
+              "storage invalid 1 200 0 200"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "6b8386ac07388f9aac1c22cb932b020d48c872da5920281aefef34280699ed59",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "57a2865caaa2545d68fbe2dbe03ed95ae98aec5ffa93eaa21363f33b8f9b9b77",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 200 0 200",
+              "storage local 2 400 0 400",
+              "storage invalid 3 304 0 200"
+            ]
+          },
+          "bounded": {
+            "sha256": "4f46d8161ae21cb5c200d93b0053bd82bb0934ca929c1fcaccf5c8e0e705f0bf",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 200 0 200",
+              "storage local 2 400 0 400",
+              "storage invalid 2 264 0 200"
+            ]
+          },
+          "refuse": {
+            "sha256": "64020cb1175de874fd69990fbc0bfdb6db517fa5feed0e0f56a3c3a1e744c4d4",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 200 0 200",
+              "storage local 1 200 0 200",
+              "storage invalid 1 200 0 200"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "6x4": {
+    "original": {
+      "previous": {
+        "object_sha256": "baa2ea7b441f6f885cfd277598ce22ea51076e515ca1c6d9562118b1edff0c77",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "ca04c460a2cb38b2140b68238fe19e0d7d91b28244029b95678af08fcb55e0b4",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 192 0 192",
+              "storage local 2 384 0 384",
+              "storage invalid 3 304 0 192"
+            ]
+          },
+          "bounded": {
+            "sha256": "c8d2f88f7d3e811c2d92fc71aa34b41414f2dd82d7b7c9f1f4a9638126c6fb7e",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 192 0 192",
+              "storage local 2 384 0 384",
+              "storage invalid 2 256 0 192"
+            ]
+          },
+          "refuse": {
+            "sha256": "c0422595dc31e9fc2738a8772957002279f3aa4c0d874ba560a307956479e215",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 192 0 192",
+              "storage local 1 192 0 192",
+              "storage invalid 1 192 0 192"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "baa2ea7b441f6f885cfd277598ce22ea51076e515ca1c6d9562118b1edff0c77",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "ca04c460a2cb38b2140b68238fe19e0d7d91b28244029b95678af08fcb55e0b4",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 192 0 192",
+              "storage local 2 384 0 384",
+              "storage invalid 3 304 0 192"
+            ]
+          },
+          "bounded": {
+            "sha256": "c8d2f88f7d3e811c2d92fc71aa34b41414f2dd82d7b7c9f1f4a9638126c6fb7e",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 192 0 192",
+              "storage local 2 384 0 384",
+              "storage invalid 2 256 0 192"
+            ]
+          },
+          "refuse": {
+            "sha256": "c0422595dc31e9fc2738a8772957002279f3aa4c0d874ba560a307956479e215",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 192 0 192",
+              "storage local 1 192 0 192",
+              "storage invalid 1 192 0 192"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object_sha256": "baa2ea7b441f6f885cfd277598ce22ea51076e515ca1c6d9562118b1edff0c77",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "ca04c460a2cb38b2140b68238fe19e0d7d91b28244029b95678af08fcb55e0b4",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 192 0 192",
+              "storage local 2 384 0 384",
+              "storage invalid 3 304 0 192"
+            ]
+          },
+          "bounded": {
+            "sha256": "c8d2f88f7d3e811c2d92fc71aa34b41414f2dd82d7b7c9f1f4a9638126c6fb7e",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 192 0 192",
+              "storage local 2 384 0 384",
+              "storage invalid 2 256 0 192"
+            ]
+          },
+          "refuse": {
+            "sha256": "c0422595dc31e9fc2738a8772957002279f3aa4c0d874ba560a307956479e215",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 192 0 192",
+              "storage local 1 192 0 192",
+              "storage invalid 1 192 0 192"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object_sha256": "baa2ea7b441f6f885cfd277598ce22ea51076e515ca1c6d9562118b1edff0c77",
+        "reuses": [],
+        "scopes": {
+          "system": {
+            "sha256": "ca04c460a2cb38b2140b68238fe19e0d7d91b28244029b95678af08fcb55e0b4",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 192 0 192",
+              "storage local 2 384 0 384",
+              "storage invalid 3 304 0 192"
+            ]
+          },
+          "bounded": {
+            "sha256": "c8d2f88f7d3e811c2d92fc71aa34b41414f2dd82d7b7c9f1f4a9638126c6fb7e",
+            "status": [
+              "status borrowed 0 0",
+              "status local 0 0",
+              "status invalid 103425 31"
+            ],
+            "storage": [
+              "storage borrowed 1 192 0 192",
+              "storage local 2 384 0 384",
+              "storage invalid 2 256 0 192"
+            ]
+          },
+          "refuse": {
+            "sha256": "c0422595dc31e9fc2738a8772957002279f3aa4c0d874ba560a307956479e215",
+            "status": [
+              "status borrowed 0 0",
+              "status local 103426 53",
+              "status invalid 103426 32"
+            ],
+            "storage": [
+              "storage borrowed 1 192 0 192",
+              "storage local 1 192 0 192",
+              "storage invalid 1 192 0 192"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

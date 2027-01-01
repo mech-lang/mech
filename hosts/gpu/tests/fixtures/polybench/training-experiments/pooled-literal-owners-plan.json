@@ -1,0 +1,25 @@
+{
+  "schema": "mech.polybench.pooled-literal-ownership-plan.v1",
+  "created_at": "2026-12-01T11:16:06.670200+00:00",
+  "source_parent": "9cbc1a141fd1343b369063ebb3dd114eb9932f64",
+  "accepted_index": 79,
+  "baseline_working": 186,
+  "working_compiler_fingerprint": "3bafd31dcacd8de29ba14d3de38770f51e1d6be036aeec0db1f5a3ad329de4a5",
+  "working_driver_sha256": "828876c866b8f4ab489fe2cccec1211a3f19acdb9a0f077e7ed80ab6716a4e23",
+  "optimization_evidence": {
+    "training-experiments/reduction-broadcasts-startup-paths.json": "2e1c1f2f165578f97d72b29efdc759cb464d7983cfe2fa600fcb24ee5aa320b3",
+    "training-experiments/native-literal-claims-formal.json": "1e455c4596ba72053f666e6df6eb39ccd631ee28e0d0984502866da6209f89cc",
+    "training-experiments/reduction-broadcasts-reached-geometry.json": "f15adc5d2bfe41efa406e35d8f9b1a81bdcbc7363b539715c7cf25765e261117"
+  },
+  "target": "Durbin is the worst optimization case. Ten independent constant imports and ten arena installations consumed 12,569 of 21,229 executable-local instructions before the first generated entry, including twenty real heap allocations. The earlier admitted word and Index representation improved Durbin in its independent comparison. Restore its proved readers and preserve existing matrix and recurrence wins.",
+  "compiler_change": "Reuse the prior source-bound, account-checked word/Index import proofs and source replay. Pool the word-only resource obligations in one private owner for their shared lifetime. Retain per-Index identity and current memory checks. Keep actual stored claims in the already borrowed persistent execution state, avoiding an extra pointer in the transient invocation and its initialization on every phase. Skip allocation and entry into the optional literal-import representation when the descriptor has no eligible constants. No name/dimension dispatch, benchmark edits, cross-call caching or skipped source charges.",
+  "semantic_gate": [
+    "Correct machine output, source work/comparison/visit reports, memory budget, node census, failure injection and retry across original, decoded, restored and ordinary entry paths.",
+    "Unique, anonymous and captured constants, mapped cold readers, exact Index/source identity and ordinal, foreign/same budget, full failure order for mixed claimed and canonical constants.",
+    "Prove successful pooled admissions stay paid simultaneously and release exactly once; a rejected different account must leave prior charges intact. No aggregate token can be presented as an individual admission."
+  ],
+  "physical_gate": "On working186 and the new release, bind the real second checked call and generated code to their qualified Objects. Count Durbin ordinary imports, canonical arena puts, allocator sites, setup host-local instructions, generated recurrence, resources and outputs. Check BiCG/GEMM, which currently pay no constant imports. Establish disappearance of canonical header requests and absence of per-word claim-bank growth on the selected path, with no change to arithmetic or source reports.",
+  "timing": "If qualification and physical transformation succeed, run a single balanced fresh-process optimization15 screen with freshly measured original C, accepted79, working186 and retained winners. Include duplicate identical executable labels to quantify measurement noise. Rank both training and individual regressions by measured ratios. Select independent O/H only on the optimization15 geometric mean versus freshly measured accepted79. Holdout report only after freezing the source; retain local gains and investigate repeat training losses independently.",
+  "holdout_used_for_selection": false,
+  "elapsed_observations": 0
+}

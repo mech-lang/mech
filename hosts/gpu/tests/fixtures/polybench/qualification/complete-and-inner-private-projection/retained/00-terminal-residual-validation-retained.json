@@ -1,0 +1,86 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the matched Gram\u2013Schmidt complete-call speedup of 28.61%. The compiled-entry comparison is inconclusive. The phased residual validation catches a directed terminal overflow and replays the original checked source.",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/shared-streamed-producer-input/compiler",
+      "sha256": "7ba851a74b55cf682072ca78286f08c24988546ca35256db1ee7d2430a0d5fc3"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/compiler",
+      "sha256": "aa34585b2a6038f42fe3646d2026ae9fd51ec59f3efacd79802a5d5029e0b32d"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/studies/terminal-residual-validation/intent.json",
+    "sha256": "7da3142dd4b87e7d54a062ba52099e5bc13b417894563520b0a0b446a67f9ee9"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/studies/terminal-residual-validation/plan.json",
+    "sha256": "234dd9dba279c5826933026895fc291f88f9634eb22a01459718b5dce6dcf0a3"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/studies/terminal-residual-validation/screen-whole/result.json",
+        "sha256": "3bb6a9ddac88ca4af435733e60c3ca83acc356c498661201a147c881f115444a"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/studies/terminal-residual-validation/screen-whole/observations.jsonl",
+        "sha256": "dc8210e1fc5cabf3904cf6f6a335441c4e31e0fd6fc60be0633bdd1398ed35e8"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/studies/terminal-residual-validation/screen-entry/result.json",
+        "sha256": "9179660c5e106461dfa64eef81c8752425edd79ac2efb5007a9171bb027bd8e6"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/studies/terminal-residual-validation/screen-entry/observations.jsonl",
+        "sha256": "deca270849345dc8b71a63d6be9db6623d05d28238fbfa97823e05691cb29695"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/studies/terminal-residual-validation/confirm-whole/result.json",
+        "sha256": "62027c87075100f8082b42e910002df02a59c39fcf88bfef5321fb62c3952b5e"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/studies/terminal-residual-validation/confirm-whole/observations.jsonl",
+        "sha256": "31ac8e10bbae8ae3b24ce37210a0bc36481f1f80f30806cd4899f6fb35350ea2"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/studies/terminal-residual-validation/confirm-entry/result.json",
+        "sha256": "8bb3c61b4ae86f5bdf72491bfa334fe9e883d489a7ae3e02235b7c4e4c491c09"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/studies/terminal-residual-validation/confirm-entry/observations.jsonl",
+        "sha256": "f39534562e02472057b331b1f3bb7dd37adaa423eee12980bc76ff0771c3122f"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/pooled-confirmations.json",
+      "sha256": "f69c0b410274d67b6a1a168ee6851b755a2989abb0a150d017353f274a12356f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/physical.json",
+      "sha256": "11764638c57c3c8297c0722c86dce60d57c9faebd6d5ea76536f192fb1b919d2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/gram-replay/receipt.json",
+      "sha256": "f6ed50fdceb2da0a6d226a6f886e9c9fe67c795b9aa89a6557d7abac4260891a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/phase-projection-two-ordered-rows/scope.json",
+      "sha256": "1b66409adb3c66b6fcf5b2494e6613707c6477a2cbef37e0de981b86ef45efc3"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

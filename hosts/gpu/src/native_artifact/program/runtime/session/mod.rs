@@ -2,6 +2,7 @@
 //! are reconstructed from admitted owned backing for each synchronous entry;
 //! neither caller pointers nor self-referential borrowed state are retained.
 use crate::native_artifact::abi::STATUS_INTEGRITY;
+use crate::native_artifact::program::prepare::ProgramMetadata;
 use crate::native_artifact::program::protocol::abi::{
     PHASE_ACTIVATION, PHASE_CAPTURE_TAIL, PHASE_PREFIX, PHASE_TURN, PHASE_WORKER, STATUS_ACTIVATED,
     STATUS_INPUT_PENDING, STATUS_INPUT_SCANNED, STATUS_WORKER_RESULT,
@@ -9,9 +10,16 @@ use crate::native_artifact::program::protocol::abi::{
 use crate::native_artifact::program::runtime::*;
 
 mod call_cache_allocation;
+pub(in crate::native_artifact::program::runtime) mod constant_claims;
+#[cfg(all(test, feature = "canonical-native-program"))]
+mod constant_selector_tests;
+#[cfg(all(test, feature = "canonical-native-program"))]
+mod scalar_constant_owners;
 
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod argument_bank_tests;
+#[cfg(all(test, feature = "canonical-native-program"))]
+mod setup_geometry_tests;
 
 mod capture;
 #[cfg(feature = "canonical-native-program-host-runtime")]
@@ -35,6 +43,8 @@ mod identity_inventory_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod matrix_length_lowering_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
+mod numeric_composite_tests;
+#[cfg(all(test, feature = "canonical-native-program"))]
 mod prefix_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod prefix_window_tests;
@@ -42,9 +52,13 @@ mod prefix_window_tests;
 mod worker_constant_owners;
 
 #[cfg(all(test, feature = "canonical-native-program"))]
+mod empty_activation_tests;
+#[cfg(all(test, feature = "canonical-native-program"))]
 mod immutable_retirement_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod output_retirement_tests;
+#[cfg(all(test, feature = "canonical-native-program"))]
+mod phase_state_tests;
 
 /// Validate and fund retirement of the caller's existing output roots before
 /// native publication. The shared account remains available even if a failed
@@ -201,11 +215,10 @@ pub(in crate::native_artifact::program::runtime) enum CallCacheEntry {
     Repeated(NativePreparedLibraryCallCache, u64),
 }
 
-/// Empty prepared-call slots are invocation metadata, not prebound calls.
-/// Their complete concrete backing is admitted during setup. Once slots have
-/// no cache owner; repeated slots separately admit lazy bound metadata.
+/// Every logical site keeps its original setup reservation. Only repeatable
+/// calls receive mutable cache entries for this invocation.
 pub(in crate::native_artifact::program::runtime) struct CallCacheLane<'plan> {
-    layout: &'plan crate::native_artifact::program::prepare::call_cache::Layout,
+    descriptor: &'plan NativeProgramDescriptor,
     entries: Box<[CallCacheEntry]>,
     metadata_nodes: u64,
     metadata_valid: bool,
@@ -219,7 +232,15 @@ impl<'plan> CallCacheLane<'plan> {
         &self,
         site: usize,
     ) -> Option<&CallCacheEntry> {
-        self.entries.get(self.layout.slot(site)?)
+        let metadata = self.descriptor.metadata();
+        let ordinal = metadata.call_cache.slot(site)?;
+        if ordinal >= metadata.call_cache.len() {
+            return None;
+        }
+        match metadata.call_cache_owners.index(ordinal) {
+            Some(slot) => self.entries.get(slot),
+            None => Some(&CallCacheEntry::Once),
+        }
     }
     #[cfg(all(test, feature = "canonical-native-program"))]
     pub(in crate::native_artifact::program::runtime) fn test_entries(&self) -> &[CallCacheEntry] {
@@ -237,9 +258,11 @@ impl<'plan> CallCacheLane<'plan> {
     ) -> Result<T, NativeCollectionInvocationError> {
         self.check_account(work)?;
         work.charge(256, 0)?;
-        let slot = self
-            .layout
+        let metadata = self.descriptor.metadata();
+        let slot = metadata
+            .call_cache
             .slot(site)
+            .and_then(|ordinal| metadata.call_cache_owners.index(ordinal))
             .ok_or(NativeCollectionInvocationError::InvalidInput)?;
         let CallCacheEntry::Repeated(cache, nodes) = self
             .entries
@@ -353,15 +376,12 @@ impl<'plan> CallCacheLane<'plan> {
         // Some covers counted, collection, tail and enclosing nested loops.
         // Phase resume retains the same previous/current/progress state and
         // cannot replay a root block. No new execution authority is created.
-        let entries = call_cache_allocation::allocate(count, bytes, |ordinal| {
-            if !layout.repeated()[ordinal] {
-                CallCacheEntry::Once
-            } else {
-                CallCacheEntry::Repeated(NativePreparedLibraryCallCache::default(), 0)
-            }
+        let owner_count = descriptor.metadata().call_cache_owners.len();
+        let entries = call_cache_allocation::allocate(owner_count, bytes, |_| {
+            CallCacheEntry::Repeated(NativePreparedLibraryCallCache::default(), 0)
         })?;
         Ok(Self {
-            layout,
+            descriptor,
             entries: entries.into_boxed_slice(),
             metadata_nodes: 0,
             metadata_valid: true,
@@ -392,12 +412,124 @@ pub(in crate::native_artifact::program::runtime) struct Prepared<'a> {
     _fixed_nodes: mech_core::ManagedNodeReservation,
 }
 
-struct SetupGeometry {
+/// A failed or unwinding phase retires its live owners before the session
+/// can be resumed. Successful phases keep them in their original storage.
+struct PhaseStateGuard<'slot, 'plan> {
+    slot: &'slot mut Option<ExecutionState<'plan>>,
+    completed: bool,
+}
+
+impl Drop for PhaseStateGuard<'_, '_> {
+    fn drop(&mut self) {
+        if !self.completed {
+            *self.slot = None;
+        }
+    }
+}
+
+fn phase_entry_work(
+    plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
+) -> Result<u64, NativeProgramExecutionError> {
+    amount(plan.iterations().len(), 32, 512)?
+        .checked_add(amount(plan.collections().len(), 32, 0)?)
+        .ok_or_else(|| invalid("native phase work overflow"))
+}
+
+/// Fixed geometry for the exact prepared descriptor. The execution limits,
+/// backing allocation and charges are applied at the original invocation sites.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::native_artifact) struct SetupGeometry {
     locals: usize,
     progress: usize,
     words: usize,
     logical_words: usize,
     bytes: u64,
+    pub(in crate::native_artifact::program::runtime) collection_bytes: u64,
+}
+
+impl SetupGeometry {
+    pub(in crate::native_artifact) fn derive(
+        metadata: &ProgramMetadata,
+    ) -> Result<SetupGeometry, NativeProgramExecutionError> {
+        let plan = &metadata.plan;
+        let locals = metadata.local_words().map_err(invalid)?;
+        let progress = plan
+            .iterations()
+            .len()
+            .checked_mul(2)
+            .ok_or_else(|| invalid("progress count overflow"))?;
+        let words = plan
+            .transport_input_count()
+            .checked_add(locals)
+            .and_then(|n| n.checked_add(progress))
+            .and_then(|n| n.checked_add(plan.transport_output_count()))
+            .and_then(|n| n.checked_add(1))
+            .and_then(|n| n.checked_add(metadata.max_library_inputs.max(1)))
+            .and_then(|n| n.checked_add(metadata.retirements.words().len()))
+            .ok_or_else(|| invalid("transport count overflow"))?;
+        let tails = &metadata.closed_tails;
+        let saved = tails
+            .logical_words
+            .checked_sub(tails.words)
+            .ok_or_else(|| invalid("numeric physical words exceed logical envelope"))?;
+        let logical_words = words
+            .checked_add(saved)
+            .ok_or_else(|| invalid("logical transport count overflow"))?;
+        // Keep the original combined transport threshold and setup price;
+        // physical planned storage below allocates only the compact bank.
+        let word_and_frame_bytes = transport_bytes(logical_words)?
+            .checked_add(super::buffer_frames::BufferFrames::raw_bytes(
+                &metadata.buffer_frames,
+            )?)
+            .ok_or_else(|| invalid("private frame transport overflow"))?;
+        let word_and_frame_bytes = word_and_frame_bytes
+            .checked_add(super::buffer_frames::BufferFrames::metadata_bytes(
+                &metadata.buffer_frames,
+            ))
+            .ok_or_else(|| invalid("private frame metadata overflow"))?;
+        let combined = || invalid("combined transport overflow");
+        let bytes = word_and_frame_bytes
+            .checked_add(amount(
+                metadata.types.len(),
+                (core::mem::size_of::<Option<Value>>() + 8) as u64,
+                0,
+            )?)
+            .and_then(|n| {
+                n.checked_add(
+                    amount(
+                        metadata.max_library_inputs,
+                        core::mem::size_of::<Option<Value>>() as u64,
+                        0,
+                    )
+                    .ok()?,
+                )
+            })
+            .ok_or_else(combined)?;
+        let collection_bytes =
+            collections::State::derive_metadata_bytes(metadata).map_err(|_| combined())?;
+        let bytes = bytes
+            .checked_add(collection_bytes)
+            .and_then(|n| {
+                n.checked_add(CallCacheLane::metadata_bytes(metadata.call_cache.len()).ok()?)
+            })
+            .and_then(|n| {
+                n.checked_add(
+                    crate::native_artifact::program::runtime::lines::State::metadata_bytes(
+                        metadata.line_matrices.regions.len(),
+                    )
+                    .ok()?,
+                )
+            })
+            .ok_or_else(combined)?;
+        Ok(SetupGeometry {
+            locals,
+            progress,
+            words,
+            logical_words,
+            bytes,
+            collection_bytes,
+        })
+    }
 }
 
 impl<'a> Prepared<'a> {
@@ -491,89 +623,14 @@ impl<'a> Prepared<'a> {
     fn setup_geometry(
         descriptor: &NativeProgramDescriptor,
     ) -> Result<SetupGeometry, NativeProgramExecutionError> {
-        let plan = &descriptor.metadata().plan;
-        let locals = descriptor.metadata().local_words().map_err(invalid)?;
-        let progress = plan
-            .iterations()
-            .len()
-            .checked_mul(2)
-            .ok_or_else(|| invalid("progress count overflow"))?;
-        let words = plan
-            .transport_input_count()
-            .checked_add(locals)
-            .and_then(|n| n.checked_add(progress))
-            .and_then(|n| n.checked_add(plan.transport_output_count()))
-            .and_then(|n| n.checked_add(1))
-            .and_then(|n| n.checked_add(descriptor.metadata().max_library_inputs.max(1)))
-            .and_then(|n| n.checked_add(descriptor.metadata().retirements.words().len()))
-            .ok_or_else(|| invalid("transport count overflow"))?;
-        let tails = &descriptor.metadata().closed_tails;
-        let saved = tails
-            .logical_words
-            .checked_sub(tails.words)
-            .ok_or_else(|| invalid("numeric physical words exceed logical envelope"))?;
-        let logical_words = words
-            .checked_add(saved)
-            .ok_or_else(|| invalid("logical transport count overflow"))?;
-        // Keep the original combined transport threshold and setup price;
-        // physical planned storage below allocates only the compact bank.
-        let word_and_frame_bytes = transport_bytes(logical_words)?
-            .checked_add(super::buffer_frames::BufferFrames::raw_bytes(
-                &descriptor.metadata().buffer_frames,
-            )?)
-            .ok_or_else(|| invalid("private frame transport overflow"))?;
-        let word_and_frame_bytes = word_and_frame_bytes
-            .checked_add(super::buffer_frames::BufferFrames::metadata_bytes(
-                &descriptor.metadata().buffer_frames,
-            ))
-            .ok_or_else(|| invalid("private frame metadata overflow"))?;
-        let bytes = word_and_frame_bytes
-            .checked_add(amount(
-                descriptor.metadata().types.len(),
-                (core::mem::size_of::<Option<Value>>() + 8) as u64,
-                0,
-            )?)
-            .and_then(|n| {
-                n.checked_add(
-                    amount(
-                        descriptor.metadata().max_library_inputs,
-                        core::mem::size_of::<Option<Value>>() as u64,
-                        0,
-                    )
-                    .ok()?,
-                )
-            })
-            .and_then(|n| {
-                n.checked_add(
-                    crate::native_artifact::program::runtime::collections::State::metadata_bytes(
-                        descriptor,
-                    )
-                    .ok()?,
-                )
-            })
-            .and_then(|n| {
-                n.checked_add(
-                    CallCacheLane::metadata_bytes(descriptor.metadata().call_cache.len()).ok()?,
-                )
-            })
-            .and_then(|n| {
-                n.checked_add(
-                    crate::native_artifact::program::runtime::lines::State::metadata_bytes(
-                        descriptor.metadata().line_matrices.regions.len(),
-                    )
-                    .ok()?,
-                )
-            })
-            .ok_or_else(|| invalid("combined transport overflow"))?;
-        Ok(SetupGeometry {
-            locals,
-            progress,
-            words,
-            logical_words,
-            bytes,
-        })
+        let metadata = descriptor.metadata();
+        match metadata.setup_geometry {
+            Some(geometry) => Ok(geometry),
+            None => SetupGeometry::derive(metadata),
+        }
     }
 
+    #[cfg(any(test, feature = "canonical-native-program-host-runtime"))]
     pub(in crate::native_artifact::program::runtime) fn new(
         descriptor: &'a NativeProgramDescriptor,
         limits: NativeProgramExecutionLimits,
@@ -588,6 +645,45 @@ impl<'a> Prepared<'a> {
         memory: &ManagedMemoryBudget,
         worker_budget: Option<NativeLibraryWorkBudget>,
         worker_region: Option<usize>,
+    ) -> Result<Self, NativeProgramExecutionError> {
+        Self::new_with_constant_representation(
+            descriptor,
+            limits,
+            memory,
+            worker_budget,
+            worker_region,
+            false,
+        )
+    }
+
+    pub(in crate::native_artifact::program::runtime) fn new_complete(
+        descriptor: &'a NativeProgramDescriptor,
+        limits: NativeProgramExecutionLimits,
+        memory: &ManagedMemoryBudget,
+    ) -> Result<Self, NativeProgramExecutionError> {
+        // Test-only ablation of representation; all original source claims,
+        // readers and resource checks still run through the canonical path.
+        #[cfg(test)]
+        let literal_claims = std::env::var_os("MECH_TEST_CANONICAL_LITERAL_OWNERS").is_none();
+        #[cfg(not(test))]
+        let literal_claims = true;
+        Self::new_with_constant_representation(
+            descriptor,
+            limits,
+            memory,
+            None,
+            None,
+            literal_claims,
+        )
+    }
+
+    fn new_with_constant_representation(
+        descriptor: &'a NativeProgramDescriptor,
+        limits: NativeProgramExecutionLimits,
+        memory: &ManagedMemoryBudget,
+        worker_budget: Option<NativeLibraryWorkBudget>,
+        worker_region: Option<usize>,
+        literal_claims: bool,
     ) -> Result<Self, NativeProgramExecutionError> {
         let worker_constants = worker_region
             .map(|region| {
@@ -636,6 +732,7 @@ impl<'a> Prepared<'a> {
             words,
             logical_words,
             bytes,
+            ..
         } = Self::setup_geometry(descriptor)?;
         if bytes > limits.execution.max_transport_bytes {
             return Err(NativeExecutionError::TransportLimit {
@@ -723,9 +820,31 @@ impl<'a> Prepared<'a> {
         // values supplied by its checked capture plan. The compiler's ordered
         // import recipe excludes both unread globals and those captured owners.
         // Parent activation retains the complete existing constant inventory.
+        let literal_claims = literal_claims
+            && !descriptor.metadata().constant_scalar_claims.is_empty()
+            && worker_region.is_none()
+            && constant_claims::ConstantClaims::supported();
+        let mut constant_claims = None;
         let constant_count = worker_constants.map_or(plan.constants().len(), <[u32]>::len);
-        for ordinal in 0..constant_count {
+        let mut runs = descriptor.metadata().constant_scalar_runs.iter().peekable();
+        let mut ordinal = 0;
+        while ordinal < constant_count {
+            if literal_claims
+                && let Some(run) = runs.next_if(|run| run.start == ordinal)
+                && let Some(claims) = run.import.try_claim(memory)
+                && work.charge(NativeExecutionPhase::Setup, run.work).is_ok()
+            {
+                constant_claims::ConstantClaims::push_scalar_run(
+                    &mut constant_claims,
+                    claims,
+                    run.end - run.start,
+                )?;
+                ordinal = run.end;
+                continue;
+            }
+            // Declined runs leave no outstanding debit or reservation.
             let index = worker_constants.map_or(ordinal, |indices| indices[ordinal] as usize);
+            ordinal += 1;
             let constant = plan
                 .constants()
                 .get(index)
@@ -742,6 +861,56 @@ impl<'a> Prepared<'a> {
                     .ok_or_else(|| invalid("constant admission work overflow"))?,
             )?;
             let mut reservation = memory.reserve_capacity(bound)?;
+            if literal_claims {
+                if let Some(witness) = &descriptor.metadata().constant_index_claims[index]
+                    && let Some(claim) = constant
+                        .constant()
+                        .claim_index_snapshot_import(witness, &mut reservation)?
+                {
+                    arena.settle_scalar_constant(
+                        constant.value().get(),
+                        constant.constant(),
+                        claim.obligation(),
+                        &mut work,
+                    )?;
+                    constant_claims::ConstantClaims::push_index(
+                        &mut constant_claims,
+                        constant.value().get(),
+                        u32::try_from(index)
+                            .map_err(|_| invalid("Index constant ordinal overflows"))?,
+                        claim,
+                    )?;
+                    continue;
+                }
+                if let Some(witness) = &descriptor.metadata().constant_scalar_claims[index]
+                    && let Some(claim) = constant
+                        .constant()
+                        .claim_scalar_snapshot_import(witness, &mut reservation)?
+                {
+                    // The descriptor validates the complete word-only use
+                    // inventory, unique immutable slot and exact source type.
+                    // Its scoped owner still retains every byte and node, but
+                    // a word has no canonical arena reader or generation use.
+                    let installation = claim
+                        .memory_budget_retained_bytes(memory)
+                        .and_then(|bytes| bytes.checked_mul(4))
+                        .and_then(|retirement| retirement.checked_add(64));
+                    if installation
+                        .is_none_or(|fee| work.charge(NativeExecutionPhase::Setup, fee).is_err())
+                    {
+                        // A refused combined debit leaves the ledger intact.
+                        // Preserve the original ordered failure and paid prefix.
+                        arena.settle_scalar_constant_ordered(
+                            constant.value().get(),
+                            constant.constant(),
+                            &claim,
+                            &mut work,
+                        )?;
+                    }
+                    constant_claims::ConstantClaims::push_scalar(&mut constant_claims, claim)?;
+                    continue;
+                }
+            }
             let value = constant
                 .constant()
                 .clone()
@@ -779,6 +948,7 @@ impl<'a> Prepared<'a> {
             worker: None,
             _fixed_nodes: fixed_nodes,
             state: Some(ExecutionState {
+                constant_claims,
                 map_owners: crate::native_artifact::program::runtime::maps::owner::Session::new(
                     descriptor,
                 ),
@@ -940,6 +1110,51 @@ impl<'a> Prepared<'a> {
         Ok(())
     }
 
+    /// Complete the structural entry of a fresh one-shot evaluation. Explicit
+    /// sessions still execute their generated checkpoint before admitting inputs.
+    pub(super) fn activate_fresh<F: FnMut(*mut Frame) -> u64>(
+        &mut self,
+        entry: &mut F,
+    ) -> Result<(), NativeProgramExecutionError> {
+        let metadata = self.descriptor.metadata();
+        let Some(words) = &metadata.empty_activation_words else {
+            return self.activate(entry);
+        };
+        if self.activated {
+            return Err(invalid("activation already completed"));
+        }
+        let mut guard = PhaseStateGuard {
+            slot: &mut self.state,
+            completed: false,
+        };
+        let state = guard
+            .slot
+            .as_mut()
+            .ok_or_else(|| invalid("consumed native state"))?;
+        let plan = &metadata.plan;
+        state
+            .control
+            .work
+            .charge(NativeExecutionPhase::Setup, phase_entry_work(plan)?)?;
+        let lanes = &mut self.storage.values_mut()[plan.transport_input_count()..];
+        let (locals, rest) = lanes.split_at_mut(self.locals);
+        for &(slot, bits) in words.iter() {
+            locals[slot] = bits;
+        }
+        // This exact source visit establishes the predecessor and charges its
+        // original origin before any external input or old output is inspected.
+        Control {
+            state: &mut state.control,
+            descriptor: self.descriptor,
+            progress: &mut rest[..self.progress],
+            error: None,
+        }
+        .visit(u64::from(plan.entry()))?;
+        guard.completed = true;
+        self.activated = true;
+        Ok(())
+    }
+
     fn import_turn(
         &mut self,
         inputs: &[Value],
@@ -1019,6 +1234,10 @@ impl<'a> Prepared<'a> {
         Ok(())
     }
 
+    #[cfg(any(
+        feature = "canonical-native-program-host-runtime",
+        all(test, feature = "canonical-native-program")
+    ))]
     pub(in crate::native_artifact::program::runtime) fn finish<F: FnMut(*mut Frame) -> u64>(
         mut self,
         entry: &mut F,
@@ -1026,14 +1245,35 @@ impl<'a> Prepared<'a> {
         observations: &[Value],
         outputs: &mut [Option<Value>],
     ) -> Result<NativeProgramExecutionReport, NativeProgramExecutionError> {
-        let imported = self.import_turn(inputs, observations, outputs);
-        imported?;
-        self.run(entry, PHASE_TURN)?;
-        self.publish(outputs)
+        self.finish_in_place(entry, inputs, observations, outputs)
     }
 
+    // The one-shot caller owns this session locally and drops it on return.
+    pub(super) fn finish_in_place<F: FnMut(*mut Frame) -> u64>(
+        &mut self,
+        entry: &mut F,
+        inputs: &[Value],
+        observations: &[Value],
+        outputs: &mut [Option<Value>],
+    ) -> Result<NativeProgramExecutionReport, NativeProgramExecutionError> {
+        self.import_turn(inputs, observations, outputs)?;
+        self.run(entry, PHASE_TURN)?;
+        self.publish_into(outputs)
+    }
+
+    #[cfg(any(
+        feature = "canonical-native-program-host-runtime",
+        all(test, feature = "canonical-native-program")
+    ))]
     fn publish(
         mut self,
+        outputs: &mut [Option<Value>],
+    ) -> Result<NativeProgramExecutionReport, NativeProgramExecutionError> {
+        self.publish_into(outputs)
+    }
+
+    fn publish_into(
+        &mut self,
         outputs: &mut [Option<Value>],
     ) -> Result<NativeProgramExecutionReport, NativeProgramExecutionError> {
         if self.paused.is_some()
@@ -1244,9 +1484,13 @@ impl<'a> Prepared<'a> {
             }
             None
         };
-        let mut state = self
-            .state
-            .take()
+        let mut phase_state = PhaseStateGuard {
+            slot: &mut self.state,
+            completed: false,
+        };
+        let state = phase_state
+            .slot
+            .as_mut()
             .ok_or_else(|| invalid("consumed native state"))?;
         if let Some(window) = line_window {
             crate::native_artifact::program::runtime::invocation::prefix::validate_window(
@@ -1278,9 +1522,8 @@ impl<'a> Prepared<'a> {
         };
         // Both entry prologues and checkpoint verification are paid on this
         // SAME ledger before entering native code or scanning progress arrays.
-        let transition_work = amount(plan.iterations().len(), 32, 512)?
-            .checked_add(amount(plan.collections().len(), 32, 0)?)
-            .and_then(|work| work.checked_add(checkpoint_work))
+        let transition_work = phase_entry_work(plan)?
+            .checked_add(checkpoint_work)
             .and_then(|work| {
                 work.checked_add(if prefix_input.is_some() {
                     descriptor
@@ -1317,228 +1560,236 @@ impl<'a> Prepared<'a> {
         let output_pointer = output_words.as_mut_ptr();
         let result_pointer = result.as_mut_ptr();
         let argument_pointer = arguments.as_mut_ptr();
-        let mut context = Invocation {
-            // The descriptor outlives this synchronous entry and its scoped
-            // workers. Native frame pointers/capacities name only mutable lanes;
-            // retirement consumers borrow the exact immutable descriptor table.
-            retirements: descriptor.metadata().retirements.words(),
-            descriptor,
-            progress: progress_words,
-            state: &mut state,
+        {
+            let mut numeric_binary = None;
+            let mut context = Invocation {
+                // The descriptor outlives this synchronous entry and its scoped
+                // workers. Native frame pointers/capacities name only mutable lanes;
+                // retirement consumers borrow the exact immutable descriptor table.
+                retirements: descriptor.metadata().retirements.words(),
+                descriptor,
+                progress: progress_words,
+                state,
 
-            limits: self.limits.library,
-            result: result_pointer,
-            arguments: argument_pointer,
-            argument_capacity: descriptor.metadata().max_library_inputs,
-            error: None,
-            activation_phase: phase == PHASE_ACTIVATION,
-            execution_limits: self.limits.execution,
-            worker: self.worker.take(),
-            parallel_batch: None,
-            window_region: None,
-            histogram: None,
-            window_hashes: None,
-            borrowed_strings: None,
-            closed_tail: None,
-            numeric_prepaid: None,
-            parent_continuation: Default::default(),
-            selected_join: None,
-            prefix: prefix_input.map(|input| {
-                crate::native_artifact::program::runtime::invocation::prefix::State::new(
-                    input,
-                    self.retention,
-                )
-            }),
-            line_window,
-        };
-        let context_pointer = (&mut context as *mut Invocation<'_, '_, '_>).cast::<c_void>();
-        let mut frame = Frame {
-            base: NativeEntryFrame {
-                version: VERSION,
-                input_count: plan.transport_input_count() as u64,
-                local_count: self.locals as u64,
-                output_count: plan.transport_output_count() as u64,
-                inputs: input_pointer,
-                locals: local_pointer,
-                outputs: output_pointer,
-                context: context_pointer,
-                admit_next: admit,
-                error_node: NO_NODE,
-            },
-            helper,
-            result: result_pointer,
-            arguments: argument_pointer,
-            argument_capacity: descriptor.metadata().max_library_inputs as u64,
-            phase,
-            resume_site: context.worker.as_ref().map_or_else(
-                || prefix_input.map_or(0, |input| u64::from(input.resume_site)),
-                |worker| u64::from(descriptor.metadata().parallel.regions[worker.region].begin),
-            ),
-            available_lines: context.worker.as_ref().map_or_else(
-                || prefix_input.map_or(0, |input| input.available),
-                |worker| worker.index,
-            ),
-            input_eof: context.worker.as_ref().map_or_else(
-                || prefix_input.map_or(0, |input| u64::from(input.eof)),
-                |worker| worker.count,
-            ),
-        };
-        let phase_words = (frame.resume_site, frame.available_lines, frame.input_eof);
-        let status = entry(&mut frame);
-        if let Some(error) = context.error.take() {
-            return Err(error);
-        }
-        if context.histogram.is_some()
-            || context.window_hashes.is_some()
-            || context.window_region.is_some()
-            || context.borrowed_strings.is_some()
-            || context.closed_tail.is_some()
-            || context.selected_join.is_some()
-        {
-            return Err(invalid("native entry returned with compiled String loans"));
-        }
-        let f = &frame.base;
-        if f.version != VERSION
-            || f.input_count != plan.transport_input_count() as u64
-            || f.local_count != self.locals as u64
-            || f.output_count != plan.transport_output_count() as u64
-            || f.inputs != input_pointer
-            || f.locals != local_pointer
-            || f.outputs != output_pointer
-            || f.context != context_pointer
-            || f.admit_next as usize != admit as *const () as usize
-            || frame.helper as usize != helper as *const () as usize
-            || frame.result != result_pointer
-            || frame.arguments != argument_pointer
-            || frame.argument_capacity != descriptor.metadata().max_library_inputs as u64
-            || frame.phase != phase
-            || (frame.resume_site, frame.available_lines, frame.input_eof) != phase_words
-        {
-            return Err(invalid("program entry changed immutable frame"));
-        }
-        if phase == PHASE_ACTIVATION && status == STATUS_ACTIVATED {
-            let previous = context.admission_predecessor(u64::from(boundary))?;
-            if f.error_node != u64::from(boundary)
-                || context.state.control.completed
-                || context.state.control.current.is_some()
-                || context.progress.chunks_exact(2).any(|value| value[1] != 0)
-                || context.state.output_cursor != 0
-                || context
-                    .state
-                    .collections
-                    .as_ref()
-                    .is_some_and(|state| !state.is_complete())
-                || previous.is_none_or(|previous| {
-                    !descriptor.metadata().visits[previous as usize]
-                        .successors()
-                        .contains(&Some(boundary))
-                        || (context.action_required(previous as usize) && !context.state.consumed)
-                })
+                limits: self.limits.library,
+                result: result_pointer,
+                arguments: argument_pointer,
+                argument_capacity: descriptor.metadata().max_library_inputs,
+                error: None,
+                activation_phase: phase == PHASE_ACTIVATION,
+                execution_limits: self.limits.execution,
+                worker: self.worker.take(),
+                parallel_batch: None,
+                window_region: None,
+                histogram: None,
+                window_hashes: None,
+                borrowed_strings: None,
+                closed_tail: None,
+                numeric_prepaid: None,
+                numeric_binary: &mut numeric_binary,
+                numeric_product: None,
+                parent_continuation: Default::default(),
+                selected_join: None,
+                prefix: prefix_input.map(|input| {
+                    crate::native_artifact::program::runtime::invocation::prefix::State::new(
+                        input,
+                        self.retention,
+                    )
+                }),
+                line_window,
+            };
+            let context_pointer = (&mut context as *mut Invocation<'_, '_, '_>).cast::<c_void>();
+            let mut frame = Frame {
+                base: NativeEntryFrame {
+                    version: VERSION,
+                    input_count: plan.transport_input_count() as u64,
+                    local_count: self.locals as u64,
+                    output_count: plan.transport_output_count() as u64,
+                    inputs: input_pointer,
+                    locals: local_pointer,
+                    outputs: output_pointer,
+                    context: context_pointer,
+                    admit_next: admit,
+                    error_node: NO_NODE,
+                },
+                helper,
+                result: result_pointer,
+                arguments: argument_pointer,
+                argument_capacity: descriptor.metadata().max_library_inputs as u64,
+                phase,
+                resume_site: context.worker.as_ref().map_or_else(
+                    || prefix_input.map_or(0, |input| u64::from(input.resume_site)),
+                    |worker| u64::from(descriptor.metadata().parallel.regions[worker.region].begin),
+                ),
+                available_lines: context.worker.as_ref().map_or_else(
+                    || prefix_input.map_or(0, |input| input.available),
+                    |worker| worker.index,
+                ),
+                input_eof: context.worker.as_ref().map_or_else(
+                    || prefix_input.map_or(0, |input| u64::from(input.eof)),
+                    |worker| worker.count,
+                ),
+            };
+            let phase_words = (frame.resume_site, frame.available_lines, frame.input_eof);
+            let status = entry(&mut frame);
+            if let Some(error) = context.error.take() {
+                return Err(error);
+            }
+            if context.histogram.is_some()
+                || context.window_hashes.is_some()
+                || context.window_region.is_some()
+                || context.borrowed_strings.is_some()
+                || context.closed_tail.is_some()
+                || context.selected_join.is_some()
             {
-                return Err(invalid("native entry omitted exact activation checkpoint"));
+                return Err(invalid("native entry returned with compiled String loans"));
             }
-        } else {
-            match status {
-                STATUS_WORKER_RESULT if phase == PHASE_WORKER => {
-                    let worker = context
-                        .worker
-                        .as_ref()
-                        .ok_or_else(|| invalid("worker state lost"))?;
-                    let region = &descriptor.metadata().parallel.regions[worker.region];
-                    if worker.result.is_none()
-                        || f.error_node != u64::from(region.push)
-                        || context.state.control.completed
-                        || context.state.output_cursor != 0
-                        || context.state.control.current != Some(region.iteration)
-                        || context.parallel_batch.is_some()
-                    {
-                        return Err(invalid("worker omitted exact source result frontier"));
-                    }
-                }
-                STATUS_OK if phase == PHASE_TURN || phase == PHASE_CAPTURE_TAIL => {
-                    if !context.state.control.completed
-                        || f.error_node != NO_NODE
-                        || context.state.output_cursor != plan.transport_output_count()
-                        || context.state.control.previous.is_some_and(|site| {
-                            context.action_required(site as usize) && !context.state.consumed
-                        })
-                    {
-                        return Err(invalid("program omitted atomic completion"));
-                    }
-                    self.paused = None;
-                }
-                STATUS_INPUT_PENDING if phase == PHASE_PREFIX => {
-                    let site = context
-                        .prefix
-                        .as_ref()
-                        .and_then(|prefix| prefix.paused)
-                        .ok_or_else(|| invalid("native entry forged an input checkpoint"))?;
-                    if f.error_node != u64::from(site) || prefix_input.is_none_or(|input| input.eof)
-                    {
-                        return Err(invalid("native entry returned the wrong input checkpoint"));
-                    }
-                    // check_prefix_header deliberately rejects an already
-                    // marked pause. Recheck its invariant without granting a visit.
-                    context.prefix.as_mut().unwrap().paused = None;
-                    context.check_prefix_header(site)?;
-                    crate::native_artifact::program::runtime::invocation::prefix::check_cleared(
-                        descriptor, values, arguments,
-                    )?;
-                    self.retention =
-                        Some(context.prefix.as_ref().unwrap().retained.ok_or_else(|| {
-                            invalid("native checkpoint omitted retention coordinates")
-                        })?);
-                    self.paused = Some(site);
-                }
-                STATUS_INPUT_SCANNED if phase == PHASE_PREFIX => {
-                    let site = context
-                        .prefix
-                        .as_ref()
-                        .and_then(|prefix| prefix.scanned)
-                        .ok_or_else(|| invalid("native entry forged scanner completion"))?;
-                    if f.error_node != u64::from(site)
-                        || prefix_input.is_none_or(|input| !input.eof)
-                    {
-                        return Err(invalid("native scanner returned wrong EOF checkpoint"));
-                    }
-                    context.prefix.as_mut().unwrap().scanned = None;
-                    context.check_prefix_exit(site)?;
-                    crate::native_artifact::program::runtime::invocation::prefix::check_cleared(
-                        descriptor, values, arguments,
-                    )?;
-                    self.paused = Some(site);
-                }
-                STATUS_ARITHMETIC | STATUS_REJECT | STATUS_INTEGRITY => {
-                    let id = context.failure_site(f.error_node)?;
-                    let site = &descriptor.metadata().visits[id as usize];
-                    return Err(if status == STATUS_ARITHMETIC && site.arithmetic {
-                        NativeIterationExecutionError::Arithmetic {
-                            origin: site.origin,
-                        }
-                        .into()
-                    } else if status == STATUS_INTEGRITY && site.integrity {
-                        NativeIterationExecutionError::Integrity {
-                            origin: site.origin,
-                        }
-                        .into()
-                    } else if status == STATUS_REJECT && site.reject {
-                        NativeIterationExecutionError::Unmatched {
-                            origin: site.origin,
-                        }
-                        .into()
-                    } else {
-                        invalid("program failure status outside matching action")
-                    });
-                }
-                _ => return Err(NativeExecutionError::InvalidStatus { status }.into()),
+            let f = &frame.base;
+            if f.version != VERSION
+                || f.input_count != plan.transport_input_count() as u64
+                || f.local_count != self.locals as u64
+                || f.output_count != plan.transport_output_count() as u64
+                || f.inputs != input_pointer
+                || f.locals != local_pointer
+                || f.outputs != output_pointer
+                || f.context != context_pointer
+                || f.admit_next as usize != admit as *const () as usize
+                || frame.helper as usize != helper as *const () as usize
+                || frame.result != result_pointer
+                || frame.arguments != argument_pointer
+                || frame.argument_capacity != descriptor.metadata().max_library_inputs as u64
+                || frame.phase != phase
+                || (frame.resume_site, frame.available_lines, frame.input_eof) != phase_words
+            {
+                return Err(invalid("program entry changed immutable frame"));
             }
+            if phase == PHASE_ACTIVATION && status == STATUS_ACTIVATED {
+                let previous = context.admission_predecessor(u64::from(boundary))?;
+                if f.error_node != u64::from(boundary)
+                    || context.state.control.completed
+                    || context.state.control.current.is_some()
+                    || context.progress.chunks_exact(2).any(|value| value[1] != 0)
+                    || context.state.output_cursor != 0
+                    || context
+                        .state
+                        .collections
+                        .as_ref()
+                        .is_some_and(|state| !state.is_complete())
+                    || previous.is_none_or(|previous| {
+                        !descriptor.metadata().visits[previous as usize]
+                            .successors()
+                            .contains(&Some(boundary))
+                            || (context.action_required(previous as usize)
+                                && !context.state.consumed)
+                    })
+                {
+                    return Err(invalid("native entry omitted exact activation checkpoint"));
+                }
+            } else {
+                match status {
+                    STATUS_WORKER_RESULT if phase == PHASE_WORKER => {
+                        let worker = context
+                            .worker
+                            .as_ref()
+                            .ok_or_else(|| invalid("worker state lost"))?;
+                        let region = &descriptor.metadata().parallel.regions[worker.region];
+                        if worker.result.is_none()
+                            || f.error_node != u64::from(region.push)
+                            || context.state.control.completed
+                            || context.state.output_cursor != 0
+                            || context.state.control.current != Some(region.iteration)
+                            || context.parallel_batch.is_some()
+                        {
+                            return Err(invalid("worker omitted exact source result frontier"));
+                        }
+                    }
+                    STATUS_OK if phase == PHASE_TURN || phase == PHASE_CAPTURE_TAIL => {
+                        if !context.state.control.completed
+                            || f.error_node != NO_NODE
+                            || context.state.output_cursor != plan.transport_output_count()
+                            || context.state.control.previous.is_some_and(|site| {
+                                context.action_required(site as usize) && !context.state.consumed
+                            })
+                        {
+                            return Err(invalid("program omitted atomic completion"));
+                        }
+                        self.paused = None;
+                    }
+                    STATUS_INPUT_PENDING if phase == PHASE_PREFIX => {
+                        let site = context
+                            .prefix
+                            .as_ref()
+                            .and_then(|prefix| prefix.paused)
+                            .ok_or_else(|| invalid("native entry forged an input checkpoint"))?;
+                        if f.error_node != u64::from(site)
+                            || prefix_input.is_none_or(|input| input.eof)
+                        {
+                            return Err(invalid(
+                                "native entry returned the wrong input checkpoint",
+                            ));
+                        }
+                        // check_prefix_header deliberately rejects an already
+                        // marked pause. Recheck its invariant without granting a visit.
+                        context.prefix.as_mut().unwrap().paused = None;
+                        context.check_prefix_header(site)?;
+                        crate::native_artifact::program::runtime::invocation::prefix::check_cleared(
+                            descriptor, values, arguments,
+                        )?;
+                        self.retention =
+                            Some(context.prefix.as_ref().unwrap().retained.ok_or_else(|| {
+                                invalid("native checkpoint omitted retention coordinates")
+                            })?);
+                        self.paused = Some(site);
+                    }
+                    STATUS_INPUT_SCANNED if phase == PHASE_PREFIX => {
+                        let site = context
+                            .prefix
+                            .as_ref()
+                            .and_then(|prefix| prefix.scanned)
+                            .ok_or_else(|| invalid("native entry forged scanner completion"))?;
+                        if f.error_node != u64::from(site)
+                            || prefix_input.is_none_or(|input| !input.eof)
+                        {
+                            return Err(invalid("native scanner returned wrong EOF checkpoint"));
+                        }
+                        context.prefix.as_mut().unwrap().scanned = None;
+                        context.check_prefix_exit(site)?;
+                        crate::native_artifact::program::runtime::invocation::prefix::check_cleared(
+                            descriptor, values, arguments,
+                        )?;
+                        self.paused = Some(site);
+                    }
+                    STATUS_ARITHMETIC | STATUS_REJECT | STATUS_INTEGRITY => {
+                        let id = context.failure_site(f.error_node)?;
+                        let site = &descriptor.metadata().visits[id as usize];
+                        return Err(if status == STATUS_ARITHMETIC && site.arithmetic {
+                            NativeIterationExecutionError::Arithmetic {
+                                origin: site.origin,
+                            }
+                            .into()
+                        } else if status == STATUS_INTEGRITY && site.integrity {
+                            NativeIterationExecutionError::Integrity {
+                                origin: site.origin,
+                            }
+                            .into()
+                        } else if status == STATUS_REJECT && site.reject {
+                            NativeIterationExecutionError::Unmatched {
+                                origin: site.origin,
+                            }
+                            .into()
+                        } else {
+                            invalid("program failure status outside matching action")
+                        });
+                    }
+                    _ => return Err(NativeExecutionError::InvalidStatus { status }.into()),
+                }
+            }
+            if context.parallel_batch.is_some() {
+                return Err(invalid("native phase left pending parallel results"));
+            }
+            self.worker = context.worker.take();
         }
-        if context.parallel_batch.is_some() {
-            return Err(invalid("native phase left pending parallel results"));
-        }
-        self.worker = context.worker.take();
-        drop(context);
-        self.state = Some(state);
+        phase_state.completed = true;
         Ok(())
     }
 }

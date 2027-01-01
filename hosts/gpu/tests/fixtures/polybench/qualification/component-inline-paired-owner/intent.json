@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "inline-paired-owner",
+  "optimization_cases": [
+    "mvt"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/inline-paired-owner-intent.md",
+      "sha256": "03e4db49dce334bf6432c8c104bb832b04e97ed51a9d3c232ecab9519a31dbc7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/inline-paired-owner-physical.json",
+      "sha256": "a9c701810a7344cfe4d85d168349fb53c4cdfe5621ad0575129e94af97504749"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/inline-pair-stable-links/edge-candidate/qualification.json",
+      "sha256": "cfea9d90794381d2e032df474fef69133479e6c4a4b8e102f92501c50b8da2ae"
+    }
+  ],
+  "hypothesis": "Reuse the secondary registry word for the second descriptor in a fresh paired F64 output. The two independently releasable owners share an existing backing allocation. Remove the separate owner table allocation and release while preserving slot identity, cleanup and ordered arithmetic. The affected Object and the 29 ordinary runtime links should remain identical.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

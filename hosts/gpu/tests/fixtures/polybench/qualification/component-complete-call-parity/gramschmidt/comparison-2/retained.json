@@ -1,0 +1,102 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Guard the original four-column private projection tile once at entry. Its repeating edge tests the next position and branches directly to the next tile, removing a branch from continuing iterations without changing the matrix accesses or the order of the floating-point operations. gramschmidt complete calls moved from 0.986\u00d7 to 0.980\u00d7 C (+0.63%, 95% matched interval -1.64% to +3.44%, 95% Mech/C interval 0.963\u00d7 to 0.997\u00d7). Compiled entry moved from 0.938\u00d7 to 0.943\u00d7 C (-0.48%, 95% matched interval -2.71% to +1.43%, 95% Mech/C interval 0.930\u00d7 to 0.958\u00d7).",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/entry-producer-epilogue-bias/compiler",
+      "sha256": "2a6f8665f3ec9dd692a158f8a4f535ed6ce1361091591d12ce13e6aed211775e"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/compiler",
+      "sha256": "3619b28f3355ee4e176956ae41c8c0cf0f9ae0f0b550226ba8b6d42a185e04fc"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/studies/projection-single-backedge-recheck/intent.json",
+    "sha256": "c322053ee38f60b6861afff6066cb779b9cd73021d879a03e9692831156418c3"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/studies/projection-single-backedge-recheck/plan.json",
+    "sha256": "217ed502486172b5a2d7b7f8ff453c39d4acf55acf283071e1bd19538e8a4ec6"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/studies/projection-single-backedge-recheck/screen-whole/result.json",
+        "sha256": "97a1077bfa25ea8a3416e8a513185cbc1388df41935fc0c093924126142b5015"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/studies/projection-single-backedge-recheck/screen-whole/observations.jsonl",
+        "sha256": "d7134d855fa53e03ec94674e4d27f796297d95a70fd37b19b278bd4ff6e126a0"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/studies/projection-single-backedge-recheck/screen-entry/result.json",
+        "sha256": "1a00c7802f5d25cdcbd8514d4e38bd6a57395e3c37dd899a7e9a6e74772be6f0"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/studies/projection-single-backedge-recheck/screen-entry/observations.jsonl",
+        "sha256": "68ae6dff6723ca589c656f25d9e9b40d03f4d4c561d6f42fc29f076df7f82e8b"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/studies/projection-single-backedge-recheck/confirm-whole/result.json",
+        "sha256": "f85288e567a1dbb93c55b1d800587553216e0ad1d87d726c60d71d25e392941d"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/studies/projection-single-backedge-recheck/confirm-whole/observations.jsonl",
+        "sha256": "26e4f4bd9e6b37b593f7e7c03279c473a16466c679d1f0a052296ef35dc4f4a0"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/studies/projection-single-backedge-recheck/confirm-entry/result.json",
+        "sha256": "1154a569dcde65e19e791a6b2ce88b297871e8b1dc92489eb8a042e2f4de5a54"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/studies/projection-single-backedge-recheck/confirm-entry/observations.jsonl",
+        "sha256": "ef6939836430ac983b105e6d68d1cc90574b6bb6a90a8570f6393e791fb52b77"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/replay/receipt.json",
+      "sha256": "1413a2a6d57a5777e0fbcafdbced355258dcfa66909c16587495b98afca1d9b8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/projection-7x7/receipt.json",
+      "sha256": "5c7f06080053846349d2cd6d103dccdca3799b94dbdbd44f8e65292f643ce1f5"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/projection-7x8/receipt.json",
+      "sha256": "0b8bb8ecd611060a18682760bb3cef99c94fbbe5d682eaa47d7916327fceec31"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/changed-input/qualification.json",
+      "sha256": "902102e8dac21764e07de78424c4420931fb5ef075694de9a79a27e7e43b5e3e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/physical.json",
+      "sha256": "614f3e0041b9c08c738512afde35a494910cc84cb65110e3e8b0b596609e6183"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/candidate.patch",
+      "sha256": "81ad4f51575145896fd872ea20bd68e24ea0b82b0e5e249dcd412aca2fbda2b1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/absolute-ratios.json",
+      "sha256": "c6c3d2304ec6b0aaad17eda48af1956e3fed5378bba949e080868b4b00b85335"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/complete-call-parity/projection-single-backedge/projection-single-backedge-four-confirmations.json",
+      "sha256": "c1f4b4b2992697e0c03e83b3178527304941f44bfefff49ddb7c8cdf32007c8b"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

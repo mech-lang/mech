@@ -1,0 +1,70 @@
+{
+  "whole": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 0.986352275227309,
+        "new_ratio": 0.9801780180986257,
+        "speedup_percent": 0.629911813433659,
+        "interval95_percent": [
+          -1.6414880301410806,
+          3.4362397267039935
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.986352275227309,
+        "new_ratio": 0.9801780180986257,
+        "speedup_percent": 0.629911813433659,
+        "interval95_percent": [
+          -1.6414880301410806,
+          3.4362397267039935
+        ]
+      }
+    },
+    "campaigns": [
+      "projection-single-backedge",
+      "projection-single-backedge-recheck",
+      "projection-single-backedge-confirm-three",
+      "projection-single-backedge-confirm-four"
+    ],
+    "observation_sha256": [
+      "7f89c0f45aadcd84b79ac838534e7f13ee63b4b3737a63d0b33c30dfd3a2d1d9",
+      "26e4f4bd9e6b37b593f7e7c03279c473a16466c679d1f0a052296ef35dc4f4a0",
+      "a0ff54f5824654a2ed527a16609bcdd3e4849c6247c334ab84f9935e5f9a8794",
+      "b550f2779c43cd5c4a082783978bd3c96887bd194622bcb31811c84491c31423"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 0.938253756286433,
+        "new_ratio": 0.9427735165252618,
+        "speedup_percent": -0.4794110313457889,
+        "interval95_percent": [
+          -2.7078961698938975,
+          1.426064630061008
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 0.938253756286433,
+        "new_ratio": 0.9427735165252618,
+        "speedup_percent": -0.4794110313457889,
+        "interval95_percent": [
+          -2.7078961698938975,
+          1.426064630061008
+        ]
+      }
+    },
+    "campaigns": [
+      "projection-single-backedge",
+      "projection-single-backedge-recheck",
+      "projection-single-backedge-confirm-three",
+      "projection-single-backedge-confirm-four"
+    ],
+    "observation_sha256": [
+      "0ca49fa48a56855e87180524d1f87a495731092f891f1576a17593efbe57f526",
+      "ef6939836430ac983b105e6d68d1cc90574b6bb6a90a8570f6393e791fb52b77",
+      "a830328460334292a7b2cc6430b5788e2a15f0a1109a171ad052ddc9f58bbac8",
+      "22658f8d6931000df0d0fee90126d084f915f1c0a2a918678fcaf4650eb439a7"
+    ]
+  }
+}

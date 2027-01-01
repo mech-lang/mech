@@ -15,6 +15,8 @@ from typing import Any, Iterable
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from rust_source import rust_code
 CONTRACT_ROOT = ROOT / "tests/architecture/value-system"
 DEFAULT_CANONICAL_ENCODING = CONTRACT_ROOT / "canonical-encoding-v1.json"
 DEFAULT_CANONICAL_ENCODING_SCHEMA = CONTRACT_ROOT / "canonical-encoding-v1-schema.json"
@@ -872,7 +874,6 @@ def permanent_boundary_failures(root: Path) -> list[Failure]:
             "KindNameCategory::TableColumn",
         ),
         "src/core/src/kind_scheme.rs": ("validate_kind_structure(kind)?;",),
-        "src/core/src/schema/shape.rs": (".checked_mul(extent)",),
     }.items():
         source = (root / relative).read_text(encoding="utf-8")
         for marker in markers:
@@ -885,6 +886,46 @@ def permanent_boundary_failures(root: Path) -> list[Failure]:
                         "canonical semantic construction retains every validated entry route",
                         "validation marker absent",
                         "src/core/tests/semantic_serde_contract.rs",
+                    )
+                )
+    # Both general shape validation and the matrix storage fast path must
+    # reach the same checked product. A checked multiply in an unrelated
+    # dimension expression cannot establish cardinality safety.
+    relative = "src/core/src/schema/shape.rs"
+    shape = rust_code((root / relative).read_text(encoding="utf-8"))
+    for function, required in {
+        "instantiate_shape": ("self.validate_shape_parameters(&parameter_values)?;",),
+        "validate_shape_parameters": (
+            "self.validate_parameter_bounds(parameter_values)?;",
+            "evaluate_body_extents(&self.body, parameter_values)",
+        ),
+        "validate_matrix_cardinality": (
+            "self.validate_parameter_bounds(parameters)?;",
+            "evaluate_body_extents(element, parameters)?;",
+            "matrix_cardinality(dimensions, parameters).map(Some)",
+        ),
+        "evaluate_body_extents": (
+            "evaluate_body_extents(element, values)?;",
+            "matrix_cardinality(dimensions, values)?;",
+        ),
+        "matrix_cardinality": (
+            "dimensions.iter().try_fold(1, |count: u64, dimension| {",
+            "count.checked_mul(evaluate_dimension(dimension, values)?)"
+            ".ok_or(SemanticModelError::DimensionOverflowV1)",
+        ),
+    }.items():
+        body = re.search(rf"\bfn\s+{function}\s*\(.*?(?=\bfn\s+|\Z)", shape, re.DOTALL)
+        compact = re.sub(r"\s+", "", body.group() if body else "")
+        for operation in required:
+            if re.sub(r"\s+", "", operation) not in compact:
+                failures.append(
+                    failure(
+                        "SEMANTIC-VALIDATED-CONSTRUCTION-ROUTE",
+                        function,
+                        relative,
+                        operation,
+                        "missing matrix cardinality validation",
+                        "src/core/tests/schema_contract.rs",
                     )
                 )
     canonical_test = root / "src/core/tests/canonical_schema_vectors.rs"

@@ -1,0 +1,204 @@
+{
+  "schema": "mech.polybench.automatic-storage-timing-plan.v1",
+  "case": "deriche",
+  "phase": "screen",
+  "lane": "prepared",
+  "hashes": {
+    "previous": {
+      "receipt_sha256": "75583ebe95a982b5c1926ef6a7231b20d14196df015a47f309b018a6b92d56f6",
+      "compiler_sha256": "0ff93e37a053e54b1d47f8227cae1486510193b1e72c4652d7728a9f8371e636",
+      "forms": {
+        "original": {
+          "object_sha256": "392bd3f78debe81e593869bfbaeff997a7f5175778583a5de92ebba1cae03272",
+          "score_sha256": "cb5e541906804fde290b8be5f47bfc865ee66525f3437231377115ce7d0535b2",
+          "probe_sha256": "d88cff1f1972c4ccb5e18db66be75b8e71b79e52b6f4b76e524f6547a35de97e",
+          "packet_source_sha256": "5838dc79d8066d1a6219af523ab4845ca19e2a61bef99650129f0010733f88ed",
+          "score-prepared_sha256": "f0ca2208678bf7d5d0f93ce089424184b1706333003e37c2427e470c440a1ee4",
+          "probe-prepared_sha256": "3710942e83c6147eb7110b94dee76f39ce2aef52988272dfcc8cab69c025277f"
+        },
+        "decoded": {
+          "object_sha256": "392bd3f78debe81e593869bfbaeff997a7f5175778583a5de92ebba1cae03272",
+          "score_sha256": "cb5e541906804fde290b8be5f47bfc865ee66525f3437231377115ce7d0535b2",
+          "probe_sha256": "d88cff1f1972c4ccb5e18db66be75b8e71b79e52b6f4b76e524f6547a35de97e",
+          "packet_source_sha256": "5838dc79d8066d1a6219af523ab4845ca19e2a61bef99650129f0010733f88ed",
+          "score-prepared_sha256": "f0ca2208678bf7d5d0f93ce089424184b1706333003e37c2427e470c440a1ee4",
+          "probe-prepared_sha256": "3710942e83c6147eb7110b94dee76f39ce2aef52988272dfcc8cab69c025277f"
+        }
+      }
+    },
+    "candidate": {
+      "receipt_sha256": "2f66f8ece60d7b145384ce597f03d569749d23b7e7d206addcaa54c2254cd2d1",
+      "compiler_sha256": "c38af337c7df7389ac40cfe3f3d68be3b4516612d581da9071336a086850e599",
+      "forms": {
+        "original": {
+          "object_sha256": "fb39119dba7e3ebd0cc556bb7c13f06aae8815b09f7ff2797380a3463ca5a3e2",
+          "score_sha256": "7508123c0299563708147eff93fde77007827511611f6d94f4100aa455314c5e",
+          "probe_sha256": "576ac1ab22299a25415e956b490a7736c4172cb3b59b74b4fc08c309168f82b0",
+          "packet_source_sha256": "5838dc79d8066d1a6219af523ab4845ca19e2a61bef99650129f0010733f88ed",
+          "score-prepared_sha256": "167170e30d7f9a9733e5409d84a98862458968dd1019f05c7d8f459e2c56e9e2",
+          "probe-prepared_sha256": "d0ed95c88c2a2f6d8431995a42c7f38ec9413c940d5d2ddc8a687874898235a1"
+        },
+        "decoded": {
+          "object_sha256": "fb39119dba7e3ebd0cc556bb7c13f06aae8815b09f7ff2797380a3463ca5a3e2",
+          "score_sha256": "7508123c0299563708147eff93fde77007827511611f6d94f4100aa455314c5e",
+          "probe_sha256": "576ac1ab22299a25415e956b490a7736c4172cb3b59b74b4fc08c309168f82b0",
+          "packet_source_sha256": "5838dc79d8066d1a6219af523ab4845ca19e2a61bef99650129f0010733f88ed",
+          "score-prepared_sha256": "167170e30d7f9a9733e5409d84a98862458968dd1019f05c7d8f459e2c56e9e2",
+          "probe-prepared_sha256": "d0ed95c88c2a2f6d8431995a42c7f38ec9413c940d5d2ddc8a687874898235a1"
+        }
+      }
+    },
+    "source_sha256": "73dd0bbdc2048cb3dea73a499f9e6557b4ab2b0eff988da2ad6cea344e7daf6c",
+    "strict_kernel_sha256": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a",
+    "complete_c": "4d8860f97b2e13948ac49570c280ed939f0a633e224c9d19877365c355d96561",
+    "c_qualification": "683ae8001d7ff24100898cb13227fe5c290bbc36d01200e6aa8704feb6eeb6e8",
+    "validation_sha256": "1dcaf5b5cc38929753095fb523a0cba0054eb61884ba1abb98ca20dd7be41938",
+    "harness_sha256": "edd72a618dac46ad12922c348cdaf17534736a685d9c3eb3e5c0683e012f5f89"
+  },
+  "actors": {
+    "previous-prepared": [
+      "/private/tmp/mech-polybench-optimization/deriche-complete-controls/previous-matched/original/score-prepared",
+      "prepared"
+    ],
+    "candidate-prepared": [
+      "/private/tmp/mech-polybench-optimization/deriche-complete-controls/candidate-matched/original/score-prepared",
+      "prepared"
+    ],
+    "pinned-c": [
+      "/Users/cim310/mech-lang/benchmarks/experiments/polybench/pr1000-20261125/build/v4.2.1-mini/deriche",
+      "1"
+    ]
+  },
+  "seed": 10720471691859005787,
+  "schedule": [
+    [
+      "previous-prepared",
+      "pinned-c",
+      "candidate-prepared"
+    ],
+    [
+      "candidate-prepared",
+      "pinned-c",
+      "previous-prepared"
+    ],
+    [
+      "pinned-c",
+      "previous-prepared",
+      "candidate-prepared"
+    ],
+    [
+      "candidate-prepared",
+      "previous-prepared",
+      "pinned-c"
+    ],
+    [
+      "previous-prepared",
+      "candidate-prepared",
+      "pinned-c"
+    ],
+    [
+      "pinned-c",
+      "candidate-prepared",
+      "previous-prepared"
+    ],
+    [
+      "candidate-prepared",
+      "pinned-c",
+      "previous-prepared"
+    ],
+    [
+      "pinned-c",
+      "candidate-prepared",
+      "previous-prepared"
+    ],
+    [
+      "previous-prepared",
+      "candidate-prepared",
+      "pinned-c"
+    ],
+    [
+      "candidate-prepared",
+      "previous-prepared",
+      "pinned-c"
+    ],
+    [
+      "pinned-c",
+      "previous-prepared",
+      "candidate-prepared"
+    ],
+    [
+      "previous-prepared",
+      "pinned-c",
+      "candidate-prepared"
+    ],
+    [
+      "pinned-c",
+      "previous-prepared",
+      "candidate-prepared"
+    ],
+    [
+      "pinned-c",
+      "candidate-prepared",
+      "previous-prepared"
+    ],
+    [
+      "previous-prepared",
+      "pinned-c",
+      "candidate-prepared"
+    ],
+    [
+      "previous-prepared",
+      "candidate-prepared",
+      "pinned-c"
+    ],
+    [
+      "candidate-prepared",
+      "previous-prepared",
+      "pinned-c"
+    ],
+    [
+      "candidate-prepared",
+      "pinned-c",
+      "previous-prepared"
+    ],
+    [
+      "pinned-c",
+      "candidate-prepared",
+      "previous-prepared"
+    ],
+    [
+      "previous-prepared",
+      "candidate-prepared",
+      "pinned-c"
+    ],
+    [
+      "pinned-c",
+      "previous-prepared",
+      "candidate-prepared"
+    ],
+    [
+      "candidate-prepared",
+      "pinned-c",
+      "previous-prepared"
+    ],
+    [
+      "candidate-prepared",
+      "previous-prepared",
+      "pinned-c"
+    ],
+    [
+      "previous-prepared",
+      "pinned-c",
+      "candidate-prepared"
+    ]
+  ],
+  "holdout_observations": 0,
+  "blocks": 24,
+  "fresh_process_per_observation": true,
+  "warmups_per_process": 1,
+  "cache_flush_bytes": 33556480,
+  "boundary": "One complete ordinary mech_compact_closed_v2 call with prepared input, heap and result descriptor, including its internal allocation and returned owned matrix. Strict C times all four recursive filters, both image combines and coefficient computation with imgIn, imgOut, y1 and y2 prepared outside.",
+  "estimand": "previous prepared ordinary / pinned kernel C and candidate prepared ordinary / pinned kernel C; previous/candidate speedup",
+  "uncertainty": "10,000 joint block bootstrap draws stratified by four balanced six-block epochs; percentile 95% limits",
+  "calls_timed": 0
+}

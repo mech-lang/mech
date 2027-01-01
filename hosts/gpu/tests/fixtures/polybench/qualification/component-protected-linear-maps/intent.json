@@ -1,0 +1,30 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "protected-linear-maps",
+  "optimization_cases": [
+    "correlation",
+    "deriche",
+    "durbin"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/intent.md",
+      "sha256": "5f954ba4f1831662fdd2cb6d7476ed282f06f8f12823598b1dd7afc1e500120a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/work-evidence.json",
+      "sha256": "13ebe93adf366ab35e22db92d2a9cd02e4fee70e33809dd01cf74a8dc108b676"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/protected-linear-maps/immediate-footprint.json",
+      "sha256": "1709835afc6c72b45a955db671a90e4f67127bef8b02d6cdc3cd0bbc6a0261f9"
+    }
+  ],
+  "hypothesis": "Give selected projection transitions precedence over scalar-map leaves, preserving independent verified map coverage.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

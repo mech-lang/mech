@@ -1,0 +1,11 @@
+{
+  "baseline_compiler": "dd61796ce1b2dcde0dbcdb26a73203208d01927a47865e3f905a011d210c244e",
+  "candidate_compiler": "b1530502d9e22f956e1bf6a3ea8b717601535c337322afa8ee03f877350c76b3",
+  "source_commit": "e3371737033bed04fc0d0b59e3a6b5f1d3b71600",
+  "source": {
+    "hosts/gpu/src/native_artifact/program/codegen/projection_schedule.rs": "870024706fcb3d76797a65825af97c9ddafe145c04bd61b0dcee1c9a575bf6eb",
+    "hosts/gpu/src/native_artifact/program/codegen/projection_schedule_tests.rs": "7d8c2d141229a18472454208112908e756dcd77254873be67061770db5bb2838",
+    "hosts/gpu/src/native_artifact/program/codegen/numeric_phase_maps.rs": "9714f6f5395669573e665498dd388cfa7aa9dfa5cee30ca3dc89dfedd3777d1a",
+    "hosts/gpu/src/native_artifact/program/compact/projection_transition.rs": "0b37f0e23d33d7164c1da5a10522c263e9cf6c4d578c4e214dc9b08340fffc6b"
+  }
+}

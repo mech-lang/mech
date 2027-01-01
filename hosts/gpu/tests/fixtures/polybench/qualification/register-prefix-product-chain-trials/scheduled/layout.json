@@ -1,0 +1,1942 @@
+{
+  "whole": {
+    "A": {
+      "start": "0x10003cd80",
+      "worker_sha256": "0757d2c4399adb06451254d7095725c302a80df4dcb9b174c745c00a104d912c",
+      "backedges": [
+        {
+          "branch": "0x10003ce60",
+          "target": "0x10003ce10",
+          "operation": "b",
+          "target_offset": 144,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 21
+        },
+        {
+          "branch": "0x10003cea0",
+          "target": "0x10003ce54",
+          "operation": "b",
+          "target_offset": 212,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 20
+        },
+        {
+          "branch": "0x10003cec0",
+          "target": "0x10003ce78",
+          "operation": "b",
+          "target_offset": 248,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 19
+        },
+        {
+          "branch": "0x10003cef8",
+          "target": "0x10003ce54",
+          "operation": "b",
+          "target_offset": 212,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 42
+        },
+        {
+          "branch": "0x10003cf1c",
+          "target": "0x10003cecc",
+          "operation": "b",
+          "target_offset": 332,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 21
+        },
+        {
+          "branch": "0x10003cf48",
+          "target": "0x10003ce48",
+          "operation": "b",
+          "target_offset": 200,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 65
+        },
+        {
+          "branch": "0x10003cf70",
+          "target": "0x10003cf34",
+          "operation": "b",
+          "target_offset": 436,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 16
+        },
+        {
+          "branch": "0x10003cf94",
+          "target": "0x10003ce48",
+          "operation": "b",
+          "target_offset": 200,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 84
+        },
+        {
+          "branch": "0x10003cfc0",
+          "target": "0x10003cf7c",
+          "operation": "b",
+          "target_offset": 508,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 18
+        },
+        {
+          "branch": "0x10003cfe0",
+          "target": "0x10003ce10",
+          "operation": "b",
+          "target_offset": 144,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 117
+        },
+        {
+          "branch": "0x10003d038",
+          "target": "0x10003cfd4",
+          "operation": "b",
+          "target_offset": 596,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003d068",
+          "target": "0x10003cffc",
+          "operation": "b",
+          "target_offset": 636,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 28
+        },
+        {
+          "branch": "0x10003d0bc",
+          "target": "0x10003cfd4",
+          "operation": "b",
+          "target_offset": 596,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 59
+        },
+        {
+          "branch": "0x10003d0f0",
+          "target": "0x10003d078",
+          "operation": "b",
+          "target_offset": 760,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 31
+        },
+        {
+          "branch": "0x10003d12c",
+          "target": "0x10003cfc8",
+          "operation": "b",
+          "target_offset": 584,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 90
+        },
+        {
+          "branch": "0x10003d164",
+          "target": "0x10003d10c",
+          "operation": "b",
+          "target_offset": 908,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 23
+        },
+        {
+          "branch": "0x10003d19c",
+          "target": "0x10003cfc8",
+          "operation": "b",
+          "target_offset": 584,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 118
+        },
+        {
+          "branch": "0x10003d1d8",
+          "target": "0x10003d174",
+          "operation": "b",
+          "target_offset": 1012,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003d1f8",
+          "target": "0x10003ce10",
+          "operation": "b",
+          "target_offset": 144,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 251
+        },
+        {
+          "branch": "0x10003d280",
+          "target": "0x10003d1ec",
+          "operation": "b",
+          "target_offset": 1132,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 38
+        },
+        {
+          "branch": "0x10003d2d0",
+          "target": "0x10003d21c",
+          "operation": "b",
+          "target_offset": 1180,
+          "target_offset_in_64_byte_line": 28,
+          "instructions": 46
+        },
+        {
+          "branch": "0x10003d35c",
+          "target": "0x10003d1ec",
+          "operation": "b",
+          "target_offset": 1132,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 93
+        },
+        {
+          "branch": "0x10003d3b0",
+          "target": "0x10003d2e8",
+          "operation": "b",
+          "target_offset": 1384,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 51
+        },
+        {
+          "branch": "0x10003d40c",
+          "target": "0x10003d1e0",
+          "operation": "b",
+          "target_offset": 1120,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 140
+        },
+        {
+          "branch": "0x10003d464",
+          "target": "0x10003d3d4",
+          "operation": "b",
+          "target_offset": 1620,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 37
+        },
+        {
+          "branch": "0x10003d4c4",
+          "target": "0x10003d1e0",
+          "operation": "b",
+          "target_offset": 1120,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 186
+        },
+        {
+          "branch": "0x10003d520",
+          "target": "0x10003d47c",
+          "operation": "b",
+          "target_offset": 1788,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 42
+        }
+      ]
+    },
+    "B": {
+      "start": "0x10003c900",
+      "worker_sha256": "89e6129ef2109430066ac690d18612c537baaaa72a1f0db83a66ea3689510dee",
+      "backedges": [
+        {
+          "branch": "0x10003ca20",
+          "target": "0x10003c9e8",
+          "operation": "b",
+          "target_offset": 232,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 15
+        },
+        {
+          "branch": "0x10003ca60",
+          "target": "0x10003ca14",
+          "operation": "b",
+          "target_offset": 276,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 20
+        },
+        {
+          "branch": "0x10003ca80",
+          "target": "0x10003ca38",
+          "operation": "b",
+          "target_offset": 312,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 19
+        },
+        {
+          "branch": "0x10003cab8",
+          "target": "0x10003ca14",
+          "operation": "b",
+          "target_offset": 276,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 42
+        },
+        {
+          "branch": "0x10003cadc",
+          "target": "0x10003ca8c",
+          "operation": "b",
+          "target_offset": 396,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 21
+        },
+        {
+          "branch": "0x10003cb08",
+          "target": "0x10003ca08",
+          "operation": "b",
+          "target_offset": 264,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 65
+        },
+        {
+          "branch": "0x10003cb30",
+          "target": "0x10003caf4",
+          "operation": "b",
+          "target_offset": 500,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 16
+        },
+        {
+          "branch": "0x10003cb54",
+          "target": "0x10003ca08",
+          "operation": "b",
+          "target_offset": 264,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 84
+        },
+        {
+          "branch": "0x10003cb80",
+          "target": "0x10003cb3c",
+          "operation": "b",
+          "target_offset": 572,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 18
+        },
+        {
+          "branch": "0x10003cba0",
+          "target": "0x10003c9e8",
+          "operation": "b",
+          "target_offset": 232,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 111
+        },
+        {
+          "branch": "0x10003cbf8",
+          "target": "0x10003cb94",
+          "operation": "b",
+          "target_offset": 660,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003cc28",
+          "target": "0x10003cbbc",
+          "operation": "b",
+          "target_offset": 700,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 28
+        },
+        {
+          "branch": "0x10003cc7c",
+          "target": "0x10003cb94",
+          "operation": "b",
+          "target_offset": 660,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 59
+        },
+        {
+          "branch": "0x10003ccb0",
+          "target": "0x10003cc38",
+          "operation": "b",
+          "target_offset": 824,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 31
+        },
+        {
+          "branch": "0x10003ccec",
+          "target": "0x10003cb88",
+          "operation": "b",
+          "target_offset": 648,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 90
+        },
+        {
+          "branch": "0x10003cd24",
+          "target": "0x10003cccc",
+          "operation": "b",
+          "target_offset": 972,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 23
+        },
+        {
+          "branch": "0x10003cd5c",
+          "target": "0x10003cb88",
+          "operation": "b",
+          "target_offset": 648,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 118
+        },
+        {
+          "branch": "0x10003cd98",
+          "target": "0x10003cd34",
+          "operation": "b",
+          "target_offset": 1076,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003cdb8",
+          "target": "0x10003c9e8",
+          "operation": "b",
+          "target_offset": 232,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 245
+        },
+        {
+          "branch": "0x10003ce40",
+          "target": "0x10003cdac",
+          "operation": "b",
+          "target_offset": 1196,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 38
+        },
+        {
+          "branch": "0x10003ce90",
+          "target": "0x10003cddc",
+          "operation": "b",
+          "target_offset": 1244,
+          "target_offset_in_64_byte_line": 28,
+          "instructions": 46
+        },
+        {
+          "branch": "0x10003cf1c",
+          "target": "0x10003cdac",
+          "operation": "b",
+          "target_offset": 1196,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 93
+        },
+        {
+          "branch": "0x10003cf70",
+          "target": "0x10003cea8",
+          "operation": "b",
+          "target_offset": 1448,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 51
+        },
+        {
+          "branch": "0x10003cfcc",
+          "target": "0x10003cda0",
+          "operation": "b",
+          "target_offset": 1184,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 140
+        },
+        {
+          "branch": "0x10003d024",
+          "target": "0x10003cf94",
+          "operation": "b",
+          "target_offset": 1684,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 37
+        },
+        {
+          "branch": "0x10003d084",
+          "target": "0x10003cda0",
+          "operation": "b",
+          "target_offset": 1184,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 186
+        },
+        {
+          "branch": "0x10003d0e0",
+          "target": "0x10003d03c",
+          "operation": "b",
+          "target_offset": 1852,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 42
+        },
+        {
+          "branch": "0x10003d2f0",
+          "target": "0x10003d2d0",
+          "operation": "cbnz",
+          "target_offset": 2512,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 9
+        },
+        {
+          "branch": "0x10003d304",
+          "target": "0x10003d1ec",
+          "operation": "b.lo",
+          "target_offset": 2284,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 71
+        },
+        {
+          "branch": "0x10003d4b8",
+          "target": "0x10003d498",
+          "operation": "cbnz",
+          "target_offset": 2968,
+          "target_offset_in_64_byte_line": 24,
+          "instructions": 9
+        },
+        {
+          "branch": "0x10003d4d4",
+          "target": "0x10003d3b4",
+          "operation": "b.lo",
+          "target_offset": 2740,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 73
+        },
+        {
+          "branch": "0x10003d4e0",
+          "target": "0x10003d104",
+          "operation": "b.lo",
+          "target_offset": 2052,
+          "target_offset_in_64_byte_line": 4,
+          "instructions": 248
+        }
+      ]
+    },
+    "linked_A": {
+      "start": "0x10003c900",
+      "worker_sha256": "7041b366a4eaa1d31a4b4c87f34b4fd28d6ce0e7567f8e5c3ab27cf43f4feb42",
+      "backedges": [
+        {
+          "branch": "0x10003c9e0",
+          "target": "0x10003c990",
+          "operation": "b",
+          "target_offset": 144,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 21
+        },
+        {
+          "branch": "0x10003ca20",
+          "target": "0x10003c9d4",
+          "operation": "b",
+          "target_offset": 212,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 20
+        },
+        {
+          "branch": "0x10003ca40",
+          "target": "0x10003c9f8",
+          "operation": "b",
+          "target_offset": 248,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 19
+        },
+        {
+          "branch": "0x10003ca78",
+          "target": "0x10003c9d4",
+          "operation": "b",
+          "target_offset": 212,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 42
+        },
+        {
+          "branch": "0x10003ca9c",
+          "target": "0x10003ca4c",
+          "operation": "b",
+          "target_offset": 332,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 21
+        },
+        {
+          "branch": "0x10003cac8",
+          "target": "0x10003c9c8",
+          "operation": "b",
+          "target_offset": 200,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 65
+        },
+        {
+          "branch": "0x10003caf0",
+          "target": "0x10003cab4",
+          "operation": "b",
+          "target_offset": 436,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 16
+        },
+        {
+          "branch": "0x10003cb14",
+          "target": "0x10003c9c8",
+          "operation": "b",
+          "target_offset": 200,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 84
+        },
+        {
+          "branch": "0x10003cb40",
+          "target": "0x10003cafc",
+          "operation": "b",
+          "target_offset": 508,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 18
+        },
+        {
+          "branch": "0x10003cb60",
+          "target": "0x10003c990",
+          "operation": "b",
+          "target_offset": 144,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 117
+        },
+        {
+          "branch": "0x10003cbb8",
+          "target": "0x10003cb54",
+          "operation": "b",
+          "target_offset": 596,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003cbe8",
+          "target": "0x10003cb7c",
+          "operation": "b",
+          "target_offset": 636,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 28
+        },
+        {
+          "branch": "0x10003cc3c",
+          "target": "0x10003cb54",
+          "operation": "b",
+          "target_offset": 596,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 59
+        },
+        {
+          "branch": "0x10003cc70",
+          "target": "0x10003cbf8",
+          "operation": "b",
+          "target_offset": 760,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 31
+        },
+        {
+          "branch": "0x10003ccac",
+          "target": "0x10003cb48",
+          "operation": "b",
+          "target_offset": 584,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 90
+        },
+        {
+          "branch": "0x10003cce4",
+          "target": "0x10003cc8c",
+          "operation": "b",
+          "target_offset": 908,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 23
+        },
+        {
+          "branch": "0x10003cd1c",
+          "target": "0x10003cb48",
+          "operation": "b",
+          "target_offset": 584,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 118
+        },
+        {
+          "branch": "0x10003cd58",
+          "target": "0x10003ccf4",
+          "operation": "b",
+          "target_offset": 1012,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003cd78",
+          "target": "0x10003c990",
+          "operation": "b",
+          "target_offset": 144,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 251
+        },
+        {
+          "branch": "0x10003ce00",
+          "target": "0x10003cd6c",
+          "operation": "b",
+          "target_offset": 1132,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 38
+        },
+        {
+          "branch": "0x10003ce50",
+          "target": "0x10003cd9c",
+          "operation": "b",
+          "target_offset": 1180,
+          "target_offset_in_64_byte_line": 28,
+          "instructions": 46
+        },
+        {
+          "branch": "0x10003cedc",
+          "target": "0x10003cd6c",
+          "operation": "b",
+          "target_offset": 1132,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 93
+        },
+        {
+          "branch": "0x10003cf30",
+          "target": "0x10003ce68",
+          "operation": "b",
+          "target_offset": 1384,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 51
+        },
+        {
+          "branch": "0x10003cf8c",
+          "target": "0x10003cd60",
+          "operation": "b",
+          "target_offset": 1120,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 140
+        },
+        {
+          "branch": "0x10003cfe4",
+          "target": "0x10003cf54",
+          "operation": "b",
+          "target_offset": 1620,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 37
+        },
+        {
+          "branch": "0x10003d044",
+          "target": "0x10003cd60",
+          "operation": "b",
+          "target_offset": 1120,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 186
+        },
+        {
+          "branch": "0x10003d0a0",
+          "target": "0x10003cffc",
+          "operation": "b",
+          "target_offset": 1788,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 42
+        }
+      ]
+    },
+    "linked_B": {
+      "start": "0x10003c900",
+      "worker_sha256": "89e6129ef2109430066ac690d18612c537baaaa72a1f0db83a66ea3689510dee",
+      "backedges": [
+        {
+          "branch": "0x10003ca20",
+          "target": "0x10003c9e8",
+          "operation": "b",
+          "target_offset": 232,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 15
+        },
+        {
+          "branch": "0x10003ca60",
+          "target": "0x10003ca14",
+          "operation": "b",
+          "target_offset": 276,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 20
+        },
+        {
+          "branch": "0x10003ca80",
+          "target": "0x10003ca38",
+          "operation": "b",
+          "target_offset": 312,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 19
+        },
+        {
+          "branch": "0x10003cab8",
+          "target": "0x10003ca14",
+          "operation": "b",
+          "target_offset": 276,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 42
+        },
+        {
+          "branch": "0x10003cadc",
+          "target": "0x10003ca8c",
+          "operation": "b",
+          "target_offset": 396,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 21
+        },
+        {
+          "branch": "0x10003cb08",
+          "target": "0x10003ca08",
+          "operation": "b",
+          "target_offset": 264,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 65
+        },
+        {
+          "branch": "0x10003cb30",
+          "target": "0x10003caf4",
+          "operation": "b",
+          "target_offset": 500,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 16
+        },
+        {
+          "branch": "0x10003cb54",
+          "target": "0x10003ca08",
+          "operation": "b",
+          "target_offset": 264,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 84
+        },
+        {
+          "branch": "0x10003cb80",
+          "target": "0x10003cb3c",
+          "operation": "b",
+          "target_offset": 572,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 18
+        },
+        {
+          "branch": "0x10003cba0",
+          "target": "0x10003c9e8",
+          "operation": "b",
+          "target_offset": 232,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 111
+        },
+        {
+          "branch": "0x10003cbf8",
+          "target": "0x10003cb94",
+          "operation": "b",
+          "target_offset": 660,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003cc28",
+          "target": "0x10003cbbc",
+          "operation": "b",
+          "target_offset": 700,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 28
+        },
+        {
+          "branch": "0x10003cc7c",
+          "target": "0x10003cb94",
+          "operation": "b",
+          "target_offset": 660,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 59
+        },
+        {
+          "branch": "0x10003ccb0",
+          "target": "0x10003cc38",
+          "operation": "b",
+          "target_offset": 824,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 31
+        },
+        {
+          "branch": "0x10003ccec",
+          "target": "0x10003cb88",
+          "operation": "b",
+          "target_offset": 648,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 90
+        },
+        {
+          "branch": "0x10003cd24",
+          "target": "0x10003cccc",
+          "operation": "b",
+          "target_offset": 972,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 23
+        },
+        {
+          "branch": "0x10003cd5c",
+          "target": "0x10003cb88",
+          "operation": "b",
+          "target_offset": 648,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 118
+        },
+        {
+          "branch": "0x10003cd98",
+          "target": "0x10003cd34",
+          "operation": "b",
+          "target_offset": 1076,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003cdb8",
+          "target": "0x10003c9e8",
+          "operation": "b",
+          "target_offset": 232,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 245
+        },
+        {
+          "branch": "0x10003ce40",
+          "target": "0x10003cdac",
+          "operation": "b",
+          "target_offset": 1196,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 38
+        },
+        {
+          "branch": "0x10003ce90",
+          "target": "0x10003cddc",
+          "operation": "b",
+          "target_offset": 1244,
+          "target_offset_in_64_byte_line": 28,
+          "instructions": 46
+        },
+        {
+          "branch": "0x10003cf1c",
+          "target": "0x10003cdac",
+          "operation": "b",
+          "target_offset": 1196,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 93
+        },
+        {
+          "branch": "0x10003cf70",
+          "target": "0x10003cea8",
+          "operation": "b",
+          "target_offset": 1448,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 51
+        },
+        {
+          "branch": "0x10003cfcc",
+          "target": "0x10003cda0",
+          "operation": "b",
+          "target_offset": 1184,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 140
+        },
+        {
+          "branch": "0x10003d024",
+          "target": "0x10003cf94",
+          "operation": "b",
+          "target_offset": 1684,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 37
+        },
+        {
+          "branch": "0x10003d084",
+          "target": "0x10003cda0",
+          "operation": "b",
+          "target_offset": 1184,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 186
+        },
+        {
+          "branch": "0x10003d0e0",
+          "target": "0x10003d03c",
+          "operation": "b",
+          "target_offset": 1852,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 42
+        },
+        {
+          "branch": "0x10003d2f0",
+          "target": "0x10003d2d0",
+          "operation": "cbnz",
+          "target_offset": 2512,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 9
+        },
+        {
+          "branch": "0x10003d304",
+          "target": "0x10003d1ec",
+          "operation": "b.lo",
+          "target_offset": 2284,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 71
+        },
+        {
+          "branch": "0x10003d4b8",
+          "target": "0x10003d498",
+          "operation": "cbnz",
+          "target_offset": 2968,
+          "target_offset_in_64_byte_line": 24,
+          "instructions": 9
+        },
+        {
+          "branch": "0x10003d4d4",
+          "target": "0x10003d3b4",
+          "operation": "b.lo",
+          "target_offset": 2740,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 73
+        },
+        {
+          "branch": "0x10003d4e0",
+          "target": "0x10003d104",
+          "operation": "b.lo",
+          "target_offset": 2052,
+          "target_offset_in_64_byte_line": 4,
+          "instructions": 248
+        }
+      ]
+    }
+  },
+  "entry": {
+    "A": {
+      "start": "0x10003c100",
+      "worker_sha256": "9438396c4c0069464a967797ed55feee8aa81080fade9c3d31343f67cdd45303",
+      "backedges": [
+        {
+          "branch": "0x10003c1e0",
+          "target": "0x10003c190",
+          "operation": "b",
+          "target_offset": 144,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 21
+        },
+        {
+          "branch": "0x10003c220",
+          "target": "0x10003c1d4",
+          "operation": "b",
+          "target_offset": 212,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 20
+        },
+        {
+          "branch": "0x10003c240",
+          "target": "0x10003c1f8",
+          "operation": "b",
+          "target_offset": 248,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 19
+        },
+        {
+          "branch": "0x10003c278",
+          "target": "0x10003c1d4",
+          "operation": "b",
+          "target_offset": 212,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 42
+        },
+        {
+          "branch": "0x10003c29c",
+          "target": "0x10003c24c",
+          "operation": "b",
+          "target_offset": 332,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 21
+        },
+        {
+          "branch": "0x10003c2c8",
+          "target": "0x10003c1c8",
+          "operation": "b",
+          "target_offset": 200,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 65
+        },
+        {
+          "branch": "0x10003c2f0",
+          "target": "0x10003c2b4",
+          "operation": "b",
+          "target_offset": 436,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 16
+        },
+        {
+          "branch": "0x10003c314",
+          "target": "0x10003c1c8",
+          "operation": "b",
+          "target_offset": 200,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 84
+        },
+        {
+          "branch": "0x10003c340",
+          "target": "0x10003c2fc",
+          "operation": "b",
+          "target_offset": 508,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 18
+        },
+        {
+          "branch": "0x10003c360",
+          "target": "0x10003c190",
+          "operation": "b",
+          "target_offset": 144,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 117
+        },
+        {
+          "branch": "0x10003c3b8",
+          "target": "0x10003c354",
+          "operation": "b",
+          "target_offset": 596,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003c3e8",
+          "target": "0x10003c37c",
+          "operation": "b",
+          "target_offset": 636,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 28
+        },
+        {
+          "branch": "0x10003c43c",
+          "target": "0x10003c354",
+          "operation": "b",
+          "target_offset": 596,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 59
+        },
+        {
+          "branch": "0x10003c470",
+          "target": "0x10003c3f8",
+          "operation": "b",
+          "target_offset": 760,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 31
+        },
+        {
+          "branch": "0x10003c4ac",
+          "target": "0x10003c348",
+          "operation": "b",
+          "target_offset": 584,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 90
+        },
+        {
+          "branch": "0x10003c4e4",
+          "target": "0x10003c48c",
+          "operation": "b",
+          "target_offset": 908,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 23
+        },
+        {
+          "branch": "0x10003c51c",
+          "target": "0x10003c348",
+          "operation": "b",
+          "target_offset": 584,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 118
+        },
+        {
+          "branch": "0x10003c558",
+          "target": "0x10003c4f4",
+          "operation": "b",
+          "target_offset": 1012,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003c578",
+          "target": "0x10003c190",
+          "operation": "b",
+          "target_offset": 144,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 251
+        },
+        {
+          "branch": "0x10003c600",
+          "target": "0x10003c56c",
+          "operation": "b",
+          "target_offset": 1132,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 38
+        },
+        {
+          "branch": "0x10003c650",
+          "target": "0x10003c59c",
+          "operation": "b",
+          "target_offset": 1180,
+          "target_offset_in_64_byte_line": 28,
+          "instructions": 46
+        },
+        {
+          "branch": "0x10003c6dc",
+          "target": "0x10003c56c",
+          "operation": "b",
+          "target_offset": 1132,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 93
+        },
+        {
+          "branch": "0x10003c730",
+          "target": "0x10003c668",
+          "operation": "b",
+          "target_offset": 1384,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 51
+        },
+        {
+          "branch": "0x10003c78c",
+          "target": "0x10003c560",
+          "operation": "b",
+          "target_offset": 1120,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 140
+        },
+        {
+          "branch": "0x10003c7e4",
+          "target": "0x10003c754",
+          "operation": "b",
+          "target_offset": 1620,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 37
+        },
+        {
+          "branch": "0x10003c844",
+          "target": "0x10003c560",
+          "operation": "b",
+          "target_offset": 1120,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 186
+        },
+        {
+          "branch": "0x10003c8a0",
+          "target": "0x10003c7fc",
+          "operation": "b",
+          "target_offset": 1788,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 42
+        }
+      ]
+    },
+    "B": {
+      "start": "0x10003bc80",
+      "worker_sha256": "1e28b40238b7aa0e121deb60de481b900c6fa21dd81248c5d48471c60b3bcaa0",
+      "backedges": [
+        {
+          "branch": "0x10003bda0",
+          "target": "0x10003bd68",
+          "operation": "b",
+          "target_offset": 232,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 15
+        },
+        {
+          "branch": "0x10003bde0",
+          "target": "0x10003bd94",
+          "operation": "b",
+          "target_offset": 276,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 20
+        },
+        {
+          "branch": "0x10003be00",
+          "target": "0x10003bdb8",
+          "operation": "b",
+          "target_offset": 312,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 19
+        },
+        {
+          "branch": "0x10003be38",
+          "target": "0x10003bd94",
+          "operation": "b",
+          "target_offset": 276,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 42
+        },
+        {
+          "branch": "0x10003be5c",
+          "target": "0x10003be0c",
+          "operation": "b",
+          "target_offset": 396,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 21
+        },
+        {
+          "branch": "0x10003be88",
+          "target": "0x10003bd88",
+          "operation": "b",
+          "target_offset": 264,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 65
+        },
+        {
+          "branch": "0x10003beb0",
+          "target": "0x10003be74",
+          "operation": "b",
+          "target_offset": 500,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 16
+        },
+        {
+          "branch": "0x10003bed4",
+          "target": "0x10003bd88",
+          "operation": "b",
+          "target_offset": 264,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 84
+        },
+        {
+          "branch": "0x10003bf00",
+          "target": "0x10003bebc",
+          "operation": "b",
+          "target_offset": 572,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 18
+        },
+        {
+          "branch": "0x10003bf20",
+          "target": "0x10003bd68",
+          "operation": "b",
+          "target_offset": 232,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 111
+        },
+        {
+          "branch": "0x10003bf78",
+          "target": "0x10003bf14",
+          "operation": "b",
+          "target_offset": 660,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003bfa8",
+          "target": "0x10003bf3c",
+          "operation": "b",
+          "target_offset": 700,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 28
+        },
+        {
+          "branch": "0x10003bffc",
+          "target": "0x10003bf14",
+          "operation": "b",
+          "target_offset": 660,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 59
+        },
+        {
+          "branch": "0x10003c030",
+          "target": "0x10003bfb8",
+          "operation": "b",
+          "target_offset": 824,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 31
+        },
+        {
+          "branch": "0x10003c06c",
+          "target": "0x10003bf08",
+          "operation": "b",
+          "target_offset": 648,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 90
+        },
+        {
+          "branch": "0x10003c0a4",
+          "target": "0x10003c04c",
+          "operation": "b",
+          "target_offset": 972,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 23
+        },
+        {
+          "branch": "0x10003c0dc",
+          "target": "0x10003bf08",
+          "operation": "b",
+          "target_offset": 648,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 118
+        },
+        {
+          "branch": "0x10003c118",
+          "target": "0x10003c0b4",
+          "operation": "b",
+          "target_offset": 1076,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003c138",
+          "target": "0x10003bd68",
+          "operation": "b",
+          "target_offset": 232,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 245
+        },
+        {
+          "branch": "0x10003c1c0",
+          "target": "0x10003c12c",
+          "operation": "b",
+          "target_offset": 1196,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 38
+        },
+        {
+          "branch": "0x10003c210",
+          "target": "0x10003c15c",
+          "operation": "b",
+          "target_offset": 1244,
+          "target_offset_in_64_byte_line": 28,
+          "instructions": 46
+        },
+        {
+          "branch": "0x10003c29c",
+          "target": "0x10003c12c",
+          "operation": "b",
+          "target_offset": 1196,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 93
+        },
+        {
+          "branch": "0x10003c2f0",
+          "target": "0x10003c228",
+          "operation": "b",
+          "target_offset": 1448,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 51
+        },
+        {
+          "branch": "0x10003c34c",
+          "target": "0x10003c120",
+          "operation": "b",
+          "target_offset": 1184,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 140
+        },
+        {
+          "branch": "0x10003c3a4",
+          "target": "0x10003c314",
+          "operation": "b",
+          "target_offset": 1684,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 37
+        },
+        {
+          "branch": "0x10003c404",
+          "target": "0x10003c120",
+          "operation": "b",
+          "target_offset": 1184,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 186
+        },
+        {
+          "branch": "0x10003c460",
+          "target": "0x10003c3bc",
+          "operation": "b",
+          "target_offset": 1852,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 42
+        },
+        {
+          "branch": "0x10003c670",
+          "target": "0x10003c650",
+          "operation": "cbnz",
+          "target_offset": 2512,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 9
+        },
+        {
+          "branch": "0x10003c684",
+          "target": "0x10003c56c",
+          "operation": "b.lo",
+          "target_offset": 2284,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 71
+        },
+        {
+          "branch": "0x10003c838",
+          "target": "0x10003c818",
+          "operation": "cbnz",
+          "target_offset": 2968,
+          "target_offset_in_64_byte_line": 24,
+          "instructions": 9
+        },
+        {
+          "branch": "0x10003c854",
+          "target": "0x10003c734",
+          "operation": "b.lo",
+          "target_offset": 2740,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 73
+        },
+        {
+          "branch": "0x10003c860",
+          "target": "0x10003c484",
+          "operation": "b.lo",
+          "target_offset": 2052,
+          "target_offset_in_64_byte_line": 4,
+          "instructions": 248
+        }
+      ]
+    },
+    "linked_A": {
+      "start": "0x10003bc80",
+      "worker_sha256": "6a907a049ceaff5526cb5b259361cd74e95b878756d541c174c26e30b418ef0d",
+      "backedges": [
+        {
+          "branch": "0x10003bd60",
+          "target": "0x10003bd10",
+          "operation": "b",
+          "target_offset": 144,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 21
+        },
+        {
+          "branch": "0x10003bda0",
+          "target": "0x10003bd54",
+          "operation": "b",
+          "target_offset": 212,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 20
+        },
+        {
+          "branch": "0x10003bdc0",
+          "target": "0x10003bd78",
+          "operation": "b",
+          "target_offset": 248,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 19
+        },
+        {
+          "branch": "0x10003bdf8",
+          "target": "0x10003bd54",
+          "operation": "b",
+          "target_offset": 212,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 42
+        },
+        {
+          "branch": "0x10003be1c",
+          "target": "0x10003bdcc",
+          "operation": "b",
+          "target_offset": 332,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 21
+        },
+        {
+          "branch": "0x10003be48",
+          "target": "0x10003bd48",
+          "operation": "b",
+          "target_offset": 200,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 65
+        },
+        {
+          "branch": "0x10003be70",
+          "target": "0x10003be34",
+          "operation": "b",
+          "target_offset": 436,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 16
+        },
+        {
+          "branch": "0x10003be94",
+          "target": "0x10003bd48",
+          "operation": "b",
+          "target_offset": 200,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 84
+        },
+        {
+          "branch": "0x10003bec0",
+          "target": "0x10003be7c",
+          "operation": "b",
+          "target_offset": 508,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 18
+        },
+        {
+          "branch": "0x10003bee0",
+          "target": "0x10003bd10",
+          "operation": "b",
+          "target_offset": 144,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 117
+        },
+        {
+          "branch": "0x10003bf38",
+          "target": "0x10003bed4",
+          "operation": "b",
+          "target_offset": 596,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003bf68",
+          "target": "0x10003befc",
+          "operation": "b",
+          "target_offset": 636,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 28
+        },
+        {
+          "branch": "0x10003bfbc",
+          "target": "0x10003bed4",
+          "operation": "b",
+          "target_offset": 596,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 59
+        },
+        {
+          "branch": "0x10003bff0",
+          "target": "0x10003bf78",
+          "operation": "b",
+          "target_offset": 760,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 31
+        },
+        {
+          "branch": "0x10003c02c",
+          "target": "0x10003bec8",
+          "operation": "b",
+          "target_offset": 584,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 90
+        },
+        {
+          "branch": "0x10003c064",
+          "target": "0x10003c00c",
+          "operation": "b",
+          "target_offset": 908,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 23
+        },
+        {
+          "branch": "0x10003c09c",
+          "target": "0x10003bec8",
+          "operation": "b",
+          "target_offset": 584,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 118
+        },
+        {
+          "branch": "0x10003c0d8",
+          "target": "0x10003c074",
+          "operation": "b",
+          "target_offset": 1012,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003c0f8",
+          "target": "0x10003bd10",
+          "operation": "b",
+          "target_offset": 144,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 251
+        },
+        {
+          "branch": "0x10003c180",
+          "target": "0x10003c0ec",
+          "operation": "b",
+          "target_offset": 1132,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 38
+        },
+        {
+          "branch": "0x10003c1d0",
+          "target": "0x10003c11c",
+          "operation": "b",
+          "target_offset": 1180,
+          "target_offset_in_64_byte_line": 28,
+          "instructions": 46
+        },
+        {
+          "branch": "0x10003c25c",
+          "target": "0x10003c0ec",
+          "operation": "b",
+          "target_offset": 1132,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 93
+        },
+        {
+          "branch": "0x10003c2b0",
+          "target": "0x10003c1e8",
+          "operation": "b",
+          "target_offset": 1384,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 51
+        },
+        {
+          "branch": "0x10003c30c",
+          "target": "0x10003c0e0",
+          "operation": "b",
+          "target_offset": 1120,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 140
+        },
+        {
+          "branch": "0x10003c364",
+          "target": "0x10003c2d4",
+          "operation": "b",
+          "target_offset": 1620,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 37
+        },
+        {
+          "branch": "0x10003c3c4",
+          "target": "0x10003c0e0",
+          "operation": "b",
+          "target_offset": 1120,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 186
+        },
+        {
+          "branch": "0x10003c420",
+          "target": "0x10003c37c",
+          "operation": "b",
+          "target_offset": 1788,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 42
+        }
+      ]
+    },
+    "linked_B": {
+      "start": "0x10003bc80",
+      "worker_sha256": "1e28b40238b7aa0e121deb60de481b900c6fa21dd81248c5d48471c60b3bcaa0",
+      "backedges": [
+        {
+          "branch": "0x10003bda0",
+          "target": "0x10003bd68",
+          "operation": "b",
+          "target_offset": 232,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 15
+        },
+        {
+          "branch": "0x10003bde0",
+          "target": "0x10003bd94",
+          "operation": "b",
+          "target_offset": 276,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 20
+        },
+        {
+          "branch": "0x10003be00",
+          "target": "0x10003bdb8",
+          "operation": "b",
+          "target_offset": 312,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 19
+        },
+        {
+          "branch": "0x10003be38",
+          "target": "0x10003bd94",
+          "operation": "b",
+          "target_offset": 276,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 42
+        },
+        {
+          "branch": "0x10003be5c",
+          "target": "0x10003be0c",
+          "operation": "b",
+          "target_offset": 396,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 21
+        },
+        {
+          "branch": "0x10003be88",
+          "target": "0x10003bd88",
+          "operation": "b",
+          "target_offset": 264,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 65
+        },
+        {
+          "branch": "0x10003beb0",
+          "target": "0x10003be74",
+          "operation": "b",
+          "target_offset": 500,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 16
+        },
+        {
+          "branch": "0x10003bed4",
+          "target": "0x10003bd88",
+          "operation": "b",
+          "target_offset": 264,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 84
+        },
+        {
+          "branch": "0x10003bf00",
+          "target": "0x10003bebc",
+          "operation": "b",
+          "target_offset": 572,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 18
+        },
+        {
+          "branch": "0x10003bf20",
+          "target": "0x10003bd68",
+          "operation": "b",
+          "target_offset": 232,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 111
+        },
+        {
+          "branch": "0x10003bf78",
+          "target": "0x10003bf14",
+          "operation": "b",
+          "target_offset": 660,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003bfa8",
+          "target": "0x10003bf3c",
+          "operation": "b",
+          "target_offset": 700,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 28
+        },
+        {
+          "branch": "0x10003bffc",
+          "target": "0x10003bf14",
+          "operation": "b",
+          "target_offset": 660,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 59
+        },
+        {
+          "branch": "0x10003c030",
+          "target": "0x10003bfb8",
+          "operation": "b",
+          "target_offset": 824,
+          "target_offset_in_64_byte_line": 56,
+          "instructions": 31
+        },
+        {
+          "branch": "0x10003c06c",
+          "target": "0x10003bf08",
+          "operation": "b",
+          "target_offset": 648,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 90
+        },
+        {
+          "branch": "0x10003c0a4",
+          "target": "0x10003c04c",
+          "operation": "b",
+          "target_offset": 972,
+          "target_offset_in_64_byte_line": 12,
+          "instructions": 23
+        },
+        {
+          "branch": "0x10003c0dc",
+          "target": "0x10003bf08",
+          "operation": "b",
+          "target_offset": 648,
+          "target_offset_in_64_byte_line": 8,
+          "instructions": 118
+        },
+        {
+          "branch": "0x10003c118",
+          "target": "0x10003c0b4",
+          "operation": "b",
+          "target_offset": 1076,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 26
+        },
+        {
+          "branch": "0x10003c138",
+          "target": "0x10003bd68",
+          "operation": "b",
+          "target_offset": 232,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 245
+        },
+        {
+          "branch": "0x10003c1c0",
+          "target": "0x10003c12c",
+          "operation": "b",
+          "target_offset": 1196,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 38
+        },
+        {
+          "branch": "0x10003c210",
+          "target": "0x10003c15c",
+          "operation": "b",
+          "target_offset": 1244,
+          "target_offset_in_64_byte_line": 28,
+          "instructions": 46
+        },
+        {
+          "branch": "0x10003c29c",
+          "target": "0x10003c12c",
+          "operation": "b",
+          "target_offset": 1196,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 93
+        },
+        {
+          "branch": "0x10003c2f0",
+          "target": "0x10003c228",
+          "operation": "b",
+          "target_offset": 1448,
+          "target_offset_in_64_byte_line": 40,
+          "instructions": 51
+        },
+        {
+          "branch": "0x10003c34c",
+          "target": "0x10003c120",
+          "operation": "b",
+          "target_offset": 1184,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 140
+        },
+        {
+          "branch": "0x10003c3a4",
+          "target": "0x10003c314",
+          "operation": "b",
+          "target_offset": 1684,
+          "target_offset_in_64_byte_line": 20,
+          "instructions": 37
+        },
+        {
+          "branch": "0x10003c404",
+          "target": "0x10003c120",
+          "operation": "b",
+          "target_offset": 1184,
+          "target_offset_in_64_byte_line": 32,
+          "instructions": 186
+        },
+        {
+          "branch": "0x10003c460",
+          "target": "0x10003c3bc",
+          "operation": "b",
+          "target_offset": 1852,
+          "target_offset_in_64_byte_line": 60,
+          "instructions": 42
+        },
+        {
+          "branch": "0x10003c670",
+          "target": "0x10003c650",
+          "operation": "cbnz",
+          "target_offset": 2512,
+          "target_offset_in_64_byte_line": 16,
+          "instructions": 9
+        },
+        {
+          "branch": "0x10003c684",
+          "target": "0x10003c56c",
+          "operation": "b.lo",
+          "target_offset": 2284,
+          "target_offset_in_64_byte_line": 44,
+          "instructions": 71
+        },
+        {
+          "branch": "0x10003c838",
+          "target": "0x10003c818",
+          "operation": "cbnz",
+          "target_offset": 2968,
+          "target_offset_in_64_byte_line": 24,
+          "instructions": 9
+        },
+        {
+          "branch": "0x10003c854",
+          "target": "0x10003c734",
+          "operation": "b.lo",
+          "target_offset": 2740,
+          "target_offset_in_64_byte_line": 52,
+          "instructions": 73
+        },
+        {
+          "branch": "0x10003c860",
+          "target": "0x10003c484",
+          "operation": "b.lo",
+          "target_offset": 2052,
+          "target_offset_in_64_byte_line": 4,
+          "instructions": 248
+        }
+      ]
+    }
+  }
+}

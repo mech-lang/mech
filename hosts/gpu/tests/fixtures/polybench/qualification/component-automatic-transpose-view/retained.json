@@ -1,0 +1,90 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Both independently scheduled ATAX confirmations improved with the original transpose proof and one fewer heap request. The five existing complete-call winning workers are byte-identical. All thirty source and decoded programs qualify before holdout timing.",
+  "scope": [
+    "atax"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/compact-reduction-map/compiler",
+      "sha256": "15cbce1a9a84566315b0762afd84b06a7a258e66631aeed6cfc04bedc4d7d053"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/compiler",
+      "sha256": "30e7d77c078206363d0616e890be12498f39f34a62bd54c1913ae1f1fa9b7e9b"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/studies/automatic-transpose-view/intent.json",
+    "sha256": "e9578c01e717f357cd870ebe89593394506e7b0529c542f51978ff609972c11e"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/studies/automatic-transpose-view/plan.json",
+    "sha256": "8adc591b8baccb634df85118ec9c6b5f6bf3a4cf243d42745cc8728003635d2e"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/studies/automatic-transpose-view/screen-whole/result.json",
+        "sha256": "55661f55fc91eee8f7371d086326a9078794fae3f107d714ac13019bb5bf4b8c"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/studies/automatic-transpose-view/screen-whole/observations.jsonl",
+        "sha256": "7ba07ed8f44667f57de9d6796b87d651d50a735c7657d88fbc3005e84460bb82"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/studies/automatic-transpose-view/screen-entry/result.json",
+        "sha256": "126f3667cce5a96ab42299e0522a5bad5940a0c3925e50408d3ac3414c80c2e7"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/studies/automatic-transpose-view/screen-entry/observations.jsonl",
+        "sha256": "3e71166c9ea7367c74aa7ea996f4676ece191a62561d0b8003dcc6e5ead20e36"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/studies/automatic-transpose-view/confirm-whole/result.json",
+        "sha256": "24c4bae7ca2316f51d9008ba662fa8456bb575a6e2ada7bd954fce003f487aa4"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/studies/automatic-transpose-view/confirm-whole/observations.jsonl",
+        "sha256": "23809d57989923a6542510bd75156670f9a0ca6845b204894f772edc1ed344da"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/studies/automatic-transpose-view/confirm-entry/result.json",
+        "sha256": "b4549c53c3000a3a8b18d28d1beb6c754d8c90f90e2d4ba7ab6b19c91deecefd"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/studies/automatic-transpose-view/confirm-entry/observations.jsonl",
+        "sha256": "9d41fc2b7b4fc448987b26d3cb7544626963fc6d4a78a71955cf87b3407ffd32"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/physical.json",
+      "sha256": "8a6b7993f3430eb204dcefc029b5c25d26c819ebe4b2951b65fee85b25d0193c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/scope.json",
+      "sha256": "14dea6ffd6c28782d296db29f0693dbefb55eb47b134e9a57e36e71a218841c1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/edge-B/qualification.json",
+      "sha256": "6daaf9e4448c6a6d31be482ec0324cc77dd845cdd85e91d818e81855d77b038f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/direct-B/qualification.json",
+      "sha256": "f632617e866ac66dfef155b211156a3fe7b3b3abdfb949fc82d15767df17c7c4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/automatic-transpose-view/early-region-check.log",
+      "sha256": "8ea58b91802895db08309334f95d5247676b09bef67e2741601ec2ef2903c4e2"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

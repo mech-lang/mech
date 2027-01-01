@@ -1,0 +1,138 @@
+{
+  "medians": {
+    "ordinary": {
+      "current_ns": 6812.5,
+      "archived_ns": 3895.5,
+      "strict_C_boundary_ns": 2457.9931050539017,
+      "current_over_C": 2.7715700202709104,
+      "archived_over_C": 1.5848295066371128,
+      "saved_ns": 2917.0,
+      "speedup_percent": 74.88127326402258,
+      "saved_interval95_ns": [
+        2604.5,
+        3291.0
+      ],
+      "speedup_interval95_percent": [
+        66.13333333333333,
+        88.5103448275862
+      ]
+    },
+    "admission": {
+      "current_ns": 208.33333333333334,
+      "archived_ns": 187.5,
+      "strict_C_boundary_ns": 2457.9931050539017,
+      "current_over_C": 0.08475749297464558,
+      "archived_over_C": 0.07628174367718102,
+      "saved_ns": 20.833333333333343,
+      "speedup_percent": 11.111111111111116,
+      "saved_interval95_ns": [
+        -41.666666666666686,
+        41.666666666666686
+      ],
+      "speedup_interval95_percent": [
+        -20.000000000000007,
+        25.00000000000002
+      ]
+    },
+    "allocation": {
+      "current_ns": 1541.6666666666667,
+      "archived_ns": 1375.0,
+      "strict_C_boundary_ns": 2457.9931050539017,
+      "current_over_C": 0.6272054480123773,
+      "archived_over_C": 0.5593994536326607,
+      "saved_ns": 166.66666666666674,
+      "speedup_percent": 12.121212121212132,
+      "saved_interval95_ns": [
+        -41.666666666666515,
+        1000.0000000000001
+      ],
+      "speedup_interval95_percent": [
+        -2.7027027027027084,
+        191.66666666666666
+      ]
+    },
+    "arithmetic_setup": {
+      "current_ns": 0.0,
+      "archived_ns": 0.0,
+      "strict_C_boundary_ns": 2457.9931050539017,
+      "current_over_C": 0.0,
+      "archived_over_C": 0.0,
+      "saved_ns": 0.0,
+      "speedup_percent": null,
+      "saved_interval95_ns": [
+        -20.833333333333332,
+        0.0
+      ]
+    },
+    "arithmetic": {
+      "current_ns": 2229.166666666667,
+      "archived_ns": 2458.3333333333335,
+      "strict_C_boundary_ns": 2457.9931050539017,
+      "current_over_C": 0.9069051748287078,
+      "archived_over_C": 1.0001384171008179,
+      "saved_ns": -229.16666666666652,
+      "speedup_percent": -9.322033898305083,
+      "saved_interval95_ns": [
+        -291.66666666666697,
+        -166.66666666666652
+      ],
+      "speedup_interval95_percent": [
+        -11.86440677966103,
+        -6.779661016949168
+      ]
+    },
+    "publication": {
+      "current_ns": 0.0,
+      "archived_ns": 0.0,
+      "strict_C_boundary_ns": 2457.9931050539017,
+      "current_over_C": 0.0,
+      "archived_over_C": 0.0,
+      "saved_ns": 0.0,
+      "speedup_percent": null,
+      "saved_interval95_ns": [
+        0.0,
+        0.0
+      ]
+    },
+    "old_probe": {
+      "current_ns": 3895.5,
+      "archived_ns": 4021.0,
+      "strict_C_boundary_ns": 2457.9931050539017,
+      "current_over_C": 1.5848295066371128,
+      "archived_over_C": 1.6358874204050393,
+      "saved_ns": -125.5,
+      "speedup_percent": -3.1211141507087814,
+      "saved_interval95_ns": [
+        -707.0,
+        479.5
+      ],
+      "speedup_interval95_percent": [
+        -15.900426104507737,
+        14.02019610712717
+      ]
+    },
+    "current_probe": {
+      "current_ns": 6812.5,
+      "archived_ns": 4082.9999999999995,
+      "strict_C_boundary_ns": 2457.9931050539017,
+      "current_over_C": 2.7715700202709104,
+      "archived_over_C": 1.6611112503142937,
+      "saved_ns": 2729.5000000000005,
+      "speedup_percent": 66.85035513103112,
+      "saved_interval95_ns": [
+        2416.0,
+        3000.0
+      ],
+      "speedup_interval95_percent": [
+        58.13431071175219,
+        74.74022761009402
+      ]
+    }
+  },
+  "blocks": 60,
+  "observations": {
+    "path": "/private/tmp/mech-polybench-optimization/product-entry-competitors/phases/3mm/entry/observations.jsonl",
+    "sha256": "863ecb7323ec0633b6c4b2a7440248802864fd3bf5d211f13807e1fb5c96da33"
+  },
+  "probe_note": "Diagnostic marked medians are rounded by the architectural clock and are not additive."
+}

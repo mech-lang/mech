@@ -1,0 +1,60 @@
+{
+  "strict_c_kernel_sha256": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+  "prepared_C_kernel_loop": {
+    "symbol": "polybench_original_main",
+    "start": "0x100002ac4",
+    "opcodes": [
+      [
+        "ldr",
+        "q1, [x12], #-0x10"
+      ],
+      [
+        "ldr",
+        "q2, [x11], #0x10"
+      ],
+      [
+        "ext.16b",
+        "v1, v1, v1, #0x8"
+      ],
+      [
+        "fmul.2d",
+        "v1, v1, v2"
+      ],
+      [
+        "mov",
+        "d2, v1[1]"
+      ],
+      [
+        "fadd",
+        "d0, d0, d1"
+      ],
+      [
+        "fadd",
+        "d0, d0, d2"
+      ],
+      [
+        "subs",
+        "x10, x10, #0x2"
+      ],
+      [
+        "b.ne",
+        "0x100002ac4"
+      ]
+    ]
+  },
+  "mech_paired_loop_opcodes": [
+    "ldur",
+    "ldr",
+    "sub",
+    "sub",
+    "add",
+    "ext.16b",
+    "fmul.2d",
+    "fadd",
+    "mov",
+    "fadd",
+    "cbnz"
+  ],
+  "paired_iterations": 380,
+  "scope": "ordered two-term dot body only"
+}

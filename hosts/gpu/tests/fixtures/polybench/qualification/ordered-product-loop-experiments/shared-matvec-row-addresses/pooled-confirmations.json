@@ -1,0 +1,80 @@
+{
+  "whole": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.0441707184527855,
+        "new_ratio": 1.0670258386858937,
+        "speedup_percent": -2.1419462776323783,
+        "interval95_percent": [
+          -8.917022226645898,
+          4.746297470869099
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.9909495222129563,
+        "new_ratio": 1.9578378278090347,
+        "speedup_percent": 1.6912378509396753,
+        "interval95_percent": [
+          -2.04949057713959,
+          6.981103051327953
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.4418360492831122,
+        "new_ratio": 1.445359315266935,
+        "speedup_percent": -0.24376402093290173,
+        "interval95_percent": [
+          -3.96291113941436,
+          4.2833028689517105
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-row-addresses",
+      "shared-matvec-row-addresses-recheck"
+    ],
+    "observation_sha256": [
+      "0108ee84294beeff1171436061300ca8011aded9bb0000f3e6d8af74a6ea8585",
+      "332d54afab2de1b4a85179dcc51ac14242e117dbdb72dca83226a1a981952327"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "bicg": {
+        "previous_ratio": 1.0614024863888405,
+        "new_ratio": 1.1163180510438282,
+        "speedup_percent": -4.919347546484465,
+        "interval95_percent": [
+          -9.003509271742727,
+          0.06281867656352524
+        ]
+      },
+      "mvt": {
+        "previous_ratio": 1.2429705465913483,
+        "new_ratio": 1.2876372919399406,
+        "speedup_percent": -3.4688918710406247,
+        "interval95_percent": [
+          -9.913347662909434,
+          2.4520626271941737
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.1486043830058081,
+        "new_ratio": 1.1989214954240113,
+        "speedup_percent": -4.1968646496247874,
+        "interval95_percent": [
+          -7.982438444297646,
+          -0.4170078418041734
+        ]
+      }
+    },
+    "campaigns": [
+      "shared-matvec-row-addresses",
+      "shared-matvec-row-addresses-recheck"
+    ],
+    "observation_sha256": [
+      "400e98d51e754ad70a4a7a011c6c034c5706304b800384b6c3e3dffa841fb02e",
+      "2c033758e12ed0ea7562c4202765bfc86b4ffcb984fa2a3bd73b17f2f8748a14"
+    ]
+  }
+}

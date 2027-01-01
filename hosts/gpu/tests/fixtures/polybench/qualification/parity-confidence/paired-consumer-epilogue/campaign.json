@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.confidence-campaign.v1",
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-paired-consumer-epilogue/matched-paired-consumer-epilogue/sweep-01/plan.json",
+      "sha256": "6a418ce05d0bf097676b00ed2d5589eff05d6afdf1b59ffa709ec681120f57df"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-paired-consumer-epilogue/matched-paired-consumer-epilogue/sweep-02/plan.json",
+      "sha256": "939719acafb6f6240db06cae008dc178127dba4fcc5ba47515a38e90c3f2f445"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-paired-consumer-epilogue/matched-paired-consumer-epilogue/sweep-03/plan.json",
+      "sha256": "aabf9d675f8f4d19ce4302066a0cbe644285af724407b4b57fd7cf25a81eb7da"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-paired-consumer-epilogue/matched-paired-consumer-epilogue/sweep-04/plan.json",
+      "sha256": "446a58f0161570925d8f9e0da0c99bae17398d6a9fcc51531ad04d1d393b8e75"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-paired-consumer-epilogue/matched-paired-consumer-epilogue/sweep-05/plan.json",
+      "sha256": "f754f00e00b59edcf0684d196ec1d25c528056a09de6f1f4f699eefcd357b1f3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-paired-consumer-epilogue/matched-paired-consumer-epilogue/sweep-06/plan.json",
+      "sha256": "fd28fe8fc5671b89edb81bbe369cde7a2dd62903ef61986033dfebe2d84d18f8"
+    }
+  ],
+  "blocks_per_sweep": 24,
+  "confidence": "Two-sided 95% paired bootstrap over sweeps and matched blocks",
+  "gate": "Upper endpoint of each benchmark against C is below 1.0"
+}

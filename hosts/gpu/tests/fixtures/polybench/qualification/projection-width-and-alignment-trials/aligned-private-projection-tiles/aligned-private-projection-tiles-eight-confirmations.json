@@ -1,0 +1,86 @@
+{
+  "whole": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.2609598130607058,
+        "new_ratio": 1.2376643582779638,
+        "speedup_percent": 1.8822110071226694,
+        "interval95_percent": [
+          -0.4334850436028548,
+          3.2921859657577324
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.2609598130607058,
+        "new_ratio": 1.2376643582779638,
+        "speedup_percent": 1.8822110071226694,
+        "interval95_percent": [
+          -0.4334850436028548,
+          3.2921859657577324
+        ]
+      }
+    },
+    "campaigns": [
+      "aligned-private-projection-tiles",
+      "aligned-private-projection-tiles-recheck",
+      "aligned-private-projection-tiles-confirm-three",
+      "aligned-private-projection-tiles-confirm-four",
+      "aligned-private-projection-tiles-confirm-five",
+      "aligned-private-projection-tiles-confirm-six",
+      "aligned-private-projection-tiles-confirm-seven",
+      "aligned-private-projection-tiles-confirm-eight"
+    ],
+    "observation_sha256": [
+      "79cc1a2764b77f817983a3371c8a032437acad4cb1011fd86157784e6cd8924b",
+      "ee2be2d66f523281dc5f56e8220bcd21ee8210c4c325afb8f9544458003e20e8",
+      "24d68fe2eb91b7a98d659690fd00c8b6d91a1b8516846509377305766a7e97b9",
+      "6970dd80dc58526c0541b897007eeb634deeeeeb5f878b7b508f76a4a8fdc6c6",
+      "b955c846d2e91869ec5461e21c3a36be9122e3b6993501f4db07d1b39506c1fd",
+      "13f3c0d65ab0a06ad791337d410924d227c718c24a0f50106b92521aad5b80e9",
+      "3c8db6daedc67c737b70139c6e03d1f5836bbac21531a79d778f739ce4012d9d",
+      "76114c768c433cdb4b6f298edc36f7d4a1e5d4109fe19e31ad1c305e9bcfac0f"
+    ]
+  },
+  "entry": {
+    "cases": {
+      "gramschmidt": {
+        "previous_ratio": 1.151501917716717,
+        "new_ratio": 1.1461030180458502,
+        "speedup_percent": 0.4710658279281077,
+        "interval95_percent": [
+          -1.209955283571873,
+          2.498739789168347
+        ]
+      },
+      "geomean": {
+        "previous_ratio": 1.151501917716717,
+        "new_ratio": 1.1461030180458502,
+        "speedup_percent": 0.4710658279281077,
+        "interval95_percent": [
+          -1.209955283571873,
+          2.498739789168347
+        ]
+      }
+    },
+    "campaigns": [
+      "aligned-private-projection-tiles",
+      "aligned-private-projection-tiles-recheck",
+      "aligned-private-projection-tiles-confirm-three",
+      "aligned-private-projection-tiles-confirm-four",
+      "aligned-private-projection-tiles-confirm-five",
+      "aligned-private-projection-tiles-confirm-six",
+      "aligned-private-projection-tiles-confirm-seven",
+      "aligned-private-projection-tiles-confirm-eight"
+    ],
+    "observation_sha256": [
+      "cfa01dcd83529ba565691fda8a1de0204c2d4affb34fff5a693d5087d6d1dad9",
+      "00c1492723030aa526c2efcc402a6e20e6e89c6ebc577d61517709afe059defe",
+      "26b34d8ae30f70c0dcd3cf1a1586d160564a2089c02344463f22b798d1987267",
+      "3bf690da29874ccafde2765ede4feed2c281fac686cf7e1083a1042c9be7291c",
+      "a18679a5a07974a27d4d0a59c7ac16a14c13f999b60d2941862d4fdd1fdbe5b1",
+      "5c2a3b988ddb9c82c231ce60bdb97a5d027f305ade61d82530a29f2fdaa1b0c5",
+      "acc1f4529f3a9ff23bb32fd538b5cfab86817468eec1b6adb0b61eb8bdc01083",
+      "47f46de189740d77abf0e4f29504f300a46204019ec50714b81798e16459a066"
+    ]
+  }
+}

@@ -31,6 +31,7 @@ pub(crate) struct Formats {
     pub(crate) dynamic_stack_load: Rc<InstructionFormat>,
     pub(crate) dynamic_stack_store: Rc<InstructionFormat>,
     pub(crate) store: Rc<InstructionFormat>,
+    pub(crate) store_pair: Rc<InstructionFormat>,
     pub(crate) store_no_offset: Rc<InstructionFormat>,
     pub(crate) ternary: Rc<InstructionFormat>,
     pub(crate) ternary_imm8: Rc<InstructionFormat>,
@@ -180,6 +181,14 @@ impl Formats {
 
             store: Builder::new("Store")
                 .imm(&imm.memflags)
+                .value()
+                .value()
+                .imm(&imm.offset32)
+                .build(),
+
+            store_pair: Builder::new("StorePair")
+                .imm(&imm.memflags)
+                .value()
                 .value()
                 .value()
                 .imm(&imm.offset32)

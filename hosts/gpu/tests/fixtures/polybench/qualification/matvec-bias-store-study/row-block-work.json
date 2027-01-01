@@ -1,0 +1,40 @@
+{
+  "MVT": {
+    "rows": 40,
+    "columns": 40,
+    "eliminated_forward_partial_words": 320,
+    "row_blocks": {
+      "8": {
+        "added_partial_and_weight_words": 480,
+        "net_words_removed": -160
+      },
+      "12": {
+        "added_partial_and_weight_words": 360,
+        "net_words_removed": -40
+      },
+      "16": {
+        "added_partial_and_weight_words": 240,
+        "net_words_removed": 80
+      }
+    }
+  },
+  "BiCG": {
+    "rows": 42,
+    "columns": 38,
+    "eliminated_forward_partial_words": 504,
+    "row_blocks": {
+      "8": {
+        "added_partial_and_weight_words": 570,
+        "net_words_removed": -66
+      },
+      "12": {
+        "added_partial_and_weight_words": 342,
+        "net_words_removed": 162
+      },
+      "16": {
+        "added_partial_and_weight_words": 228,
+        "net_words_removed": 276
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "127": {
+    "entry validation and publication": 130,
+    "stencil recurrence": 2009,
+    "outside entry (unknown)": 4,
+    "outside entry (_platform_memmove)": 100,
+    "outside entry (_RNvCstlmcjI6hCd_4main4main)": 22
+  },
+  "223": {
+    "entry validation and publication": 89,
+    "stencil recurrence": 1088,
+    "outside entry (unknown)": 3,
+    "outside entry (_platform_memmove)": 65,
+    "outside entry (_RNvCstlmcjI6hCd_4main4main)": 18
+  }
+}

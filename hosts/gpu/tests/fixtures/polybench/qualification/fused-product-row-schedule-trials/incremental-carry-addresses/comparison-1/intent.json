@@ -1,0 +1,28 @@
+{
+  "schema": "mech.polybench.boundary-study.intent.v1",
+  "name": "carry-addresses",
+  "optimization_cases": [
+    "2mm"
+  ],
+  "source_evidence": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-rolling-product-broadcasts/physical-work.json",
+      "sha256": "2af6ac2c2d0da9c09f21be3ad1831a477f5c8eaa3b3f3ffdb6807b60ad0a9fd0"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/carried-rolling-product-broadcasts/measured.patch",
+      "sha256": "3f27f081f32d6dbe47faa6524be87b1b2542131f112538116c9e85727bb3264e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/materialized-rolling-product-broadcasts/physical-work.json",
+      "sha256": "6c70b17dc4749e68191d908438fd7a092413712eca8a0adf5a7bf780d882d031"
+    }
+  ],
+  "hypothesis": "Compare the two independent left addresses with an address computed from the first row inside each term.",
+  "selection": "optimization only",
+  "calls_timed": 0,
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "schema": "mech.polybench.boundary-component.retained.v1",
+  "decision": "Retain the terminal-published private recurrence. The fresh confirmation measured a 19.32 percent complete-call speedup and a 41.98 percent prepared-entry speedup for Gram\u2013Schmidt. Its qualified final actors match. The five existing end-to-end winners keep byte-identical native executables.",
+  "scope": [
+    "gramschmidt"
+  ],
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/rolling-row-carries/compiler",
+      "sha256": "130a7fb57f11ab574e3f9a31c09e206a63450ddae316f330df18333236bbda9e"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/compiler-summary",
+      "sha256": "1714a332ed680456587f687a4c11b14c240fab7c73fd5ea84938eed768c40ef4"
+    }
+  },
+  "intent": {
+    "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/studies/whole-tagged-numeric-phase/intent.json",
+    "sha256": "595623c03899e54ee457fb6c959e499d475c33614c2e64419d38020fef2e6e7d"
+  },
+  "plan": {
+    "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/studies/whole-tagged-numeric-phase/plan.json",
+    "sha256": "90957edbec13bc5ed79c1a8039808e7b5aaf5096e4df097e5386510bb44aa0e4"
+  },
+  "scores": {
+    "screen-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/studies/whole-tagged-numeric-phase/screen-whole/result.json",
+        "sha256": "72a9744012f6d7911a9666071034b1b674edcb10f6bceaa41d79a63b49543712"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/studies/whole-tagged-numeric-phase/screen-whole/observations.jsonl",
+        "sha256": "08bce3d87a63897f186a12d5c427030d8f4b9517da9f39eb5baec69340d4cc4c"
+      }
+    },
+    "screen-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/studies/whole-tagged-numeric-phase/screen-entry/result.json",
+        "sha256": "c46d4e05eaf448a432263b892b5d70aca65546da76ab4e9a0230a2e557f4f48e"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/studies/whole-tagged-numeric-phase/screen-entry/observations.jsonl",
+        "sha256": "f329231f91e7ded34924744d4d72e72073a855560b3a9d93f90232ce0b7df90c"
+      }
+    },
+    "confirm-whole": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/studies/whole-tagged-numeric-phase/confirm-whole/result.json",
+        "sha256": "3c5575fc53db52c2c2dff4bfd568f70a904f8c6e15e95dec2ea99fa13af20c77"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/studies/whole-tagged-numeric-phase/confirm-whole/observations.jsonl",
+        "sha256": "305da3762ff96db932777fbfb6bc98282b29263e115c88cb5a09e3dd2d416b6d"
+      }
+    },
+    "confirm-entry": {
+      "result": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/studies/whole-tagged-numeric-phase/confirm-entry/result.json",
+        "sha256": "4b0b2266d6383e97266e3d2ecd8d49e9331e22b4fc01db8434ea79f566041294"
+      },
+      "raw": {
+        "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/studies/whole-tagged-numeric-phase/confirm-entry/observations.jsonl",
+        "sha256": "e0b91b38644dd331e92fa70683e17d6f6cecc550de7d6734d736c8976c307ff7"
+      }
+    }
+  },
+  "source_and_correctness": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/physical.json",
+      "sha256": "fc00710650bd796df06f785bad1fbccff2b1a4fdf644ca6acb8526609c54db48"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/scope.json",
+      "sha256": "0957e4e80fb15c5d357f58651878edd0bcafc548f57f417858ea195863209b42"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/preserved-winners.json",
+      "sha256": "2c1b102405af42fbe98a7559c2317f3097bba29659bcd0a20aeec04a3ad55671"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/gram-replay/receipt.json",
+      "sha256": "2c832e32c8a78782cc8b952e5c72d273ce38be753f820aea0faf31c84dbaaa21"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/whole-tagged-numeric-phase/native-tests.log.gz",
+      "sha256": "98d11cdd0c0d1bb2000a3515bf2c2829e78af2d0130964a487cfdc09c16eba85"
+    }
+  ],
+  "holdout_timing_used_for_selection": false
+}

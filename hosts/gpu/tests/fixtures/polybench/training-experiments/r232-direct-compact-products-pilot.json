@@ -1,0 +1,479 @@
+{
+  "schema": "mech.polybench.direct-compact-pilot.v1",
+  "complete": true,
+  "compiler_fingerprint": "3db26c4465c4c2b3ab4b939c3cdbc594279edfad80a755c5f17dc1348d1491db",
+  "source_base": "3200b6c820c050c91a6a47bebc3ca598685bbe93",
+  "compact_driver_sha256": "de45c4325a2ad5e440b5ee3dfbce06c9c0bbc0da307c49b0fbcd38e4e3e8aa35",
+  "boundary": {
+    "compact": "One direct linked compact call including the compact Heap setup and reclamation after the call. Typed input storage and raw output word bank prepared before the timer.",
+    "strict_c": "Pinned unmodified strict C numerical kernel using the original already prepared C buffers.",
+    "both": "Fresh process per sample, untimed check/warmup and the existing cache-flush size. No parse, JIT, snapshot binding, managed invocation, result conversion or publication in the measured window."
+  },
+  "selection_partition": "optimization",
+  "formal_acceptance": false,
+  "original_sources_checked_for_aot_emission": 30,
+  "objects_before": 0,
+  "linked_finite_matches": {
+    "3mm": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/matrix-products/3mm/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "224d7cbfa1f602f65976544a8e1780a95993873d1b7409fa2487eb278b68ac0d",
+      "object_sha256": "634a14c09d80c8523984625439d31c77bc15f0592360749457d45f0440714d02",
+      "source_sha256": "8b044fe251822fd8b585b1accfe084d4c322af5abd48601aa04b578994418646",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 352,
+      "output_shapes": [
+        [
+          16,
+          22
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 2816,
+      "peak_payload_bytes": 8288,
+      "payload_requests": 3,
+      "cleanup_live_payload_bytes": 0
+    },
+    "atax": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/matrix-products/atax/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "5329b68b93d8bb43256f693d891aa134766b220829692539b6a8c3d9a0dbbfc6",
+      "object_sha256": "f82850d2e6497ff6f363eaa0fbda4a7686579e3d0bc22daf064b92f3ea59fc9a",
+      "source_sha256": "509a9938a750b830994e8d5f4846c247e6eead3471a395038fa435b012c7cfb9",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 42,
+      "output_shapes": [
+        [
+          42,
+          1
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 336,
+      "peak_payload_bytes": 13408,
+      "payload_requests": 3,
+      "cleanup_live_payload_bytes": 0
+    },
+    "bicg": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/matrix-products/bicg/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "11270e94db1c3585145b090f5bf2211dba303773244739ab707e1e07cc9815e3",
+      "object_sha256": "019e7a242df73a3ecceb41f3e141a6b19bef6f1a8cba0ce651e1625d7cdb8ec4",
+      "source_sha256": "ad80eb32865012a68fd64dc0a32cf16139b20c882b4d9a165aacda59666f2084",
+      "output_types": [
+        {
+          "kind": {
+            "product": [
+              {
+                "name": null,
+                "offset": 0,
+                "packed_offset": 0,
+                "type": {
+                  "kind": {
+                    "array_element": {
+                      "kind": {
+                        "float": true,
+                        "scalar_bytes": 8,
+                        "signed": false
+                      },
+                      "owners": [],
+                      "packed_align": 8,
+                      "packed_bytes": 8,
+                      "words": 1
+                    }
+                  },
+                  "owners": [
+                    5
+                  ],
+                  "packed_align": 8,
+                  "packed_bytes": null,
+                  "words": 6
+                }
+              },
+              {
+                "name": null,
+                "offset": 6,
+                "packed_offset": null,
+                "type": {
+                  "kind": {
+                    "array_element": {
+                      "kind": {
+                        "float": true,
+                        "scalar_bytes": 8,
+                        "signed": false
+                      },
+                      "owners": [],
+                      "packed_align": 8,
+                      "packed_bytes": 8,
+                      "words": 1
+                    }
+                  },
+                  "owners": [
+                    5
+                  ],
+                  "packed_align": 8,
+                  "packed_bytes": null,
+                  "words": 6
+                }
+              }
+            ]
+          },
+          "owners": [
+            5,
+            11
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 12
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 80,
+      "output_shapes": [
+        [
+          38,
+          1
+        ],
+        [
+          42,
+          1
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 640,
+      "peak_payload_bytes": 13072,
+      "payload_requests": 3,
+      "cleanup_live_payload_bytes": 0
+    },
+    "doitgen": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/matrix-products/doitgen/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "7ae74ed4353356dc891bc066d8daf0ce73d1790e2923007f303cd0f3bf662f43",
+      "object_sha256": "5beac245577781ddfd6da355eef2121fb09175e49ceff6e4952761c88f4be39a",
+      "source_sha256": "fdcdb96925e013d913ed4ed88043636116c13e225d4124d0a0495dec97e81f37",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 960,
+      "output_shapes": [
+        [
+          80,
+          12
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 7680,
+      "peak_payload_bytes": 7680,
+      "payload_requests": 1,
+      "cleanup_live_payload_bytes": 0
+    },
+    "jacobi-1d": {
+      "compiler": [
+        "rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "panic=abort",
+        "-C",
+        "link-arg=/private/tmp/mech-polybench-optimization/round-232/compact-polybench/matrix-products/jacobi-1d/entry.o",
+        "main.rs",
+        "-o",
+        "worker"
+      ],
+      "binary_sha256": "cd8f1a149cdc5465e84c6d26bb4679cc2c7f8f909fd165db9589278ffa7efb77",
+      "object_sha256": "df137346b88abf2131cafcaf328d331f16b7873e3f0a49f396405a5ba4756c6a",
+      "source_sha256": "8323ac8a0b980045166aab68fda04fa74d3f800a366871bfc3f8d9e2423d71a9",
+      "output_types": [
+        {
+          "kind": {
+            "array_element": {
+              "kind": {
+                "float": true,
+                "scalar_bytes": 8,
+                "signed": false
+              },
+              "owners": [],
+              "packed_align": 8,
+              "packed_bytes": 8,
+              "words": 1
+            }
+          },
+          "owners": [
+            5
+          ],
+          "packed_align": 8,
+          "packed_bytes": null,
+          "words": 6
+        }
+      ],
+      "finite_correct": true,
+      "output_cells": 30,
+      "output_shapes": [
+        [
+          30,
+          1
+        ]
+      ],
+      "max_abs_error": 0.0,
+      "live_payload_bytes_until_inspection": 240,
+      "peak_payload_bytes": 864,
+      "payload_requests": 200,
+      "cleanup_live_payload_bytes": 0
+    }
+  },
+  "optimization_ratios": {
+    "3mm": {
+      "samples_per_actor": 24,
+      "mech_over_strict_c": 3.7574620482585344
+    },
+    "atax": {
+      "samples_per_actor": 24,
+      "mech_over_strict_c": 5.08219166757624
+    },
+    "bicg": {
+      "samples_per_actor": 24,
+      "mech_over_strict_c": 4.457477501915111
+    },
+    "doitgen": {
+      "samples_per_actor": 24,
+      "mech_over_strict_c": 2.2700862196110076
+    }
+  },
+  "optimization_sample_geomean": 3.728372437127472,
+  "timed_cases": [
+    "3mm",
+    "atax",
+    "bicg",
+    "doitgen"
+  ],
+  "optimization_timing_observations": 192,
+  "holdout_timing_observations": 0,
+  "omitted_compact_lowerings": {
+    "2mm": {
+      "MatrixAdd": 1,
+      "MatrixMultiply": 2
+    },
+    "cholesky": {
+      "MatrixCellAccess": 7,
+      "MatrixCellReplace": 2,
+      "SumColumns": 2
+    },
+    "correlation": {
+      "MatrixCellAccess": 1,
+      "MatrixDivide": 3,
+      "MatrixMultiply": 2,
+      "MatrixSqrt": 1,
+      "MatrixSubtract": 1,
+      "SumRows": 2
+    },
+    "covariance": {
+      "MatrixDivide": 2,
+      "MatrixSubtract": 1,
+      "SumRows": 1
+    },
+    "deriche": {
+      "F64Power": 5,
+      "MatrixAdd": 2,
+      "MatrixCellAccess": 4
+    },
+    "durbin": {
+      "SumColumns": 1
+    },
+    "gemm": {
+      "MatrixAdd": 1,
+      "MatrixMultiply": 2
+    },
+    "gramschmidt": {
+      "MatrixCellAccess": 9,
+      "SumColumns": 2
+    },
+    "mvt": {
+      "MatrixAdd": 2
+    },
+    "nussinov": {
+      "MatrixCellAccess": 6,
+      "MatrixCellReplace": 1
+    },
+    "seidel-2d": {
+      "MatrixCellAccess": 9,
+      "MatrixCellReplace": 1
+    },
+    "adi": {
+      "MatrixCellAccess": 18
+    },
+    "fdtd-2d": {
+      "MatrixCellAccess": 13
+    },
+    "floyd-warshall": {
+      "MatrixCellAccess": 6
+    },
+    "gemver": {
+      "MatrixAdd": 5,
+      "MatrixMultiply": 2
+    },
+    "gesummv": {
+      "MatrixAdd": 1,
+      "MatrixMultiply": 2
+    },
+    "heat-3d": {
+      "MatrixCellAccess": 22
+    },
+    "jacobi-2d": {
+      "MatrixCellAccess": 12
+    },
+    "lu": {
+      "MatrixCellAccess": 8,
+      "MatrixCellReplace": 1,
+      "SumColumns": 2
+    },
+    "ludcmp": {
+      "MatrixCellAccess": 11,
+      "MatrixCellReplace": 1,
+      "SumColumns": 4
+    },
+    "symm": {
+      "MatrixAdd": 1,
+      "MatrixCellAccess": 2,
+      "MatrixMultiply": 2
+    },
+    "syr2k": {
+      "MatrixAdd": 2,
+      "MatrixCellAccess": 2,
+      "MatrixMultiply": 3
+    },
+    "syrk": {
+      "MatrixAdd": 1,
+      "MatrixCellAccess": 2,
+      "MatrixMultiply": 2
+    },
+    "trisolv": {
+      "MatrixCellAccess": 2,
+      "SumColumns": 1
+    },
+    "trmm": {
+      "MatrixCellAccess": 1,
+      "MatrixMultiply": 1
+    }
+  },
+  "checks": {
+    "focus": 210,
+    "canonical_polybench": 30,
+    "runtime_only": true
+  },
+  "evidence": {
+    "path": "qualification/round-232-compact-products/standalone-pilot.tar.gz",
+    "sha256": "af11477ab4ece321ddcece2687aa529e206f600c1f943015dee0aa1888683918"
+  }
+}

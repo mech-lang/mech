@@ -35,15 +35,15 @@ pub(super) fn define<M: Module>(
                 return Err(backend("compact word capture is not one immutable scalar"));
             }
         }
-        let (function, stack, bytes) = word_collections::define_compact(
+        let body = word_collections::define_compact(
             module, CodePlan::Program(prepared), proof,
         )?;
         Ok(Kernel {
-            proof: proof.clone(), function, observe,
+            proof: proof.clone(), function: body.id, observe,
             summary: serde_json::json!({"collection":proof.collection,"iteration":proof.iteration,
                 "header":proof.header,"symbol":format!("mech_compact_word_collection_{}",proof.collection),
                 "capture_words":proof.captures.len(),"input_width":proof.input_width,
-                "output_width":proof.output_width,"code_bytes":bytes,"stack_bytes":stack,
+                "output_width":proof.output_width,"code_bytes":body.usage.code_bytes,"stack_bytes":body.usage.stack_bytes,
                 "shared_total_proof":true,"shared_scalar_vector_emitter":true}),
         })
     }).collect()

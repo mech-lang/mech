@@ -1,0 +1,38 @@
+{
+  "qualified_object_sha256": "c107c6def2e2302485c23bc9a2ae07533477061305c32d2be63705fb82291277",
+  "worker_sha256": "d3dc02e70b0fab73794900c174dc409142c581b527707d86d080cc31aab4affa",
+  "phase": "compiled invocation",
+  "periods": {
+    "101": {
+      "stage_samples": 891,
+      "samples": {
+        "generated entry": 863,
+        "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 5,
+        "_xzm_xzone_malloc_tiny": 4,
+        "mach_absolute_time": 3,
+        "_malloc_zone_malloc": 3,
+        "xzm_malloc": 3,
+        "_xzm_xzone_malloc_small_freelist": 3,
+        "_xzm_xzone_malloc": 2,
+        "_xzm_free": 2,
+        "_xzm_segment_group_segment_span_free": 1,
+        "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime13small_scratchNtB2_12SmallScratch7acquire": 1,
+        "_RNvCsfBzVIH1HIC6_7___rustc11___rdl_alloc": 1
+      },
+      "phase_offsets": {}
+    },
+    "173": {
+      "stage_samples": 301,
+      "samples": {
+        "generated entry": 295,
+        "unknown": 1,
+        "mach_absolute_time": 1,
+        "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime13small_scratchNtB2_12SmallScratch7acquire": 1,
+        "_xzm_xzone_malloc_small_freelist": 1,
+        "_RNvCsfBzVIH1HIC6_7___rustc11___rdl_alloc": 1,
+        "_xzm_free": 1
+      },
+      "phase_offsets": {}
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "schema": "mech.polybench.borrowed-product-pack.v1",
+  "accepted": "accepted",
+  "accepted_history_index": 96,
+  "registry": {
+    "accepted": {
+      "path": "/private/tmp/mech-polybench-optimization/round-204/standalone-output-cost/standalone-driver",
+      "sha256": "54256b933ab1c53e8e93c2b17a1cd031822aaacf6bed8aec8663eafbdb69bfe7",
+      "compiler_fingerprint": "cad5ea6aa143d5778603c8312db93c58292ab49f341a242772aaa9ce93b90c8f",
+      "source_head": "0d151c09d4f4dc443761996b36a523be2676bb55",
+      "build_log_sha256": "fcccf9fccceb32508ca449dda17b65c569ecdffb94859279dd7683a0eaeced02",
+      "source_delta_sha256": "9eed1ef8d9e793aaaee62c9d830ed7b27048c38a3bb86ccf2e7bcac44c785885"
+    },
+    "working": {
+      "path": "/private/tmp/mech-polybench-optimization/round-205/ordered-projection-tiles/tiles-driver",
+      "sha256": "891ebaeeaaabc04ad96e9c1f2e5e5e7b814707162de954e1242ee3cdbcbb3058",
+      "compiler_fingerprint": "803a326024098ace71c689843dfe8b8e445998b2fc78af8ca22c3ab075d655d9",
+      "source_head": "18d3b20a0623eede850f9d09779accefb4fe092b",
+      "build_log_sha256": "c1afcef7e620ce21d47f8c3b8e415d9c6b7fa0bcef21fab07c8093f96cc68b45",
+      "source_delta_sha256": "eb0ff548e3596474a443d8b6d5f3367be366d16314a9d193a67d8eff6dfd9033",
+      "source_patch_sha256": "86d21c5aa06ff8e9bde4494dfbd6e644538d3e8a256edb9f9cc5242042355f1c"
+    },
+    "borrowed": {
+      "path": "/private/tmp/mech-polybench-optimization/round-206/checked-dispatch-profile/borrowed-driver",
+      "sha256": "3e6df528188eddea30aaa62a130de53390612a0e8872417965905acf09eddedd",
+      "compiler_fingerprint": "c384ad473bd95d3a2f780097e42b50688ebaa57b727a5f519f09ada4abb6cb67",
+      "source_head": "6fecb1e69eae7bae8ee62356b4637a65fd7afbcf",
+      "source_patch_sha256": "d4ff0bfee6f8824f9075e21f1ef2254039cc5869f4257f65f110cf5603a4174d",
+      "build_log_sha256": "2efc95403292a365c31eda46257de726154b29767fc518401c118097403c273c"
+    }
+  },
+  "c_build": "/private/tmp/mech-polybench-optimization/rebuilt-c",
+  "c_sha256": {
+    "2mm": "2b285d8fcd35c9330e9f373a4379a8a988613d8d96d721e8c07ee9d0d16eac8a",
+    "3mm": "e865519b0804f54ee247884c748bd611c6735b71ca4f727d4c230c5aa94ff59d",
+    "atax": "74b1d44b54b2ec8e31c7289c633d7b2b8db604fd96d9ce451a391a590f705092",
+    "bicg": "bd4b0260113dae3f89ec5f3f9cd184afbb52116df96478f9f67f5feb25dbb8a0",
+    "cholesky": "6710d27fc9e410fa389d06eabf53552a816cbd4c8db3e1ec36958c165039d75f",
+    "correlation": "181e29a47cef3212ec2e038cf8a0ad90c65d0d9701aeaecaefc8baad608ca72b",
+    "covariance": "1cd6f6f031e11a5611e35f6e8449c98c33c029514b2c653f9f57eb9e9cd5055a",
+    "deriche": "a4440580179c951c2385f5e0218b353d725d3063e8559ca6dc75d7e0f020955a",
+    "doitgen": "d9dde06c4d544037afe02330ceb98abf9bacaca3c5513150a4e876494572ba2e",
+    "durbin": "185aa486affc8db90972752286d6cd693417b3a83cbde0332fae1b4e0155e748",
+    "gemm": "bf857a20260a91b2be987f0966fa9c5709c11db21a281ea9ad536eb0aadb7019",
+    "gramschmidt": "4491d8eb03edf17e230223f76630af4f9dbdf641dfd1524e0559d6ef589d3b53",
+    "mvt": "bf57d186146c4930f000c722d693f1d516855510e68a67dceee57e170b4656f8",
+    "nussinov": "e19004cdcabef6646bf08f7ef74e67132b36824b393c673224cbe77c445a0dd6",
+    "seidel-2d": "b3a0bc6646ebb2a6d75b45334f4349bee5cb385fccaaed979336eebc381419b4"
+  },
+  "observations": 1920,
+  "blocks_per_case": 16,
+  "schedule_sha256": "bf9059d9100afc131f0dcc6bb8bbf46b1d18e1d5175d77d153335d64c61287dd",
+  "preflight_sha256": "6a28d28ba3eb96780f64cf1af5f6bace138c4d0ef494e1688d00fc5ffcac9fdb",
+  "object_evidence_sha256": "8f7237426c0a4f271dc19d1c1a0098d5b17448f3758a2c770bf0c64ce49e7ddc",
+  "selection_partition": "optimization"
+}

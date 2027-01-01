@@ -1,0 +1,44 @@
+diff --git a/hosts/gpu/src/native_artifact/program/compact/generator_rows.rs b/hosts/gpu/src/native_artifact/program/compact/generator_rows.rs
+index a542d43d5a..37ff598a8d 100644
+--- a/hosts/gpu/src/native_artifact/program/compact/generator_rows.rs
++++ b/hosts/gpu/src/native_artifact/program/compact/generator_rows.rs
+@@ -298,21 +298,24 @@ impl Generators {
+                     .store(MemFlags::new(), value, locals, (v * 8) as i32);
+             }
+         }
+-        // Match the ordinary generator's initialized private scratch. Its
+-        // output is written cell-by-cell before complete; no reads use it.
+-        let clear = b.create_block();
+-        b.append_block_param(clear, types::I64);
+-        let ready = b.create_block();
+-        b.ins().jump(clear, &[zero.into()]);
+-        b.switch_to_block(clear);
+-        let i = b.block_params(clear)[0];
+-        let offset = b.ins().ishl_imm(i, 3);
+-        let dest = b.ins().iadd(scratch, offset);
+-        b.ins().store(MemFlags::new(), zero, dest, 0);
+-        let next = b.ins().iadd_imm(i, 1);
+-        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, bank_count);
+-        b.ins().brif(more, clear, &[next.into()], ready, &[]);
+-        b.switch_to_block(ready);
++        // The paired proof admits only borrowed input reads and private
++        // buffers initialized cell by cell before consumption. Its child
++        // carriers use the completely overwritten seed banks.
++        if row.pairing.is_none() {
++            let clear = b.create_block();
++            b.append_block_param(clear, types::I64);
++            let ready = b.create_block();
++            b.ins().jump(clear, &[zero.into()]);
++            b.switch_to_block(clear);
++            let i = b.block_params(clear)[0];
++            let offset = b.ins().ishl_imm(i, 3);
++            let dest = b.ins().iadd(scratch, offset);
++            b.ins().store(MemFlags::new(), zero, dest, 0);
++            let next = b.ins().iadd_imm(i, 1);
++            let more = b.ins().icmp(IntCC::UnsignedLessThan, next, bank_count);
++            b.ins().brif(more, clear, &[next.into()], ready, &[]);
++            b.switch_to_block(ready);
++        }
+         let complete = b.create_block();
+         let miss = b.create_block();
+         b.append_block_param(miss, types::I64);

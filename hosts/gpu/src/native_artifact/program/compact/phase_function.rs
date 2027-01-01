@@ -43,8 +43,15 @@ pub(super) enum Histogram {
 
 pub(super) struct Compiled {
     pub function: FuncId,
+    pub complete_columns: Option<
+        crate::native_artifact::program::prepare::numeric_phase::complete_columns::CompleteColumns,
+    >,
+    pub stencil_seeds: Option<numeric_compact::StencilSeeds>,
+    pub copies_seed_group: bool,
+    pub heap_independent: bool,
     pub summary: serde_json::Value,
     pub code: Vec<u8>,
+    pub inline_body: Option<Box<ir::Function>>,
     pub composed: Option<Composed>,
     pub packed_input: Option<Vec<usize>>,
     pub entry_spans: Vec<cfg_cleanup::admitted_spans::Admission>,
@@ -65,6 +72,11 @@ pub(super) struct Prepared {
 }
 struct Details {
     function: FuncId,
+    complete_columns: Option<
+        crate::native_artifact::program::prepare::numeric_phase::complete_columns::CompleteColumns,
+    >,
+    stencil_seeds: Option<numeric_compact::StencilSeeds>,
+    copies_seed_group: bool,
     entry_bounds: Vec<(usize, u64, bool)>,
     entry_spans: Vec<cfg_cleanup::admitted_spans::Admission>,
     entry_halfwords: Vec<usize>,
@@ -119,7 +131,7 @@ impl General {
             Self::Deferred(ready) => &ready.input.entry_bounds,
         }
     }
-    pub(super) fn define<M: Module>(
+    pub(super) fn define<M: ResourceModule>(
         self,
         module: &mut M,
         bodies: Option<&mut PhaseBodies>,
@@ -242,7 +254,7 @@ impl GeneralPending {
         vector.start(pool).map(VectorCompilation::Pending)
     }
 
-    pub(super) fn finish<M: Module>(
+    pub(super) fn finish<M: ResourceModule>(
         self,
         module: &mut M,
     ) -> Result<(Compiled, Context), NativeCompileError> {
@@ -273,7 +285,7 @@ impl GeneralPending {
 }
 
 impl VectorCompilation {
-    pub(super) fn finish<M: Module>(
+    pub(super) fn finish<M: ResourceModule>(
         self,
         module: &mut M,
         general: &Context,
@@ -306,7 +318,7 @@ impl Prepared {
         self.details.composed
     }
 
-    pub(super) fn define<M: Module>(
+    pub(super) fn define<M: ResourceModule>(
         mut self,
         module: &mut M,
         bodies: Option<&mut PhaseBodies>,
@@ -340,12 +352,15 @@ impl Prepared {
     }
 }
 impl Pending {
-    pub(super) fn finish<M: Module>(self, module: &mut M) -> Result<Compiled, NativeCompileError> {
+    pub(super) fn finish<M: ResourceModule>(
+        self,
+        module: &mut M,
+    ) -> Result<Compiled, NativeCompileError> {
         self.finish_with_context(module)
             .map(|(compiled, _)| compiled)
     }
 
-    fn finish_with_context<M: Module>(
+    fn finish_with_context<M: ResourceModule>(
         self,
         module: &mut M,
     ) -> Result<(Compiled, Context), NativeCompileError> {
@@ -371,10 +386,36 @@ impl Details {
             summary["input_words"] = serde_json::json!(words.len());
             summary["packed_input_words"] = serde_json::json!(words);
         }
+        let may_use_caller_output = self.complete_columns.is_some()
+            || self.copies_seed_group
+            || self.stencil_seeds.is_some_and(|plan| plan.borrowed_vector);
+        let heap_independent = may_use_caller_output
+            && context.func.layout.entry_block().is_some_and(|entry| {
+                let heap = context.func.dfg.block_params(entry)[0];
+                context.func.layout.blocks().all(|block| {
+                    context.func.layout.block_insts(block).all(|inst| {
+                        context
+                            .func
+                            .dfg
+                            .inst_values(inst)
+                            .all(|value| context.func.dfg.resolve_aliases(value) != heap)
+                    })
+                })
+            });
+        // The ordinary terminal call may join a small, closed vector
+        // phase to its staged owner. Keep the exact legalized body so it
+        // can share SSA with the binding and publication code.
+        let inline_body = self.stencil_seeds.is_some_and(|plan| plan.borrowed_vector)
+            && compiled.code_info().total_size <= 1536;
         Ok(Compiled {
             function: self.function,
+            complete_columns: self.complete_columns,
+            stencil_seeds: self.stencil_seeds,
+            copies_seed_group: self.copies_seed_group,
+            heap_independent,
             summary,
             code: compiled.buffer.data().to_vec(),
+            inline_body: inline_body.then(|| Box::new(context.func.clone())),
             composed: self.composed,
             packed_input: self.packed_input,
             entry_spans: self.entry_spans,
@@ -385,7 +426,7 @@ impl Details {
     }
 }
 
-pub(super) fn define<M: Module>(
+pub(super) fn define<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
@@ -430,7 +471,7 @@ pub(super) fn define<M: Module>(
     .define(module, bodies)
 }
 
-pub(super) fn prepare<M: Module>(
+pub(super) fn prepare<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
@@ -478,7 +519,7 @@ pub(super) fn prepare<M: Module>(
     }
 }
 
-pub(super) fn prepare_general<M: Module>(
+pub(super) fn prepare_general<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
@@ -708,7 +749,7 @@ pub(super) fn refused_general_bounds(
     Some(entry_bounds(proof, &bounds))
 }
 
-fn prepare_impl<M: Module>(
+fn prepare_impl<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
@@ -2808,6 +2849,18 @@ fn finish_preparation(
         window_bounds,
         append_previous: _,
     } = phase_cleanup;
+    let ordered_folds = report.ordered_folds.clone();
+    let direct_private_maps = report.direct_private_maps.clone();
+    let rectangular_finite_budget = report.rectangular_finite_budget;
+    let persistent_bank_count = report.persistent_bank_count;
+    let contiguous_row_folds = report.contiguous_row_folds.clone();
+    let paired_row_updates = report.paired_row_updates;
+    let paired_row_solves = report.paired_row_solves;
+    let opposing_vector_folds = report.opposing_vector_folds.clone();
+    let cell_windows = report.cell_windows.clone();
+    let row_runs = report.row_runs.clone();
+    let conditional_folds = report.conditional_folds.clone();
+    let reflected_maps = report.reflected_maps.clone();
     let pack_sites = report.read_pack_sites.clone();
     let read_guards = report.proven_scalar_read_guards.clone();
     let write_guards = report.proven_scalar_write_guards.clone();
@@ -2832,6 +2885,55 @@ fn finish_preparation(
         "input_words":input_words,"output_words":output_words,
         "fixed_writable_capacities":fixed_count,"fixed_length_entry_gate":fixed_count != 0,
         "actual_unit_append_growth":actual_unit_append_growth,"unique_writable_owner_gate":true,"cleanup":cleanup});
+        if !reflected_maps.is_empty() {
+            summary["reflected_maps"] = serde_json::json!(reflected_maps.iter().map(|&(site, header, elements)| {
+                serde_json::json!({"site":site,"source_header":header,"bank_elements":elements,"publication":"load old partner pair before either write"})
+            }).collect::<Vec<_>>());
+        }
+        if !conditional_folds.is_empty() {
+            summary["ordered_conditional_folds"] = serde_json::json!(conditional_folds);
+        }
+        if !row_runs.is_empty() {
+            summary["row_runs"] = serde_json::json!(row_runs);
+        }
+        if !cell_windows.is_empty() {
+            summary["cell_windows"] = serde_json::json!(cell_windows);
+        }
+        if !contiguous_row_folds.is_empty() {
+            summary["contiguous_row_folds"] = serde_json::json!(contiguous_row_folds);
+        }
+        if let Some(sites) = paired_row_updates {
+            summary["paired_row_updates"] = serde_json::json!(sites);
+        }
+        if let Some(sites) = paired_row_solves {
+            summary["paired_row_solves"] = serde_json::json!(sites);
+        }
+        if !opposing_vector_folds.is_empty() {
+            summary["opposing_vector_folds"] = serde_json::json!(opposing_vector_folds);
+        }
+        if let Some(steps) = rectangular_finite_budget {
+            summary["rectangular_finite_budget"] = serde_json::json!(steps);
+        }
+        if persistent_bank_count > 0 {
+            summary["finite_banks_checked_at_publication"] =
+                serde_json::json!(persistent_bank_count);
+        }
+        if !direct_private_maps.is_empty() {
+            summary["direct_private_maps"] = serde_json::json!(
+                direct_private_maps
+                    .iter()
+                    .map(|&(site, bank, cells, placement)| serde_json::json!({
+                        "site": site, "bank": bank, "cells": cells, "placement": placement,
+                    }))
+                    .collect::<Vec<_>>()
+            );
+        }
+        if !ordered_folds.is_empty() {
+            summary["ordered_folds"] =
+                serde_json::json!(ordered_folds.iter().map(|&(site, header, maximum)| {
+                serde_json::json!({"site":site,"source_header":header,"maximum_terms":maximum})
+            }).collect::<Vec<_>>());
+        }
         if admitted_index_guards != 0 {
             summary["admitted_masked_index_guards"] = serde_json::json!(admitted_index_guards);
         }
@@ -2912,6 +3014,9 @@ fn finish_preparation(
         context,
         details: Details {
             function,
+            complete_columns: report.complete_columns,
+            stencil_seeds: report.stencil_seeds,
+            copies_seed_group: report.copies_seed_group,
             entry_bounds,
             entry_spans,
             entry_halfwords,
@@ -2963,6 +3068,7 @@ fn phase_ir<M: Module>(
             &mut b,
             args[1],
             args[2],
+            code,
             region,
             Some(&storage),
             private,

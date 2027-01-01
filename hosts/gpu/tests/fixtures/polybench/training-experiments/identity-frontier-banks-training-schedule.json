@@ -1,0 +1,868 @@
+{
+  "policy": {
+    "schema": "mech.polybench.training-selection-policy.v4",
+    "scope": "O15 only;H report-only,never diagnosis/selection/veto/retry.",
+    "accepted_round": 67,
+    "samples_per_actor": 7,
+    "actors": [
+      "accepted67",
+      "candidate"
+    ],
+    "observations": 210,
+    "sampling": "Fresh process per single checked-call sample;interleave actors,alternate by case/pair. Same cache,warmup,caps and timer as formal.",
+    "selection": "Raw equal-weight O15 GM accepted67/candidate medians>1;all source/correctness/resource gates. Preserve all210 samples and regressions,no exclusions/retries/single-case veto.",
+    "chosen_cases": [
+      "gramschmidt",
+      "durbin"
+    ],
+    "target_policy": "optimization-target-policy-v6.json",
+    "target_policy_sha256": "727a336fb2297ca11a0e66994b0e1eb811893953e11277ba20b889344db11331",
+    "adopted_policy_sha256": "9c3cda614649612594e8729cd55f8f91f9f930e4e971437d8e4ed43a7f071e36",
+    "prospective_plan_sha256": "e4a840f9ca4d9cb45d0f68844b9c9bc9ad7dbc0a256df3457dcadde928a8478f",
+    "formal_gate": "After selected O probe,freeze and push exact source/driver;sole900-observation formal68. Promote solely strict O Mech/C<6.653658612162879;H reported independently only. Never retime observed fingerprints.",
+    "benchmark_protocol_unchanged": true
+  },
+  "schedule": [
+    {
+      "case": "2mm",
+      "pair": 0,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "2mm",
+      "pair": 1,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "2mm",
+      "pair": 2,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "2mm",
+      "pair": 3,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "2mm",
+      "pair": 4,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "2mm",
+      "pair": 5,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "2mm",
+      "pair": 6,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "3mm",
+      "pair": 0,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "3mm",
+      "pair": 1,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "3mm",
+      "pair": 2,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "3mm",
+      "pair": 3,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "3mm",
+      "pair": 4,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "3mm",
+      "pair": 5,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "3mm",
+      "pair": 6,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "atax",
+      "pair": 0,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "atax",
+      "pair": 1,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "atax",
+      "pair": 2,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "atax",
+      "pair": 3,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "atax",
+      "pair": 4,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "atax",
+      "pair": 5,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "atax",
+      "pair": 6,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "bicg",
+      "pair": 0,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "bicg",
+      "pair": 1,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "bicg",
+      "pair": 2,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "bicg",
+      "pair": 3,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "bicg",
+      "pair": 4,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "bicg",
+      "pair": 5,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "bicg",
+      "pair": 6,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "cholesky",
+      "pair": 0,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "cholesky",
+      "pair": 1,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "cholesky",
+      "pair": 2,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "cholesky",
+      "pair": 3,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "cholesky",
+      "pair": 4,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "cholesky",
+      "pair": 5,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "cholesky",
+      "pair": 6,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "correlation",
+      "pair": 0,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "correlation",
+      "pair": 1,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "correlation",
+      "pair": 2,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "correlation",
+      "pair": 3,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "correlation",
+      "pair": 4,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "correlation",
+      "pair": 5,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "correlation",
+      "pair": 6,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "covariance",
+      "pair": 0,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "covariance",
+      "pair": 1,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "covariance",
+      "pair": 2,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "covariance",
+      "pair": 3,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "covariance",
+      "pair": 4,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "covariance",
+      "pair": 5,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "covariance",
+      "pair": 6,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "deriche",
+      "pair": 0,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "deriche",
+      "pair": 1,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "deriche",
+      "pair": 2,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "deriche",
+      "pair": 3,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "deriche",
+      "pair": 4,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "deriche",
+      "pair": 5,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "deriche",
+      "pair": 6,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "doitgen",
+      "pair": 0,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "doitgen",
+      "pair": 1,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "doitgen",
+      "pair": 2,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "doitgen",
+      "pair": 3,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "doitgen",
+      "pair": 4,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "doitgen",
+      "pair": 5,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "doitgen",
+      "pair": 6,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "durbin",
+      "pair": 0,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "durbin",
+      "pair": 1,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "durbin",
+      "pair": 2,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "durbin",
+      "pair": 3,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "durbin",
+      "pair": 4,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "durbin",
+      "pair": 5,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "durbin",
+      "pair": 6,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "gemm",
+      "pair": 0,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "gemm",
+      "pair": 1,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "gemm",
+      "pair": 2,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "gemm",
+      "pair": 3,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "gemm",
+      "pair": 4,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "gemm",
+      "pair": 5,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "gemm",
+      "pair": 6,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "gramschmidt",
+      "pair": 0,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "gramschmidt",
+      "pair": 1,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "gramschmidt",
+      "pair": 2,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "gramschmidt",
+      "pair": 3,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "gramschmidt",
+      "pair": 4,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "gramschmidt",
+      "pair": 5,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "gramschmidt",
+      "pair": 6,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "mvt",
+      "pair": 0,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "mvt",
+      "pair": 1,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "mvt",
+      "pair": 2,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "mvt",
+      "pair": 3,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "mvt",
+      "pair": 4,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "mvt",
+      "pair": 5,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "mvt",
+      "pair": 6,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "nussinov",
+      "pair": 0,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "nussinov",
+      "pair": 1,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "nussinov",
+      "pair": 2,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "nussinov",
+      "pair": 3,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "nussinov",
+      "pair": 4,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "nussinov",
+      "pair": 5,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "nussinov",
+      "pair": 6,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "seidel-2d",
+      "pair": 0,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "seidel-2d",
+      "pair": 1,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "seidel-2d",
+      "pair": 2,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "seidel-2d",
+      "pair": 3,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "seidel-2d",
+      "pair": 4,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    },
+    {
+      "case": "seidel-2d",
+      "pair": 5,
+      "order": [
+        "candidate",
+        "accepted67"
+      ]
+    },
+    {
+      "case": "seidel-2d",
+      "pair": 6,
+      "order": [
+        "accepted67",
+        "candidate"
+      ]
+    }
+  ],
+  "performance_observations": 0
+}

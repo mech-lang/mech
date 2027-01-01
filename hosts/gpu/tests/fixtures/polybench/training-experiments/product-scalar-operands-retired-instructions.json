@@ -1,0 +1,108 @@
+{
+  "schema": "mech.polybench.scalar-product-retired-instructions.v1",
+  "complete": true,
+  "case": "covariance",
+  "selection_sha256": "7cc15f8893337388a03eeca25b10ae480c97b0685641d4f8ce058d8d9b679409",
+  "compiler_fingerprint": "7acab4b9677c31fa40a3336a4af7e81c28ba31dff614b34ed20fc59d58022a90",
+  "observations": 70,
+  "holdout_observations": 0,
+  "elapsed_observations": 0,
+  "checked_process_counters": {
+    "C": {
+      "original_C": {
+        "matched_instructions": [
+          86258,
+          78537,
+          72604,
+          77419,
+          72892,
+          74911,
+          73715
+        ],
+        "median": 74911
+      }
+    },
+    "candidate": {
+      "checked": {
+        "matched_instructions": [
+          196564,
+          172973,
+          155101,
+          126451,
+          151025,
+          142975,
+          144756
+        ],
+        "median": 151025
+      },
+      "generated_activation": {
+        "matched_instructions": [
+          7830,
+          18269,
+          4335,
+          5578,
+          -3344,
+          5782,
+          7355
+        ],
+        "median": 5782
+      },
+      "generated_turn": {
+        "matched_instructions": [
+          126684,
+          129836,
+          122406,
+          137208,
+          119266,
+          128644,
+          128402
+        ],
+        "median": 128402
+      }
+    },
+    "working193": {
+      "checked": {
+        "matched_instructions": [
+          241578,
+          527078,
+          194375,
+          160647,
+          156531,
+          168755,
+          174866
+        ],
+        "median": 174866
+      },
+      "generated_activation": {
+        "matched_instructions": [
+          14950,
+          16471,
+          5727,
+          -929,
+          5748,
+          6401,
+          7168
+        ],
+        "median": 6401
+      },
+      "generated_turn": {
+        "matched_instructions": [
+          166691,
+          143974,
+          153461,
+          155680,
+          153971,
+          144516,
+          153309
+        ],
+        "median": 153461
+      }
+    }
+  },
+  "method": "Seven paired one-instruction and complete-region brackets per arm, with validated live generated code and the original C kernel, counting per-process retired instructions.",
+  "archive": {
+    "path": "qualification/round-194-product-scalar-operands/retired-instructions.tar.gz",
+    "sha256": "ea1f0df02dadfa00e0a9aee5946320d316679cc947bb271d8c5af0bc7f3798b9",
+    "bytes": 116601
+  }
+}

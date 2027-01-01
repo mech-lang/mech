@@ -1,0 +1,1 @@
+Reserve the single terminal F64 result through the established vacant owner record. Return the live data address and counted owner in registers, with geometry supplied by the checked product plan. Retain the source-order refusal path.

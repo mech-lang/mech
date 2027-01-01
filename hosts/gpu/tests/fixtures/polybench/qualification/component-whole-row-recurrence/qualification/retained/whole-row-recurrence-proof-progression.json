@@ -1,0 +1,327 @@
+{
+  "shared-prefix": {
+    "receipt_sha256": "0890278795119f35e4ad98edc35919e7d6a5e7c8f6646f6175ac01c59ddb267a",
+    "confirmations": {
+      "whole": {
+        "cases": {
+          "cholesky": {
+            "previous_ratio": 1.4877655623370982,
+            "new_ratio": 1.5138939857202682,
+            "speedup_percent": -1.7259083944863418,
+            "interval95_percent": [
+              -3.0800746941274992,
+              0.686532256194905
+            ]
+          },
+          "geomean": {
+            "previous_ratio": 1.4877655623370982,
+            "new_ratio": 1.5138939857202682,
+            "speedup_percent": -1.7259083944863418,
+            "interval95_percent": [
+              -3.0800746941274992,
+              0.686532256194905
+            ]
+          }
+        },
+        "campaigns": [
+          "adjacent-row-prefixes",
+          "adjacent-row-prefixes-recheck"
+        ],
+        "observation_sha256": [
+          "fd49bb3a4ad8991c20ab577dbf2f2b40a9bb5fb64777c245711781ec32d77f99",
+          "d273435ddc1ecf3321ef18b30ee35de84add07d874463e2fe28f8641d5c3067d"
+        ]
+      },
+      "entry": {
+        "cases": {
+          "cholesky": {
+            "previous_ratio": 1.3502276856389945,
+            "new_ratio": 1.3359496279508998,
+            "speedup_percent": 1.068757188846603,
+            "interval95_percent": [
+              -1.4062538326547802,
+              3.5854693824561634
+            ]
+          },
+          "geomean": {
+            "previous_ratio": 1.3502276856389945,
+            "new_ratio": 1.3359496279508998,
+            "speedup_percent": 1.068757188846603,
+            "interval95_percent": [
+              -1.4062538326547802,
+              3.5854693824561634
+            ]
+          }
+        },
+        "campaigns": [
+          "adjacent-row-prefixes",
+          "adjacent-row-prefixes-recheck"
+        ],
+        "observation_sha256": [
+          "a172454aeb164cbf12a5241c2f22a2ba2ae5c177112e55ceaf1568b7737fbc20",
+          "56957609626849f64c3fc7157605a3278eaa8480f579c0f2583be56dd8feba45"
+        ]
+      }
+    }
+  },
+  "paired-cells": {
+    "receipt_sha256": "b32b5bb9805dd07a319ca591a9dc4c61f3b632d7bf930d0406d9e0912b511b60",
+    "confirmations": {
+      "whole": {
+        "cases": {
+          "cholesky": {
+            "previous_ratio": 1.514341414964263,
+            "new_ratio": 1.0829533579021426,
+            "speedup_percent": 39.83440781769121,
+            "interval95_percent": [
+              35.34178080116379,
+              42.95741624981946
+            ]
+          },
+          "geomean": {
+            "previous_ratio": 1.514341414964263,
+            "new_ratio": 1.0829533579021426,
+            "speedup_percent": 39.83440781769121,
+            "interval95_percent": [
+              35.34178080116379,
+              42.95741624981946
+            ]
+          }
+        },
+        "campaigns": [
+          "paired-row-recurrence",
+          "paired-row-recurrence-recheck"
+        ],
+        "observation_sha256": [
+          "a777c8ed1a2841726593dcfa500710b442817a1a65dcba64e6f57d5f790ff072",
+          "f54e400186442dad971bcfed490dfb753c0f02f60ec5d8fa56048a187e4a3e06"
+        ]
+      },
+      "entry": {
+        "cases": {
+          "cholesky": {
+            "previous_ratio": 1.3382133075774962,
+            "new_ratio": 0.9716408705883522,
+            "speedup_percent": 37.72715291064026,
+            "interval95_percent": [
+              34.82672763476127,
+              39.76135449834728
+            ]
+          },
+          "geomean": {
+            "previous_ratio": 1.3382133075774962,
+            "new_ratio": 0.9716408705883522,
+            "speedup_percent": 37.72715291064026,
+            "interval95_percent": [
+              34.82672763476127,
+              39.76135449834728
+            ]
+          }
+        },
+        "campaigns": [
+          "paired-row-recurrence",
+          "paired-row-recurrence-recheck"
+        ],
+        "observation_sha256": [
+          "eb59dbdf3503bc39f29e5b3b393aef15cc071be8f2490bec26d79170685d967e",
+          "ec4bc03e77d63960bb433cac6d55a71569f92f9589ea25c7338b4e96ef2fe09b"
+        ]
+      }
+    }
+  },
+  "whole-row-over-pairs": {
+    "receipt_sha256": "b1bf50c1b4162b9b01a2866ccb1f5e92dbeef0cccf900bf52f926329bdec28c4",
+    "confirmations": {
+      "whole": {
+        "cases": {
+          "cholesky": {
+            "previous_ratio": 1.0389530863379075,
+            "new_ratio": 1.0085419778942448,
+            "speedup_percent": 3.0153537592117585,
+            "interval95_percent": [
+              -1.1617347976751957,
+              6.0339166214666395
+            ]
+          },
+          "geomean": {
+            "previous_ratio": 1.0389530863379075,
+            "new_ratio": 1.0085419778942448,
+            "speedup_percent": 3.0153537592117585,
+            "interval95_percent": [
+              -1.1617347976751957,
+              6.0339166214666395
+            ]
+          }
+        },
+        "campaigns": [
+          "whole-row-over-pairs",
+          "whole-row-over-pairs-recheck"
+        ],
+        "observation_sha256": [
+          "97f399ce7c8a558c656d088c120d9a5f11ed4c21506e3a01e09114def3abe0d3",
+          "6b032f96b74ee66595896dc7f8030820679b5d2027ca260b41fe5edc00450241"
+        ]
+      },
+      "entry": {
+        "cases": {
+          "cholesky": {
+            "previous_ratio": 0.9922308700993527,
+            "new_ratio": 0.958003265125054,
+            "speedup_percent": 3.5728067137465125,
+            "interval95_percent": [
+              -0.1349535552238601,
+              6.651653192005158
+            ]
+          },
+          "geomean": {
+            "previous_ratio": 0.9922308700993527,
+            "new_ratio": 0.958003265125054,
+            "speedup_percent": 3.5728067137465125,
+            "interval95_percent": [
+              -0.1349535552238601,
+              6.651653192005158
+            ]
+          }
+        },
+        "campaigns": [
+          "whole-row-over-pairs",
+          "whole-row-over-pairs-recheck"
+        ],
+        "observation_sha256": [
+          "bcb991afe1d2e8fe20f6315ce0f5ccd9cc96859d55e99e9b1ada69b837df05c6",
+          "c7cedcb088b99aefaaafc4dcc718c267d70bc04d03ddb53deb31665ad06a259b"
+        ]
+      }
+    }
+  },
+  "whole-row-over-accepted": {
+    "receipt_sha256": "61715eb5ab3c9ae38c22473501b3b727c3f48fe41544bf3973a4f2d504005120",
+    "confirmations": {
+      "whole": {
+        "cases": {
+          "cholesky": {
+            "previous_ratio": 1.5082368772509684,
+            "new_ratio": 1.0360990888193422,
+            "speedup_percent": 45.568787148499254,
+            "interval95_percent": [
+              42.40884050191607,
+              50.409156838464256
+            ]
+          },
+          "geomean": {
+            "previous_ratio": 1.5082368772509684,
+            "new_ratio": 1.0360990888193422,
+            "speedup_percent": 45.568787148499254,
+            "interval95_percent": [
+              42.40884050191607,
+              50.409156838464256
+            ]
+          }
+        },
+        "campaigns": [
+          "whole-row-recurrence",
+          "whole-row-recurrence-recheck"
+        ],
+        "observation_sha256": [
+          "29f4dd04f4bbe1efb484d017ae8fbb63cd7b99d037b446e2369c2f86a5411887",
+          "f7f95c4de99f7a45d1423e1cba2110ed67dc11e9b6996669b87c57a4f7333b1b"
+        ]
+      },
+      "entry": {
+        "cases": {
+          "cholesky": {
+            "previous_ratio": 1.388624148811319,
+            "new_ratio": 0.9733465911985808,
+            "speedup_percent": 42.66492135153672,
+            "interval95_percent": [
+              39.35484545745378,
+              46.11543433153389
+            ]
+          },
+          "geomean": {
+            "previous_ratio": 1.388624148811319,
+            "new_ratio": 0.9733465911985808,
+            "speedup_percent": 42.66492135153672,
+            "interval95_percent": [
+              39.35484545745378,
+              46.11543433153389
+            ]
+          }
+        },
+        "campaigns": [
+          "whole-row-recurrence",
+          "whole-row-recurrence-recheck"
+        ],
+        "observation_sha256": [
+          "22e9931e8f49eebe2d3bc038544e7d23286ae8a45369d4fbf269ca6b8a009e14",
+          "f6939584f8dd25746b4334637f5439da885b2a3448a5acb47061779d75f026fa"
+        ]
+      }
+    }
+  },
+  "even-prefix-over-whole": {
+    "receipt_sha256": "f80db69909567321e5e624d4e753969c337057c08e1827c62c5af904523c95a9",
+    "confirmations": {
+      "whole": {
+        "cases": {
+          "cholesky": {
+            "previous_ratio": 1.0219739251920363,
+            "new_ratio": 1.047214536622886,
+            "speedup_percent": -2.4102617513548807,
+            "interval95_percent": [
+              -4.469186608927778,
+              3.0273703919926565
+            ]
+          },
+          "geomean": {
+            "previous_ratio": 1.0219739251920363,
+            "new_ratio": 1.047214536622886,
+            "speedup_percent": -2.4102617513548807,
+            "interval95_percent": [
+              -4.469186608927778,
+              3.0273703919926565
+            ]
+          }
+        },
+        "campaigns": [
+          "even-row-over-whole",
+          "even-row-over-whole-recheck"
+        ],
+        "observation_sha256": [
+          "89636e96ec347f06bb09fa6b59a54de03278227f4ed4d0f8b33956823fcebdc2",
+          "bba9de00268d13fff61278e61e25f4ba667e5ad269288face15809f97b49e264"
+        ]
+      },
+      "entry": {
+        "cases": {
+          "cholesky": {
+            "previous_ratio": 0.9167224944254518,
+            "new_ratio": 0.9135902722275717,
+            "speedup_percent": 0.3428475863959113,
+            "interval95_percent": [
+              -2.6745463676043912,
+              2.7778069472930156
+            ]
+          },
+          "geomean": {
+            "previous_ratio": 0.9167224944254518,
+            "new_ratio": 0.9135902722275717,
+            "speedup_percent": 0.3428475863959113,
+            "interval95_percent": [
+              -2.6745463676043912,
+              2.7778069472930156
+            ]
+          }
+        },
+        "campaigns": [
+          "even-row-over-whole",
+          "even-row-over-whole-recheck"
+        ],
+        "observation_sha256": [
+          "39cf56ff4acead7cfec773349f1d37e0423d913ee0f2b4cd07547ac77da2deb7",
+          "8a4d05a7567f4e43c6306dee85cd17247fbbf34f183ce29c2f9241599a0df919"
+        ]
+      }
+    }
+  }
+}

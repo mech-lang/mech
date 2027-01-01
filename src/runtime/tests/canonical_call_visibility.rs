@@ -233,8 +233,9 @@ fn configured_catalog_census_rejects_unbound_names_before_arguments() {
         .map(|export| export.canonical_name.clone())
         .collect::<BTreeSet<_>>();
     // Keep the historical census independently visible, and account for each
-    // deliberate text/number, map, collection, and word addition by exact name.
+    // deliberate math, text/number, map, collection, and word addition by exact name.
     let additions = BTreeSet::from([
+        "math/exp",
         "number/parse-u64",
         "number/format",
         "sequence/length",
@@ -268,7 +269,7 @@ fn configured_catalog_census_rejects_unbound_names_before_arguments() {
         120,
         "review any change to the retained catalog census"
     );
-    assert_eq!(names.len(), 143, "review every catalog addition by name");
+    assert_eq!(names.len(), 144, "review every catalog addition by name");
     let mut checked = 0;
     for name in names {
         if catalog.all_exports().any(|export| {

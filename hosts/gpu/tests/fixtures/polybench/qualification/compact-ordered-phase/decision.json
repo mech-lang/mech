@@ -1,0 +1,40 @@
+{
+  "selection": "retain enclosing ordered reduction and exact source continuation",
+  "selection_scope": "one changed optimization Object (Cholesky), others identical in original and decoded forms",
+  "previous_boundary": "compact-system-entry",
+  "candidate_boundary": "compact-system-entry",
+  "phase_header": 5,
+  "fold_sites": [
+    35,
+    78
+  ],
+  "allocations_before_after": [
+    1,
+    1
+  ],
+  "optimization_timings": {
+    "screen": {
+      "previous_ratio": 4.354466271680091,
+      "new_ratio": 2.9998678137674957,
+      "speedup_percent": 45.15527156549519,
+      "speedup_interval95": [
+        1.3908242811501597,
+        1.4874491803278687
+      ]
+    },
+    "confirm": {
+      "previous_ratio": 4.2672690286626835,
+      "new_ratio": 2.9150350889278136,
+      "speedup_percent": 46.38825600662799,
+      "speedup_interval95": [
+        1.4187499999999997,
+        1.5077561663518082
+      ]
+    }
+  },
+  "holdout_observations": 0,
+  "raw_inputs": {
+    "file": "timing-inputs.tar.gz",
+    "sha256": "67f79ed91151d85c335f316bb4d4217c4b9d1240a07114da4dc31bf7e2c5b657"
+  }
+}

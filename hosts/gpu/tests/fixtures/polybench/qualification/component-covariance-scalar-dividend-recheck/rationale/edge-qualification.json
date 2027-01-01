@@ -1,0 +1,386 @@
+{
+  "last-use": {
+    "original": {
+      "reuse": true,
+      "checks": {
+        "system": {
+          "checks": 12,
+          "one_fewer_allocation": 8,
+          "output_sha256": "d00a6e83612647a824aa412c22aa9ec1434e690120f3bfeb7b760b7a91f07f73"
+        },
+        "bounded": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "d2d69bc4a644b24176654f0f8cf5ecd2af265b7be1570aba0b5c536df3daf0ba"
+        },
+        "record-denied": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "189df2e3a8ee5038e5fdc62703342731366cd64c57176536ed2f9046f47d8892"
+        },
+        "byte-denied": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "94735d5eee8a32fb3a606c2b891967b8b12b58516f898aabfd52df6ff26dfe59"
+        },
+        "empty-heap": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "4fc186fe0c3e149a3faa8913ad3a6cf96b29cd5f40275365accc23298c5ddfce"
+        }
+      },
+      "object_sha256": "38aa082c926d5681c519b11fcf6487f9e2336fcf524e31c7882035eb4263de00"
+    },
+    "decoded": {
+      "reuse": true,
+      "checks": {
+        "system": {
+          "checks": 12,
+          "one_fewer_allocation": 8,
+          "output_sha256": "d00a6e83612647a824aa412c22aa9ec1434e690120f3bfeb7b760b7a91f07f73"
+        },
+        "bounded": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "d2d69bc4a644b24176654f0f8cf5ecd2af265b7be1570aba0b5c536df3daf0ba"
+        },
+        "record-denied": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "189df2e3a8ee5038e5fdc62703342731366cd64c57176536ed2f9046f47d8892"
+        },
+        "byte-denied": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "94735d5eee8a32fb3a606c2b891967b8b12b58516f898aabfd52df6ff26dfe59"
+        },
+        "empty-heap": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "4fc186fe0c3e149a3faa8913ad3a6cf96b29cd5f40275365accc23298c5ddfce"
+        }
+      },
+      "object_sha256": "38aa082c926d5681c519b11fcf6487f9e2336fcf524e31c7882035eb4263de00"
+    }
+  },
+  "held-result": {
+    "original": {
+      "reuse": false,
+      "checks": {
+        "system": {
+          "checks": 12,
+          "one_fewer_allocation": 0,
+          "output_sha256": "5e15522b687e10df409da8444244b7a1e3dbb1f9abc9f70ad682c9a18cb90307"
+        },
+        "bounded": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "1894bf518b23fc55495b62b98a39c06d67e112ffa11e7d42ce51584b39426078"
+        },
+        "record-denied": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "c84bafd2a3e38724fb9dd3d50273e6a30e2f79297d870ff6a655d1f10e875546"
+        },
+        "byte-denied": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "de33a6c75956ccaeb8386e2a8e2c80e3b03542fe7b8dfcf8d7e84b65b9f88660"
+        },
+        "empty-heap": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "03581c689a5e4cf8293a5f79fabcbc4316e1b1518e2d0371478487723b9395d9"
+        }
+      },
+      "object_sha256": "66722b1561a68794537a1a82dc4fd2357714fb6daa585f7978a1ee29d80cdecf"
+    },
+    "decoded": {
+      "reuse": false,
+      "checks": {
+        "system": {
+          "checks": 12,
+          "one_fewer_allocation": 0,
+          "output_sha256": "5e15522b687e10df409da8444244b7a1e3dbb1f9abc9f70ad682c9a18cb90307"
+        },
+        "bounded": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "1894bf518b23fc55495b62b98a39c06d67e112ffa11e7d42ce51584b39426078"
+        },
+        "record-denied": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "c84bafd2a3e38724fb9dd3d50273e6a30e2f79297d870ff6a655d1f10e875546"
+        },
+        "byte-denied": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "de33a6c75956ccaeb8386e2a8e2c80e3b03542fe7b8dfcf8d7e84b65b9f88660"
+        },
+        "empty-heap": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "03581c689a5e4cf8293a5f79fabcbc4316e1b1518e2d0371478487723b9395d9"
+        }
+      },
+      "object_sha256": "66722b1561a68794537a1a82dc4fd2357714fb6daa585f7978a1ee29d80cdecf"
+    }
+  },
+  "gram": {
+    "original": {
+      "reuse": true,
+      "checks": {
+        "system": {
+          "checks": 11,
+          "one_fewer_allocation": 8,
+          "output_sha256": "c7a3b7b410251abb00f7a4c8809106f53cc6d625825ab322eaed5d6573d03fa7"
+        },
+        "bounded": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "49e7e39826a9f5d89b29f932edc7df821f589f18aed13d0ce550443e84662cdd"
+        },
+        "record-denied": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "f56082e2bd393408c171c029630f25e75c9ec176147c623e6c5c23fc9cd0313a"
+        },
+        "byte-denied": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "32b77e8bf73dfbe50ca517517ff43bdf0fd91fd8e065c05b3821ab2093cbc301"
+        },
+        "empty-heap": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "5d34b0255498289ed070fb16aaccbbe431aec3745e70778b2e4e0c37a0c0b64d"
+        }
+      },
+      "object_sha256": "de5389511fc2374393126296180a5cbd9ab8fccc7209a2fec9ef2c305189a10a"
+    },
+    "decoded": {
+      "reuse": true,
+      "checks": {
+        "system": {
+          "checks": 11,
+          "one_fewer_allocation": 8,
+          "output_sha256": "c7a3b7b410251abb00f7a4c8809106f53cc6d625825ab322eaed5d6573d03fa7"
+        },
+        "bounded": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "49e7e39826a9f5d89b29f932edc7df821f589f18aed13d0ce550443e84662cdd"
+        },
+        "record-denied": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "f56082e2bd393408c171c029630f25e75c9ec176147c623e6c5c23fc9cd0313a"
+        },
+        "byte-denied": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "32b77e8bf73dfbe50ca517517ff43bdf0fd91fd8e065c05b3821ab2093cbc301"
+        },
+        "empty-heap": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "5d34b0255498289ed070fb16aaccbbe431aec3745e70778b2e4e0c37a0c0b64d"
+        }
+      },
+      "object_sha256": "de5389511fc2374393126296180a5cbd9ab8fccc7209a2fec9ef2c305189a10a"
+    }
+  },
+  "borrowed": {
+    "original": {
+      "reuse": false,
+      "checks": {
+        "system": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "49d9a2db519e2d0f71db162d9ae3513d0e1b6906e8b0e209b3a252a6cb374545"
+        },
+        "bounded": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "ce00be940add0ebbaec02bb202ba1d80adf2065ba331d430ab268f1a53a08a7b"
+        },
+        "record-denied": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "ce00be940add0ebbaec02bb202ba1d80adf2065ba331d430ab268f1a53a08a7b"
+        },
+        "byte-denied": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "49f18db286ad32ad56eec6049bfd76c5924aa9322107d38e745d37f6b5b5811d"
+        },
+        "empty-heap": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "8c909f412236b597fc2d74a681a73dc757ad8e8cda951cb175817701caf45286"
+        }
+      },
+      "object_sha256": "19da8769b39b5307a8aafbaa9c5786637054458a7eca8f1d2dce6f17a7c34562"
+    },
+    "decoded": {
+      "reuse": false,
+      "checks": {
+        "system": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "49d9a2db519e2d0f71db162d9ae3513d0e1b6906e8b0e209b3a252a6cb374545"
+        },
+        "bounded": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "ce00be940add0ebbaec02bb202ba1d80adf2065ba331d430ab268f1a53a08a7b"
+        },
+        "record-denied": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "ce00be940add0ebbaec02bb202ba1d80adf2065ba331d430ab268f1a53a08a7b"
+        },
+        "byte-denied": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "49f18db286ad32ad56eec6049bfd76c5924aa9322107d38e745d37f6b5b5811d"
+        },
+        "empty-heap": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "8c909f412236b597fc2d74a681a73dc757ad8e8cda951cb175817701caf45286"
+        }
+      },
+      "object_sha256": "19da8769b39b5307a8aafbaa9c5786637054458a7eca8f1d2dce6f17a7c34562"
+    }
+  },
+  "transpose": {
+    "original": {
+      "reuse": false,
+      "checks": {
+        "system": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "cd5e0da30be5f74311f5925b22e64bbf6f16ffc7bd5c256669b3953516f149a9"
+        },
+        "bounded": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "112fdb60c95bbf33f000e5e84aa1d02b47dc8f588698decbafeef0e4841a8e12"
+        },
+        "record-denied": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "0d7817ac41446f4c4c8e106aaa25274545a13aaa462e36ea2077346bad969720"
+        },
+        "byte-denied": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "1678c3d14299117cb569e202b693aae01a0b734224f69a01ba27e366eeafa02d"
+        },
+        "empty-heap": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "72425160b5bb8736aecae3056c49f66c595d32289ad51e8b73d48831f9739b7a"
+        }
+      },
+      "object_sha256": "bedba7eafdfb87bf77ef25618ae641c123aaa17ceb01d8e27ada9ca53301580a"
+    },
+    "decoded": {
+      "reuse": false,
+      "checks": {
+        "system": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "cd5e0da30be5f74311f5925b22e64bbf6f16ffc7bd5c256669b3953516f149a9"
+        },
+        "bounded": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "112fdb60c95bbf33f000e5e84aa1d02b47dc8f588698decbafeef0e4841a8e12"
+        },
+        "record-denied": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "0d7817ac41446f4c4c8e106aaa25274545a13aaa462e36ea2077346bad969720"
+        },
+        "byte-denied": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "1678c3d14299117cb569e202b693aae01a0b734224f69a01ba27e366eeafa02d"
+        },
+        "empty-heap": {
+          "checks": 10,
+          "one_fewer_allocation": 0,
+          "output_sha256": "72425160b5bb8736aecae3056c49f66c595d32289ad51e8b73d48831f9739b7a"
+        }
+      },
+      "object_sha256": "bedba7eafdfb87bf77ef25618ae641c123aaa17ceb01d8e27ada9ca53301580a"
+    }
+  },
+  "scalar-left": {
+    "original": {
+      "reuse": false,
+      "checks": {
+        "system": {
+          "checks": 12,
+          "one_fewer_allocation": 0,
+          "output_sha256": "f6187ed08fafd8833d13c2283876db412265a3b68bdffd9b1db078576be392ad"
+        },
+        "bounded": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "2b8960bc2f74914e5596e773399ebc7dab24e077dab16b15416205c605a7e22a"
+        },
+        "record-denied": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "189df2e3a8ee5038e5fdc62703342731366cd64c57176536ed2f9046f47d8892"
+        },
+        "byte-denied": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "94735d5eee8a32fb3a606c2b891967b8b12b58516f898aabfd52df6ff26dfe59"
+        },
+        "empty-heap": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "4fc186fe0c3e149a3faa8913ad3a6cf96b29cd5f40275365accc23298c5ddfce"
+        }
+      },
+      "object_sha256": "f7ade79d56063f13e66837fb2e0ae27231712ebcf5953f77cc9b0cdea13c8989"
+    },
+    "decoded": {
+      "reuse": false,
+      "checks": {
+        "system": {
+          "checks": 12,
+          "one_fewer_allocation": 0,
+          "output_sha256": "f6187ed08fafd8833d13c2283876db412265a3b68bdffd9b1db078576be392ad"
+        },
+        "bounded": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "2b8960bc2f74914e5596e773399ebc7dab24e077dab16b15416205c605a7e22a"
+        },
+        "record-denied": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "189df2e3a8ee5038e5fdc62703342731366cd64c57176536ed2f9046f47d8892"
+        },
+        "byte-denied": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "94735d5eee8a32fb3a606c2b891967b8b12b58516f898aabfd52df6ff26dfe59"
+        },
+        "empty-heap": {
+          "checks": 11,
+          "one_fewer_allocation": 0,
+          "output_sha256": "4fc186fe0c3e149a3faa8913ad3a6cf96b29cd5f40275365accc23298c5ddfce"
+        }
+      },
+      "object_sha256": "f7ade79d56063f13e66837fb2e0ae27231712ebcf5953f77cc9b0cdea13c8989"
+    }
+  }
+}
