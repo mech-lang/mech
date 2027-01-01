@@ -1843,12 +1843,22 @@ mod f64_output_pair;
 
 #[cfg(all(test, feature = "canonical-native-program"))]
 pub(crate) use f64_output_pair::{
-    mech_compact_allocate_checked_inline_f64_output,
-    mech_compact_allocate_exact_borrowed_product_output, mech_compact_allocate_f64_output_pair,
-    mech_compact_allocate_inline_f64_output_pair, mech_compact_allocate_owned_dense_product_output,
-    mech_compact_allocate_owned_inline_f64_output,
+    mech_compact_allocate_f64_output_pair, mech_compact_allocate_inline_f64_output_pair,
     mech_compact_allocate_owned_inline_f64_output_pair,
-    mech_compact_allocate_owned_row_product_output, mech_compact_writable_inline_f64,
+};
+
+#[cfg(all(
+    test,
+    feature = "canonical-native-program",
+    target_arch = "aarch64",
+    target_os = "macos"
+))]
+pub(crate) use f64_output_pair::{
+    mech_compact_allocate_checked_inline_f64_output,
+    mech_compact_allocate_exact_borrowed_product_output,
+    mech_compact_allocate_owned_dense_product_output,
+    mech_compact_allocate_owned_inline_f64_output, mech_compact_allocate_owned_row_product_output,
+    mech_compact_writable_inline_f64,
 };
 
 #[cfg(any(
