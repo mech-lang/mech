@@ -149,6 +149,7 @@ pub enum NativeCollectionPrimitive {
     SetIntersection,
     SetSubset,
     SetPack(usize),
+    #[cfg(feature = "native-artifact")]
     MatrixEqual,
     #[cfg(feature = "pure_text")]
     TextByteLength,
