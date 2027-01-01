@@ -9,7 +9,6 @@ use crate::draft16::{
 };
 use crate::draft16::{HostCallback, Optimizations, Signature};
 use mech_core::{ExecutionResourceRequest, ResourceIntent};
-use sha2::{Digest, Sha256};
 
 #[cfg(test)]
 thread_local! {
@@ -116,6 +115,7 @@ impl<'a> Operand<'a> {
 }
 
 mod bindings;
+mod callbacks;
 mod collections;
 mod invocation;
 mod providers;
@@ -127,6 +127,7 @@ use values::{Emitter, Scalar};
 struct Slot<'a> {
     selected: PendingValue,
     targets: Arc<[Target<'a>]>,
+    replacements: Option<Arc<callbacks::Replacements>>,
 }
 
 /// The same resident selector chooses between compiled bodies and registered
@@ -357,7 +358,7 @@ pub(super) enum Publication<'p> {
 struct Inliner<'a, 'd> {
     modules: &'a crate::draft16::Verified<'a>,
     interactive: bool,
-    hosts: Vec<&'a HostCallback>,
+    callbacks: callbacks::Table<'a>,
     builder: SemanticBuilder,
     source: &'d SyntaxNode,
     emission: Emission,
@@ -539,11 +540,12 @@ impl CanonicalSourceFrontend {
         let mut inliner = Inliner {
             modules: &verified,
             interactive: self.interactive_bindings,
-            hosts: catalog
-                .iter()
-                .flat_map(|c| c.resident_factories())
-                .filter_map(|(_, entry)| entry.lowering_witness::<HostCallback>())
-                .collect(),
+            callbacks: callbacks::prepare(
+                &verified,
+                entries.iter().map(|&(id, _, module, doc)| (id, module, &doc.source)),
+                catalog.iter().flat_map(|c| c.resident_factories())
+                    .filter_map(|(_, entry)| entry.lowering_witness::<HostCallback>()),
+            )?,
             builder: match &catalog {
                 Some(host) => SemanticBuilder::with_function_catalog(anchor, host.clone())?,
                 None => SemanticBuilder::new(anchor),
@@ -577,107 +579,6 @@ impl CanonicalSourceFrontend {
 }
 
 impl<'a, 'd> Inliner<'a, 'd> {
-    fn callback_slot(
-        &mut self,
-        module: &'a Module,
-        name: &str,
-        signature: &'a Signature,
-        initial: &str,
-    ) -> Result<(u32, Slot<'a>, CallbackSelector), SourceSemanticError> {
-        // Resolve transfer modes at the call boundary, before selecting
-        // the implementation. The alternatives share those argument edges.
-        // The selector must preserve the declared modes even for a target
-        // that never reads a consuming input.
-        let first = module
-            .callable_origin(initial)
-            .ok_or_else(|| self.unsupported("unknown initial callback"))?;
-        let mut choices = Vec::new();
-        let mut targets = Vec::new();
-        let mut seen = BTreeSet::new();
-        let linked = module
-            .linked_callables()
-            .map(|f| (f, Target::Source(f.origin.as_str(), None)));
-        let registered = self
-            .hosts
-            .iter()
-            .filter(|host| host.slot == name)
-            .map(|&host| (&host.callable, Target::Host(host)));
-        for (f, target) in linked.chain(registered) {
-            let origin = f.origin.as_str();
-            let (home, key) = origin
-                .rsplit_once('/')
-                .ok_or_else(|| self.unsupported("missing callback origin"))?;
-            let public = match target {
-                Target::Host(_) => {
-                    if self.modules.module(home).is_some() || !seen.insert(origin) {
-                        return Err(self.unsupported("ambiguous host callback origin"));
-                    }
-                    true
-                }
-                Target::Source(..) => {
-                    if !seen.insert(origin) {
-                        continue;
-                    }
-                    let public = self.modules.module(home).is_some_and(|m| {
-                        m.implementation_name(key).is_some_and(|name| {
-                            m.interface()
-                                .function(name)
-                                .is_ok_and(|d| d.origin == origin)
-                        })
-                    });
-                    let assigned = module.handlers.iter().flat_map(|h| &h.body).any(|s| {
-                        matches!(&s.form, Form::Update {
-                            target: Expr::Name(n), value: Expr::Name(v), ..
-                        } if n == name && module.callable_origin(v) == Some(origin))
-                    });
-                    if origin != first && !assigned && !public {
-                        continue;
-                    }
-                    public
-                }
-            };
-            // Name resolution precedes type compatibility. An incompatible
-            // duplicate must not redirect a request to its namesake.
-            if !f.fits_slot(signature) {
-                continue;
-            }
-            choices.push(target);
-            targets.push(public.then(|| (home.to_owned(), key.to_owned())));
-        }
-        let start = choices
-            .iter()
-            .position(|v| matches!(v, Target::Source(origin, _) if *origin == first))
-            .ok_or_else(|| self.unsupported("a callback without a compatible contract"))?;
-        choices.swap(0, start);
-        targets.swap(0, start);
-        // A migrated selector must keep the signature, alternative order and
-        // registered effects even when all physical value layouts coincide.
-        let contract = Sha256::digest(
-            serde_json::to_vec(&(signature, &choices))
-                .map_err(|e| self.unsupported(&e.to_string()))?,
-        )
-        .into();
-        let index = self
-            .builder
-            .constant_exact(SchemaBody::Index, ValueDataDraft::Index(1));
-        let selected = self.builder.declare_state(name, index, self.source)?;
-        let PendingValue::State(id) = selected else {
-            unreachable!()
-        };
-        Ok((
-            id,
-            Slot {
-                selected,
-                targets: choices.into(),
-            },
-            CallbackSelector {
-                name: name.into(),
-                contract,
-                targets: targets.into_boxed_slice(),
-            },
-        ))
-    }
-
     /// The producer's physical value continues through the graph, including
     /// normal argument binding. Apply privacy only on its public projection.
     fn output_identity(
@@ -821,6 +722,8 @@ impl<'a, 'd> Inliner<'a, 'd> {
         publication: Publication<'_>,
         projection: Option<&mut output_projection::InputDefaults>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+        #[cfg(test)]
+        crate::draft16::decision_probes::selectors_bound();
         let mut env = Bindings::default();
         let mut edges = DocumentEdges::default();
         let mut results = BTreeMap::new();
@@ -898,6 +801,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 return document_lowering::finish_declarations(self.builder, owner);
             }
             let last = self.emit_body(
+                identity,
                 module,
                 if publish { published } else { &empty },
                 &mut env,
@@ -1091,6 +995,7 @@ impl<'a, 'd> Inliner<'a, 'd> {
 
     fn emit_body(
         &mut self,
+        root: usize,
         module: &'a Module,
         published: &BTreeSet<String>,
         env: &mut Bindings<'a>,
@@ -1292,21 +1197,19 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 let edge = self.builder.read_document_binding(edge, syntax)?;
                 snapshots.insert((i, name), Operand::Value(edge, kind, None));
             }
-            if let Form::Define {
-                name,
-                mutable: true,
-                value,
-                ..
-            } = &stmt.form
-                && let Kind::Function(sig) = self.binding_kind(module, stmt)?
+            if let Form::Define { name, mutable: true, .. } = &stmt.form
+                && let Some(plan) = self.callbacks.remove(&(root, name.as_str()))
             {
-                let Expr::Name(initial) = value else {
-                    return Err(self.unsupported("an anonymous callback initializer"));
-                };
-                let (id, slot, selector) = self.callback_slot(module, name, sig, initial)?;
-                edges.selectors.insert(id, selector);
+                let index = self.builder.constant_exact(SchemaBody::Index, ValueDataDraft::Index(1));
+                let selected = self.builder.declare_state(name, index, self.source)?;
+                let PendingValue::State(id) = selected else { unreachable!() };
+                edges.selectors.insert(id, plan.selector);
                 env.states.insert(name, id);
-                env.values.insert(name, Operand::Selector(slot));
+                env.values.insert(name, Operand::Selector(Slot {
+                    selected,
+                    targets: plan.targets,
+                    replacements: Some(Arc::new(plan.replacements)),
+                }));
                 continue;
             }
             let start = (

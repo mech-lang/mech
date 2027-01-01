@@ -74,22 +74,15 @@ impl<'a> Bindings<'a> {
                     graph.builder.claim_ordinary_state(state, syntax)?;
                 }
                 if let Some(Operand::Selector(slot)) = self.values.get(root) {
-                    let Expr::Name(key) = value else {
-                        return Err(graph.error("expected a linked replacement"));
-                    };
-                    let pos = slot
-                        .targets
-                        .iter()
-                        .position(|t| matches!(t, Target::Source(n, _) if Some(*n) == module.callable_origin(key)))
+                    let replacement = checked.source.as_ref()
+                        .and_then(|site| slot.replacements.as_ref()?.get(&site.range().start))
                         .ok_or_else(|| graph.error("invalid callback replacement"))?;
-                    let edge = graph
-                        .builder
-                        .constant_exact(SchemaBody::Index, ValueDataDraft::Index(pos as u64 + 1));
+                    let edge = graph.builder.constant_exact(
+                        SchemaBody::Index,
+                        ValueDataDraft::Index(*replacement),
+                    );
                     writes.insert(state, edge);
-                    let updated = Slot {
-                        selected: edge,
-                        targets: slot.targets.clone(),
-                    };
+                    let updated = Slot { selected: edge, ..slot.clone() };
                     self.values.insert(root, Operand::Selector(updated));
                     return Ok(None);
                 }

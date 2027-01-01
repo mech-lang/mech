@@ -40,6 +40,9 @@ impl Instance {
 #[derive(Default)]
 struct Trace {
     emitting: bool,
+    selectors_bound: bool,
+    late_selectors: usize,
+    trap_selector: bool,
     declarations: Vec<(Anchor, String, Anchor)>,
     specializations: Vec<Instance>,
     checked: Vec<Decision>,
@@ -55,6 +58,21 @@ fn tracing(f: impl FnOnce(&mut Trace)) {
     TRACE.with_borrow_mut(|trace| {
         if let Some(trace) = trace {
             f(trace);
+        }
+    });
+}
+
+pub(crate) fn selectors_bound() {
+    tracing(|trace| trace.selectors_bound = true);
+}
+
+pub(super) fn selector_lookup(name: &str) {
+    tracing(|trace| {
+        if trace.selectors_bound {
+            trace.late_selectors += 1;
+            if trace.trap_selector {
+                panic!("late mutable selector resolution for {name}");
+            }
         }
     });
 }
@@ -463,7 +481,58 @@ fn recorded_sites_refuse_late_resolution_inside_lowering() {
         let _ =
             Frame::new(&module, 0).call_with_receiver(name, args, layout, Some(site), None, None);
     });
+    selectors_bound();
+    tracing(|trace| trace.trap_selector = true);
+    trap("late mutable selector", &|| {
+        let _ = module.callable_origin("plus");
+    });
     TRACE.take();
+}
+
+#[test]
+fn mutable_replacements_are_bound_before_emission_and_stay_private() {
+    let document = syntax::parse_document(
+        r#"inc(x<f64>) => <f64> := x + 1.0.
+twice(x<f64>) => <f64> := x * 2.0.
+unused(x<f64>) => <f64> := x + 7.0.
+<+ inc
+~slot<f64 => f64> := inc
+~value := 2.0
+~> tick {
+  value = slot(value)
+  slot = twice
+}
+value"#,
+    )
+    .unwrap();
+    TRACE.set(Some(Trace::default()));
+    let module = CanonicalSourceFrontend
+        .check_module(&document, "main", &[], None)
+        .unwrap();
+    let mut program = Program::default();
+    program.link(module).unwrap();
+    let artifact = CanonicalSourceFrontend
+        .compile_resolved_sources(
+            &[(0, "main", document)],
+            1,
+            &program,
+            Arc::new(mech_core::FunctionCatalog::empty()),
+            Default::default(),
+        )
+        .unwrap()
+        .compile_artifact()
+        .unwrap();
+    let trace = TRACE.take().unwrap();
+    let slots = artifact.callback_selectors();
+    assert_eq!(slots.len(), 1);
+    let slot = slots.values().next().unwrap();
+    assert_eq!(
+        slot.targets.as_ref(),
+        &[Some(("main".into(), "inc".into())), None]
+    );
+    eprintln!("late mutable selector lookups {}", trace.late_selectors);
+    assert!(trace.selectors_bound);
+    assert_eq!(trace.late_selectors, 0);
 }
 
 #[cfg(all(feature = "artifact-codec", feature = "resident-artifact"))]

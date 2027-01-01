@@ -105,6 +105,21 @@ impl SizeChecks {
     }
 }
 
+// An advertised callable is only a candidate. Check the write limit of
+// the exact leased specialization at each verified use.
+fn check_specialized_callback(
+    slot: &Signature,
+    signature: &Signature,
+    summary: &Summary,
+) -> Result<()> {
+    let mut candidate = signature.clone();
+    candidate.writes = summary.writes.limit();
+    if !slot.accepts(&candidate) {
+        return Err("incompatible checked callback target".into());
+    }
+    Ok(())
+}
+
 impl CheckedCall {
     fn verify(&self, count: usize) -> Result<()> {
         let params = &self.signature.inputs;
@@ -1468,11 +1483,8 @@ impl Verify<'_> {
                             .map_err(|why| invalid(&why))?;
                         summary.verify_obligations(&target.signature).and_then(|_| summary.check_slot_protocol())
                             .map_err(|why| invalid(&why))?;
-                        let mut candidate = target.signature.clone();
-                        candidate.writes = summary.writes.limit();
-                        if !slot.accepts(&candidate) {
-                            return Err(invalid("incompatible checked callback target"));
-                        }
+                        check_specialized_callback(slot, &target.signature, summary)
+                            .map_err(|why| invalid(&why))?;
                         #[cfg(test)]
                         super::callback_probes::linked(site, i, target, summary);
                     }
@@ -2346,11 +2358,7 @@ impl Verified<'_> {
             ..
         }) = site
         {
-            let mut candidate = signature.clone();
-            candidate.writes = instance.summary.writes.limit();
-            if !contract.accepts(&candidate) {
-                return Err("incompatible checked callback target".into());
-            }
+            check_specialized_callback(contract, signature, &instance.summary)?;
         }
         if let Some(call) = site
             && (!call.summary.permits(&instance.summary)

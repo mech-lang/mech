@@ -1885,6 +1885,8 @@ impl Module {
     }
 
     pub(crate) fn callable_origin(&self, name: &str) -> Option<&str> {
+        #[cfg(test)]
+        super::decision_probes::selector_lookup(name);
         Some(&self.callable(name)?.origin)
     }
 }

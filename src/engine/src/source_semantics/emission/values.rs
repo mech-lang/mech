@@ -381,7 +381,11 @@ impl<'g> Emitter<'g> {
                 _ => panic!("lexical callback lost its specialization"),
             }));
         }
-        Ok(Operand::Selector(Slot { selected, targets }))
+        Ok(Operand::Selector(Slot {
+            selected,
+            targets,
+            replacements: None,
+        }))
     }
 
     fn expression_match<'a>(
