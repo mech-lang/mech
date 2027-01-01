@@ -150,7 +150,8 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
         }
         receipt.fixed_template_instructions = boundary;
         if controls.enabled(OptimizationPass::BitCounts) {
-            crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
+            report.bit_counts +=
+                crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
         }
         let mut cleanup =
             crate::native_artifact::program::codegen::cfg_cleanup::optimize_before_unsigned_guards(
@@ -172,7 +173,8 @@ pub(in crate::native_artifact) fn define_functions<M: Module>(
             receipt.ordinary_capture_reads = ordinary;
         }
         if controls.enabled(OptimizationPass::BitCounts) {
-            crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
+            report.bit_counts +=
+                crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
         }
         if controls.enabled(OptimizationPass::ScalarSelects) {
             let selected = crate::native_artifact::codegen::common::scalar_selects::optimize(

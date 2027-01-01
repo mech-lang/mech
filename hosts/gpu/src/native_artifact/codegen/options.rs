@@ -236,6 +236,7 @@ pub(in crate::native_artifact) struct EmissionCounters {
     pub loop_bounds: (usize, usize),
     pub lookup_facts: (usize, usize),
     pub cfg_cleanup: (usize, usize),
+    pub bit_counts: usize,
     pub scalar_selects: usize,
     pub unsigned_guards: usize,
     pub selected_unsigned_increments: usize,

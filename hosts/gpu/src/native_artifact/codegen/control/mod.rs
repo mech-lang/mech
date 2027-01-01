@@ -2263,7 +2263,8 @@ impl<'plan> CfgDefinition<'plan> {
         let function = declarations.function;
         #[cfg(feature = "canonical-native-program")]
         if controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::BitCounts) {
-            crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
+            report.bit_counts +=
+                crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
         }
         #[cfg(feature = "canonical-native-program")]
         if plan.is_program() {
@@ -2280,7 +2281,8 @@ impl<'plan> CfgDefinition<'plan> {
             && controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::BitCounts)
         {
             // Look again only if cleanup could expose a new pattern.
-            crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
+            report.bit_counts +=
+                crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
         }
         #[cfg(feature = "canonical-native-program")]
         if controls

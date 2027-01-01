@@ -111,17 +111,17 @@ fn check(variant: u8, escaped: bool) {
         let ordinary =
             JitProgramArtifact::compile_for_test(&artifact, &catalog, OptimizationPass::BitCounts)
                 .unwrap();
-        if variant == 0 && !escaped {
-            assert!(
-                native.descriptor().code_bytes() < ordinary.descriptor().code_bytes(),
-                "the actual source must select the population-count rewrite"
-            );
-        } else if variant != 0 {
-            assert_eq!(
-                native.descriptor().code_bytes(),
-                ordinary.descriptor().code_bytes(),
-                "a neighboring formula must retain its original expression"
-            );
+        // Observe the actual sealed-SSA substitution. Machine-code size
+        // also includes the ordinary CFG, spills and target alignment.
+        let selected = native.test_emissions().bit_counts;
+        assert_eq!(ordinary.test_emissions().bit_counts, 0);
+        assert_eq!(selected, usize::from(variant == 0));
+        println!(
+            "popcnt={selected} variant={variant} escaped={escaped} native={} ordinary={}",
+            native.descriptor().code_bytes(), ordinary.descriptor().code_bytes(),
+        );
+        if variant != 0 {
+            assert_eq!(native.descriptor().code_bytes(), ordinary.descriptor().code_bytes());
         }
         for restored in [false, true] {
             let memory = mode.memory_budget();

@@ -13,6 +13,7 @@ pub(in crate::native_artifact) struct CodegenReport {
     pub guarded_loops: GuardedLoops,
     pub lookup_facts: LookupFacts,
     pub cfg_cleanup: Option<CfgCleanup>,
+    pub bit_counts: usize,
     pub scalar_selects: usize,
     pub product_epilogues: Vec<ProductEpilogue>,
     pub numeric_output_regions: Vec<NumericOutputRegion>,
@@ -600,6 +601,7 @@ impl CodegenReport {
             "truncated emission report cannot qualify an ablation"
         );
         let mut counts = EmissionCounters::default();
+        counts.bit_counts = self.bit_counts;
         counts.scalar_selects = self.scalar_selects;
         counts.unsigned_guards = self.unsigned_guards;
         counts.selected_unsigned_increments = self
