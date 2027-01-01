@@ -3716,12 +3716,17 @@ fn define_entry<M: ResourceModule>(
                 let extrema = compiler_inputs
                     .var_os("MECH_COMPACT_PROVE_UNSIGNED_EXTREMA")
                     .is_some();
+                let extents = checked_reads
+                    .iter()
+                    .filter_map(|read| read.guard_extent(&context))
+                    .collect::<Vec<_>>();
                 let unsigned =
                 crate::native_artifact::codegen::common::unsigned_guard_facts::optimize_with_ranges(
                     &mut context,
                     &[],
                     true,
                     extrema,
+                    &extents,
                 );
                 if unsigned != 0 {
                     context

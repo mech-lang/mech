@@ -1,6 +1,6 @@
 //! Verify the selected alternatives of one confined source word pack.
 use super::{
-    Operand, Operands, ReadControl, SourceRead, Words, branch, invalid, linear_address,
+    IndexFormula, Operand, Operands, ReadControl, SourceRead, Words, branch, invalid, linear_address,
     only_predecessor, producer,
 };
 use crate::native_artifact::{
@@ -119,6 +119,7 @@ pub(in crate::native_artifact::program::compact) struct ObservedPackRead {
     pub source: SourcePack,
     pub access: PackAccess,
     words: [usize; 6],
+    index: IndexFormula,
     address_use: usize,
     displacement: i32,
 }
@@ -141,9 +142,11 @@ impl CompactedPackRead {
             .after_compaction(&context.func)
             .ok_or_else(|| invalid("value compaction lost a word pack observation"))?;
         let operands = pack_operands(&mut self.access, words);
-        self.access
-            .bind(&context.func, control, operands)
+        let base = self.access
+            .bind(&context.func, control, operands, None)
             .map_err(invalid)?;
+        let index = IndexFormula::observe(context, self.access.load, base)
+            .ok_or_else(|| invalid("word pack could not retain its checked base"))?;
         let (address, displacement) = self.access.load_address(&context.func).map_err(invalid)?;
         context.observe_pruning(self.access.load);
         context.observe_load_forwarding(self.access.load);
@@ -156,6 +159,7 @@ impl CompactedPackRead {
             source: self.source,
             access: self.access,
             words,
+            index,
             address_use,
             displacement,
         })
@@ -214,7 +218,7 @@ impl ObservedPackRead {
         let operands = pack_operands(&mut access, [data, length, base, rows, columns, result]);
         // Code selection may rematerialize the address in each successor.
         // Recheck it against the exact current row and bounded ordinal.
-        if let Err(reason) = access.bind(&context.func, control, operands) {
+        if let Err(reason) = access.bind(&context.func, control, operands, Some((context, &self.index))) {
             eprintln!(
                 "compact-stage: packed read at source site {}: {reason} (load {}, block {:?}, pruned {}, forwarded {}, matrix {:?})",
                 self.source.first, access.load, context.func.layout.inst_block(access.load),
@@ -295,12 +299,13 @@ impl PackAccess {
 
     /// Width and offset originate in one confined source pack. The data,
     /// initialized length and dimension words come from the same current row.
-    pub fn bind(
+    fn bind(
         self,
         f: &ir::Function,
         control: &ReadControl,
         words: PackOperands,
-    ) -> Result<(), &'static str> {
+        selected: Option<(&Context, &IndexFormula)>,
+    ) -> Result<Operand, &'static str> {
         f.layout.inst_block(self.load)
             .filter(|&block| control.dom.is_reachable(block))
             .ok_or("word pack lost its reachable selected load")?;
@@ -311,7 +316,7 @@ impl PackAccess {
         let mut operands = Operands { f, cfg: &control.cfg, roots: BTreeMap::new() };
         let pointer = operands.root(words.data).ok_or("word pack lost its current row pointer")?;
         let length = operands.root(words.length).ok_or("word pack lost its current initialized length")?;
-        let base = operands.index_word(words.base, 12).ok_or("word pack lost its current base")?;
+        let base = operands.read_index(words.base, selected).ok_or("word pack lost its current base")?;
         let rows = operands.root(words.rows).ok_or("word pack lost its current row count")?;
         let columns = operands.root(words.columns).ok_or("word pack lost its current column count")?;
         let ordinal = Operand::add(base.clone(), Operand::Constant(start as i64));
@@ -353,7 +358,7 @@ impl PackAccess {
             }) {
             return Err("word pack has no selected alternative for its matrix shape");
         }
-        Ok(())
+        Ok(base)
     }
 }
 
@@ -741,7 +746,7 @@ mod tests {
         let f = &fixture.context.func;
         fixture
             .access
-            .bind(f, &ReadControl::new(f), fixture.words)
+            .bind(f, &ReadControl::new(f), fixture.words, None)
             .is_ok()
     }
 
@@ -822,6 +827,111 @@ mod tests {
         fixture.context.func.dfg.compact_values();
         let control = ReadControl::new(&fixture.context.func);
         compacted.observe(&mut fixture.context, &control).unwrap()
+    }
+
+    #[test]
+    fn observed_word_pack_rebinds_the_original_index_after_reassociation() {
+        use cranelift_codegen::cursor::{Cursor, FuncCursor};
+        use cranelift_codegen::settings::Configurable;
+
+        let mut fixture = fixture_with_window(8, true);
+        let f = &mut fixture.context.func;
+        let entry = f.layout.entry_block().unwrap();
+        let initial = f.dfg.block_params(entry)[2];
+        let base = producer(f, fixture.words.base).unwrap();
+        // This matches the sliding window in a production four-byte pack.
+        // Selection folds x + (i - x) before rematerializing i + 1.
+        let mut cursor = FuncCursor::new(f).at_inst(base);
+        let relative = cursor.ins().isub(initial, fixture.other);
+        let index = cursor.ins().iadd(fixture.other, relative);
+        cursor.func.dfg.replace(base).iadd_imm(index, 1);
+        let witness = observe(&mut fixture);
+        let mut flags = cranelift_codegen::settings::builder();
+        flags.set("opt_level", "speed").unwrap();
+        let isa = cranelift_native::builder()
+            .unwrap()
+            .finish(cranelift_codegen::settings::Flags::new(flags))
+            .unwrap();
+        fixture.context.optimize(isa.as_ref(), &mut Default::default()).unwrap();
+        let control = ReadControl::new(&fixture.context.func);
+        assert!(witness.bind(&fixture.context, &control).is_some());
+    }
+
+    #[test]
+    fn observed_word_pack_rejects_a_consistently_redirected_guard_load_and_helper() {
+        let mut fixture = fixture_with_window(8, true);
+        let witness = observe(&mut fixture);
+        let control = ReadControl::new(&fixture.context.func);
+        assert!(witness.bind(&fixture.context, &control).is_some());
+        let f = &mut fixture.context.func.stencil;
+        let entry = f.layout.entry_block().unwrap();
+        let initial = f.dfg.block_params(entry)[2];
+        let other = f.dfg.block_params(entry)[5];
+        let mut redirected = 0;
+        for block in f.layout.blocks() {
+            for inst in f.layout.block_insts(block) {
+                if let InstructionData::BinaryImm64 { opcode: Opcode::IaddImm, arg, imm } =
+                    &mut f.dfg.insts[inst]
+                    && *arg == initial && imm.bits() == 1
+                {
+                    *arg = other;
+                    redirected += 1;
+                }
+            }
+        }
+        assert_eq!(redirected, 3);
+        let control = ReadControl::new(&fixture.context.func);
+        assert!(witness.bind(&fixture.context, &control).is_none());
+    }
+
+    // Model selection duplicating an opaque index on the two successor
+    // edges. The guard keeps the original select and both copies must
+    // still describe that exact word.
+    fn rematerialized_select() -> (Fixture, ObservedPackRead, ir::Inst) {
+        let mut fixture = fixture_with_window(8, true);
+        let f = &mut fixture.context.func;
+        let entry = f.layout.entry_block().unwrap();
+        let [_, _, initial, rows, _, other] = f.dfg.block_params(entry).try_into().unwrap();
+        let address = producer(f, f.dfg.inst_args(fixture.access.load)[0]).unwrap();
+        let call = fixture.access.matrix.unwrap().call;
+        let guard_index = producer(f, fixture.words.base).unwrap();
+        let load_index = producer(f, f.dfg.inst_args(address)[1]).unwrap();
+        let helper_index = producer(f, f.dfg.inst_args(call)[1]).unwrap();
+        for inst in [guard_index, load_index, helper_index] {
+            f.dfg.replace(inst).select(rows, initial, other);
+        }
+        let witness = observe(&mut fixture);
+        let control = ReadControl::new(&fixture.context.func);
+        assert!(witness.bind(&fixture.context, &control).is_some());
+        (fixture, witness, load_index)
+    }
+
+    #[test]
+    fn rematerialized_pack_index_rejects_swapped_select_arms() {
+        let (mut fixture, witness, copy) = rematerialized_select();
+        fixture.context.func.dfg.inst_args_mut(copy).swap(1, 2);
+        let control = ReadControl::new(&fixture.context.func);
+        assert!(witness.bind(&fixture.context, &control).is_none());
+    }
+
+    #[test]
+    fn rematerialized_pack_index_rejects_another_predicate() {
+        let (mut fixture, witness, copy) = rematerialized_select();
+        let columns = fixture.context.observed_value(witness.words[4]).unwrap();
+        fixture.context.func.dfg.inst_args_mut(copy)[0] = columns;
+        let control = ReadControl::new(&fixture.context.func);
+        assert!(witness.bind(&fixture.context, &control).is_none());
+    }
+
+    #[test]
+    fn rematerialized_pack_index_rejects_a_stale_source_root() {
+        let (mut fixture, witness, _) = rematerialized_select();
+        let context = &mut fixture.context;
+        let base = context.observed_value(witness.words[2]).unwrap();
+        let stale = context.observed_value(witness.words[4]).unwrap();
+        context.repair_scoped_observations(&[(witness.access.load, [(base, stale)].into())].into());
+        let control = ReadControl::new(&context.func);
+        assert!(witness.bind(context, &control).is_none());
     }
 
     #[test]

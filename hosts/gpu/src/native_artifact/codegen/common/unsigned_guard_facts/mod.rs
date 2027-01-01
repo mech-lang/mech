@@ -1,16 +1,70 @@
 //! Prove checked unsigned guards from dominating tests and intrinsic ranges.
 //! Only an impossible failure edge is removed. No operation, debit, memory
 //! access, failure ordering or caller-provided value is speculated.
-use cranelift_codegen::Context;
 use cranelift_codegen::ir::condcodes::{CondCode, IntCC};
 use cranelift_codegen::ir::{
     Block, Function, InstBuilder, InstructionData as D, Opcode as O, Value, ValueDef, types,
 };
-use std::collections::BTreeMap;
+use cranelift_codegen::{Context, dominator_tree::DominatorTree, flowgraph::ControlFlowGraph};
+use std::collections::{BTreeMap, BTreeSet};
 
 mod intervals;
 
 const MAX_FACTS: usize = 4096;
+
+/// Facts for one immutable CFG. The optimizer may use verified recipe
+/// limits. The selected-read verifier always starts again without them.
+pub(in crate::native_artifact) struct GuardRanges {
+    upper: BTreeMap<Value, Vec<(Block, u64)>>,
+    lower: BTreeMap<Value, Vec<(Block, u64)>>,
+    known: BTreeMap<Value, u64>,
+    modular_addition: bool,
+    extrema: bool,
+}
+
+impl GuardRanges {
+    pub(in crate::native_artifact) fn selected(
+        function: &Function,
+        cfg: &ControlFlowGraph,
+        domtree: &DominatorTree,
+    ) -> Self {
+        solve_ranges(function, cfg, domtree, &[], true, true)
+    }
+
+    pub(in crate::native_artifact) fn range_at(
+        &self,
+        function: &Function,
+        cfg: &ControlFlowGraph,
+        domtree: &DominatorTree,
+        at: Block,
+        value: Value,
+    ) -> (u64, u64) {
+        let range = self
+            .query(function, cfg, domtree, at)
+            .operand(Operand::Value(value));
+        (range.low, range.high)
+    }
+
+    fn query<'a>(
+        &'a self,
+        function: &'a Function,
+        cfg: &'a ControlFlowGraph,
+        domtree: &'a DominatorTree,
+        at: Block,
+    ) -> intervals::Query<'a> {
+        intervals::Query {
+            function,
+            cfg,
+            domtree,
+            at,
+            upper: &self.upper,
+            lower: &self.lower,
+            known: &self.known,
+            modular_addition: self.modular_addition,
+            extrema: self.extrema,
+        }
+    }
+}
 
 fn definition(function: &Function, value: Value) -> Option<&D> {
     let value = function.dfg.resolve_aliases(value);
@@ -104,14 +158,51 @@ fn comparison(
     ))
 }
 
-fn addition(function: &Function, sum: Value, base: Value) -> Option<u64> {
+/// A nonzero bitwise AND requires every operand to be nonzero. A zero
+/// bitwise OR requires every operand to be zero. The opposite edges imply
+/// neither fact. Keep the visit budget finite even for a shared value DAG.
+fn implied_comparisons(
+    function: &Function,
+    arg: Value,
+    truth: bool,
+) -> impl Iterator<Item = (IntCC, Operand, Operand)> + '_ {
+    let connective = if truth { O::Band } else { O::Bor };
+    let mut pending = Vec::new();
+    let mut current = Some(arg);
+    let mut budget = 32;
+    std::iter::from_fn(move || {
+        while budget > 0 {
+            budget -= 1;
+            let value = current.take().or_else(|| pending.pop())?;
+            match definition(function, value) {
+                Some(D::Binary { opcode, args }) if *opcode == connective => {
+                    current = Some(args[0]);
+                    pending.push(args[1]);
+                }
+                Some(D::Unary {
+                    opcode: O::Uextend,
+                    arg,
+                }) => current = Some(*arg),
+                _ => {
+                    if let Some(test) = comparison(function, value, truth, 8) {
+                        return Some(test);
+                    }
+                }
+            }
+        }
+        None
+    })
+}
+
+fn addition(function: &Function, sum: Value, base: Value) -> Option<Operand> {
     if let D::BinaryImm64 {
         opcode: O::IaddImm,
         arg,
         imm,
     } = *definition(function, sum)?
     {
-        return (function.dfg.resolve_aliases(arg) == base).then_some(imm.bits() as u64);
+        return (function.dfg.resolve_aliases(arg) == base)
+            .then_some(Operand::Constant(imm.bits() as u64));
     }
     let D::Binary {
         opcode: O::Iadd,
@@ -122,9 +213,9 @@ fn addition(function: &Function, sum: Value, base: Value) -> Option<u64> {
     };
     let [a, b] = args.map(|v| function.dfg.resolve_aliases(v));
     if a == base {
-        Some(intrinsic_upper_bound(function, b, 8))
+        Some(Operand::Value(b))
     } else if b == base {
-        Some(intrinsic_upper_bound(function, a, 8))
+        Some(Operand::Value(a))
     } else {
         None
     }
@@ -138,6 +229,17 @@ fn intrinsic_upper_bound(function: &Function, value: Value, depth: usize) -> u64
     let ty = function.dfg.value_type(value);
     if !ty.is_int() || ty.bits() > 64 {
         return u64::MAX;
+    }
+    // Scalar integer comparisons produce exactly zero or one, even
+    // when a select has become an extended comparison in selected IR.
+    // An arbitrary byte and a vector mask have different ranges.
+    if ty == types::I8
+        && matches!(
+            definition(function, value).map(|data| data.opcode()),
+            Some(O::Icmp | O::IcmpImm)
+        )
+    {
+        return 1;
     }
     if ty.bits() < 64 {
         return (1u64 << ty.bits()) - 1;
@@ -325,18 +427,17 @@ pub(in crate::native_artifact) fn optimize_with_options(
     known: &[(Value, u64)],
     modular_addition: bool,
 ) -> usize {
-    optimize_with_ranges(context, known, modular_addition, false)
+    optimize_with_ranges(context, known, modular_addition, false, &[])
 }
 
-pub(in crate::native_artifact) fn optimize_with_ranges(
-    context: &mut Context,
+fn solve_ranges(
+    function: &Function,
+    cfg: &ControlFlowGraph,
+    domtree: &DominatorTree,
     known: &[(Value, u64)],
     modular_addition: bool,
     extrema: bool,
-) -> usize {
-    context.compute_cfg();
-    context.compute_domtree();
-    let function = &context.func;
+) -> GuardRanges {
     let mut predecessors = vec![0usize; function.dfg.num_blocks()];
     for block in function.layout.blocks() {
         if let Some(inst) = function.layout.last_inst(block) {
@@ -347,8 +448,6 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
             }
         }
     }
-    let mut upper = BTreeMap::<Value, Vec<(Block, u64)>>::new();
-    let mut lower = BTreeMap::<Value, Vec<(Block, u64)>>::new();
     let mut facts = 0;
     let mut known_ranges = BTreeMap::<Value, u64>::new();
     for &(value, bound) in known {
@@ -360,21 +459,12 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
                 .or_insert(bound);
         }
     }
-    let at_range = |operand: Operand,
-                    at: Block,
-                    upper: &BTreeMap<Value, Vec<(Block, u64)>>,
-                    lower: &BTreeMap<Value, Vec<(Block, u64)>>| {
-        intervals::Query {
-            function,
-            domtree: &context.domtree,
-            known: &known_ranges,
-            upper,
-            lower,
-            at,
-            modular_addition,
-            extrema,
-        }
-        .operand(operand)
+    let mut solved = GuardRanges {
+        upper: BTreeMap::new(),
+        lower: BTreeMap::new(),
+        known: known_ranges,
+        modular_addition,
+        extrema,
     };
     let mut ranges = Vec::new();
     let mut lower_ranges = Vec::new();
@@ -386,7 +476,12 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
         let D::Brif { arg, blocks, .. } = function.dfg.insts[inst] else {
             continue;
         };
-        for (truth, call) in [(true, blocks[0]), (false, blocks[1])] {
+        let conditions = [(true, blocks[0]), (false, blocks[1])]
+            .into_iter()
+            .flat_map(|(truth, call)| {
+                implied_comparisons(function, arg, truth).map(move |test| (call, test))
+            });
+        for (call, (cond, a, b)) in conditions {
             let target = call.block(&function.dfg.value_lists);
             // A sole incoming edge makes the chosen comparison true on every
             // entry to this block. Block dominance then carries that fact to
@@ -397,9 +492,6 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
             {
                 continue;
             }
-            let Some((cond, a, b)) = comparison(function, arg, truth, 8) else {
-                continue;
-            };
             // Record an exact non-wrapping relation at its sole success edge.
             // Dynamic addends only prove base<=sum; subtract an increment only
             // when the actual instruction has that exact constant addend.
@@ -412,26 +504,8 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
                     _ => None,
                 };
                 if let Some((sum, base)) = pair {
-                    if addition(function, sum, base).is_some() {
-                        let exact = match definition(function, sum) {
-                            Some(D::BinaryImm64 {
-                                opcode: O::IaddImm,
-                                imm,
-                                ..
-                            }) => Some(imm.bits() as u64),
-                            Some(D::Binary {
-                                opcode: O::Iadd,
-                                args,
-                            }) => {
-                                let [x, y] = args.map(|v| function.dfg.resolve_aliases(v));
-                                if x == base {
-                                    constant(function, y)
-                                } else {
-                                    constant(function, x)
-                                }
-                            }
-                            _ => None,
-                        };
+                    if let Some(addend) = addition(function, sum, base) {
+                        let exact = addend.constant(function);
                         checked_adds.push((target, base, sum, exact.unwrap_or(0)));
                     }
                 }
@@ -473,26 +547,31 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
     for _ in 0..8 {
         let mut changed = false;
         for &(source, target, base, bound, strict) in &ranges {
-            if let Some(limit) = at_range(bound, source, &upper, &lower)
+            if let Some(limit) = solved
+                .query(function, cfg, domtree, source)
+                .operand(bound)
                 .high
                 .checked_sub(u64::from(strict))
             {
-                changed |= insert_bound(&mut upper, &mut facts, base, target, limit);
+                changed |= insert_bound(&mut solved.upper, &mut facts, base, target, limit);
             }
         }
         for &(source, target, base, bound, strict) in &lower_ranges {
-            if let Some(limit) = at_range(bound, source, &upper, &lower)
+            if let Some(limit) = solved
+                .query(function, cfg, domtree, source)
+                .operand(bound)
                 .low
                 .checked_add(u64::from(strict))
             {
-                changed |= insert_lower(&mut lower, &mut facts, base, target, limit);
+                changed |= insert_lower(&mut solved.lower, &mut facts, base, target, limit);
             }
         }
         // A checked one-based read tests (index-1)<length. Invert that
         // modular translation only when the entire inferred interval plus
         // offset fits u64. For example ordinal<=M proves index<=M+1;
         // index==0 produces ordinal==MAX and cannot enter that interval.
-        let translated = upper
+        let translated = solved
+            .upper
             .iter()
             .filter_map(|(&value, entries)| {
                 inverse_offset(function, value)
@@ -502,16 +581,19 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
         for (base, offset, entries) in translated {
             for (at, bound) in entries {
                 if let Some(bound) = bound.checked_add(offset) {
-                    changed |= insert_bound(&mut upper, &mut facts, base, at, bound);
+                    changed |= insert_bound(&mut solved.upper, &mut facts, base, at, bound);
+                    // With no wrap in the inverse translation, the original
+                    // word is at least the offset as well as at most bound.
+                    changed |= insert_lower(&mut solved.lower, &mut facts, base, at, offset);
                 }
             }
         }
         for &(success, base, sum, increment) in &checked_adds {
-            let entries = upper.get(&sum).cloned().unwrap_or_default();
+            let entries = solved.upper.get(&sum).cloned().unwrap_or_default();
             for (at, bound) in entries {
-                if context.domtree.block_dominates(success, at) {
+                if domtree.block_dominates(success, at) {
                     if let Some(bound) = bound.checked_sub(increment) {
-                        changed |= insert_bound(&mut upper, &mut facts, base, at, bound);
+                        changed |= insert_bound(&mut solved.upper, &mut facts, base, at, bound);
                     }
                 }
             }
@@ -520,6 +602,50 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
             break;
         }
     }
+    solved
+}
+
+/// A checked read needs either its live guard or a representable byte
+/// extent in addition to a proof of the logical index comparison.
+pub(in crate::native_artifact) struct ReadExtent {
+    pub guard: cranelift_codegen::ir::Inst,
+    pub length: Value,
+    pub width: u8,
+}
+
+pub(in crate::native_artifact) fn optimize_with_ranges(
+    context: &mut Context,
+    known: &[(Value, u64)],
+    modular_addition: bool,
+    extrema: bool,
+    extents: &[ReadExtent],
+) -> usize {
+    context.compute_cfg();
+    context.compute_domtree();
+    let function = &context.func;
+    let solved = solve_ranges(
+        function,
+        &context.cfg,
+        &context.domtree,
+        known,
+        modular_addition,
+        extrema,
+    );
+    // The minimum initialized count may prove every ordinal is in
+    // bounds even when a larger reaching count could overflow in bytes.
+    // Keep the live check for every such consumer of a shared guard.
+    let retained: BTreeSet<_> = extents
+        .iter()
+        .filter_map(|read| {
+            let at = function.layout.inst_block(read.guard)?;
+            let (_, maximum) =
+                solved.range_at(function, &context.cfg, &context.domtree, at, read.length);
+            maximum
+                .checked_mul(u64::from(read.width))
+                .is_none()
+                .then_some(read.guard)
+        })
+        .collect();
     let mut changes = Vec::new();
     for block in function.layout.blocks() {
         let Some(inst) = function.layout.last_inst(block) else {
@@ -528,14 +654,14 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
         let D::Brif { arg, blocks, .. } = function.dfg.insts[inst] else {
             continue;
         };
+        if retained.contains(&inst) {
+            continue;
+        }
         let Some((cond, a, b)) = comparison(function, arg, true, 8) else {
             continue;
         };
-        if let Some(truth) = intervals::decide(
-            cond,
-            at_range(a, block, &upper, &lower),
-            at_range(b, block, &upper, &lower),
-        ) {
+        let query = solved.query(function, &context.cfg, &context.domtree, block);
+        if let Some(truth) = intervals::decide(cond, query.operand(a), query.operand(b)) {
             let call = blocks[usize::from(!truth)];
             changes.push((
                 inst,
@@ -557,8 +683,9 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
         let Some(increment) = addition(function, sum, base) else {
             continue;
         };
-        let limit = u64::MAX - increment;
-        if at_range(Operand::Value(base), block, &upper, &lower).high <= limit {
+        // A dominating coordinate check can constrain either addend.
+        let limit = u64::MAX - query.operand(increment).high;
+        if query.operand(Operand::Value(base)).high <= limit {
             let call = blocks[success];
             changes.push((
                 inst,
