@@ -665,20 +665,19 @@ impl SemanticBuilder {
                     ),
                 ));
             }
-            let (expected, root_depth, comprehension_depth) = self
+            let frame = self
                 .active_recursive_outputs
                 .iter()
                 .rev()
-                .find_map(|(active, output, root_depth, comprehension_depth)| {
-                    (active == name).then_some((output.clone(), *root_depth, *comprehension_depth))
-                })
+                .find(|frame| frame.name == name)
+                .cloned()
                 .ok_or_else(|| {
                     error(
                         "source-semantics/recursive-function",
                         format!("function {name} has no active callable frame"),
                     )
                 })?;
-            if self.comprehension_depth != comprehension_depth {
+            if self.comprehension_depth != frame.comprehension_depth {
                 return Err(error(
                     "source-semantics/recursive-comprehension",
                     format!("recursive function {name} cannot cross a comprehension invocation"),
@@ -686,7 +685,7 @@ impl SemanticBuilder {
             }
             let ancestor = self
                 .match_depth
-                .checked_sub(root_depth)
+                .checked_sub(frame.match_depth)
                 .and_then(|depth| u8::try_from(depth).ok())
                 .ok_or_else(|| {
                     error(
@@ -697,7 +696,14 @@ impl SemanticBuilder {
             let arguments = parameters
                 .iter()
                 .zip(selected)
-                .map(|((_, schema), input)| {
+                .enumerate()
+                .map(|(i, ((_, declared), input))| {
+                    let schema = match &frame.open_fields {
+                        Some(fields) if function_argument_shape::keeps_recursive_declaration(declared) => {
+                            &fields[i]
+                        }
+                        _ => declared,
+                    };
                     self.conform_schema_draft(
                         input,
                         schema,
@@ -707,25 +713,16 @@ impl SemanticBuilder {
                     )
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let statement_body = matches!(body, DocumentFunctionBody::Statements(_));
-            let open_carrier = statement_body && parameters
-                .iter()
-                .any(|(_, schema)| function_argument_shape::keeps_recursive_declaration(schema));
-            let argument = if arguments.len() == 1 && !open_carrier {
+            let argument = if arguments.len() == 1 && frame.open_fields.is_none() {
                 arguments[0]
             } else {
-                let fields = parameters
-                    .iter()
-                    .zip(&arguments)
-                    .map(|((_, declared), argument)| {
-                        let actual = self.schema_draft_of(*argument)?;
-                        if statement_body {
-                            Ok(function_argument_shape::recursive_field(declared, &actual).clone())
-                        } else {
-                            Ok(actual.into_owned())
-                        }
-                    })
-                    .collect::<Result<Vec<_>, SourceSemanticError>>()?;
+                let fields = match frame.open_fields {
+                    Some(fields) => fields.into_vec(),
+                    None => arguments
+                        .iter()
+                        .map(|argument| self.schema_draft_of(*argument).map(|s| s.into_owned()))
+                        .collect::<Result<Vec<_>, _>>()?,
+                };
                 let carrier = function_argument_shape::tuple(
                     fields,
                     SourceSemanticAnchor::for_node(call),
@@ -744,7 +741,7 @@ impl SemanticBuilder {
                 body: PendingNodeBody::RecursiveCall(ancestor),
                 inferable_projection: false,
                 inputs: vec![argument],
-                schema: expected.into(),
+                schema: frame.output.into(),
                 exposes_output: true,
                 state: None,
                 semantic: SourceSemanticNode {
@@ -1414,12 +1411,13 @@ impl SemanticBuilder {
             self.schema_draft_of(scrutinee)?.body,
             SchemaBody::Enum { .. }
         );
-        self.active_recursive_outputs.push((
-            name.to_owned(),
-            expected.clone(),
-            self.match_depth + 1,
-            self.comprehension_depth,
-        ));
+        self.active_recursive_outputs.push(RecursiveFrame {
+            name: name.to_owned(),
+            output: expected.clone(),
+            match_depth: self.match_depth + 1,
+            comprehension_depth: self.comprehension_depth,
+            open_fields: None,
+        });
         let result = self.lower_match_expression(
             scrutinee,
             &arms,

@@ -3651,6 +3651,17 @@ struct PendingNominalDeclaration {
     schema: SchemaDraft,
 }
 
+#[derive(Clone)]
+struct RecursiveFrame {
+    name: String,
+    output: SchemaDraft,
+    match_depth: usize,
+    comprehension_depth: usize,
+    // A statement function with varying inputs has one carrier for the seed
+    // and every recursive call. Retain field-local axes until tuple embedding.
+    open_fields: Option<Box<[SchemaDraft]>>,
+}
+
 struct SemanticBuilder {
     function_catalog: Option<Arc<mech_core::FunctionCatalog>>,
     function_environment: Option<crate::FunctionEnvironment>,
@@ -3692,7 +3703,7 @@ struct SemanticBuilder {
     // A callable frame belongs to the comprehension where it was entered.
     // Its own recursion may stay in that body, but cannot jump out of a new
     // element invocation nested inside it.
-    active_recursive_outputs: Vec<(String, SchemaDraft, usize, usize)>,
+    active_recursive_outputs: Vec<RecursiveFrame>,
     activation_owned_states: BTreeSet<u32>,
     ordinary_written_states: BTreeSet<u32>,
     activation_assignment_depth: usize,

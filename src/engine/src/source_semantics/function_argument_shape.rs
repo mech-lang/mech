@@ -25,7 +25,7 @@ pub(super) fn keeps_recursive_declaration(schema: &SchemaDraft) -> bool {
 
 /// An already open row can grow without forgetting its single row axis.
 /// Keep the declared shape for concrete seeds, shared axes and constrained
-/// dimensions. Apply the same rule to the initial pack and recursive edges.
+/// dimensions. The frame reuses this choice on every recursive edge.
 pub(super) fn recursive_field<'a>(
     declared: &'a SchemaDraft,
     actual: &'a SchemaDraft,

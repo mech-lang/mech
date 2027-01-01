@@ -56,6 +56,7 @@ impl SemanticBuilder {
                 }
             })
             .collect::<Result<Vec<_>, SourceSemanticError>>()?;
+        let open_fields = open_carrier.then(|| argument_fields.clone().into_boxed_slice());
         let packed = arguments.len() != 1 || open_carrier;
         let argument_schema = if packed {
             function_argument_shape::tuple(
@@ -196,12 +197,13 @@ impl SemanticBuilder {
         }
 
         self.match_depth += 1;
-        self.active_recursive_outputs.push((
-            name.to_owned(),
-            expected,
-            self.match_depth,
-            self.comprehension_depth,
-        ));
+        self.active_recursive_outputs.push(RecursiveFrame {
+            name: name.to_owned(),
+            output: expected,
+            match_depth: self.match_depth,
+            comprehension_depth: self.comprehension_depth,
+            open_fields,
+        });
         let result = self.control_block_with(
             body,
             &pattern,
