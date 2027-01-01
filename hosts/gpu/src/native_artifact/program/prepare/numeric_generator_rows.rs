@@ -126,23 +126,14 @@ pub(super) fn row_result(
     let plan = facts.plan();
     let raw = plan.collections()[map.region.collection as usize].output();
     let result = if let Some(t) = &map.region.transpose {
-        let Action::LibraryCall {
-            template,
-            operands,
-            output,
-            ..
-        } = plan.blocks()[t.transpose as usize].action()
-        else {
-            return None;
-        };
-        if t.continuation != [t.transpose]
-            || template.primitive() != Primitive::MatrixTranspose
-            || operands[..] != [raw]
+        // The map proof already closes every intermediate through the
+        // optional checked result. Keep the direct row-to-transpose rule.
+        if t.continuation.first() != Some(&t.transpose)
             || facts.read_roles(raw).ok()? != [Read::Action(t.transpose)]
         {
             return None;
         }
-        *output
+        t.result(plan)?
     } else {
         raw
     };

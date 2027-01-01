@@ -177,6 +177,11 @@ impl NativePreparedLibraryCall {
         }
         let selected = self.template().f64_matrix_binary_op().is_some()
             || self.supports_numeric_matrix_transpose()
+            // The checked identity scans at most the caller-proved cells.
+            // Price its original construction and replay even on a loan.
+            || (self.template().primitive() == P::MatrixRequireFinite
+                && inputs == output
+                && self.template().inputs() == std::slice::from_ref(self.template().output()))
             || self.scalar_matrix_replace_kind().is_some()
             || self.supports_unsigned_matrix_length()
             || matches!(

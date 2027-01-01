@@ -525,6 +525,19 @@ fn numeric_generator_row_views_preserve_private_banks_and_exact_traversals() {
                         rows,
                         columns: cols,
                     };
+                    if paired {
+                        // Only the second borrowed row fails. No pair may
+                        // reach the output before both checks succeed.
+                        let mut invalid = input_cells.clone();
+                        invalid[cols as usize] = f64::INFINITY.to_bits();
+                        let mut rejected = frame;
+                        rejected.inputs[0].input = invalid.as_ptr() as u64;
+                        // SAFETY: the copied frame names a live, equally sized input.
+                        assert_ne!(unsafe { (kernel.entry)(&mut rejected, locals.as_ptr()) }, 0);
+                        assert_eq!(rejected.completed, 0);
+                        assert!(output.iter().all(|&cell| cell == poison));
+                        assert_eq!(invalid[cols as usize], f64::INFINITY.to_bits());
+                    }
                     // SAFETY: all spans are aligned, distinct and backed by these live vectors.
                     assert_eq!(unsafe { (kernel.entry)(&mut frame, locals.as_ptr()) }, 0);
                     assert_eq!(frame.completed, region.count);

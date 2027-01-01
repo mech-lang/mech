@@ -181,6 +181,7 @@ pub(in crate::native_artifact) fn prove(
             output,
         }) = block.action()
             && (is_float(*output) || operands.iter().copied().any(is_float))
+            && *op != NativeScalarOp::F64RequireFinite
             && !packed_float(*op)
         {
             return None;
@@ -194,9 +195,18 @@ pub(in crate::native_artifact) fn prove(
         }
         match plan.blocks()[site as usize].action() {
             Action::LibraryCall {
-                operands, output, ..
+                operands,
+                output,
+                template,
             } => {
-                if let Some(op) = m.numeric_binary.at(site as usize) {
+                if template.primitive() == super::Primitive::MatrixRequireFinite {
+                    // Generator admission restricts this to the sole use of
+                    // a private pointwise result. Check both packed lanes.
+                    if operands.len() != 1 || !private.contains(&operands[0].get()) {
+                        return None;
+                    }
+                    private.insert(output.get());
+                } else if let Some(op) = m.numeric_binary.at(site as usize) {
                     if !matches!(op.kind, Kind::Elementwise(_))
                         || matrix(plan.values()[output.get() as usize].definition().body())
                             != Some(root.block_extents)

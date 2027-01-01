@@ -177,7 +177,10 @@ fn overwritten_seed(
         };
         literal = source;
     }
-    if !plan.constants().iter().any(|c| c.value() == literal)
+    let constant = plan.constants().iter().find(|c| c.value() == literal)?;
+    if (map.finite_site().is_some()
+        && !matches!(constant.constant().data(), mech_core::ValueData::F64(bits)
+            if f64::from_bits(bits.bits()).is_finite()))
         || inner.steps.iter().any(|&site| {
             !matches!(
                 plan.blocks()[site as usize].action(),

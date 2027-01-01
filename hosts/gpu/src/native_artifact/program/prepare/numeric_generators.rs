@@ -352,7 +352,7 @@ fn candidate(
                             | Branch::IntegrityFailure
                     )
                 ))
-                || !supported(plan, frames, aggregates, binary, site, iteration, id)
+                || !supported(facts, frames, aggregates, binary, site, iteration, id)
             {
                 return Err("numeric generator has an unsupported parent operation");
             }
@@ -600,7 +600,7 @@ fn candidate(
 }
 
 fn supported(
-    plan: &Plan,
+    facts: &Facts<'_>,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
     binary: &numeric_binary::Layout,
@@ -608,6 +608,7 @@ fn supported(
     iteration: u32,
     collection: u32,
 ) -> bool {
+    let plan = facts.plan();
     if frames.action(site as usize).is_some() || aggregates.action(site as usize).is_some() {
         return true;
     }
@@ -631,6 +632,35 @@ fn supported(
                 && !matches!(op.kind, numeric_binary::Kind::Transpose { .. })
             {
                 return matches!(op.kind, numeric_binary::Kind::Elementwise(_));
+            }
+            if template.primitive() == Primitive::MatrixRequireFinite {
+                // Child completion checks are covered by the map proof. For
+                // the parent only forward a fresh, private pointwise result.
+                let [input] = operands.as_ref() else {
+                    return false;
+                };
+                let Ok([from]) = facts.predecessors(site) else {
+                    return false;
+                };
+                let producer = &plan.blocks()[*from as usize];
+                let schema = plan.values()[input.get() as usize].definition();
+                return producer.iteration() == Some(iteration)
+                    && matches!(producer.terminator(), Term::Scalar(Branch::Jump(next)) if next == site)
+                    && binary.at(*from as usize).is_some_and(|op| {
+                        matches!(op.kind, numeric_binary::Kind::Elementwise(_))
+                            && op.output == input.get()
+                    })
+                    && facts.read_roles(*input).ok() == Some(&[Read::Action(site)][..])
+                    && facts
+                        .definition_sites(input.get())
+                        .is_ok_and(|d| d.len() == 1)
+                    && facts
+                        .definition_sites(output.get())
+                        .is_ok_and(|d| d.len() == 1)
+                    && matrix(schema.body()).is_some()
+                    && template.inputs() == std::slice::from_ref(schema)
+                    && template.output() == schema
+                    && plan.values()[output.get() as usize].definition() == schema;
             }
             template.primitive() == Primitive::MatrixTranspose
                 && operands.len() == 1

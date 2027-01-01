@@ -365,6 +365,16 @@ pub(in crate::native_artifact) fn emit(
             let index = b.ins().iadd_imm(row_start, row.first_column as i64);
             let base = words.read(b, layout.slot(row.matrix));
             let pointer = arrays::address(b, base, index);
+            if map.finite_site().is_some() {
+                super::projection_schedule::require_finite_bank(b, pointer, map.elements, bad);
+                if let Some(lanes) = lanes {
+                    // Match Lanes::load for the odd tail. A second span
+                    // exists only when both rows execute.
+                    let offset = lanes.amount(b, 0, row.columns * 8);
+                    let second = b.ins().iadd(pointer, offset);
+                    super::projection_schedule::require_finite_bank(b, second, map.elements, bad);
+                }
+            }
             describe(b, &words.scalar, &layout, map.output, pointer, map.extents);
             b.ins().jump(target(map.after), &[]);
             continue;
@@ -539,6 +549,10 @@ pub(in crate::native_artifact) fn emit(
                             .is_some_and(|&v| b.func.dfg.value_type(v) == types::F64X2)
                     {
                         match values.as_slice() {
+                            [value] if *op == mech_engine::native_artifact::NativeScalarOp::F64RequireFinite => {
+                                super::numeric_product_epilogues::finite(b, *value, true, bad);
+                                *value
+                            }
                             [value] => f64_unary(b, *op, *value),
                             [left, right] => f64_arithmetic(b, *op, *left, *right),
                             _ => return Err(backend("paired scalar signature differs")),
@@ -727,6 +741,16 @@ pub(in crate::native_artifact) fn emit(
                         } else {
                             arrays::binary(b, &words.scalar, &layout, m.calls[site as usize].as_ref().unwrap(), binary, private[bank], banks.banks[bank].extents, bad)?;
                         }
+                    } else if let Action::LibraryCall { template, operands, output, .. } = block.action()
+                        && template.primitive() == mech_engine::native_artifact::NativeCollectionPrimitive::MatrixRequireFinite
+                    {
+                        let source = view(b, &words.scalar, &layout, operands[0].get());
+                        let extents = super::super::prepare::numeric_generators::matrix(template.output().body())
+                            .ok_or_else(|| backend("generator check lost fixed geometry"))?;
+                        super::projection_schedule::require_finite_bank(
+                            b, source[0], extents[0] * extents[1] * if pairing.is_some() { 2 } else { 1 }, bad,
+                        );
+                        describe(b, &words.scalar, &layout, output.get(), source[0], extents);
                     } else if let Action::LibraryCall { template, operands, output, .. } = block.action()
                         && template.primitive() == mech_engine::native_artifact::NativeCollectionPrimitive::MatrixTranspose {
                         let source = view(b, &words.scalar, &layout, operands[0].get());

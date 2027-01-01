@@ -123,8 +123,8 @@ fn numeric_generators_inventory_both_optimization_fixture_roots_and_every_child(
             assert_eq!(r.count, 64);
             assert_eq!(
                 r.local_values.len(),
-                87,
-                "both roots retain every scalar, including terminator-only definitions"
+                87 + 2 * 7 + 5,
+                "retain the original locals, seven scalar checks per child and five matrix checks"
             );
             let m = jit.descriptor().metadata();
             for &site in &r.sites {
