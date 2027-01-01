@@ -59,7 +59,12 @@ impl Calls {
         *current = (*current).max(overhead);
     }
 
-    #[cfg(test)]
+    #[cfg(feature = "canonical-native-program")]
+    pub fn contains(&self, callee: FuncId) -> bool {
+        self.targets.contains_key(&callee)
+    }
+
+    #[cfg(any(test, feature = "canonical-native-program"))]
     pub fn reserve(&mut self, bytes: u64) {
         self.service = self.service.max(bytes);
     }
