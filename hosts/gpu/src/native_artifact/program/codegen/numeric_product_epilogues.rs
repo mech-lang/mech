@@ -641,9 +641,16 @@ pub(in crate::native_artifact) fn emit_entry(
     let scalar_operand = recipe.steps.iter().find_map(|step| match *step {
         Step::ScalarOperand {
             op, inputs, output, ..
-        } => Some((op, inputs, output)),
+        } => {
+            let checked = recipe.steps.iter().find_map(|step| match *step {
+                Step::ScalarFinite { input, output: result, .. } if input == output => Some(result),
+                _ => None,
+            });
+            Some((op, inputs, checked.unwrap_or(output), checked.is_some()))
+        }
         _ => None,
     });
+    let ordinary = b.create_block();
     hooks.library_words(
         b,
         site,
@@ -652,24 +659,28 @@ pub(in crate::native_artifact) fn emit_entry(
         error,
         |b, index| {
             let (_, id) = recipe.scalars[index];
-            if let Some((op, [left, right], output)) = scalar_operand
+            if let Some((op, [left, right], output, checked)) = scalar_operand
                 && output == id
             {
                 let left = crate::native_artifact::control_compiler::load(b, locals, left)?;
                 let right = crate::native_artifact::control_compiler::load(b, locals, right)?;
-                return Ok(crate::native_artifact::compiler::primitive(
-                    b,
-                    op,
-                    &[left, right],
-                    error,
-                ));
+                let word = crate::native_artifact::compiler::primitive(
+                    b, op, &[left, right], error,
+                );
+                if checked {
+                    // This is a speculative argument only. If it cannot be
+                    // supplied, execute the product and then the original
+                    // scalar check in source order before any loan opens.
+                    let value = b.ins().bitcast(types::F64, MemFlags::new(), word);
+                    finite(b, value, false, ordinary);
+                }
+                return Ok(word);
             }
             crate::native_artifact::control_compiler::load(b, locals, id)
         },
     )?;
     let frame = b.ins().load(types::I64, MemFlags::new(), hooks.result, 0);
     let native = b.create_block();
-    let ordinary = b.create_block();
     let cancelled = b.create_block();
     let complete = b.create_block();
     b.ins().brif(frame, native, &[], ordinary, &[]);

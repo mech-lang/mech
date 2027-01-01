@@ -129,7 +129,18 @@ fn numeric_unary_exact_positive_bits_odd_empty_shapes_owners_and_restored_loans(
                     output_data(&expected),
                     "{source} {shape:?}"
                 );
-                assert_eq!(finished(&counts, GlobalHelper::Library), 0);
+                // A single square root leaves its finite check in the graph.
+                assert_eq!(finished(&counts, GlobalHelper::Library), u64::from(index == 0));
+                if index == 0 {
+                    let m = native.descriptor().metadata();
+                    let guards = m.calls.iter().enumerate().filter_map(|(site, call)| {
+                        (call.as_ref()?.template().primitive()
+                            == mech_engine::native_artifact::NativeCollectionPrimitive::MatrixRequireFinite)
+                            .then_some(site as u64)
+                    }).collect::<Vec<_>>();
+                    assert_eq!(guards.len(), 1);
+                    assert_eq!(counts.helpers.get(&(guards[0], GlobalHelper::Library.raw())), Some(&1));
+                }
                 assert_eq!(
                     finished(
                         &counts,
@@ -150,7 +161,18 @@ fn numeric_unary_exact_positive_bits_odd_empty_shapes_owners_and_restored_loans(
                     observe::run_restored(&native, &args, &mut actual, mode.execution(), &memory);
                 retry.unwrap();
                 assert_eq!(output_data(&actual), output_data(&aliases));
-                assert_eq!(finished(&recounts, GlobalHelper::Library), 0);
+                // A single square root leaves its finite check in the graph.
+                assert_eq!(finished(&recounts, GlobalHelper::Library), u64::from(index == 0));
+                if index == 0 {
+                    let m = native.descriptor().metadata();
+                    let guards = m.calls.iter().enumerate().filter_map(|(site, call)| {
+                        (call.as_ref()?.template().primitive()
+                            == mech_engine::native_artifact::NativeCollectionPrimitive::MatrixRequireFinite)
+                            .then_some(site as u64)
+                    }).collect::<Vec<_>>();
+                    assert_eq!(guards.len(), 1);
+                    assert_eq!(recounts.helpers.get(&(guards[0], GlobalHelper::Library.raw())), Some(&1));
+                }
                 assert_eq!(contents(&args), before);
                 drop((actual, expected, aliases));
                 assert_eq!(
@@ -407,6 +429,7 @@ fn numeric_unary_product_epilogues_and_both_ordered_reduction_axes() {
                 for words in [
                     vec![1.0f64.to_bits(), 2.25f64.to_bits(), 4.0f64.to_bits()],
                     vec![(-1.0f64).to_bits(), (-0.0f64).to_bits(), 4.0f64.to_bits()],
+                    vec![(-2.0f64).to_bits()],
                 ] {
                     let mode = NativeProgramLimitMode::NoLimits;
                     let memory = mode.memory_budget();
@@ -418,6 +441,20 @@ fn numeric_unary_product_epilogues_and_both_ordered_reduction_axes() {
                             ("peer", matrix(&[1.0f64.to_bits()], right), &right),
                         ],
                     );
+                    // The mixed row has a negative cell but a positive
+                    // dot with ones. Only the standalone sqrt sees that cell.
+                    if !left.contains(&0)
+                        && (words[0] == (-2.0f64).to_bits()
+                            || (!product && words[0] == (-1.0f64).to_bits()))
+                    {
+                        let good = checked_inputs::finite_control(&artifact, &args, &memory);
+                        checked_inputs::arithmetic_and_retry(
+                            &artifact, &ordinary, &native, &good, &args, &memory, |counts| {
+                                assert!(!counts.product_cancellations.is_empty());
+                            },
+                        );
+                        continue;
+                    }
                     let before = contents(&args);
                     let mut actual = vec![None; artifact.outputs().len()];
                     let mut expected = actual.clone();

@@ -477,9 +477,31 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                 .checked_add(core::mem::size_of::<TileStorage>() as u64)?;
             scratch = Some((usize::try_from(right_cells).ok()?, length));
         }
-        for step in &recipe.steps {
-            if step.site() != recipe.entry {
-                compute = compute.checked_add(m.visits[step.site() as usize].work)?;
+        for (ordinal, step) in recipe.steps.iter().enumerate() {
+            let at = step.site() as usize;
+            if let Some(group) = m.map_admission.group(at) {
+                // A private scalar followed by its finite check can be
+                // admitted together. Require the exact whole ownerless
+                // group and charge its ordinary entry price exactly once.
+                if group.owner.is_some() {
+                    return None;
+                }
+                match *step {
+                    Step::ScalarOperand { site, output, .. } => {
+                        let Step::ScalarFinite { site: check, input, .. } = *recipe.steps.get(ordinal + 1)? else {
+                            return None;
+                        };
+                        if input != output || group.sites.as_ref() != [site, check] {
+                            return None;
+                        }
+                        compute = compute.checked_add(group.work)?;
+                    }
+                    Step::ScalarFinite { site, .. }
+                        if group.sites.as_ref() == [recipe.steps.get(ordinal.checked_sub(1)?)?.site(), site] => {}
+                    _ => return None,
+                }
+            } else if step.site() != recipe.entry {
+                compute = compute.checked_add(m.visits[at].work)?;
             }
             if let Step::Alias {
                 source, output, shape, ..
@@ -598,11 +620,11 @@ impl Invocation<'_, '_, '_> {
                 let v = &m.visits[at];
                 v.progress != Progress::Normal
                     || v.complete
-                    || v.arithmetic != matches!(s, Step::ScalarOperand { .. })
+                    || v.arithmetic != matches!(s, Step::ScalarOperand { .. } | Step::ScalarFinite { .. })
                     || (v.arithmetic && !fits(1, self.limits.max_scalar_instructions))
                     || v.reject
                     || v.integrity
-                    || m.map_admission.group(at).is_some()
+                    || (!v.arithmetic && m.map_admission.group(at).is_some())
             })
         {
             return Ok(Some(0));

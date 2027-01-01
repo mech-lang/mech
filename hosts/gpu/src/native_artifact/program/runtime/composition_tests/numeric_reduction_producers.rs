@@ -152,6 +152,15 @@ fn numeric_reduction_producers_finish_scalar_epilogues_before_publication() {
                         ("denominator", Data::F64(F64Bits::from_f64(denominator)), &[]),
                     ],
                 );
+                if cancels {
+                    let good = checked_inputs::finite_control(&artifact, &args, &memory);
+                    checked_inputs::arithmetic_and_retry(
+                        &artifact, &reference, &native, &good, &args, &memory, |counts| {
+                            assert!(counts.product_cancellations.contains(&(recipe.entry as usize)));
+                        },
+                    );
+                    continue;
+                }
                 let before = contents(&args);
                 let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
                 let mut ordinary = vec![None; artifact.outputs().len()];
@@ -173,7 +182,7 @@ fn numeric_reduction_producers_finish_scalar_epilogues_before_publication() {
                     counts.product_epilogues,
                     vec![(recipe.entry as usize, recipe.nodes.len(), count, false)]
                 );
-                assert_eq!(counts.product_cancellations.contains(&(recipe.entry as usize)), cancels);
+                assert!(counts.product_cancellations.is_empty());
                 assert_eq!(contents(&args), before);
                 drop((ordinary, output));
                 assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), baseline);

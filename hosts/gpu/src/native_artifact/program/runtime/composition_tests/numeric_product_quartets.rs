@@ -209,6 +209,15 @@ fn numeric_product_quartets_epilogues_broadcasts_and_nonfinite_cancellation_matc
                         ("bias", bias, &extents),
                     ],
                 );
+                if overflow {
+                    let good = checked_inputs::finite_control(&artifact, &args, &memory);
+                    checked_inputs::arithmetic_and_retry(
+                        &artifact, &old, &native, &good, &args, &memory, |counts| {
+                            assert!(!counts.product_epilogues.is_empty());
+                            assert!(!counts.product_cancellations.is_empty());
+                        },
+                    );
+                }
                 let before = contents(&args);
                 let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
                 for restored in [false, true] {
@@ -230,13 +239,18 @@ fn numeric_product_quartets_epilogues_broadcasts_and_nonfinite_cancellation_matc
                         &memory,
                         restored,
                     );
-                    assert_eq!(a.unwrap(), b.unwrap());
+                    assert_eq!(format!("{a:?}"), format!("{b:?}"));
+                    assert_eq!(a.is_err(), overflow);
                     assert!(
                         !counts.product_epilogues.is_empty(),
                         "real fused product: {counts:?}"
                     );
                     assert_eq!(counts.helpers, old_counts.helpers);
-                    assert_eq!(outputs(&actual), outputs(&previous));
+                    if overflow {
+                        assert!(actual.iter().chain(&previous).all(Option::is_none));
+                    } else {
+                        assert_eq!(outputs(&actual), outputs(&previous));
+                    }
                     assert_eq!(contents(&args), before);
                     drop((actual, previous));
                     assert_eq!(

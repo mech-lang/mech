@@ -5,6 +5,36 @@ use super::*;
 use crate::native_artifact::{NativeExecutionError, NativeValueError};
 use mech_core::snapshot::F64Bits;
 
+/// Preserve the schemas and actual extents of an exceptional f64 fixture.
+/// Use ones for matrix cells and two for scalar operands so a private
+/// denominator such as (s - 1) also has an ordinary successful execution.
+pub(super) fn finite_control(
+    artifact: &ProgramArtifact,
+    inputs: &[Value],
+    memory: &ManagedMemoryBudget,
+) -> Vec<Value> {
+    inputs.iter().map(|input| {
+        let data = match input.canonical_data_draft().unwrap() {
+            Data::Matrix(cells) => Data::Matrix(vec![
+                Data::F64(F64Bits::from_f64(1.0)); cells.len()
+            ].into()),
+            Data::F64(_) => Data::F64(F64Bits::from_f64(2.0)),
+            _ => panic!("expected a floating matrix or scalar"),
+        };
+        let value = ValueDraft {
+            schema: input.schema(),
+            shape_values: input.shape().parameter_values().into(),
+            data,
+        }
+        .finalize(&SnapshotValidationContext::new(artifact.schemas()))
+        .unwrap();
+        let mut reservation = memory
+            .reserve_capacity(value.memory_budget_admission_bytes(memory).unwrap())
+            .unwrap();
+        value.into_memory_budget(&mut reservation).unwrap()
+    }).collect()
+}
+
 pub(super) fn reject_and_retry(
     artifact: &ProgramArtifact,
     jit: &JitProgramArtifact,

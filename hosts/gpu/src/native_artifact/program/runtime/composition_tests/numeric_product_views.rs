@@ -238,15 +238,18 @@ fn numeric_product_views_nonfinite_inputs_or_terms_replay_without_leaking_partia
                     ("scale", Data::F64(F64Bits::from_f64(1.0)), &[]),
                 ],
             );
-            let mut actual = vec![None; artifact.outputs().len()];
-            let mut expected = actual.clone();
-            let (a, _) =
-                observe::run_restored(&native, &args, &mut actual, mode.execution(), &memory);
-            let (b, _) = observe::run(&baseline, &args, &mut expected, mode.execution(), &memory);
-            a.unwrap();
-            b.unwrap();
-            assert_eq!(outputs(&actual), outputs(&expected));
-            drop((actual, expected, args));
+            let good = checked_inputs::finite_control(&artifact, &args, &memory);
+            if nan {
+                for jit in [&baseline, &native] {
+                    checked_inputs::reject_and_retry(&artifact, jit, &good, &args, &memory);
+                }
+            } else {
+                checked_inputs::arithmetic_and_retry(
+                    &artifact, &baseline, &native, &good, &args, &memory,
+                    |counts| assert!(counts.product_cancellations.contains(&(recipe(&native).entry as usize))),
+                );
+            }
+            drop((good, args));
             assert_eq!(
                 (memory.used_bytes(), memory.retained_snapshot_nodes()),
                 (0, 0)
@@ -773,21 +776,16 @@ fn numeric_product_views_partial_private_rows_are_discarded_before_nonfinite_rep
                 ("scale", Data::F64(F64Bits::from_f64(1.0)), &[]),
             ],
         );
-        let mut actual = vec![None; artifact.outputs().len()];
-        let mut expected = actual.clone();
-        let (a, counts) =
-            observe::run_restored(&native, &args, &mut actual, mode.execution(), &memory);
-        let b = baseline.evaluate_into(&args, &mut expected, mode.execution(), &memory);
-        a.unwrap();
-        b.unwrap();
-        assert!(
-            counts
-                .product_epilogues
-                .iter()
-                .any(|x| x.0 == recipe(&native).entry as usize)
+        let good = checked_inputs::finite_control(&artifact, &args, &memory);
+        checked_inputs::arithmetic_and_retry(
+            &artifact, &baseline, &native, &good, &args, &memory,
+            |counts| {
+                let site = recipe(&native).entry as usize;
+                assert!(counts.product_epilogues.iter().any(|x| x.0 == site));
+                assert!(counts.product_cancellations.contains(&site));
+            },
         );
-        assert_eq!(outputs(&actual), outputs(&expected));
-        drop((actual, expected, args));
+        drop((good, args));
         assert_eq!(
             (memory.used_bytes(), memory.retained_snapshot_nodes()),
             (0, 0)

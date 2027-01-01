@@ -267,7 +267,7 @@ fn numeric_output_regions_ordered_independent_rectangles_empty_shapes_no_childre
             for restored in [false, true] {
                 for _ in 0..2 {
                     let mut reference = vec![None; artifact.outputs().len()];
-                    let (r, _) = observe::run(
+                    let (r, materialized_counts) = observe::run(
                         &materialized,
                         &args,
                         &mut reference,
@@ -306,13 +306,17 @@ fn numeric_output_regions_ordered_independent_rectangles_empty_shapes_no_childre
                         )),
                         Some(&1)
                     );
-                    let removed = recipe.sites.len()
-                        - 1
-                        - recipe
-                            .fields
-                            .iter()
-                            .map(|f| f.steps.len() - 1)
-                            .sum::<usize>();
+                    // Each singleton has a separate checked result before
+                    // packing. Without this pack the guard gets its own visit.
+                    for field in &recipe.fields {
+                        assert_eq!(field.nodes.len(), 1);
+                        let (site, _, output) = field.finite(0).unwrap();
+                        assert_eq!(output, field.output);
+                        assert_eq!(materialized_counts.helpers.get(&(
+                            u64::from(site), GlobalHelper::Library.raw(),
+                        )), Some(&1));
+                    }
+                    let removed = recipe.sites.len() - 1;
                     assert_eq!(report.visits + removed as u64, reference_report.visits);
                     assert!(
                         report.work >= reference_report.work,

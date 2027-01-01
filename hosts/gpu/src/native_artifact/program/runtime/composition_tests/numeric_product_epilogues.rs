@@ -422,43 +422,25 @@ fn numeric_product_epilogues_nonfinite_bits_final_division_fixed_shapes_atomic_e
                 let args = gemm_args(
                     &artifact, &memory, [rows, 3], [3, columns], [rows, columns], &words, 0.0, 0.0,
                 );
-                let aliases = args.clone();
-                let before = contents(&args);
-                let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
-                let mut expected = vec![None; artifact.outputs().len()];
-                ordinary
-                    .evaluate_into(&args, &mut expected, mode.execution(), &memory)
-                    .unwrap();
-                let expected_data = output_data(&expected);
-                drop(expected);
-                for restored in [false, true] {
-                    let mut output = vec![None; artifact.outputs().len()];
-                    let (result, counts) = if restored {
-                        observe::run_restored(
-                            &native,
-                            &args,
-                            &mut output,
-                            mode.execution(),
-                            &memory,
-                        )
-                    } else {
-                        observe::run(&native, &args, &mut output, mode.execution(), &memory)
-                    };
-                    result.unwrap();
-                    assert_eq!(output_data(&output), expected_data);
-                    assert!(counts.product_epilogues.len() <= 1);
-                    drop(output);
-                    assert_eq!(
-                        (memory.used_bytes(), memory.retained_snapshot_nodes()),
-                        baseline
+                let good = checked_inputs::finite_control(&artifact, &args, &memory);
+                if words[0] == 1.0e308f64.to_bits() {
+                    checked_inputs::arithmetic_and_retry(
+                        &artifact, &ordinary, &native, &good, &args, &memory,
+                        |counts| assert_eq!(counts.product_cancellations.len(), 1),
                     );
+                } else {
+                    for jit in [&ordinary, &native] {
+                        checked_inputs::reject_and_retry(&artifact, jit, &good, &args, &memory);
+                    }
                 }
-                assert_eq!(contents(&aliases), before);
-                drop((aliases, args));
-                assert_eq!(
-                    (memory.used_bytes(), memory.retained_snapshot_nodes()),
-                    (0, 0)
+                let mut output = vec![None; artifact.outputs().len()];
+                let (result, counts) = observe::run_restored(
+                    &native, &good, &mut output, mode.execution(), &memory,
                 );
+                result.unwrap();
+                assert_eq!(counts.product_epilogues.len(), 1);
+                drop((output, good, args));
+                assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
             }
         }
     }
@@ -486,21 +468,15 @@ fn numeric_product_epilogues_nonfinite_bits_final_division_fixed_shapes_atomic_e
                     ),
                 ],
             );
-            let mut a = vec![None; artifact.outputs().len()];
-            let mut b = a.clone();
-            let (r, counts) =
-                observe::run_restored(&native, &args, &mut a, mode.execution(), &memory);
-            r.unwrap();
-            ordinary
-                .evaluate_into(&args, &mut b, mode.execution(), &memory)
-                .unwrap();
-            assert_eq!(output_data(&a), output_data(&b));
-            assert_eq!(counts.product_epilogues.len(), 1);
-            drop((a, b, args));
-            assert_eq!(
-                (memory.used_bytes(), memory.retained_snapshot_nodes()),
-                (0, 0)
+            let good = checked_inputs::finite_control(&artifact, &args, &memory);
+            checked_inputs::arithmetic_and_retry(
+                &artifact, &ordinary, &native, &good, &args, &memory, |counts| {
+                    assert_eq!(counts.product_epilogues.len(), 1);
+                    assert_eq!(counts.product_cancellations.len(), 1);
+                },
             );
+            drop((good, args));
+            assert_eq!((memory.used_bytes(), memory.retained_snapshot_nodes()), (0, 0));
         }
     }
     for artifact in artifacts(EXPRESSION) {
@@ -1108,6 +1084,15 @@ fn numeric_product_epilogues_consumed_inputs_keep_nan_payloads_and_empty_coverag
                             ("c", data[2].clone(), &c),
                         ],
                     );
+                    if bad.is_some() {
+                        let good = checked_inputs::finite_control(&artifact, &args, &memory);
+                        for jit in [&ordinary, &native] {
+                            checked_inputs::reject_and_retry(&artifact, jit, &good, &args, &memory);
+                        }
+                        drop((args, good));
+                        assert_eq!((memory.used_bytes(), memory.retained_nodes()), (0, 0));
+                        continue;
+                    }
                     let before = contents(&args);
                     let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
                     let mut expected = vec![None; artifact.outputs().len()];
@@ -1143,31 +1128,14 @@ fn numeric_product_epilogues_consumed_inputs_keep_nan_payloads_and_empty_coverag
                                 .all(|&(_, _, guarded)| guarded == covered)
                         );
                         if covered {
-                            // A cancelled virtual-transpose prefix replays the
-                            // transpose, then its independently proved product
-                            // suffix can also attempt and cancel. Each attempt
-                            // must cover its complete admitted input banks.
-                            let attempts = 1 + usize::from(transposed && bad.is_some());
                             assert_eq!(
-                                counts
-                                    .product_input_validation
-                                    .iter()
-                                    .map(|&(_, n, _)| n)
-                                    .sum::<usize>(),
-                                cells.iter().sum::<usize>() * attempts,
+                                counts.product_input_validation.iter()
+                                    .map(|&(_, n, _)| n).sum::<usize>(),
+                                cells.iter().sum::<usize>(),
                             );
-                            assert_eq!(
-                                counts.product_epilogues.len(),
-                                attempts,
-                                "{transposed}/{shapes:?}/{bad:?}/{restored}"
-                            );
-                            assert_eq!(
-                                counts.product_cancellations.len(),
-                                usize::from(bad.is_some()) * attempts,
-                            );
-                        } else {
-                            assert!(counts.product_cancellations.is_empty());
+                            assert_eq!(counts.product_epilogues.len(), 1);
                         }
+                        assert!(counts.product_cancellations.is_empty());
                         drop(actual);
                         assert_eq!(
                             (memory.used_bytes(), memory.retained_snapshot_nodes()),
@@ -1269,6 +1237,12 @@ fn numeric_product_epilogues_input_validation_classifies_guards_and_keeps_final_
                         ),
                     ],
                 );
+                let good = checked_inputs::finite_control(&artifact, &args, &memory);
+                for jit in [&ordinary, &native] {
+                    checked_inputs::reject_and_retry(&artifact, jit, &good, &args, &memory);
+                }
+                drop(args);
+                let args = good;
                 let mut expected = vec![None; artifact.outputs().len()];
                 ordinary
                     .evaluate_into(&args, &mut expected, mode.execution(), &memory)
@@ -1490,6 +1464,20 @@ fn numeric_product_epilogues_private_scalar_operand_replays_and_restores() {
                         ("scale", Data::F64(F64Bits::from_f64(scale)), &[]),
                     ],
                 );
+                if product_nan || !scale.is_finite() || scale == 1.0 {
+                    let good = checked_inputs::finite_control(&artifact, &args, &memory);
+                    if scale == 1.0 {
+                        checked_inputs::arithmetic_and_retry(
+                            &artifact, &ordinary, &native, &good, &args, &memory,
+                            |counts| assert!(!counts.product_cancellations.is_empty()),
+                        );
+                    } else {
+                        for jit in [&ordinary, &native] {
+                            checked_inputs::reject_and_retry(&artifact, jit, &good, &args, &memory);
+                        }
+                    }
+                    continue;
+                }
                 let mut expected = vec![None; artifact.outputs().len()];
                 ordinary
                     .evaluate_into(&args, &mut expected, mode.execution(), &memory)
@@ -1514,12 +1502,7 @@ fn numeric_product_epilogues_private_scalar_operand_replays_and_restores() {
                     report.unwrap();
                     assert_eq!(output_data(&out), output_data(&expected));
                     assert_eq!(contents(&args), before);
-                    if !product_nan
-                        && scale.is_finite()
-                        && scale != 1.0
-                        && rows != 0
-                        && columns != 0
-                    {
+                    if rows != 0 && columns != 0 {
                         assert!(counts.product_epilogues.contains(&(
                             recipe.entry as usize,
                             recipe.nodes.len(),

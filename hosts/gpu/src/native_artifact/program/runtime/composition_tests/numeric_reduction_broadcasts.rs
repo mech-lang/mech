@@ -54,11 +54,22 @@ fn numeric_reduction_broadcasts_closed_sources_axes_and_consumed_intermediates()
             assert_eq!(records.len(), 1);
             assert_eq!(records[0]["axis"], axis);
             assert_eq!(records[0]["operators"].as_array().unwrap().len(), size);
-            assert_eq!(
-                records[0]["elided_values"].as_array().unwrap().len(),
-                size - 1
-            );
             let entry = records[0]["entry"].as_u64().unwrap();
+            let m = native.descriptor().metadata();
+            let proof = m.numeric_binary.epilogue(entry as usize).unwrap();
+            let mut private = Vec::new();
+            for (index, node) in proof.nodes.iter().enumerate() {
+                let (_, raw, checked) = proof.finite(index).unwrap();
+                assert_eq!(node.output, raw);
+                private.push(raw.get());
+                if index + 1 < size {
+                    private.push(checked.get());
+                } else {
+                    assert_eq!(checked, proof.output);
+                }
+            }
+            private.sort_unstable();
+            assert_eq!(records[0]["elided_values"], serde_json::json!(private));
             let sites = records[0]["sites"].as_array().unwrap();
             for shape in [
                 [3, 5],

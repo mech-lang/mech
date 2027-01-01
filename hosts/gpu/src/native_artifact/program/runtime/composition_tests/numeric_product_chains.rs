@@ -225,6 +225,11 @@ fn numeric_product_chains_unread_nan_and_checked_tail_replay() {
                     shapes,
                     data.each_ref().map(|v| v.as_slice()),
                 );
+                let good = checked_inputs::finite_control(&artifact, &args, &memory);
+                for jit in [&ordinary, &native] {
+                    checked_inputs::reject_and_retry(&artifact, jit, &good, &args, &memory);
+                }
+                let args = good;
                 let mut reference = vec![None; artifact.outputs().len()];
                 let expected =
                     ordinary.evaluate_into(&args, &mut reference, mode.execution(), &memory);
@@ -257,7 +262,7 @@ fn numeric_product_chains_unread_nan_and_checked_tail_replay() {
                         .peekable();
                     assert!(observed.peek().is_some());
                     assert!(observed.all(|&(_, _, guarded)| guarded == positive));
-                    assert_eq!(counts.product_cancellations.contains(&entry), positive);
+                    assert!(counts.product_cancellations.is_empty());
                 }
             }
         }
@@ -507,17 +512,12 @@ fn numeric_product_chains_nan_payloads_nonfinite_cancellation_and_shape_error_or
             ],
         ] {
             let args = arguments(&artifact, &memory, [[3, 2], [3, 4], [4, 5]], words);
-            let mut expected = vec![None; artifact.outputs().len()];
-            ordinary
-                .evaluate_into(&args, &mut expected, mode.execution(), &memory)
-                .unwrap();
-            let mut output = vec![None; artifact.outputs().len()];
-            let (result, counts) =
-                observe::run_restored(&native, &args, &mut output, mode.execution(), &memory);
-            result.unwrap();
-            assert_eq!(output_data(&output), output_data(&expected));
-            assert!(!counts.product_cancellations.is_empty());
-            drop((output, expected, args));
+            let good = checked_inputs::finite_control(&artifact, &args, &memory);
+            checked_inputs::arithmetic_and_retry(
+                &artifact, &ordinary, &native, &good, &args, &memory,
+                |counts| assert!(!counts.product_cancellations.is_empty()),
+            );
+            drop((args, good));
             assert_eq!(
                 (memory.used_bytes(), memory.retained_snapshot_nodes()),
                 (0, 0)

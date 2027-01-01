@@ -60,6 +60,11 @@ pub(in crate::native_artifact) enum Step {
         output: Value,
         shape: OutputShape,
     },
+    ScalarFinite {
+        site: u32,
+        input: Value,
+        output: Value,
+    },
     ScalarOperand {
         site: u32,
         op: NativeScalarOp,
@@ -89,6 +94,7 @@ impl Step {
             Self::Operator { site, .. }
             | Self::Finite { site, .. }
             | Self::Alias { site, .. }
+            | Self::ScalarFinite { site, .. }
             | Self::ScalarOperand { site, .. }
             | Self::Empty { site } => site,
         }
@@ -673,6 +679,31 @@ fn discover(
                 }
             }
             Action::Scalar(Scalar::Primitive {
+                op: NativeScalarOp::F64RequireFinite,
+                operands,
+                output,
+            }) if replay && has_scalar_operand => {
+                let Some(&Step::ScalarOperand { output: input, .. }) = steps.last() else {
+                    break;
+                };
+                if operands.as_ref() != [input]
+                    || plan.values()[output.get() as usize].scalar_kind() != Some(NativeScalarKind::F64)
+                    || !matches!(plan.value_scopes()[output.get() as usize],
+                        mech_engine::native_artifact::NativeIterationValueScope::Immutable { iteration } if iteration == parent)
+                    || !matches!(facts.definition_sites(output.get()).ok()?, [def] if def.site() == Some(at))
+                    || facts.read_roles(*output).ok()? != [Read::Action(next)]
+                    || !operators.at(next as usize).is_some_and(|op| matches!(op.kind, Kind::Elementwise(_)))
+                {
+                    break;
+                }
+                let (_, Source::External(slot)) = *bindings.get(&input.get())? else {
+                    break;
+                };
+                external[slot] = *output;
+                bindings.insert(output.get(), (*output, Source::External(slot)));
+                Step::ScalarFinite { site: at, input, output: *output }
+            }
+            Action::Scalar(Scalar::Primitive {
                 op,
                 operands,
                 output,
@@ -706,9 +737,12 @@ fn discover(
                         mech_engine::native_artifact::NativeIterationValueScope::Immutable { iteration } if iteration == parent)
                     || !matches!(definitions, [definition] if definition.site() == Some(at))
                     || !matches!(reads, [Read::Action(site)] if *site == next)
-                    || !operators
-                        .at(next as usize)
+                    || !(operators.at(next as usize)
                         .is_some_and(|op| matches!(op.kind, Kind::Elementwise(_)))
+                        || (replay && matches!(plan.blocks().get(next as usize)?.action(),
+                            Action::Scalar(Scalar::Primitive {
+                                op: NativeScalarOp::F64RequireFinite, ..
+                            }))))
                     || ![*left, *right].into_iter().all(|v| {
                         scalar(v)
                             && !bindings.contains_key(&v.get())
