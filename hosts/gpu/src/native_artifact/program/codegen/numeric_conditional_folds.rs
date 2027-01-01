@@ -5,10 +5,11 @@ use super::{Carry, Frame, Path, external, field, row_stop, successor};
 use crate::native_artifact::{
     codegen::common::ssa_words::Words,
     compiler::{f64_arithmetic, f64_comparison},
+    program::codegen::numeric_product_epilogues,
     program::prepare::readonly_numeric::{Operation, Proof},
 };
 use cranelift_codegen::ir::{
-    Block, InstBuilder, MemFlags,
+    Block, InstBuilder, MemFlags, Value,
     condcodes::IntCC,
     types,
 };
@@ -35,9 +36,62 @@ struct Stream {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Selection {
     term: Op,
+    require_finite: bool,
     comparison: Op,
     previous_left: bool,
     keep_on_true: bool,
+}
+
+impl Selection {
+    fn step(
+        self,
+        b: &mut FunctionBuilder<'_>,
+        prev: Value,
+        a: Value,
+        c: Value,
+        slow: Block,
+    ) -> Value {
+        let term = f64_arithmetic(b, self.term, a, c);
+        if self.require_finite {
+            // The speculative fold has changed no carrier word or array.
+            // Replay the original loop even if this term would lose the tie.
+            numeric_product_epilogues::finite(b, term, false, slow);
+        }
+        let (left_arg, right_arg) = if self.previous_left { (prev, term) } else { (term, prev) };
+        let condition = f64_comparison(b, self.comparison, left_arg, right_arg);
+        let (yes, no) = if self.keep_on_true { (prev, term) } else { (term, prev) };
+        b.ins().select(condition, yes, no)
+    }
+}
+
+#[cfg(all(test, feature = "canonical-native-program-runtime"))]
+#[test]
+fn checked_fold_retries_before_discarding_a_nonfinite_term() {
+    use super::super::tests::compile_kernel;
+    for require_finite in [false, true] {
+        let selection = Selection {
+            term: Op::F64Add,
+            require_finite,
+            comparison: Op::F64Ge,
+            previous_left: true,
+            keep_on_true: true,
+        };
+        let (_module, step) = compile_kernel(false, |b, frame, slow| {
+            let mut load = |offset| b.ins().load(types::F64, MemFlags::new(), frame, offset);
+            let [prev, left, right] = [0, 8, 16].map(&mut load);
+            let value = selection.step(b, prev, left, right, slow);
+            b.ins().bitcast(types::I64, MemFlags::new(), value)
+        });
+        for (operand, expected) in [(-f64::MAX, 7.0_f64), (5.0, 10.0)] {
+            let frame = [7.0, operand, operand].map(f64::to_bits);
+            let mut output = 0xabcd;
+            // SAFETY: the three input words and disjoint output remain live.
+            let status = unsafe { step(frame.as_ptr(), &mut output) };
+            let retry = require_finite && operand == -f64::MAX;
+            assert_eq!(status, u64::from(retry));
+            assert_eq!(output, if retry { 0xabcd } else { expected.to_bits() });
+        }
+    }
 }
 
 struct Arm {
@@ -80,6 +134,7 @@ fn trace(
     let mut streams = None;
     let mut term = None;
     let mut term_op = None;
+    let mut require_finite = false;
     let mut predicate = None;
     let mut branched = false;
     let mut selection = None;
@@ -102,6 +157,22 @@ fn trace(
         }
         let out = match block.action() {
             Action::Scalar(Scalar::None) => None,
+            Action::Scalar(Scalar::Primitive {
+                op: Op::F64RequireFinite,
+                operands,
+                output,
+            }) => {
+                if require_finite
+                    || compare.is_some()
+                    || operands.as_ref() != [term?]
+                    || kind(*output) != Some(Kind::F64)
+                {
+                    return None;
+                }
+                require_finite = true;
+                term = Some(*output);
+                Some(*output)
+            }
             Action::Scalar(Scalar::Primitive {
                 op,
                 operands,
@@ -219,6 +290,7 @@ fn trace(
                 let (comparison, previous_left) = predicate?;
                 selection = Some(Selection {
                     term: term_op?,
+                    require_finite,
                     comparison,
                     previous_left,
                     keep_on_true: keeps == when_true,
@@ -583,12 +655,7 @@ impl Fold {
         b.switch_to_block(body);
         let a = b.ins().load(types::F64, MemFlags::new(), left, 0);
         let c = b.ins().load(types::F64, MemFlags::new(), right, 0);
-        let selection = self.selection;
-        let term = f64_arithmetic(b, selection.term, a, c);
-        let (left_arg, right_arg) = if selection.previous_left { (prev, term) } else { (term, prev) };
-        let condition = f64_comparison(b, selection.comparison, left_arg, right_arg);
-        let (yes, no) = if selection.keep_on_true { (prev, term) } else { (term, prev) };
-        let acc = b.ins().select(condition, yes, no);
+        let acc = self.selection.step(b, prev, a, c, slow);
         let l = b.ins().iadd(left, strides[0]);
         let r = b.ins().iadd(right, strides[1]);
         let remain = b.ins().iadd_imm(n, -1);

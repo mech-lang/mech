@@ -3,7 +3,7 @@
 //! prefix enters its unchanged lexical source before any scalar export/store.
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::codegen::options::OptimizationOptions;
-use crate::native_artifact::compiler::f64_arithmetic;
+use crate::native_artifact::compiler::{f64_arithmetic, f64_unary};
 use crate::native_artifact::program::prepare::readonly_numeric::{Operation, Proof};
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
@@ -37,6 +37,68 @@ pub(in crate::native_artifact) struct Prefix {
     kinds: BTreeMap<u32, Kind>,
     steps: Vec<(u32, Step)>,
 }
+
+// These straight-line expressions have no stores or trapping scalar operations.
+// Collect explicit checks until the publication boundary. A later operation can
+// hide an infinity, so inspecting only the escaping values is insufficient.
+#[derive(Default)]
+struct FiniteChecks(Option<Value>);
+
+impl FiniteChecks {
+    fn include(&mut self, b: &mut FunctionBuilder<'_>, value: Value) {
+        let mask = super::numeric_product_epilogues::nonfinite_mask(b, value, false);
+        self.0 = Some(match self.0 {
+            Some(bad) => b.ins().bor(bad, mask),
+            None => mask,
+        });
+    }
+
+    fn retry_if_failed(self, b: &mut FunctionBuilder<'_>, slow: Block) {
+        if let Some(bad) = self.0 {
+            super::numeric_product_epilogues::require_finite_mask(b, bad, false, slow);
+        }
+    }
+}
+
+impl Prefix {
+    fn has_finite_checks(&self) -> bool {
+        self.steps
+            .iter()
+            .any(|(_, step)| matches!(step, Step::Primitive(Op::F64RequireFinite, _)))
+    }
+
+    // All three access schedules use the same ordered expression. The caller
+    // supplies admitted loads and handles failure before publishing a result.
+    fn emit_floats(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        values: &mut BTreeMap<u32, Value>,
+        mut read: impl FnMut(&mut FunctionBuilder<'_>, u32, usize, u32, u32) -> Value,
+    ) -> FiniteChecks {
+        let mut checks = FiniteChecks::default();
+        for (id, step) in &self.steps {
+            if self.kinds[id] != Kind::F64 {
+                continue;
+            }
+            let value = match step {
+                Step::Read { array, row, column } => read(b, *id, *array, *row, *column),
+                Step::Copy(source) => values[source],
+                Step::Primitive(op, args) => match args.as_slice() {
+                    [x] if *op == Op::F64RequireFinite => {
+                        checks.include(b, values[x]);
+                        values[x]
+                    }
+                    [x] => f64_unary(b, *op, values[x]),
+                    [x, y] => f64_arithmetic(b, *op, values[x], values[y]),
+                    _ => unreachable!("proved F64 prefix operation"),
+                },
+            };
+            values.insert(*id, value);
+        }
+        checks
+    }
+}
+
 fn scalar(op: Op) -> bool {
     matches!(
         op,
@@ -48,6 +110,7 @@ fn scalar(op: Op) -> bool {
             | Op::F64Mul
             | Op::F64Div
             | Op::F64Neg
+            | Op::F64RequireFinite
             | Op::F64Sqrt
     )
 }
@@ -238,7 +301,8 @@ fn find(
         + steps
             .iter()
             .filter(|(output, step)| {
-                kinds[output] == Kind::F64 && matches!(step, Step::Primitive(_, _))
+                kinds[output] == Kind::F64
+                    && matches!(step, Step::Primitive(op, _) if *op != Op::F64RequireFinite)
             })
             .count();
     let escaping_floats = exports
@@ -371,49 +435,27 @@ fn evaluate(
     let admitted = b.create_block();
     b.ins().brif(valid, admitted, &[], slow, &[]);
     b.switch_to_block(admitted);
-    for (id, step) in &prefix.steps {
-        if prefix.kinds[id] != Kind::F64 {
-            continue;
-        }
-        let value = match step {
-            Step::Copy(source) => floats[source],
-            Step::Read { array, row, column } => {
-                let [pointer, _, columns] = views[array];
-                let row = b.ins().iadd_imm(integers[row], -1);
-                let column = b.ins().iadd_imm(integers[column], -1);
-                let base = b.ins().imul(row, columns);
-                let physical = b.ins().iadd(base, column);
-                let bytes = b.ins().ishl_imm(physical, 3);
-                let address = b.ins().iadd(pointer, bytes);
-                b.ins().load(
-                    types::F64,
-                    super::numeric_words::guarded_load_flags(options),
-                    address,
-                    0,
-                )
-            }
-            Step::Primitive(op, args) => {
-                let args = args.iter().map(|v| floats[v]).collect::<Vec<_>>();
-                match (op, args.as_slice()) {
-                    (Op::F64Neg, [v]) => b.ins().fneg(*v),
-                    (Op::F64Sqrt, [v]) => b.ins().sqrt(*v),
-                    (op, [a, c]) => f64_arithmetic(b, *op, *a, *c),
-                    _ => unreachable!("proved scalar F64 prefix"),
-                }
-            }
-        };
-        floats.insert(*id, value);
-    }
-    let mut bad = b.ins().iconst(types::I8, 0);
+    let mut checks = prefix.emit_floats(b, &mut floats, |b, _, array, row, column| {
+        let [pointer, _, columns] = views[&array];
+        let row = b.ins().iadd_imm(integers[&row], -1);
+        let column = b.ins().iadd_imm(integers[&column], -1);
+        let base = b.ins().imul(row, columns);
+        let physical = b.ins().iadd(base, column);
+        let bytes = b.ins().ishl_imm(physical, 3);
+        let address = b.ins().iadd(pointer, bytes);
+        b.ins().load(
+            types::F64,
+            super::numeric_words::guarded_load_flags(options),
+            address,
+            0,
+        )
+    });
     for id in &prefix.exports {
         if prefix.kinds[id] == Kind::F64 {
-            let mask = super::numeric_product_epilogues::nonfinite_mask(b, floats[id], false);
-            bad = b.ins().bor(bad, mask);
+            checks.include(b, floats[id]);
         }
     }
-    let complete = b.create_block();
-    b.ins().brif(bad, slow, &[], complete, &[]);
-    b.switch_to_block(complete);
+    checks.retry_if_failed(b, slow);
     prefix
         .exports
         .iter()

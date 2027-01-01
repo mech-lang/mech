@@ -197,7 +197,7 @@ fn verify_sharing(
     });
 }
 
-fn compile_maps(source: &str, mut check: impl FnMut(Entry, &serde_json::Value)) {
+pub(super) fn compile_maps(source: &str, mut check: impl FnMut(Entry, &serde_json::Value)) {
     let catalog = mech_stdlib::source_catalog();
     for artifact in super::artifacts(source) {
         let plan = mech_engine::native_artifact::lower_native_program_artifact(&artifact, &catalog)
@@ -515,6 +515,16 @@ fn input(meta: &serde_json::Value, data: &[u64], width: u64) -> Vec<u64> {
         }
     }
     input
+}
+
+// Check a one-matrix result against the same entry with source allocations
+// required, including the failure origin and exact output bits.
+pub(super) fn compare_matrix_entry(entry: Entry, input: &[u64], expected_status: u64) -> Vec<u64> {
+    let reference = workspace_run(32768, |heap| run(entry, heap, input));
+    let actual = run(entry, &mut runtime::Heap::new(), input);
+    assert_eq!(reference.0, expected_status, "source origin {}", reference.1);
+    assert_eq!(actual, reference);
+    actual.2
 }
 
 fn workspace_run<T>(words: usize, f: impl FnOnce(&mut runtime::Heap<'_>) -> T) -> T {

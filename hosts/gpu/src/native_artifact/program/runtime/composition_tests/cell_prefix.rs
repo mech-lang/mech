@@ -1,4 +1,5 @@
 //! Source/decoded/restored comparisons for native point expression prefixes.
+use super::compact_range_runs::{compare_matrix_entry, compile_maps};
 use super::ordered_map_dots::compare as compare_pair;
 use super::*;
 use crate::native_artifact::codegen::options::OptimizationPass;
@@ -611,4 +612,112 @@ const EXPECTED: &[u64] = &[0; 3600];
             }
         }
     }
+}
+
+#[test]
+fn compact_row_retries_the_failing_column_before_a_hidden_overflow_can_be_stored() {
+    use crate::native_artifact::abi::STATUS_ARITHMETIC;
+    let program = source("a[r,c - 1u64] + gain / (a[r,c] + a[r,c + 1u64])", [2, 7])
+        .replace("(answer,a)", "answer");
+    compile_maps(&program, |entry, meta| {
+        assert_eq!(meta["input_words"], 11);
+        assert_eq!(meta["output_words"], 6);
+        assert!(meta["numeric_phases"].as_array().unwrap().iter().any(|p| {
+            p["row_runs"]
+                .as_array()
+                .is_some_and(|runs| !runs.is_empty())
+        }));
+        // Two pairs and a tail. Division by an infinite sum would otherwise
+        // produce zero and hide the failing addition from the final store.
+        for failure in [None, Some(1), Some(2), Some(3), Some(4), Some(5), None] {
+            let mut data = [1.0_f64.to_bits(); 14];
+            if let Some(at) = failure {
+                data[at..=at + 1].fill(f64::MAX.to_bits());
+            }
+            let original = data;
+            let mut input = [0; 11];
+            for port in meta["inputs"].as_array().unwrap() {
+                let name =
+                    mech_engine::decode_source_input_name(port["name"].as_str().unwrap()).unwrap();
+                let offset = port["input_offset"].as_u64().unwrap() as usize;
+                match name.as_str() {
+                    "input" => input[offset..offset + 6].copy_from_slice(&[
+                        data.as_ptr() as u64,
+                        14,
+                        14,
+                        2,
+                        7,
+                        0,
+                    ]),
+                    "row" => input[offset] = 1,
+                    "first" => input[offset] = 2,
+                    "last" => input[offset] = 7,
+                    "offset" => input[offset] = 0,
+                    "gain" => input[offset] = 2.0_f64.to_bits(),
+                    _ => panic!("unexpected port {name}"),
+                }
+            }
+            let status = if failure.is_some() {
+                STATUS_ARITHMETIC
+            } else {
+                0
+            };
+            let output = compare_matrix_entry(entry, &input, status);
+            if failure.is_none() {
+                let mut expected = original;
+                for i in 1..=5 {
+                    expected[i] = ((i + 1) as f64).to_bits();
+                }
+                assert_eq!(output, expected);
+            } else {
+                assert!(output.is_empty());
+            }
+            assert_eq!(data, original);
+        }
+    });
+}
+
+#[test]
+fn compact_fold_checks_an_overflowing_term_even_when_the_previous_value_wins() {
+    use crate::native_artifact::abi::STATUS_ARITHMETIC;
+    let program = include_str!("../../../../../tests/fixtures/polybench/nussinov.mec");
+    compile_maps(program, |entry, meta| {
+        assert_eq!(ordered_conditional_folds(meta), 1);
+        assert_eq!(meta["input_words"], 13);
+        assert_eq!(meta["output_words"], 6);
+        // At n = 3 the only split adds two negative finite maxima.
+        // The previous value wins the comparison against negative infinity.
+        let mut table = [(-f64::MAX).to_bits(); 3600];
+        table[2] = 1.0_f64.to_bits();
+        let original = table;
+        let seq = [0u64; 60];
+        let mut input = [0; 13];
+        for port in meta["inputs"].as_array().unwrap() {
+            let name =
+                mech_engine::decode_source_input_name(port["name"].as_str().unwrap()).unwrap();
+            let offset = port["input_offset"].as_u64().unwrap() as usize;
+            match name.as_str() {
+                "table" => input[offset..offset + 6].copy_from_slice(&[
+                    table.as_ptr() as u64,
+                    3600,
+                    3600,
+                    60,
+                    60,
+                    0,
+                ]),
+                "seq" => input[offset..offset + 6].copy_from_slice(&[
+                    seq.as_ptr() as u64,
+                    60,
+                    60,
+                    60,
+                    1,
+                    0,
+                ]),
+                "n" => input[offset] = 3,
+                _ => panic!("unexpected port {name}"),
+            }
+        }
+        assert!(compare_matrix_entry(entry, &input, STATUS_ARITHMETIC).is_empty());
+        assert_eq!(table, original);
+    });
 }

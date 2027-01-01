@@ -1,13 +1,12 @@
 //! A rectangular admission for all reads in a source-closed compact expression.
-//! The slow edge precedes every load and scalar export, so the ordinary source
-//! still reports the first invalid arithmetic operation or cell coordinate.
+//! Admit all coordinates before loading. On a failed scalar check, replay the
+//! original expression before exporting any result.
 #[path = "numeric_window_rows.rs"]
 mod rows;
 
 use super::{Prefix, Step};
 use crate::native_artifact::{
-    codegen::common::ssa_words::Words, compiler::primitive,
-    program::prepare::readonly_numeric::Proof,
+    codegen::common::ssa_words::Words, program::prepare::readonly_numeric::Proof,
 };
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
@@ -203,31 +202,23 @@ impl Window {
             .inputs
             .iter()
             .filter(|(_, kind)| **kind == Kind::F64)
-            .map(|(&id, _)| (id, words.read(b, id as usize)))
+            .map(|(&id, _)| {
+                let word = words.read(b, id as usize);
+                (id, b.ins().bitcast(types::F64, MemFlags::new(), word))
+            })
             .collect();
-        for (id, step) in &self.prefix.steps {
-            if self.prefix.kinds[id] != Kind::F64 {
-                continue;
-            }
-            let value = match step {
-                Step::Read { .. } => {
-                    let [dy, dx] = self.reads[id];
-                    let ptr = *row_origins.entry(dy).or_insert_with(|| {
-                        let shift = b.ins().imul_imm(stride, i64::from(dy));
-                        b.ins().iadd(origin, shift)
-                    });
-                    b.ins().load(types::I64, MemFlags::new(), ptr, dx * 8)
-                }
-                Step::Copy(v) => values[v],
-                Step::Primitive(op, args) => {
-                    let args = args.iter().map(|v| values[v]).collect::<Vec<_>>();
-                    primitive(b, *op, &args, slow)
-                }
-            };
-            values.insert(*id, value);
-        }
+        let checks = self.prefix.emit_floats(b, &mut values, |b, id, _, _, _| {
+            let [dy, dx] = self.reads[&id];
+            let ptr = *row_origins.entry(dy).or_insert_with(|| {
+                let shift = b.ins().imul_imm(stride, i64::from(dy));
+                b.ins().iadd(origin, shift)
+            });
+            b.ins().load(types::F64, MemFlags::new(), ptr, dx * 8)
+        });
+        checks.retry_if_failed(b, slow);
         for id in &self.prefix.exports {
-            words.write(b, *id as usize, values[id]);
+            let bits = b.ins().bitcast(types::I64, MemFlags::new(), values[id]);
+            words.write(b, *id as usize, bits);
         }
         b.ins().jump(next, &[]);
     }
