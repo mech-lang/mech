@@ -122,6 +122,59 @@ fn run(
     }
 }
 #[test]
+fn typed_numeric_phases_decline_writes_to_immutable_captures() {
+    use crate::native_artifact::program::prepare::readonly_numeric::{
+        ArrayStorage, NumericScope, classify,
+    };
+    for artifact in artifacts(&source("u64", true)) {
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        let m = jit.descriptor().metadata();
+        let (proof, site, at) = m
+            .closed_tails
+            .regions
+            .iter()
+            .find_map(|r| {
+                let proof = r.numeric.as_ref()?;
+                proof.actions.iter().find_map(|(site, op)| match op {
+                    Operation::Write { array, .. } => Some((proof, *site, *array)),
+                    _ => None,
+                })
+            })
+            .expect("source must reach a selected scalar write");
+        let mech_engine::native_artifact::NativeIterationAction::LibraryCall { operands, .. } =
+            m.plan.blocks()[site].action()
+        else {
+            unreachable!()
+        };
+        let value = operands[0].get();
+        let root = proof.arrays[at].root;
+        for scope in [
+            NumericScope::Leaf { tree: false },
+            NumericScope::Phase { nested: true },
+        ] {
+            let mut arrays = proof.arrays.clone();
+            arrays[at].storage = ArrayStorage::Capture { value };
+            arrays[at].writable = false;
+            let before = arrays.clone();
+            let selected = classify(
+                &m.plan,
+                &m.scalar_aggregates,
+                m.calls[site].as_ref(),
+                site,
+                &mut arrays,
+                scope,
+                |operand| (operand == value).then_some(root),
+            );
+            assert_eq!(
+                selected.unwrap_err(),
+                "immutable captured array cannot be written"
+            );
+            assert_eq!(arrays, before);
+        }
+    }
+}
+
+#[test]
 fn typed_numeric_phases_select_real_loops_keep_all_exact_words_aliases_bounds_and_retry() {
     for (kind, cells, marker) in cases() {
         for nested in [false, true] {

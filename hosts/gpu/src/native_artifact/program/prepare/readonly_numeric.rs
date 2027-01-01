@@ -418,6 +418,177 @@ impl Proof {
     }
 }
 
+/// Eligibility differs across the two ownership proofs. The caller supplies
+/// provenance for a whole array, never a projection or a write destination.
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact) enum NumericScope {
+    Leaf { tree: bool },
+    Phase { nested: bool },
+}
+
+pub(super) fn checked_factory<'a>(
+    plan: &Plan,
+    calls: &'a [Option<NativePreparedLibraryCall>],
+    site: usize,
+    frame: Option<&mech_engine::native_artifact::NativeBufferFrameAction>,
+) -> Result<Option<&'a NativePreparedLibraryCall>, &'static str> {
+    let selected = calls.get(site).and_then(Option::as_ref);
+    if let Action::LibraryCall { template, .. } = plan.blocks()[site].action()
+        && !selected.is_some_and(|call| call.template() == template)
+    {
+        return Err("selected factory is not bound to this exact source site");
+    }
+    if frame.is_some_and(|f| matches!(f.operation(), Frame::Pack { .. }))
+        && !selected.is_some_and(|call| call.supports_invariant_buffer_frame())
+    {
+        return Err("frame has nonidentity or constrained shape relations");
+    }
+    Ok(selected)
+}
+
+pub(in crate::native_artifact) fn classify(
+    plan: &Plan,
+    aggregates: &NativeScalarAggregates,
+    factory: Option<&NativePreparedLibraryCall>,
+    site: usize,
+    arrays: &mut [Array],
+    scope: NumericScope,
+    mut root: impl FnMut(u32) -> Option<usize>,
+) -> Result<Option<Operation>, &'static str> {
+    let phase = matches!(scope, NumericScope::Phase { .. });
+    let action = plan.blocks()[site].action();
+    let operation = if let Some(action) = aggregates.action(site) {
+        let eligible = |value| match scope {
+            NumericScope::Phase { nested: true } => aggregates.slot(value).is_some(),
+            NumericScope::Leaf { tree: true } => {
+                // Internal tags and payloads use the same guarded scalar emitter.
+                scalar_aggregate(plan, aggregates, value) || aggregates.slot(value).is_some()
+            }
+            _ => scalar_aggregate(plan, aggregates, value),
+        };
+        let valid = match action {
+            Aggregate::Pack { output, words } => {
+                eligible(*output)
+                    && words.iter().all(|word| match word {
+                        NativeAggregateWord::Field(value, _) => eligible(*value),
+                        _ => true,
+                    })
+            }
+            Aggregate::Copy { source, output } | Aggregate::Project { source, output, .. } => {
+                eligible(*source) && eligible(*output)
+            }
+            Aggregate::Observe { source, .. } => eligible(*source),
+        };
+        if !valid {
+            return Err("numeric aggregate requires exact private flat scalar fields");
+        }
+        Operation::Aggregate
+    } else if let Some((source, output)) = plan.array_copy(site) {
+        let owner = root(source.get()).ok_or("array copy lacks a current numeric owner")?;
+        if root(output.get()) != Some(owner) {
+            return Err("array copy changes the selected numeric owner");
+        }
+        Operation::ArrayCopy
+    } else if let Action::LibraryCall {
+        operands,
+        output,
+        template,
+    } = action
+    {
+        let call = factory.ok_or("missing selected factory")?;
+        let is_length = call.supports_unsigned_matrix_length();
+        let is_read = scalar_read(call);
+        let is_write = scalar_write(call);
+        let is_append = call.supports_unsigned_matrix_append();
+        let is_bulk = phase && call.supports_unsigned_matrix_append_le_bytes();
+        if !(is_length || is_read || is_write || is_append || is_bulk) {
+            return Err("unsupported selected library effect or operation");
+        }
+        let source = operands.first().ok_or("missing selected array")?;
+        let root = root(source.get()).ok_or(if phase {
+            "array use lacks an invariant carrier or immutable capture root"
+        } else {
+            "array read is not an invariant carrier field"
+        })?;
+        let at = arrays.iter().position(|a| a.root == root).ok_or(if phase {
+            "array outside selected phase"
+        } else {
+            "array outside carrier"
+        })?;
+        if plan.values()[source.get() as usize].schema() != arrays[at].schema {
+            return Err("array root schema differs from its selected use");
+        }
+        if (is_write || is_append || is_bulk)
+            && !matches!(arrays[at].storage, ArrayStorage::Carrier { .. })
+        {
+            return Err("immutable captured array cannot be written");
+        }
+        let w = width(template.inputs()[0].body()).ok_or("unsupported numeric shape or width")?;
+        if arrays[at].width != 0 && arrays[at].width != w {
+            return Err("array field width differs");
+        }
+        arrays[at].width = w;
+        arrays[at].witness = arrays[at].witness.min(site);
+        arrays[at].writable |= is_write || is_append || is_bulk;
+        arrays[at].appends |= is_append || is_bulk;
+        if is_length {
+            Operation::Length {
+                array: at,
+                output: output.get(),
+            }
+        } else if is_bulk {
+            if w != 1
+                || operands.len() != 3
+                || plan.values()[operands[1].get() as usize].scalar_kind()
+                    != Some(NativeScalarKind::U64)
+                || plan.values()[operands[2].get() as usize]
+                    .scalar_kind()
+                    .and_then(|kind| kind.unsigned_maximum())
+                    != Some(u8::MAX as u64)
+            {
+                return Err("unsupported bulk append operands");
+            }
+            Operation::AppendLeBytes {
+                array: at,
+                incoming: operands[1].get(),
+                count: operands[2].get(),
+            }
+        } else if is_append {
+            if operands.len() != 2
+                || plan.values()[operands[1].get() as usize]
+                    .scalar_kind()
+                    .and_then(|kind| kind.unsigned_maximum())
+                    != Some(match w {
+                        1 => u8::MAX as u64,
+                        2 => u16::MAX as u64,
+                        4 => u32::MAX as u64,
+                        8 => u64::MAX,
+                        _ => unreachable!(),
+                    })
+            {
+                return Err("unsupported append element kind");
+            }
+            Operation::Append {
+                array: at,
+                incoming: operands[1].get(),
+            }
+        } else {
+            scalar_access(plan, call, operands, at, *output)?
+        }
+    } else {
+        match action {
+            Action::Scalar(Scalar::None | Scalar::Primitive { .. }) => return Ok(None),
+            Action::Scalar(Scalar::Copy { output, .. })
+                if plan.values()[output.get() as usize].scalar_kind().is_some() =>
+            {
+                return Ok(None);
+            }
+            _ => return Err("unsupported leaf action or managed escape"),
+        }
+    };
+    Ok(Some(operation))
+}
+
 pub(super) fn width(body: &SchemaBody) -> Option<u8> {
     let SchemaBody::Matrix {
         element,
@@ -1127,17 +1298,9 @@ fn derive_inner(
         frame_values.insert(value);
     }
     for &site in &sites {
-        let action = plan.blocks()[site].action();
-        if let Action::LibraryCall { template, .. } = action {
-            if !calls
-                .get(site)
-                .and_then(Option::as_ref)
-                .is_some_and(|call| call.template() == template)
-            {
-                return Err("selected factory is not bound to this exact source site");
-            }
-        }
-        let operation = if let Some(frame) = frames.action(site) {
+        let frame = frames.action(site);
+        let factory = checked_factory(plan, calls, site, frame)?;
+        let operation = if let Some(frame) = frame {
             let mut remember = |value: u32| -> Result<(), &'static str> {
                 let fields = numeric_fields::at(frames, value)
                     .ok_or("numeric frame lost exact untagged leaves")?;
@@ -1160,13 +1323,6 @@ fn derive_inner(
             };
             match frame.operation() {
                 Frame::Pack { output } => {
-                    if !calls
-                        .get(site)
-                        .and_then(Option::as_ref)
-                        .is_some_and(|call| call.supports_invariant_buffer_frame())
-                    {
-                        return Err("frame has nonidentity or constrained shape relations");
-                    }
                     remember(output.get())?;
                 }
                 Frame::Copy { source, output } => {
@@ -1184,118 +1340,14 @@ fn derive_inner(
                 }
             }
             Operation::Frame
-        } else if let Some(action) = aggregates.action(site) {
-            let mut values = Vec::new();
-            match action {
-                Aggregate::Pack { output, words } => {
-                    values.push(*output);
-                    values.extend(words.iter().filter_map(|word| match word {
-                        NativeAggregateWord::Field(value, _) => Some(*value),
-                        _ => None,
-                    }));
-                }
-                Aggregate::Copy { source, output } | Aggregate::Project { source, output, .. } => {
-                    values.extend([*source, *output]);
-                }
-                Aggregate::Observe { source, .. } => values.push(*source),
-            }
-            if !values.into_iter().all(|value| {
-                results::scalar_aggregate(plan, aggregates, value)
-                    // Internal scalar FSM tags/payloads keep exactly the same
-                    // same-plan owner and guarded common emitter as ordinary
-                    // scalar execution. No managed word enters this component.
-                    || (tree.is_some() && aggregates.slot(value).is_some())
-            }) {
-                return Err("numeric aggregate requires exact private flat scalar fields");
-            }
-            Operation::Aggregate
-        } else if let Some((source, output)) = plan.array_copy(site) {
-            let root = provenance
-                .array(source.get(), None)
-                .ok_or("array copy lacks a current numeric owner")?;
-            if provenance.array(output.get(), None) != Some(root) {
-                return Err("array copy changes the selected numeric owner");
-            }
-            Operation::ArrayCopy
-        } else if let Action::LibraryCall {
-            operands,
-            output,
-            template,
-        } = action
-        {
-            let call = calls
-                .get(site)
-                .and_then(Option::as_ref)
-                .ok_or("missing selected factory")?;
-            let is_length = call.supports_unsigned_matrix_length();
-            let is_read = scalar_read(call);
-            let is_write = scalar_write(call);
-            let is_append = call.supports_unsigned_matrix_append();
-            if !(is_length || is_read || is_write || is_append) {
-                return Err("unsupported selected library effect or operation");
-            }
-            let source = operands.first().ok_or("missing selected array")?;
-            let field = provenance
-                .array(source.get(), None)
-                .ok_or("array read is not an invariant carrier field")?;
-            let at = arrays
-                .iter()
-                .position(|a| a.root == field)
-                .ok_or("array outside carrier")?;
-            if plan.values()[source.get() as usize].schema() != arrays[at].schema {
-                return Err("array root schema differs from its selected use");
-            }
-            if !matches!(arrays[at].storage, ArrayStorage::Carrier { .. })
-                && (is_write || is_append)
-            {
-                return Err("immutable captured array cannot be written");
-            }
-            let w =
-                width(template.inputs()[0].body()).ok_or("unsupported numeric shape or width")?;
-            if arrays[at].width != 0 && arrays[at].width != w {
-                return Err("array field width differs");
-            }
-            arrays[at].width = w;
-            arrays[at].witness = arrays[at].witness.min(site);
-            arrays[at].writable |= is_write || is_append;
-            arrays[at].appends |= is_append;
-            if is_length {
-                Operation::Length {
-                    array: at,
-                    output: output.get(),
-                }
-            } else if is_append {
-                if operands.len() != 2
-                    || plan.values()[operands[1].get() as usize]
-                        .scalar_kind()
-                        .and_then(|kind| kind.unsigned_maximum())
-                        != Some(match w {
-                            1 => u8::MAX as u64,
-                            2 => u16::MAX as u64,
-                            4 => u32::MAX as u64,
-                            8 => u64::MAX,
-                            _ => unreachable!(),
-                        })
-                {
-                    return Err("unsupported append element kind");
-                }
-                Operation::Append {
-                    array: at,
-                    incoming: operands[1].get(),
-                }
-            } else {
-                scalar_access(plan, call, operands, at, *output)?
-            }
+        } else if let Some(operation) = classify(
+            plan, aggregates, factory, site, &mut arrays,
+            NumericScope::Leaf { tree: tree.is_some() },
+            |value| provenance.array(value, None),
+        )? {
+            operation
         } else {
-            match action {
-                Action::Scalar(Scalar::None | Scalar::Primitive { .. }) => continue,
-                Action::Scalar(Scalar::Copy { output, .. })
-                    if plan.values()[output.get() as usize].scalar_kind().is_some() =>
-                {
-                    continue;
-                }
-                _ => return Err("unsupported leaf action or managed escape"),
-            }
+            continue;
         };
         actions.push((site, operation));
     }
