@@ -35,7 +35,7 @@ and [component map](#recovered-checked-execution). Keep #1030 in draft.
 ### Remaining work
 
 1. **Checked native execution and compression** · [#1073](https://github.com/mech-lang/mech/issues/1073) · In progress.
-   Share physical admission across the numeric, checked and thin APIs.
+   [Verify shared physical admission and row ownership](#row-ownership-checked-initialization-and-callback-selection) on the combined build.
    Verify exported calls, refusal on budget exhaustion, repeated
    charges and history reuse with both compressors. The seven divergent
    compact branches have a [source comparison](#scope-of-the-compact-compiler-comparison).
@@ -150,6 +150,54 @@ all 22 temporal and 12 activation cases.
 | [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 | [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 
+### Row ownership, checked initialization and callback selection
+
+December 31 development update. The combined test revision is
+`c9f24a94fc`, tree `8a133503efb10f07926b6fd9ec6f85acb437617e`.
+Qualification is in progress. The earlier fixed marker still applies.
+
+- **Current objective** · Verify row ownership and physical limits
+  together, then repeat public Level 6 and Level 12 export, independent
+  inflation and byte-preserving refusal on a reused context. The last
+  two-level attempt at `d6759e2b9b` refused a selected word pack whose
+  initialized window or alternatives had changed. Both release exports
+  remain open. The assembled encoder is a separate control.
+- **Native ownership** · `090f91c947` makes the selected row opening
+  available to numeric preparation and last-use analysis. The first
+  repair preserved the phase but missed a dead pin on the source of
+  the conversion. Focused tree `5a60621e69` passed all 17 scan, stride,
+  handoff and first-write tests. They distinguish a dead reference
+  from an observable old result and check each helper, including the
+  one conversion between reserve and the scan. The Linux projection
+  adds two portable budget tests and the row witness, bringing the
+  selection to 985. All 193 local CI contract tests passed. Actual
+  Linux execution and Windows CI remain separate gates.
+- **Checked arrays** · `01992e0c16` and `68063a51c4` preserve the
+  required finite check at the velocity producer. The Apple M3 and
+  four-worker CPU rejected checked factor-two overflow at zero turns
+  and kept prior output intact. Removing the check, checking the copied
+  position or deferring the check to the loop failed on both devices.
+  The development runs included ten decoded schedules, IEEE controls
+  and a valid retry. They used cached dependencies from `4361710575`.
+- **Callbacks and artifacts** · `acf5abc702` carries ordered checked
+  targets into the shared emitter. `1a718e284a` exercises the common
+  finalizer with changed producer, selector and wire evidence.
+  `23f30e30ee` preserves each tuple column's checked store instead of
+  replanning a cast that truncated 2.5 to 2. Its isolated engine run
+  passed 1,161 tests. The temporal and activation audit exercised 150
+  of 153 mapped controls on tree `7511d8997c`. The three flight-program
+  controls and the fixed-candidate repeat remain open. Keep C-0603
+  and the 34 addendum cases separate.
+- **Execution and review** · All three original timeout cases passed
+  on repeat with the same `1d83dd8a6d` binary and limits. Source and
+  decoded PolyBench planning passed 300 checked and IEEE combinations
+  at `6c399f9f30`. The [isolated first layer](https://github.com/mech-lang/mech/pull/1077)
+  at `2b2e9af78f` passed 150 checked plan comparisons, the generated
+  CLI input test and 19 local contract selections. Kernel execution
+  and performance still need qualification. [PR CI](https://github.com/mech-lang/mech/actions/runs/53072132627)
+  is separate from the combined checks. Both linked k-nucleotide jobs
+  remain open. The permanent target is `b195551e26`. Keep #1030 in draft.
+
 ### Machine frames and compiler decisions
 
 December 31 development checks. Keep the last fixed marker above until
@@ -198,8 +246,8 @@ the replacement passes the complete run.
   with a populated build cache is separate evidence.
 - On the same revision, Apple M3 Metal passed nine F64 tests.
   Conformance had 487 passes, six ignored cases and three turn
-  duration failures in the orbit and temporal comparisons. Rerun
-  those three with the original limits and the same executable.
+  duration failures in the orbit and temporal comparisons. The
+  repeat is recorded above.
 - Checked entries (`31026c3eb0`), thin and hosted entries (`bcb207f4ed`)
   and managed, scalar, match and iteration entries (`dfa6a4f307`) now
   measure the live call chain from retained machine definitions. An
@@ -219,11 +267,6 @@ the replacement passes the complete run.
   `d3f70c48f8` passed all nine generated library tests, including a
   separate run of the exact eight hosted tests. The two long linked
   cases and Windows CI remain open.
-- The current objective under [#1073](https://github.com/mech-lang/mech/issues/1073)
-  is to preserve the checked row and its owner through the append and
-  conversion, then rerun native admission on the combined build.
-  Both production compressor levels still need independent inflation
-  and refusal tests with the shared measurements.
 
 ### Production export and admission checks
 
