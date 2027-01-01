@@ -1,6 +1,38 @@
 //! Source proofs and actual fused product publication, original/decoded/restored.
 use super::*;
 #[test]
+fn product_checks_keep_their_producer_and_distinct_result() {
+    use crate::native_artifact::program::prepare::numeric_product_epilogues::{derive, Step};
+    for (source, size) in [
+        ("(a<[f64]> ** b<[f64]>) * scale<f64>\n", 2),
+        ("(a<[f64]> ** b<[f64]>) ** (c<[f64]> ** d<[f64]>)\n", 3),
+    ] {
+        for artifact in artifacts(source) {
+            let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+            let m = jit.descriptor().metadata();
+            let facts = m.plan.facts();
+            let selected = derive(&facts, &m.numeric_binary, true);
+            let [recipe] = selected.as_slice() else { panic!("{selected:?}") };
+            assert_eq!(recipe.nodes.len(), size);
+            let mut checked = Vec::new();
+            for step in &recipe.steps {
+                if let Step::Finite { site, input, output, producer } = *step {
+                    assert_eq!(recipe.nodes[producer].output, input);
+                    assert_ne!(input, output);
+                    assert_eq!(facts.definition_sites(output.get()).unwrap()[0].site(), Some(site));
+                    checked.push((producer, output));
+                }
+            }
+            assert_eq!(checked.len(), size);
+            assert_eq!(checked.last(), Some(&(size - 1, recipe.output)));
+            // A lowering with no cancellation/replay capability must leave
+            // each check and its original input in the ordinary graph.
+            assert!(derive(&facts, &m.numeric_binary, false).is_empty());
+        }
+    }
+}
+
+#[test]
 fn numeric_product_epilogues_source_graphs() {
     for source in [
         "(a<[f64]> ** b<[f64]>) * scale<f64>\n",

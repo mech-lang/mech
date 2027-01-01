@@ -127,11 +127,11 @@ impl Layout {
             transpose_epilogues: std::collections::BTreeMap::new(),
             sites,
         };
-        for recipe in super::numeric_product_epilogues::derive(plan, &result) {
+        for recipe in super::numeric_product_epilogues::derive(facts, &result, false) {
             let entry = recipe.entry as usize;
             result.epilogues[entry] = Some(recipe);
         }
-        for recipe in super::numeric_product_epilogues::derive_views(plan, &result) {
+        for recipe in super::numeric_product_epilogues::derive_views(facts, &result, false) {
             let entry = recipe.entry as usize;
             result.transpose_epilogues.insert(entry, recipe);
         }

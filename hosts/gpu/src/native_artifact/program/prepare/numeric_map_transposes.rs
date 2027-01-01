@@ -1,6 +1,7 @@
 //! Exact sole-consumer scalar row comprehension -> transpose publication.
 //! The source builder and all original admission boundaries remain authoritative.
 use super::*;
+use super::super::numeric_checked::{finite_result, kind};
 pub(in crate::native_artifact) const FINISH_WORK: u64 = 32768;
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -20,34 +21,6 @@ struct Checked {
     intermediate: BTreeSet<u32>,
     output: Value,
 }
-/// Both map forms bind the original, fallible operation. Only an ordinary
-/// row may name the operand through a separately proved copy chain.
-pub(super) fn finite_result(
-    facts: &Facts<'_>,
-    raw: Value,
-    site: u32,
-    accepts: impl FnOnce(Value) -> bool,
-) -> Option<Value> {
-    let plan = facts.plan();
-    let schema = plan.values().get(raw.get() as usize)?.definition();
-    let Action::LibraryCall { template, operands, output } = plan.blocks().get(site as usize)?.action()
-    else { return None };
-    let [input] = operands.as_ref() else { return None };
-    if template.primitive() != Primitive::MatrixRequireFinite
-        || !accepts(*input)
-        || kind(schema.body())? != NativeScalarKind::F64
-        || template.inputs() != std::slice::from_ref(schema)
-        || template.output() != schema
-        || plan.values().get(input.get() as usize)?.definition() != schema
-        || plan.values().get(output.get() as usize)?.definition() != schema
-        || facts.definition_sites(raw.get()).ok()?.len() != 1
-        || facts.definition_sites(output.get()).ok()?.len() != 1
-    {
-        return None;
-    }
-    Some(*output)
-}
-
 impl Transpose {
     pub(super) fn copy_completion_from(&mut self, source: &Self) {
         self.checked.clone_from(&source.checked);
@@ -113,18 +86,6 @@ impl Transpose {
     }
 }
 
-fn kind(body: &SchemaBody) -> Option<NativeScalarKind> {
-    let SchemaBody::Matrix {
-        element,
-        dimensions,
-    } = body
-    else {
-        return None;
-    };
-    (dimensions.len() == 2)
-        .then(|| NativeScalarKind::from_schema_body(element))
-        .flatten()
-}
 fn candidate(plan: &Plan, facts: &Facts<'_>, region: &Region) -> Option<Transpose> {
     if region.rectangle.is_some() || region.reduction.is_some() {
         return None;

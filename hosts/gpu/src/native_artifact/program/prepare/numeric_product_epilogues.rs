@@ -46,6 +46,14 @@ pub(in crate::native_artifact) enum Step {
         site: u32,
         node: usize,
     },
+    /// A fallible source operation. The checked result refers to the same
+    /// private cells, but is defined only on the success edge.
+    Finite {
+        site: u32,
+        input: Value,
+        output: Value,
+        producer: usize,
+    },
     Alias {
         site: u32,
         source: Source,
@@ -63,9 +71,23 @@ pub(in crate::native_artifact) enum Step {
     },
 }
 impl Step {
+    pub(super) fn finite_output(
+        facts: &Facts<'_>,
+        node: &Node,
+        site: u32,
+    ) -> Option<Value> {
+        if !matches!(facts.definition_sites(node.output.get()).ok()?, [def] if def.site() == Some(node.site))
+            || facts.read_roles(node.output).ok()? != [Read::Action(site)]
+        {
+            return None;
+        }
+        super::numeric_checked::finite_result(facts, node.output, site, |v| v == node.output)
+    }
+
     pub fn site(&self) -> u32 {
         match *self {
             Self::Operator { site, .. }
+            | Self::Finite { site, .. }
             | Self::Alias { site, .. }
             | Self::ScalarOperand { site, .. }
             | Self::Empty { site } => site,
@@ -451,6 +473,7 @@ fn discover(
     operators: &Layout,
     entry: u32,
     transpose: Option<TransposeOperand>,
+    replay: bool,
 ) -> Option<Candidate> {
     let view = transpose.is_some();
     #[cfg(feature = "canonical-native-program")]
@@ -494,6 +517,19 @@ fn discover(
             break;
         };
         let step = match block.action() {
+            Action::LibraryCall { .. } if replay && operators.at(at as usize).is_none() => {
+                // Never consume a generic identity or cross an intervening
+                // operation. The common walk above proves the unique edge.
+                let Some(&Step::Operator { node: producer, .. }) = steps.last() else {
+                    break;
+                };
+                let node = &nodes[producer];
+                let Some(output) = Step::finite_output(facts, node, at) else {
+                    break;
+                };
+                bindings.insert(output.get(), (output, Source::Node(producer)));
+                Step::Finite { site: at, input: node.output, output, producer }
+            }
             Action::LibraryCall {
                 operands, output, ..
             } => {
@@ -737,17 +773,21 @@ fn discover(
     }
     best
 }
-pub(in crate::native_artifact) fn derive(plan: &Plan, operators: &Layout) -> Vec<Candidate> {
-    derive_kind(plan, operators, None)
+pub(in crate::native_artifact) fn derive(
+    facts: &Facts<'_>, operators: &Layout, replay: bool,
+) -> Vec<Candidate> {
+    derive_kind(facts, operators, None, replay)
 }
 
-pub(in crate::native_artifact) fn derive_views(plan: &Plan, operators: &Layout) -> Vec<Candidate> {
-    derive_transposes(plan, operators, TransposeOperand::Left)
+pub(in crate::native_artifact) fn derive_views(
+    facts: &Facts<'_>, operators: &Layout, replay: bool,
+) -> Vec<Candidate> {
+    derive_transposes(facts, operators, TransposeOperand::Left, replay)
 }
 
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) fn derive_right_views(plan: &Plan, operators: &Layout) -> Vec<Candidate> {
-    derive_transposes(plan, operators, TransposeOperand::Right)
+    derive_transposes(&plan.facts(), operators, TransposeOperand::Right, false)
 }
 
 /// Discover closed expressions for a selected row span. The consumer proves
@@ -757,11 +797,13 @@ pub(in crate::native_artifact) fn derive_paired_right_views(
     plan: &Plan,
     operators: &Layout,
 ) -> Vec<Candidate> {
-    derive_kind(plan, operators, Some(TransposeOperand::PairedRight))
+    derive_kind(&plan.facts(), operators, Some(TransposeOperand::PairedRight), false)
 }
 
-fn derive_transposes(plan: &Plan, operators: &Layout, side: TransposeOperand) -> Vec<Candidate> {
-    derive_kind(plan, operators, Some(side))
+fn derive_transposes(
+    facts: &Facts<'_>, operators: &Layout, side: TransposeOperand, replay: bool,
+) -> Vec<Candidate> {
+    derive_kind(facts, operators, Some(side), replay)
         .into_iter()
         .filter(|recipe| {
             // The view does not replace an already longer arithmetic fusion with
@@ -780,16 +822,20 @@ fn derive_transposes(plan: &Plan, operators: &Layout, side: TransposeOperand) ->
         })
         .collect()
 }
-fn derive_kind(plan: &Plan, operators: &Layout, transpose: Option<TransposeOperand>) -> Vec<Candidate> {
+fn derive_kind(
+    facts: &Facts<'_>, operators: &Layout, transpose: Option<TransposeOperand>, replay: bool,
+) -> Vec<Candidate> {
+    let plan = facts.plan();
     let mut covered = BTreeSet::new();
     (0..plan.blocks().len())
         .filter_map(|at| {
             discover(
                 plan,
-                &plan.facts(),
+                facts,
                 operators,
                 u32::try_from(at).ok()?,
                 transpose,
+                replay,
             )
         })
         .filter(|recipe| {

@@ -2,6 +2,7 @@
 //! The inner row and its transpose have exactly one consumer each. Neither
 //! can escape, so their scalar bank can fill the enclosing block builder.
 use super::*;
+use super::super::numeric_checked::finite_result;
 use mech_engine::native_artifact::NativeU64RangeCursor;
 
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -40,7 +41,7 @@ impl Rectangle {
         match plan.blocks().get(*site as usize)?.action() {
             Action::CollectionPush { value, .. } if value == output => self.finite_site = None,
             _ => {
-                let checked = transposes::finite_result(facts, *output, *site, |v| v == *output)?;
+                let checked = finite_result(facts, *output, *site, |v| v == *output)?;
                 if self.elided_values.last().copied() != Some(checked.get()) {
                     return None;
                 }
@@ -268,7 +269,7 @@ fn candidate(plan: &Plan, facts: &Facts<'_>, layout: &Layout, id: usize) -> Opti
             }
             Action::LibraryCall { .. } if !pushed && finite.is_none() => {
                 let (_, raw) = transpose?;
-                let output = transposes::finite_result(facts, raw, site, |v| v == raw)?;
+                let output = finite_result(facts, raw, site, |v| v == raw)?;
                 only_read(facts, raw, site)?;
                 finite = Some((site, output));
             }

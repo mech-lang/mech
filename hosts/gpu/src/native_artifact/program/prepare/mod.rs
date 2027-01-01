@@ -23,6 +23,7 @@ pub(in crate::native_artifact) mod constant_owners;
 mod empty_activation;
 pub(in crate::native_artifact) mod frame_retirement;
 pub(in crate::native_artifact) mod numeric_binary;
+mod numeric_checked;
 pub(in crate::native_artifact) mod numeric_generators;
 pub(in crate::native_artifact) mod numeric_phase;
 pub(in crate::native_artifact) mod numeric_prefix;
