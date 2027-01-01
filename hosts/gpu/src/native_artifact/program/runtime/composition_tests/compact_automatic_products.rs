@@ -72,20 +72,14 @@ fn test_module() -> JITModule {
     }
     register!(
         mech_compact_allocate,
-        mech_compact_allocate_checked_inline_f64_output,
-        mech_compact_allocate_exact_borrowed_product_output,
         mech_compact_allocate_f64_output_pair,
         mech_compact_allocate_inline_f64_output_pair,
-        mech_compact_allocate_owned_dense_product_output,
-        mech_compact_allocate_owned_inline_f64_output,
         mech_compact_allocate_owned_inline_f64_output_pair,
-        mech_compact_allocate_owned_row_product_output,
         mech_compact_free,
         mech_compact_release_nullable,
         mech_compact_release_owner,
         mech_compact_requires_source_allocations,
         mech_compact_writable,
-        mech_compact_writable_inline_f64,
     );
     #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
     {
@@ -106,6 +100,16 @@ fn test_module() -> JITModule {
             runtime::mech_compact_allocate_owned_row_product_output as *const u8,
         );
     }
+    // These single-output helpers only exist for the Apple Silicon plan.
+    #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+    register!(
+        mech_compact_allocate_checked_inline_f64_output,
+        mech_compact_allocate_exact_borrowed_product_output,
+        mech_compact_allocate_owned_dense_product_output,
+        mech_compact_allocate_owned_inline_f64_output,
+        mech_compact_allocate_owned_row_product_output,
+        mech_compact_writable_inline_f64,
+    );
     JITModule::new(builder)
 }
 
