@@ -4,23 +4,20 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `69678d73e0` · December 31, 2026 · recovered native checks
+**Tested compiler** · `9a4bbe41b0` · December 31, 2026 · local combined compiler checks
 
-**Now** · Consolidate native admission under [#1073](https://github.com/mech-lang/mech/issues/1073).
-Check limits against the emitted functions, call chains and worker stacks.
-The [first measurements](#machine-frames-and-compiler-decisions) cover
-the compact numeric ABI. Bring the checked library and thin host under
-the same calculation, then retest both compressors.
+**Now** · Finish the PolyBench review in [draft #1077](https://github.com/mech-lang/mech/pull/1077).
+The [first-layer checks](#polybench-review) use `da209e7cc5`.
+Keep later [compiler changes](#selected-read-and-function-checks) on the
+combined branch. Compressor development is outside this phase.
 
-**Current blockers** · The public Level 6 encoder still lacks nested
-proofs beginning at site 98. The separate assembled case lacks private
-row ownership at site 162. Level 12 needs a repeat under the repaired
-accounting. The extended policy job timed out building its client.
-The second hosted job, Windows, the fixed-tree matrix and review remain open.
+**Current blockers** · The five-size plan comparison and MINI numerical
+tests passed. Full numerical, resource and performance evidence for all
+five sizes and a complete PR gate are still required.
 
-**Next** · Preserve checked arithmetic through array initialization and
-consume the checker’s ordered callback targets in graph emission. Repeat
-the hardware, behavioral mutation and recovery tests together.
+**Next** · Check each result against the reviewed tree. Record the
+remaining failures, rerun repaired paths and request review once the
+evidence is complete. Approval and landing are separate steps.
 
 **Language recheck** · [Independent clients and callback choices](#checked-addresses-and-independent-clients)
 passed the focused CPU runs. The conformance ledger still records 282 of
@@ -34,17 +31,17 @@ and [component map](#recovered-checked-execution). Keep #1030 in draft.
 
 ### Remaining work
 
-1. **Checked native execution and compression** · [#1073](https://github.com/mech-lang/mech/issues/1073) · In progress.
+1. **Checked native execution** · [#1073](https://github.com/mech-lang/mech/issues/1073) · In progress.
    [Verify shared physical admission and row ownership](#row-ownership-checked-initialization-and-callback-selection) on the combined build.
    [Stored-block library clients](#checked-map-keys-and-independent-library-clients) passed separately.
-   Verify exported calls, refusal on budget exhaustion, repeated
-   charges and history reuse with both compressors. The seven divergent
+   Keep the export, repeated charging and history checks in the
+   release record. The seven divergent
    compact branches have a [source comparison](#scope-of-the-compact-compiler-comparison).
 2. **Native backend and CI** · [#1055](https://github.com/mech-lang/mech/issues/1055) · Nine failures recovered.
    [Both hosted jobs passed](#hosted-inventory-and-first-layer-ci) at
    `c9f24a94fc`. [Map ownership and the 20 regressions](#checked-map-keys-and-independent-library-clients)
    passed at `5c24b7fe17`. Resolve the other native composition
-   failures, restore PR CI and repeat on the repaired candidate.
+   failures on the combined branch. Track the [first-layer CI run](#polybench-review) separately.
 3. **Core type system** · [#1034](https://github.com/mech-lang/mech/issues/1034) · 282 of 283 groups complete.
    Close C-0603. Verify conversions, type evidence, ownership and
    provider access together before use across the public clients.
@@ -145,12 +142,98 @@ all 22 temporal and 12 activation cases.
 
 | Layer | Main locations | Review |
 | --- | --- | --- |
-| [#1001](https://github.com/mech-lang/mech/pull/1001) PolyBench and budgets | `hosts/gpu/examples`, `hosts/gpu/src/native_artifact` | [#1072](https://github.com/mech-lang/mech/issues/1072) |
+| [#1077](https://github.com/mech-lang/mech/pull/1077) PolyBench and budgets, successor to [#1001](https://github.com/mech-lang/mech/pull/1001) | `hosts/gpu/examples`, `hosts/gpu/src/native_artifact` | [#1072](https://github.com/mech-lang/mech/issues/1072) |
 | [#1029](https://github.com/mech-lang/mech/pull/1029) Native linking, decoder and DEFLATE | `src/engine/src/native_artifact`, `hosts/gpu`, `libraries/mechdeflate` | [#1073](https://github.com/mech-lang/mech/issues/1073) |
 | [#1024](https://github.com/mech-lang/mech/pull/1024) Checked invocation, charging and history | `hosts/gpu/src/native_artifact/program/{compact,prepare,runtime}` | [#1073](https://github.com/mech-lang/mech/issues/1073) |
 | [#1030](https://github.com/mech-lang/mech/pull/1030) Type system, temporal rules and activations | `src/syntax`, `src/core/src/type_system`, `src/engine`, `src/runtime` | [#1032](https://github.com/mech-lang/mech/issues/1032), [#1034](https://github.com/mech-lang/mech/issues/1034), [#1076](https://github.com/mech-lang/mech/issues/1076) |
 | [#1031](https://github.com/mech-lang/mech/pull/1031) CPU and Metal arrays | `src/engine`, `hosts/gpu` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
 | [#1020](https://github.com/mech-lang/mech/pull/1020) MachSuite, loops, AArch64 and parser repair | `hosts/gpu/src/native_artifact/program`, `src/syntax` | [#1074](https://github.com/mech-lang/mech/issues/1074) |
+
+### PolyBench review
+
+[Draft #1077](https://github.com/mech-lang/mech/pull/1077) targets
+`integration/v0.4` at `b195551e26`. The [previous run](https://github.com/mech-lang/mech/actions/runs/53076948599)
+had 38 passes, four direct failures, two aggregate failures and one skip.
+Five fixes through [`da209e7cc5`](https://github.com/mech-lang/mech/commit/da209e7cc58160df02558ead1f6c5e0b0be8e02b)
+corrected module paths, batched the safety checks, verified the frozen
+drivers and generated includes, and scoped two helpers to the generators
+that use them.
+
+[Run 53082877969](https://github.com/mech-lang/mech/actions/runs/53082877969)
+checked out `2c98d4bdbd`. The checkout and PR head both have tree
+`d1014743288f21bd0a628ff0d43950a48334fbc4`. Local selection agreed
+with CI on 144,537 changed paths, 16 owner jobs, 11 contract families
+and nine required check groups. All 23 unmatched
+paths were in vendored Cranelift and triggered full validation.
+The standard library job covers the machine implementation tests.
+The robot arm package had no changed paths. The standard Linux and
+Windows jobs, static contracts, browser checks, public native CLI and
+canonical hosted applications passed. The dependent jobs started.
+The PR gate was still open at this checkpoint.
+
+On Apple M3 with nightly-2026-03-03, all 30 kernels at each of five sizes
+preserved the artifact revision and native block count after decoding.
+The 30 MINI kernels also ran in both forms. Each form matched all 29,482
+reference values from PolyBench/C, retained input aliases and released
+the tracked memory. Each emitted a nonempty object. The standalone
+numeric CLI rejected nonfinite scalar and matrix inputs and preserved
+negative zero and the smallest subnormal. Both host feature checks passed.
+
+The standalone compact test linked both forms of every MINI case.
+All 30 pairs had identical object hashes, reported code and stack sizes,
+outputs and storage counters. The default worker called
+`mech_compact_closed_v2` for 25 cases and a borrowed input entry for
+2mm, 3mm, gemm, gesummv and mvt. In those five cases, relinking the
+same objects to `mech_compact_closed_v2` reproduced the output hash,
+shape, status and origin for both forms. The largest reported stack
+was 42,992 bytes for deriche. The largest reported code size was 107,800
+bytes for adi. These are diagnostic measurements. They do not establish
+performance or qualify every checked entry and call limit.
+
+The local Rust selections on this head passed 253 distinct tests.
+Two tests were ignored by their suites. The counts below exclude
+the plan comparisons and the 23 retirement checks.
+
+| Selection | Passed | Ignored |
+| --- | ---: | ---: |
+| Compact compiler and benchmark policy | 126 | 0 |
+| Frames, call chains and worker stacks | 6 | 0 |
+| Admission, compiler limits, iteration and image binding | 39 | 1 |
+| Workspace, scalar, iteration and matrix integration | 48 | 1 |
+| PolyBench MINI | 30 | 0 |
+| CLI builds and input validation | 4 | 0 |
+
+The first three rows used the locked GPU library test executable.
+The integration and MINI tests linked the checked-in Rust test sources
+against dependencies from the locked CLI test build. The two ignored
+cases require separate linked iteration and encoder setups. The
+inverse-transpose regression below passes on this PR head.
+
+### Selected read and function checks
+
+The local combined branch contains three independent commits after
+`e2e4d4416d`. They are outside #1077. At `15984cec87` the packed read
+check retains the original index and rejects a coordinated change to
+the guard, load and helper. The unchanged test failed before the fix.
+An exact copy of a select is valid. Swapping arms, changing its predicate
+or redirecting its source fails.
+
+At `3b71e7832a` the compiler retains the inputs of nested unsigned minima
+across instruction selection. Tests replace each input and change unsigned
+to signed minimum at both levels and both read widths. At `9a4bbe41b0`
+direct definitions use the selected evidence when publishing resource
+facts. With an invented loop the prior recorder emitted an acceptance
+and then a refusal. It now emits one refusal. A valid body gets one
+acceptance.
+
+On tree `9f995291d1691c26e3e1d08354e6c02267b57c29` all 179 focused
+tests passed, including all 13 packed read tests. The wider compact suite
+passed 351 cases and failed one. The two transposes after a nested
+matrix comprehension selected zero reuse sites where the test expected
+two. This failure also occurred on `15984cec87`. A wider GPU library
+run on that earlier revision stopped to free build space after 1,345
+passes, 31 failures and seven ignored cases. These overlapping selections
+are separate from the first-layer results.
 
 ### Row ownership, checked initialization and callback selection
 
