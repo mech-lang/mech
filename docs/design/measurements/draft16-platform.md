@@ -18,6 +18,8 @@ decoded inputs matched the 150 objects used for the January 1 measurements.
 **Integration checks** · The [local native and checked-call review](#local-native-and-checked-call-review)
 preserves the four #1077 fixes on separate detached checkouts.
 The checked-call selection passed 468 tests on `1f40ee6491`.
+The [combined follow-up](#checked-numeric-folds-and-cell-updates)
+passed the previous 262 tests and 40 of 47 added tests on `6985165d1f`.
 
 **Next** · Review the four fixes together on #1077. Keep GitHub checks
 for the final stage. Publication, approval and landing remain open.
@@ -322,6 +324,60 @@ finite-check experiment at `96cb6f9c7f` failed seven of 74 native tests.
 The original six failures persisted and a previously passing resource
 budget test failed. Cranelift rejected the emitted control flow.
 The combined checkout excludes this experiment.
+
+#### Checked numeric folds and cell updates
+
+The detached follow-up at `6985165d1f`, tree
+`c7bab9fd8529b4b42081d8c062ffb2e1665de310`, passed all 262 names
+from the previous combined selection. It checks a computed fold term
+before selecting a winner. Checked cell updates use the same scalar
+arithmetic in prefixes and windows. A failed check resumes at the
+original column before a store. Removing the guards failed three
+direct overflow controls. All three passed on the clean compiler.
+
+| Expanded combined selection | Passed | Failed | Ignored | Filtered |
+| --- | ---: | ---: | ---: | ---: |
+| Native units | 111 | 7 | 0 | 2240 |
+| Program checks | 16 | 0 | 0 | 567 |
+| Catalog | 1 | 0 | 0 | 19 |
+| Public graph and client checks | 171 | 0 | 0 | 314 |
+| Linked applications | 3 | 0 | 0 | 580 |
+
+The 302 passes in 309 selections include those 262 earlier names.
+All seven additional failures also failed on `42eae4673c`.
+Three compact tests still lack a reflected update, a stack projection
+or a pair of private row plans. Six-cell compiler examples reproduce
+the Durbin state-root refusal and the Gram–Schmidt library refusal.
+Deriche's two generator candidates decline a parent operation.
+
+The other four failures used nonfinite inputs for successful writes.
+The test-only change at `15250199e4` checks nonfinite rejection
+separately, including unchanged output owners and successful retry.
+It passed 14 of 16 fixture users and controls, including the four
+earlier failures. The 6×1 column and 2×3 owned rectangle still
+lack the expected maps. The old vector case had stopped earlier at
+input admission. These tests are separate from the 309 selections.
+
+#### Temporal, activation and recovery controls
+
+On `6985165d1f`, all 153 mapped temporal and activation controls and
+all five mapped C-0603 checks passed. No selected test was ignored.
+Eighty-six names also appear in the earlier combined selection. The
+control mapping does not close the release or language ledgers.
+
+Both resident profiles reproduced the 48 activation C observations,
+24 numeric records, 24 guard records and six abort and retry traces.
+Lost acknowledgments, retry after proof of non-delivery and interrupted
+cleanup have separate passing controls. Both memory traces returned to
+zero with 256 commits, 255 aborts and one refused allocation each.
+
+All three flight tests passed with a required Apple M3 Metal adapter.
+The interpreter, resident, native and GPU routes ran 48 replays across
+source, compiled artifact and decoded bytecode with both annotation
+and optimization settings. The twelve GPU replays each dispatched
+63 lanes in twelve frames and delivered nine results. Kernels and
+readbacks were 63 each without optimization and 27 each with it.
+Resident counters are independent of this hardware evidence.
 
 These local CPU checks leave the full language ledger and device
 qualification open. The permanent target remains at the locally
