@@ -967,11 +967,8 @@ answer := [(#Scan([image[row,column] | column <- 1u64..=3u64]',a<f64>,end<u64>))
         crate::native_artifact::emit_program_object(&artifact, &catalog).unwrap();
         for (cells, a) in [
             (vec![1., 2., 3., 4., 5., 6.], 0.25),
-            (vec![-0., 0., f64::MAX, -f64::MAX, f64::INFINITY, 1.], 2.),
-            (
-                vec![f64::from_bits(0x7ff8000000000042), 1., -1., 2., 3., 4.],
-                1.,
-            ),
+            (vec![-0., 0., 1e200, -1e200, f64::MIN_POSITIVE, 1.], 2.),
+            (vec![f64::from_bits(1), 1., -1., 2., 3., 4.], 1.),
         ] {
             let mut prior = vec![None; artifact.outputs().len()];
             for (end, error) in [(4, false), (1, false), (5, true), (3, false)] {
@@ -997,6 +994,11 @@ answer := [(#Scan([image[row,column] | column <- 1u64..=3u64]',a<f64>,end<u64>))
                         ("end", Data::U64(end), &[]),
                     ],
                 );
+                if end == 4 && a == 0.25 {
+                    for compiler in [&jit, &ordinary] {
+                        super::checked_inputs::check_nonfinite_retry(&artifact, compiler, &args, &memory);
+                    }
+                }
                 let before = contents(&args);
                 let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
                 for restored in [false, true] {

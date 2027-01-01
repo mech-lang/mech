@@ -868,7 +868,7 @@ fn numeric_maps_exact_scalar_kinds_keep_bits_and_never_call_per_element_helpers(
         ),
         (
             "f64",
-            [0x8000000000000000, 0x7ff8000000000037, 0x3ff8000000000000]
+            [0x8000000000000000, 0x8000000000000001, 0x3ff8000000000000]
                 .map(|bits| Data::F64(F64Bits::from_bits(bits)))
                 .to_vec(),
         ),
@@ -913,6 +913,9 @@ fn numeric_maps_exact_scalar_kinds_keep_bits_and_never_call_per_element_helpers(
                             &[1, values.len() as u64],
                         )],
                     );
+                    if kind == "f64" && !values.is_empty() {
+                        super::checked_inputs::check_nonfinite_retry(&artifact, &jit, &args, &memory);
+                    }
                     let aliases = args.clone();
                     let retained = memory.used_bytes();
                     for restored in [false, true] {
@@ -1579,7 +1582,7 @@ fn conditional_numeric_maps_keep_phi_words_literal_float_equality_and_all_exact_
             "f64",
             [
                 0x8000_0000_0000_0000,
-                0x7ff8_0000_0000_0037,
+                0x8000_0000_0000_0001,
                 0x3ff8_0000_0000_0000,
             ]
             .map(|bits| Data::F64(F64Bits::from_bits(bits)))
@@ -1625,6 +1628,9 @@ fn conditional_numeric_maps_keep_phi_words_literal_float_equality_and_all_exact_
                             ("words", Data::Matrix(cells.clone().into()), &[1, 3]),
                         ],
                     );
+                    if kind == "f64" && !restored {
+                        super::checked_inputs::check_nonfinite_retry(&artifact, &jit, &args, &memory);
+                    }
                     let retained = memory.used_bytes();
                     let mut output = vec![None; artifact.outputs().len()];
                     let (result, counts) = run(
@@ -1671,8 +1677,8 @@ fn conditional_numeric_maps_keep_phi_words_literal_float_equality_and_all_exact_
         let cells = [
             0x8000_0000_0000_0000,
             0,
-            0x7ff8_0000_0000_0037,
-            0x7ff0_0000_0000_0000,
+            0x8000_0000_0000_0001,
+            0x0010_0000_0000_0000,
             0x3ff0_0000_0000_0000,
         ]
         .map(|bits| Data::F64(F64Bits::from_bits(bits)));
@@ -1683,6 +1689,9 @@ fn conditional_numeric_maps_keep_phi_words_literal_float_equality_and_all_exact_
                 &memory,
                 &[("words", Data::Matrix(cells.to_vec().into()), &[1, 5])],
             );
+            if !restored {
+                super::checked_inputs::check_nonfinite_retry(&artifact, &jit, &args, &memory);
+            }
             let mut output = vec![None; artifact.outputs().len()];
             let (result, counts) = run(
                 &jit,

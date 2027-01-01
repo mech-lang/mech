@@ -1,6 +1,7 @@
 //! Actual parent/child admissions, current roots, finite funding and recovery.
 use super::*;
 mod checked_increment;
+mod checked_inputs;
 mod narrow_numeric_tree;
 mod u16_arithmetic;
 use crate::native_artifact::{JitProgramArtifact, NativeProgramLimitMode};

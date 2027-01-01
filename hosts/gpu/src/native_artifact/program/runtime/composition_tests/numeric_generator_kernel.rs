@@ -231,32 +231,57 @@ fn numeric_generator_kernel_executes_source_frames_forward_reverse_and_broadcast
                 );
                 let before = contents(&args);
                 let mut output = vec![None; artifact.outputs().len()];
-                ordinary
-                    .evaluate_into(&args, &mut output, mode.execution(), &memory)
-                    .unwrap();
-                let mut actual = vec![None; artifact.outputs().len()];
-                let (result, counts) =
-                    observe::run(&native, &args, &mut actual, mode.execution(), &memory);
-                result.unwrap();
-                let drafts = |xs: &[Option<Value>]| {
-                    xs.iter()
-                        .map(|v| v.as_ref().unwrap().canonical_data_draft().unwrap())
-                        .collect::<Vec<_>>()
-                };
-                assert_eq!(
-                    drafts(&actual),
-                    drafts(&output),
-                    "ordinary generator output"
-                );
-                let finish =
+                let finite = values.iter().all(|value| value.is_finite());
+                if !finite {
+                    let good = super::numeric_maps::typed_arguments(
+                        &artifact,
+                        &memory,
+                        &[
+                            (
+                                "input",
+                                Data::Matrix(vec![Data::F64(F64Bits::from_f64(1.)); 6].into()),
+                                &[2, 3],
+                            ),
+                            ("a", Data::F64(F64Bits::from_f64(2.)), &[]),
+                            ("gate", Data::Bool(gate), &[]),
+                            (
+                                "bias",
+                                Data::Matrix(vec![Data::F64(F64Bits::from_f64(2.)); 3].into()),
+                                &[1, 3],
+                            ),
+                        ],
+                    );
+                    for jit in [&native, &ordinary] {
+                        super::checked_inputs::reject_and_retry(
+                            &artifact, jit, &good, &args, &memory,
+                        );
+                    }
+                } else {
+                    ordinary
+                        .evaluate_into(&args, &mut output, mode.execution(), &memory)
+                        .unwrap();
+                    let mut actual = vec![None; artifact.outputs().len()];
+                    let (result, counts) =
+                        observe::run(&native, &args, &mut actual, mode.execution(), &memory);
+                    result.unwrap();
+                    let drafts = |xs: &[Option<Value>]| {
+                        xs.iter()
+                            .map(|v| v.as_ref().unwrap().canonical_data_draft().unwrap())
+                            .collect::<Vec<_>>()
+                    };
+                    assert_eq!(
+                        drafts(&actual),
+                        drafts(&output),
+                        "ordinary generator output"
+                    );
+                    let finish =
                     crate::native_artifact::program::protocol::GlobalHelper::NumericGeneratorFinish
                         .raw();
-                assert_eq!(
-                    counts.helpers.get(&(region.header as u64, finish)),
-                    Some(&1),
-                    "ordinary entry declined: {counts:?}"
-                );
-                if values.iter().all(|v| v.is_finite()) {
+                    assert_eq!(
+                        counts.helpers.get(&(region.header as u64, finish)),
+                        Some(&1),
+                        "ordinary entry declined: {counts:?}"
+                    );
                     for &site in &region.sites {
                         if site != region.header {
                             assert!(
@@ -265,8 +290,8 @@ fn numeric_generator_kernel_executes_source_frames_forward_reverse_and_broadcast
                             );
                         }
                     }
+                    drop(actual);
                 }
-                drop(actual);
                 let mut data = vec![0u64; (region.extents[0] * region.extents[1]) as usize];
                 let mut scratch = vec![0u64; banks.elements as usize];
                 let _credit = memory
@@ -321,7 +346,15 @@ fn numeric_generator_kernel_executes_source_frames_forward_reverse_and_broadcast
                 // SAFETY: retained JIT, pinned typed inputs, exact initialized
                 // frame/local banks and disjoint test-owned admitted storage.
                 let status = unsafe { (kernel.entry)(&mut frame, locals.as_ptr()) };
-                if status == 0 {
+                if !finite {
+                    // Unlike the checked entry, the isolated raw kernel sees
+                    // the invalid words and must decline before completion.
+                    assert_eq!(
+                        status, 1,
+                        "raw nonfinite bank, reverse {reverse}, binary {binary}"
+                    );
+                    assert!(frame.completed < region.count);
+                } else if status == 0 {
                     let expected = output
                         .last()
                         .unwrap()

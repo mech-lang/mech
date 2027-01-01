@@ -24,11 +24,11 @@ fn numeric_transpose_dynamic_and_fixed_axes_keep_nan_bits_empty_shapes_and_curre
     let words = [
         0,
         1u64 << 63,
-        0x7ff8_0000_0000_0042,
-        0x7ff0_0000_0000_0031,
-        0xfff8_0000_0000_0064,
-        f64::INFINITY.to_bits(),
-        f64::NEG_INFINITY.to_bits(),
+        1,
+        0x8000_0000_0000_0001,
+        f64::MIN_POSITIVE.to_bits(),
+        f64::MAX.to_bits(),
+        (-f64::MAX).to_bits(),
         1.5f64.to_bits(),
         (-7.0f64).to_bits(),
     ];
@@ -61,6 +61,11 @@ fn numeric_transpose_dynamic_and_fixed_axes_keep_nan_bits_empty_shapes_and_curre
                     &memory,
                     &[("input", data.clone(), &[rows, columns])],
                 );
+                if rows != 0 && columns != 0 {
+                    for jit in [&native, &ordinary] {
+                        super::checked_inputs::check_nonfinite_retry(&artifact, jit, &args, &memory);
+                    }
+                }
                 let mut expected = vec![None; artifact.outputs().len()];
                 ordinary
                     .evaluate_into(&args, &mut expected, mode.execution(), &memory)

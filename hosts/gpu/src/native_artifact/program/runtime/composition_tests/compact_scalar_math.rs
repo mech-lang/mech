@@ -13,6 +13,15 @@ fn compact_scalar_math_preserves_platform_results() {
     for (name, expected) in calls {
         let source = format!("+> math\nmath/{name}(value<f64>)\n");
         for artifact in artifacts(&source) {
+            // Root admission is independent of the raw entry's result check.
+            let jit = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+            let memory = NativeProgramLimitMode::NoLimits.memory_budget();
+            let good = numeric_maps::typed_arguments(
+                &artifact,
+                &memory,
+                &[("value", Data::F64(mech_core::snapshot::F64Bits::from_f64(0.375)), &[])],
+            );
+            super::checked_inputs::check_nonfinite_retry(&artifact, &jit, &good, &memory);
             let plan =
                 mech_engine::native_artifact::lower_native_program_artifact(&artifact, &catalog)
                     .unwrap();
@@ -51,28 +60,27 @@ fn compact_scalar_math_preserves_platform_results() {
             // takes one initialized F64 word and writes one disjoint F64 word.
             let run: unsafe extern "C" fn(*const u64, *mut u64) -> NativeStatus =
                 unsafe { core::mem::transmute(module.get_finalized_function(id)) };
-            for value in [
-                0.0,
-                -0.0,
-                0.375,
-                -1.5,
-                709.0,
-                710.0,
-                -1000.0,
-                f64::MAX,
-                f64::INFINITY,
-                f64::NEG_INFINITY,
-                f64::NAN,
-            ] {
+            let mut output = u64::MAX;
+            for value in [0.0, -0.0, 0.375, -1.5, 709.0, -1000.0, f64::MIN_POSITIVE] {
                 let input = value.to_bits();
-                let mut output = u64::MAX;
                 let status = unsafe { run(&input, &mut output) };
                 assert_eq!(status.status, 0, "{name}({value:?})");
+                assert_eq!(output, expected(value).to_bits(), "{name}({value:?})");
+            }
+            for value in [710.0, f64::MAX, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+                let input = value.to_bits();
+                let previous = output;
+                let status = unsafe { run(&input, &mut output) };
                 let reference = expected(value);
-                if reference.is_nan() {
-                    assert!(f64::from_bits(output).is_nan());
+                if reference.is_finite() {
+                    assert_eq!(status.status, 0);
+                    assert_eq!(output, reference.to_bits());
                 } else {
-                    assert_eq!(output, reference.to_bits(), "{name}({value:?})");
+                    assert_eq!(status.status, 1, "{name}({value:?}) at {}", status.origin);
+                    assert_eq!(output, previous, "failed {name} published an output");
+                    let retry = 0.375f64;
+                    assert_eq!(unsafe { run(&retry.to_bits(), &mut output) }.status, 0);
+                    assert_eq!(output, expected(retry).to_bits());
                 }
             }
         }

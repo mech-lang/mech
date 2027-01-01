@@ -451,9 +451,7 @@ fn numeric_compound_maps_f64_bits_packed_tails_and_checked_errors_are_atomic() {
             );
             if bound == 0 {
                 for jit in std::iter::once(&native).chain(&variants) {
-                    super::numeric_masked_maps::check_nonfinite_retry(
-                        &artifact, jit, &args, &memory, &[5, 1],
-                    );
+                    super::checked_inputs::check_nonfinite_retry(&artifact, jit, &args, &memory);
                 }
             }
             for control in &variants {

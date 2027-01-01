@@ -15,7 +15,7 @@ fn check(
     fixed: bool,
     values: &[u64],
     expected: Option<&[u64]>,
-    native_expected: bool,
+    finite_input: bool,
 ) {
     let [rows, columns] = extents;
     let ty = if fixed {
@@ -57,6 +57,16 @@ fn check(
         );
         let args =
             numeric_maps::typed_arguments(&artifact, &memory, &[("input", data.clone(), &extents)]);
+        if !finite_input {
+            let finite = Data::Matrix(vec![Data::F64(F64Bits::from_f64(1.0)); values.len()].into());
+            let good = numeric_maps::typed_arguments(&artifact, &memory, &[("input", finite, &extents)]);
+            for jit in [&native, &ordinary] {
+                super::checked_inputs::reject_and_retry(&artifact, jit, &good, &args, &memory);
+            }
+            drop((good, args));
+            assert_eq!((memory.used_bytes(), memory.retained_nodes()), (0, 0));
+            continue;
+        }
         let mut prior = vec![None; artifact.outputs().len()];
         ordinary
             .evaluate_into(&args, &mut prior, mode.execution(), &memory)
@@ -78,7 +88,7 @@ fn check(
                 .sum();
             assert_eq!(
                 finished,
-                u64::from(native_expected),
+                1,
                 "axis{axis} {extents:?} fixed{fixed}: {counts:?}"
             );
             assert_eq!(outputs(&actual), outputs(&prior));
@@ -127,9 +137,9 @@ fn numeric_matrix_sums_fixed_dynamic_empty_rectangles_and_simd_tails_match_ordin
         (-3.0f64).to_bits(),
         1e16f64.to_bits(),
         (-1e16f64).to_bits(),
-        f64::INFINITY.to_bits(),
-        f64::NEG_INFINITY.to_bits(),
-        f64::MAX.to_bits(),
+        0x8000_0000_0000_0001,
+        (-1e200f64).to_bits(),
+        1e200f64.to_bits(),
         f64::MIN_POSITIVE.to_bits(),
         1,
     ];

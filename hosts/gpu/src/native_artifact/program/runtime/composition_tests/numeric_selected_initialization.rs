@@ -291,7 +291,7 @@ fn numeric_selected_initialization_exact_bits_and_odd_packed_tails_match_full_co
                 );
                 if kind == "f64" && bound == 0 {
                     for jit in [&native, &full] {
-                        super::numeric_masked_maps::check_nonfinite_retry(&artifact, jit, &args, &memory, &[3, 4]);
+                        super::checked_inputs::check_nonfinite_retry(&artifact, jit, &args, &memory);
                     }
                 }
                 check_success(&artifact, &native, &full, &args, &memory, kind);
