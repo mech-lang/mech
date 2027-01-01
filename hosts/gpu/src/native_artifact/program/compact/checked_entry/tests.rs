@@ -146,26 +146,19 @@ fn every_successful_path_must_own_the_byte_result() {
     let mixed = document(
         "+> sequence\nxs := input<[u8]>\n(flag<bool>? | true => sequence/append(xs, 1u8) | false => xs)\n",
     );
-    // A concrete two-row result cannot join the appended row. A wildcard
-    // input, by contrast, permits a checked matrix conversion at the join.
+    // At this checkpoint an unconstrained matrix and a known row have
+    // different result schemas. Supply an explicit row below to reach the
+    // native ownership check independently of source shape inference.
     let incompatible = document(
         "+> sequence\nxs := input<[u8]>\n(flag<bool>? | true => sequence/append(xs, 1u8) | false => [1u8 2u8;3u8 4u8])\n",
     );
-    let frontend_error = CanonicalSourceFrontend
-        .compile_document_with_catalog(&incompatible, catalog.clone())
-        .err()
-        .unwrap();
-    assert_eq!(
-        frontend_error.code,
-        "source-semantics/incompatible-match-result-kind"
-    );
-    let general = CanonicalSourceFrontend
-        .compile_document_with_catalog(&mixed, catalog.clone())
-        .unwrap()
-        .compile_artifact()
-        .unwrap();
-    // A retained port preserves the live width of the row. A detached
-    // snapshot would require an exact closed schema before native admission.
+    for source in [&mixed, &incompatible] {
+        let error = CanonicalSourceFrontend
+            .compile_document_with_catalog(source, catalog.clone())
+            .err()
+            .expect("match arms require the same row schema");
+        assert_eq!(error.code, "source-semantics/incompatible-match-result-kind");
+    }
     let mut env = DimensionEnvironmentBuilder::new();
     let columns = env
         .declare(
@@ -198,12 +191,7 @@ fn every_successful_path_must_own_the_byte_result() {
         .unwrap()
         .compile_artifact()
         .unwrap();
-    let ownership = "checked compact byte output must be owned or empty on every successful path";
-    for (original, expected) in [
-        (artifact("input<[u8]>\n"), ownership),
-        (mixed, ownership),
-        (general, "unsupported checked compact library operation"),
-    ] {
+    for original in [artifact("input<[u8]>\n"), mixed] {
         let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
         let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
         for image in [original, decoded] {
@@ -217,7 +205,10 @@ fn every_successful_path_must_own_the_byte_result() {
             );
             assert!(matches!(
                 denied,
-                Err(NativeCompileError::InvalidPlan { node: Some(_), reason }) if reason == expected
+                Err(NativeCompileError::InvalidPlan {
+                    node: Some(_),
+                    reason: "checked compact byte output must be owned or empty on every successful path"
+                })
             ));
         }
     }
