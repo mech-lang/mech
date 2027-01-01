@@ -860,9 +860,9 @@ jobs:
             --list | tee native-composition-tests.txt
           # x86_64 Linux, canonical-native-program. Keep the filters disjoint
           # when counting the two largest groups and verify the whole selection.
-          test "$(rg -c '::composition_tests::.*: test$' native-composition-tests.txt)" -eq 691
+          test "$(rg -c '::composition_tests::.*: test$' native-composition-tests.txt)" -eq 694
           test "$(rg -c 'cfg_cleanup.*: test$' native-composition-tests.txt)" -eq 169
-          test "$(rg -c ': test$' native-composition-tests.txt)" -eq 982
+          test "$(rg -c ': test$' native-composition-tests.txt)" -eq 985
           cargo +nightly-2026-03-03 test --locked --offline -p mech-gpu \
             --no-default-features --features canonical-native-program --lib -- \
             composition_tests parent_continuation_is_single_use native_parent_continuation_prepares native_paid_iteration_guard native_runtime_consolidation \

@@ -228,9 +228,9 @@ class FullWorkflowContractTests(unittest.TestCase):
         self.assertIn("if: ${{ matrix.suite == 'composition' }}", composition)
         self.assertIn("--test-threads=1 --nocapture", composition)
         for selector, count in (
-            ("::composition_tests::.*", 691),
+            ("::composition_tests::.*", 694),
             ("cfg_cleanup.*", 169),
-            ("", 982),
+            ("", 985),
         ):
             selection = f"rg -c '{selector}: test$' native-composition-tests.txt"
             self.assertIn(f'{selection})" -eq {count}', composition)
