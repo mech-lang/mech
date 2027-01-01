@@ -133,6 +133,45 @@ pub(super) mod tests {
     use cranelift_object::{ObjectBuilder, ObjectModule};
 
     #[test]
+    fn recorded_definition_publishes_only_the_summary_with_its_selected_evidence() {
+        let mut flags = settings::builder();
+        flags.set("preserve_frame_pointers", "true").unwrap();
+        flags.set("unwind_info", "true").unwrap();
+        let isa = cranelift_native::builder().unwrap().finish(settings::Flags::new(flags)).unwrap();
+        let module = ObjectModule::new(
+            ObjectBuilder::new(isa.clone(), "checked_jobs", default_libcall_names()).unwrap(),
+        );
+        let mut pool = Pool::new(isa, 1, DirectRuntimeCalls::default(), false).unwrap();
+        pool.checked = true;
+        let mut recorded = pool.record(&module).unwrap();
+        for stale in [false, true] {
+            let context = body(&mut recorded, false);
+            let id = recorded.declare_anonymous_function(&context.func.signature).unwrap();
+            let entry = context.func.layout.entry_block().unwrap();
+            // The same acyclic body is valid by itself. An invented loop
+            // must leave a single refusal, never a provisional acceptance.
+            let loops = stale.then(|| resources::LoopAnchor {
+                source: 7,
+                header: entry,
+                latch: context.func.layout.last_inst(entry).unwrap(),
+                segment: false,
+                fixed_visits: None,
+            }).into_iter().collect();
+            ReadyFunction::new(id, context).with_loops(loops).define(&mut recorded).unwrap();
+            let summaries = recorded.events.iter().filter_map(|event| match event {
+                Event::Summary(function, result) if *function == id => {
+                    if !stale && let Err(error) = result {
+                        panic!("valid function was refused: {error:?}");
+                    }
+                    Some(result.is_err())
+                }
+                _ => None,
+            }).collect::<Vec<_>>();
+            assert_eq!(summaries, [stale]);
+        }
+    }
+
+    #[test]
     fn recorded_numeric_alternatives_inherit_production_scope_tracking() {
         use super::super::{object::PreparedObject, profile_inputs::SelectedProfiles};
         use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
@@ -628,6 +667,37 @@ impl ResourceModule for RecordedModule {
     fn published_summary(&mut self, id: FuncId, s: Result<FunctionFacts, NativeCompileError>) {
         self.events.push(Event::Summary(id, s));
     }
+
+    fn define_selected(
+        &mut self,
+        id: FuncId,
+        context: &mut Context,
+        control: &mut ControlPlane,
+        bindings: resources::SelectedBindings<'_>,
+    ) -> ModuleResult<()> {
+        let code = context.compile(self.isa.as_ref(), control)?;
+        let alignment = code.buffer.alignment as u64;
+        let frame = crate::native_artifact::compiler::compiled_stack_bytes(&code.buffer);
+        let relocs = context
+            .compiled_code()
+            .unwrap()
+            .buffer
+            .relocs()
+            .iter()
+            .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, id))
+            .collect::<Vec<_>>();
+        if self.checked {
+            let facts = resources::summarize_with_bindings(
+                context, id, &relocs, bindings, Some(&self.declarations),
+            );
+            self.published_summary(id, facts);
+        }
+        let bytes = context.compiled_code().unwrap().buffer.data().to_vec();
+        self.events
+            .push(Event::DefineFunction(id, alignment, bytes, relocs));
+        self.published_frame(id, frame);
+        Ok(())
+    }
 }
 impl Module for RecordedModule {
     fn declare_func_in_func(
@@ -696,26 +766,9 @@ impl Module for RecordedModule {
         context: &mut Context,
         control: &mut ControlPlane,
     ) -> ModuleResult<()> {
-        let code = context.compile(self.isa.as_ref(), control)?;
-        let alignment = code.buffer.alignment as u64;
-        let frame = crate::native_artifact::compiler::compiled_stack_bytes(&code.buffer);
-        let relocs = context
-            .compiled_code()
-            .unwrap()
-            .buffer
-            .relocs()
-            .iter()
-            .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, id))
-            .collect::<Vec<_>>();
-        if self.checked {
-            self.published_summary(id, resources::summarize(context, id, &relocs));
-        }
-        let bytes = context.compiled_code().unwrap().buffer.data().to_vec();
-        self.events
-            .push(Event::DefineFunction(id, alignment, bytes, relocs));
-        self.published_frame(id, frame);
-        Ok(())
+        self.define_selected(id, context, control, Default::default())
     }
+
     fn define_function_bytes(
         &mut self,
         id: FuncId,

@@ -1,5 +1,6 @@
 //! Select the compact Object's native definitions before writing them.
 
+use super::checked_entry::resources::{self, ResourceModule};
 use super::profile_inputs::SelectedProfiles;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use cranelift_codegen::{Context, control::ControlPlane, ir, ir::Signature, isa::TargetIsa};
@@ -725,7 +726,7 @@ fn relocate(
     Ok(())
 }
 
-impl super::checked_entry::resources::ResourceModule for PreparedObject {
+impl ResourceModule for PreparedObject {
     fn published_frame(&mut self, id: FuncId, frame: Result<u64, NativeCompileError>) {
         if let Some(Body::Text(text)) = self.bodies.get_mut(&FuncOrDataId::Func(id)) {
             text.frame = Some(frame);
@@ -764,6 +765,100 @@ impl super::checked_entry::resources::ResourceModule for PreparedObject {
         if let Some(summaries) = &mut self.summaries {
             summaries.insert(id, summary);
         }
+    }
+
+    fn define_selected(
+        &mut self,
+        id: FuncId,
+        context: &mut Context,
+        control: &mut ControlPlane,
+        bindings: resources::SelectedBindings<'_>,
+    ) -> ModuleResult<()> {
+        let declaration = self.declarations.get_function_decl(id);
+        if let Some(symbol) = declaration.name.as_deref() {
+            phase_layout::apply_comparison_options(&self.compiler_inputs, context, symbol);
+        }
+        let checked_root = declaration.name.as_deref() == Some("mech_compact_closed_checked");
+        let checked_body = checked_root
+            || declaration.name.as_deref().is_some_and(|name| {
+                name.starts_with("mech_compact_checked_phase_")
+                    || name.starts_with("mech_compact_early_region_")
+            });
+        let preselected = checked_body
+            && self.isa().name() == "aarch64"
+            && self
+                .compiler_inputs
+                .var_os("MECH_COMPACT_INLINE_SINGLE_CALLS")
+                .as_deref()
+                == Some(std::ffi::OsStr::new("preselected"))
+            && self.compile_preselected_root(context, control)?;
+        if !preselected {
+            context.compile(self.isa(), control)?;
+        }
+        if checked_body {
+            if !preselected {
+                self.inline_private_helpers(id, context, control)?;
+            }
+        } else if declaration.linkage == Linkage::Local
+            && context.compiled_code().unwrap().buffer.data().len() <= MAX_INLINE_BYTES
+            && context.func.dfg.num_values() <= MAX_INLINE_VALUES
+            && let Some(bodies) = &mut self.inline_bodies
+            && self
+                .compiler_inputs
+                .var("MECH_COMPACT_INLINE_SYMBOLS")
+                .ok()
+                .is_none_or(|symbols| {
+                    declaration
+                        .name
+                        .as_deref()
+                        .is_some_and(|name| symbols.split(',').any(|symbol| symbol == name))
+                })
+            && bodies.len() < MAX_INLINE_BODIES
+        {
+            bodies.insert(id, context.func.clone());
+        }
+        let buffer = &context.compiled_code().unwrap().buffer;
+        #[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
+        super::super::footprint::raw_frames::record(self, id, context);
+        let mut bytes = buffer.data().into();
+        if checked_root
+            && context.func.aarch64_branch_on_zero
+            && let Some(profile) = self
+                .compiler_inputs
+                .var_os("MECH_COMPACT_ROOT_TAIL_PROFILE")
+        {
+            phase_layout::pad_checked_root_tail(
+                &self.selected_profiles,
+                std::path::Path::new(&profile),
+                buffer.alignment,
+                &mut bytes,
+                self.production_scopes,
+            )
+            .map_err(|error| ModuleError::Backend(error.into()))?;
+        }
+        let relocs = buffer
+            .relocs()
+            .iter()
+            .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, id))
+            .collect::<Vec<_>>();
+        if let Some(summaries) = &mut self.summaries {
+            summaries.insert(
+                id,
+                resources::summarize_with_bindings(
+                    context, id, &relocs, bindings, Some(&self.declarations),
+                ),
+            );
+        }
+        self.record(
+            FuncOrDataId::Func(id),
+            Body::Text(Text {
+                activation: Activation::Ordinary,
+                alignment: u64::from(buffer.alignment),
+                frame: Some(crate::native_artifact::compiler::compiled_stack_bytes(buffer)),
+                bytes,
+                relocs,
+            }),
+        )
     }
 }
 impl Module for PreparedObject {
@@ -841,91 +936,7 @@ impl Module for PreparedObject {
         context: &mut Context,
         control: &mut ControlPlane,
     ) -> ModuleResult<()> {
-        let declaration = self.declarations.get_function_decl(id);
-        if let Some(symbol) = declaration.name.as_deref() {
-            phase_layout::apply_comparison_options(&self.compiler_inputs, context, symbol);
-        }
-        let checked_root = declaration.name.as_deref() == Some("mech_compact_closed_checked");
-        let checked_body = checked_root
-            || declaration.name.as_deref().is_some_and(|name| {
-                name.starts_with("mech_compact_checked_phase_")
-                    || name.starts_with("mech_compact_early_region_")
-            });
-        let preselected = checked_body
-            && self.isa().name() == "aarch64"
-            && self
-                .compiler_inputs
-                .var_os("MECH_COMPACT_INLINE_SINGLE_CALLS")
-                .as_deref()
-                == Some(std::ffi::OsStr::new("preselected"))
-            && self.compile_preselected_root(context, control)?;
-        if !preselected {
-            context.compile(self.isa(), control)?;
-        }
-        if checked_body {
-            if !preselected {
-                self.inline_private_helpers(id, context, control)?;
-            }
-        } else if declaration.linkage == Linkage::Local
-            && context.compiled_code().unwrap().buffer.data().len() <= MAX_INLINE_BYTES
-            && context.func.dfg.num_values() <= MAX_INLINE_VALUES
-            && let Some(bodies) = &mut self.inline_bodies
-            && self
-                .compiler_inputs
-                .var("MECH_COMPACT_INLINE_SYMBOLS")
-                .ok()
-                .is_none_or(|symbols| {
-                    declaration
-                        .name
-                        .as_deref()
-                        .is_some_and(|name| symbols.split(',').any(|symbol| symbol == name))
-                })
-            && bodies.len() < MAX_INLINE_BODIES
-        {
-            bodies.insert(id, context.func.clone());
-        }
-        let buffer = &context.compiled_code().unwrap().buffer;
-        #[cfg(all(test, target_arch = "aarch64", target_os = "macos"))]
-        super::super::footprint::raw_frames::record(self, id, context);
-        let mut bytes = buffer.data().into();
-        if checked_root
-            && context.func.aarch64_branch_on_zero
-            && let Some(profile) = self
-                .compiler_inputs
-                .var_os("MECH_COMPACT_ROOT_TAIL_PROFILE")
-        {
-            phase_layout::pad_checked_root_tail(
-                &self.selected_profiles,
-                std::path::Path::new(&profile),
-                buffer.alignment,
-                &mut bytes,
-                self.production_scopes,
-            )
-            .map_err(|error| ModuleError::Backend(error.into()))?;
-        }
-        let relocs = buffer
-            .relocs()
-            .iter()
-            .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, id))
-            .collect::<Vec<_>>();
-        if let Some(summaries) = &mut self.summaries {
-            summaries.insert(
-                id,
-                super::checked_entry::resources::summarize_with_bindings(
-                    context, id, &relocs, Default::default(), Some(&self.declarations),
-                ),
-            );
-        }
-        self.record(
-            FuncOrDataId::Func(id),
-            Body::Text(Text {
-                activation: Activation::Ordinary,
-                alignment: u64::from(buffer.alignment),
-                frame: Some(crate::native_artifact::compiler::compiled_stack_bytes(buffer)),
-                bytes,
-                relocs,
-            }),
-        )
+        self.define_selected(id, context, control, Default::default())
     }
 
     fn define_function_bytes(

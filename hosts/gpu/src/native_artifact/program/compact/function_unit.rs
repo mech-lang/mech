@@ -177,8 +177,8 @@ impl ReadyFunction {
         self
     }
 
-    fn bindings(&self, loop_variants: bool) -> SelectedBindings<'_> {
-        SelectedBindings {
+    fn selected_parts(&mut self, loop_variants: bool) -> (&mut Context, SelectedBindings<'_>) {
+        let bindings = SelectedBindings {
             outlines: &self.loops,
             marked_latches: self.marked_latches.as_ref(),
             spans: &self.spans,
@@ -203,7 +203,8 @@ impl ReadyFunction {
             histogram_calls: &self.histogram_calls,
             gap_sort: self.gap_sort.as_ref(),
             phase_accesses: &self.phase_accesses,
-        }
+        };
+        (&mut self.context, bindings)
     }
 
     pub(super) fn with_publication(mut self, publication: Option<Publication>) -> Self {
@@ -293,18 +294,17 @@ impl ReadyFunction {
             .compile(isa, &mut ControlPlane::default())
             .map_err(ModuleError::from)
             .map_err(backend)?;
-        let code = self
-            .context
-            .compiled_code()
-            .ok_or_else(|| backend("compiled job lacks code"))?;
+        let id = self.function;
+        let (context, bindings) = self.selected_parts(self.phase_packet.is_some());
+        let code = context.compiled_code().ok_or_else(|| backend("compiled job lacks code"))?;
         let relocs = code
             .buffer
             .relocs()
             .iter()
-            .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &self.context.func, self.function))
+            .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, id))
             .collect::<Vec<_>>();
         let summary = checked.then(|| {
-            resources::summarize_with_bindings(&self.context, self.function, &relocs, self.bindings(self.phase_packet.is_some()), None)
+            resources::summarize_with_bindings(context, id, &relocs, bindings, None)
         });
         let phase_output = self.phase_output();
         let signature = &mut self.context.func.signature;
@@ -337,28 +337,23 @@ impl ReadyFunction {
         module: &mut M,
         countdowns: Vec<super::checked_entry::selected_countdown::CountdownValues>,
     ) -> Result<DefinedFunction, NativeCompileError> {
-        // The module adapter owns the direct-definition path, including any
-        // checks, inlining and retention of the defined body's IR.
-        module
-            .define_function(self.function, &mut self.context)
+        let id = self.function;
+        // Generic definitions still require unique loop markers. Only
+        // bodies carrying production evidence may describe variants.
+        let variants = module.tracks_production_scopes()
+            && (!self.loops.is_empty() || !self.spans.is_empty() || !self.retirements.is_empty()
+                || !self.reads.is_empty() || !self.packed_reads.is_empty()
+                || !self.allocation_counts.is_empty() || !self.owner_accesses.is_empty()
+                || !self.scalar_owners.is_empty() || !self.scalar_stores.is_empty()
+                || !self.writables.is_empty() || self.publication.is_some()
+                || !self.folded_adoptions.is_empty() || self.frame_relays.is_some()
+                || self.phase_packet.is_some() || !self.phase_accesses.is_empty()
+                || !self.prepared_matches.is_empty());
+        let (context, bindings) = self.selected_parts(variants);
+        module.define_selected(id, context, &mut ControlPlane::default(), bindings)
             .map_err(backend)?;
         for countdown in countdowns {
-            countdown.verify(&self.context.func)?;
-        }
-        if (!self.loops.is_empty() || !self.spans.is_empty() || !self.retirements.is_empty() || !self.reads.is_empty()
-            || !self.packed_reads.is_empty() || !self.allocation_counts.is_empty()
-            || !self.owner_accesses.is_empty() || !self.scalar_owners.is_empty() || !self.scalar_stores.is_empty()
-            || !self.writables.is_empty() || self.publication.is_some() || !self.folded_adoptions.is_empty() || self.frame_relays.is_some() || self.phase_packet.is_some() || !self.phase_accesses.is_empty() || !self.prepared_matches.is_empty()) && module.checked_resources()
-        {
-            let code = self.context.compiled_code()
-                .ok_or_else(|| backend("outlined selected function lacks compiled code"))?;
-            let relocs = code.buffer.relocs().iter()
-                .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &self.context.func, self.function))
-                .collect::<Vec<_>>();
-            let summary = resources::summarize_with_bindings(
-                &self.context, self.function, &relocs, self.bindings(module.tracks_production_scopes()), Some(module.declarations()),
-            );
-            module.published_summary(self.function, summary);
+            countdown.verify(&context.func)?;
         }
         Ok(DefinedFunction {
             phase_output: self.phase_output(),

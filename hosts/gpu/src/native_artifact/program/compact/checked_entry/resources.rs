@@ -35,6 +35,18 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Byte publication carries facts about precisely the retained function. Raw
 /// definitions without accompanying facts remain unavailable to checked callers.
 pub(in crate::native_artifact) trait ResourceModule: Module {
+    /// Define the selected body with its own witnesses. Checked modules
+    /// summarize it once, after selection, against the retained relocations.
+    fn define_selected(
+        &mut self,
+        id: FuncId,
+        context: &mut Context,
+        control: &mut cranelift_codegen::control::ControlPlane,
+        _bindings: SelectedBindings<'_>,
+    ) -> cranelift_module::ModuleResult<()> {
+        self.define_function_with_control_plane(id, context, control)
+    }
+
     fn checked_resources(&self) -> bool {
         false
     }
@@ -529,31 +541,31 @@ impl MarkedLatches {
 }
 
 #[derive(Default)]
-pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
-    pub outlines: &'a [LoopAnchor],
-    pub marked_latches: Option<&'a MarkedLatches>,
-    pub spans: &'a [ObservedSpan],
-    pub retirements: &'a [Retirement<OwnerObservation>],
-    pub owner_accesses: &'a [super::production_owner_access::OwnerAccess<usize>],
-    pub scalar_owners: &'a [SpanOwners<OwnerObservations>],
-    pub scalar_stores: &'a [ScalarStores<StoreObservations>],
-    pub writables: &'a [WritableSpan<ObservedWritable>],
-    pub continuation_arguments: Option<&'a ContinuationArguments>,
-    pub prepared_matches: &'a [super::super::prepared_matches::ObservedAccess],
-    pub moved_effects: Option<&'a BTreeSet<ir::Inst>>,
-    pub reads: &'a [ObservedRead],
-    pub packed_reads: &'a [ObservedPackRead],
-    pub allocation_counts: Option<&'a BTreeMap<ir::Inst, AllocationCount>>,
-    pub loop_variants: bool,
-    pub publication: Option<&'a Publication>,
-    pub folded_adoptions: Option<&'a BTreeMap<ir::Inst, super::super::owner_counts::FoldedAdoption>>,
-    pub frame_relays: Option<&'a FrameRelays>,
-    pub dot_calls: &'a [super::super::widening_reduction::BoundDotCall],
-    pub phase_packet: Option<&'a PhasePacket>,
-    pub capacity_packet: Option<ir::Inst>,
-    pub histogram_calls: &'a [HistogramCall],
-    pub gap_sort: Option<&'a GapSortCall>,
-    pub phase_accesses: &'a [PhaseAccess],
+pub(in crate::native_artifact) struct SelectedBindings<'a> {
+    pub(in super::super) outlines: &'a [LoopAnchor],
+    pub(in super::super) marked_latches: Option<&'a MarkedLatches>,
+    pub(in super::super) spans: &'a [ObservedSpan],
+    pub(in super::super) retirements: &'a [Retirement<OwnerObservation>],
+    pub(in super::super) owner_accesses: &'a [super::production_owner_access::OwnerAccess<usize>],
+    pub(in super::super) scalar_owners: &'a [SpanOwners<OwnerObservations>],
+    pub(in super::super) scalar_stores: &'a [ScalarStores<StoreObservations>],
+    pub(in super::super) writables: &'a [WritableSpan<ObservedWritable>],
+    pub(in super::super) continuation_arguments: Option<&'a ContinuationArguments>,
+    pub(in super::super) prepared_matches: &'a [super::super::prepared_matches::ObservedAccess],
+    pub(in super::super) moved_effects: Option<&'a BTreeSet<ir::Inst>>,
+    pub(in super::super) reads: &'a [ObservedRead],
+    pub(in super::super) packed_reads: &'a [ObservedPackRead],
+    pub(in super::super) allocation_counts: Option<&'a BTreeMap<ir::Inst, AllocationCount>>,
+    pub(in super::super) loop_variants: bool,
+    pub(in super::super) publication: Option<&'a Publication>,
+    pub(in super::super) folded_adoptions: Option<&'a BTreeMap<ir::Inst, super::super::owner_counts::FoldedAdoption>>,
+    pub(in super::super) frame_relays: Option<&'a FrameRelays>,
+    pub(in super::super) dot_calls: &'a [super::super::widening_reduction::BoundDotCall],
+    pub(in super::super) phase_packet: Option<&'a PhasePacket>,
+    pub(in super::super) capacity_packet: Option<ir::Inst>,
+    pub(in super::super) histogram_calls: &'a [HistogramCall],
+    pub(in super::super) gap_sort: Option<&'a GapSortCall>,
+    pub(in super::super) phase_accesses: &'a [PhaseAccess],
 }
 
 pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
