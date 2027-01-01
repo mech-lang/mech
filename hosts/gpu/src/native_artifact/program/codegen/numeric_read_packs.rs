@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[path = "numeric_pack_window.rs"]
 mod window;
 
+#[derive(Clone)]
 pub(in crate::native_artifact) struct Pack {
     pub first: usize,
     pub last: usize,

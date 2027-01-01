@@ -30,6 +30,17 @@ mod early_regions;
 #[cfg(feature = "early-region-emission")]
 mod early_units;
 mod emit;
+
+#[cfg(test)]
+#[derive(Default, Debug, PartialEq, Eq)]
+pub(super) struct Derivations {
+    pub root_flows: usize,
+    pub pack_scans: usize,
+}
+#[cfg(test)]
+thread_local! {
+    pub(super) static DERIVATIONS: std::cell::RefCell<Derivations> = Default::default();
+}
 mod flow;
 mod function_unit;
 mod gather_folds;

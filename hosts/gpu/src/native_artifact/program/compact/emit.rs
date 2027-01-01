@@ -83,6 +83,8 @@ pub(super) struct Shared<'a> {
     bounded: Option<super::checked_entry::provenance::LoopSites>,
     production: Option<RowJoinMarks>,
     production_publication: Option<usize>,
+    literal_root: Option<Flow>,
+    source_packs: std::cell::OnceCell<Vec<super::super::codegen::numeric_read_packs::Pack>>,
     pub layout: Layout,
     pub actions: Vec<Recipe>,
     pub phases: Vec<phases::Phase>,
@@ -198,16 +200,20 @@ fn define_with_pool<M: ResourceModule>(
         .flatten();
     let production = checked.as_deref().and_then(CheckedDefinition::production_marks);
     let production_publication = checked.as_deref().and_then(CheckedDefinition::production_publication);
+    let mut literal_root = None;
     let literals = if compiler_inputs
         .var_os("MECH_COMPOSE_READONLY_LOOKUPS")
         .is_some()
     {
-        let root_flow = Flow::derive(plan)?;
+        let root_flow = match checked.as_deref() {
+            Some(definition) if definition.flow.entry == plan.entry() as usize => &definition.flow,
+            _ => literal_root.insert(Flow::derive(plan)?),
+        };
         super::immutable_arrays::LiteralViews::derive(
             compiler_inputs,
             plan,
             &layout,
-            &root_flow,
+            root_flow,
             &actions,
         )
     } else {
@@ -296,6 +302,8 @@ fn define_with_pool<M: ResourceModule>(
         })
         .collect::<Result<_, NativeCompileError>>()?;
     let mut shared = Shared {
+        literal_root,
+        source_packs: std::cell::OnceCell::new(),
         bounded,
         production,
         production_publication,
@@ -584,12 +592,13 @@ fn define_entry<M: ResourceModule>(
         output_definition = Some(root);
         collection_forest = forest;
         flow
+    } else if let Some(worker) = worker {
+        diagnostic_flow = worker.flow(plan)?;
+        &diagnostic_flow
+    } else if let Some(flow) = &shared.literal_root {
+        flow
     } else {
-        diagnostic_flow = if let Some(worker) = worker {
-            worker.flow(plan)?
-        } else {
-            Flow::derive(plan)?
-        };
+        diagnostic_flow = Flow::derive(plan)?;
         &diagnostic_flow
     };
     eprintln!("compact-stage: operation recipes");
@@ -634,13 +643,16 @@ fn define_entry<M: ResourceModule>(
             !is_query && flow.reachable[p.header] && p.destinations().iter().all(|&site| flow.reachable[site])
         })
         .collect::<Vec<_>>();
-    let packs = word_packs::derive(prepared)?
-        .into_iter()
+    // Selection is source-wide. A worker still needs local reachability
+    // and its own window proof before it may use a candidate.
+    let packs = shared.source_packs.get_or_init(|| word_packs::derive(prepared))
+        .iter()
         .filter(|p| {
             flow.reachable[p.first as usize]
                 && flow.reachable[p.last as usize]
                 && flow.reachable[p.next as usize]
         })
+        .cloned()
         .map(|mut pack| {
             // A private cut has no access to the outer guard. Checked
             // entries without window reuse also need a local witness for

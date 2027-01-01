@@ -24,7 +24,9 @@ use cranelift_codegen::ir::{AbiParam, Block, InstBuilder, MemFlags, Value, Value
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use std::collections::{BTreeMap, BTreeSet};
-pub(super) fn derive(prepared: &PreparedNativeProgram) -> Result<Vec<Pack>, NativeCompileError> {
+pub(super) fn derive(prepared: &PreparedNativeProgram) -> Vec<Pack> {
+    #[cfg(test)]
+    super::DERIVATIONS.with_borrow_mut(|d| d.pack_scans += 1);
     let facts = prepared.metadata().plan.facts();
     let mut candidates = BTreeMap::new();
     for region in &prepared.metadata().closed_tails.regions {
@@ -53,7 +55,7 @@ pub(super) fn derive(prepared: &PreparedNativeProgram) -> Result<Vec<Pack>, Nati
         covered.extend(pack.sites());
         selected.push(pack);
     }
-    Ok(selected)
+    selected
 }
 #[cfg(feature = "early-region-emission")]
 pub(super) fn word_effects(

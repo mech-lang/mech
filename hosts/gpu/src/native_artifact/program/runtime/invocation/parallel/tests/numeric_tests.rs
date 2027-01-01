@@ -328,6 +328,32 @@ fn native_row_blocks_preserve_scalar_kinds_empty_shapes_and_atomic_output_limits
 }
 
 #[test]
+fn compact_workers_share_source_scans_with_the_root_entry() {
+    use crate::native_artifact::{
+        NativeCompilerConfiguration,
+        emit_compact_closed_object_with_configuration_for_diagnostic as compile,
+        program::compact::DERIVATIONS,
+    };
+    let artifact = crate::native_artifact::program::runtime::tests::artifact_source(NUMERIC);
+    let catalog = mech_stdlib::source_catalog();
+    let counts = [false, true].map(|literals| {
+        let settings = literals.then(|| ("MECH_COMPOSE_READONLY_LOOKUPS".into(), "1".into()));
+        let configuration = NativeCompilerConfiguration::capture(settings);
+        DERIVATIONS.take();
+        let (_, metadata) = compile(&artifact, &catalog, &configuration, false, None).unwrap();
+        let counts = DERIVATIONS.take();
+        let workers = metadata["native_worker_entries"].as_array().unwrap().len();
+        eprintln!("compact scans literals={literals} workers={workers} {counts:?}");
+        assert!(workers > 0);
+        counts
+    });
+    for counts in counts {
+        assert_eq!(counts.root_flows, 1);
+        assert_eq!(counts.pack_scans, 1);
+    }
+}
+
+#[test]
 fn compact_report_retains_native_worker_entries() {
     use crate::native_artifact::{
         NativeCompilationReport, NativeCompilerConfiguration,

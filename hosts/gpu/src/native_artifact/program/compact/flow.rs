@@ -54,6 +54,8 @@ impl Flow {
     }
 
     pub fn derive(plan: &Plan) -> Result<Self, NativeCompileError> {
+        #[cfg(test)]
+        super::DERIVATIONS.with_borrow_mut(|d| d.root_flows += 1);
         Self::derive_entry(
             plan,
             plan.entry() as usize,
