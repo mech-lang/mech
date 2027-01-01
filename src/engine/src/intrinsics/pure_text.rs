@@ -15,6 +15,7 @@ fn invalid(message: &'static str) -> MechError {
     .with_compiler_loc()
 }
 
+#[cfg(feature = "resident-artifact")]
 pub(crate) fn is_optional_u64(body: &SchemaBody) -> bool {
     matches!(body, SchemaBody::Option(item)
         if item.as_ref() == &SchemaBody::UnsignedInteger(IntegerWidth::W64))
