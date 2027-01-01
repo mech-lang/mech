@@ -7,17 +7,17 @@
 **Tested compiler** · `9a4bbe41b0` · December 31, 2026 · local combined compiler checks
 
 **Now** · Finish the PolyBench review in [draft #1077](https://github.com/mech-lang/mech/pull/1077).
-The [first-layer checks](#polybench-review) use `da209e7cc5`.
+The [first-layer checks](#polybench-review) use `e988f5e8f1` on January 1, 2027.
 Keep later [compiler changes](#selected-read-and-function-checks) on the
 combined branch. Compressor development is outside this phase.
 
-**Current blockers** · The five-size plan comparison and MINI numerical
-tests passed. Full numerical, resource and performance evidence for all
-five sizes and a complete PR gate are still required.
+**Local result** · All 150 release applications passed their entry and
+whole-application comparisons against PolyBench/C. The compiler checks
+passed 285 tests with two ignored. These results apply to the first layer.
 
-**Next** · Check each result against the reviewed tree. Record the
-remaining failures, rerun repaired paths and request review once the
-evidence is complete. Approval and landing are separate steps.
+**Next** · Preserve the measured commit and review the local evidence.
+The single coverage pass does not establish repeatable performance.
+Leave hosted validation to the final stage. Approval and landing remain open.
 
 **Language recheck** · [Independent clients and callback choices](#checked-addresses-and-independent-clients)
 passed the focused CPU runs. The conformance ledger still records 282 of
@@ -171,6 +171,14 @@ Windows jobs, static contracts, browser checks, public native CLI and
 canonical hosted applications passed. The dependent jobs started.
 The PR gate was still open at this checkpoint.
 
+On January 1, [`e988f5e8f1`](https://github.com/mech-lang/mech/commit/e988f5e8f1b9749bc2c6c962db6dade1877c81da)
+and the corresponding merge checkout `247cbe63e2` shared tree
+`16b009024a7851a079b641aea8533fa210773c87`. The five subsequent
+repairs covered allocation imports for reduced builds, sequence-buffer
+feature boundaries, offline dependency resolution for generated hosts
+and dynamic modules, the named math export and matrix diagnostics.
+The following local results use this January 1 commit.
+
 On Apple M3 with nightly-2026-03-03, all 30 kernels at each of five sizes
 preserved the artifact revision and native block count after decoding.
 The 30 MINI kernels also ran in both forms. Each form matched all 29,482
@@ -190,12 +198,39 @@ was 42,992 bytes for deriche. The largest reported code size was 107,800
 bytes for adi. These are diagnostic measurements. They do not establish
 performance or qualify every checked entry and call limit.
 
-The local Rust selections on this head passed 253 distinct tests.
-Two tests were ignored by their suites. The counts below exclude
-the plan comparisons and the 23 retirement checks.
+All 150 release applications built through the public compact CLI.
+The CLI and qualification driver used the locked Rust test profile.
+Each application ran against strict double-precision PolyBench/C 4.2.1
+beta twice, once at entry and once as a whole application. All 300 pairs
+passed. Each path checked 323,586,972 values, including 53,539,925
+bit differences within the absolute or relative tolerance. The two paths
+reproduced the same input and output hashes for each implementation.
+
+| Dataset | Entry | Whole application | Values per path |
+| --- | ---: | ---: | ---: |
+| MINI | 30 | 30 | 29,482 |
+| SMALL | 30 | 30 | 244,370 |
+| MEDIUM | 30 | 30 | 2,361,760 |
+| LARGE | 30 | 30 | 61,276,760 |
+| EXTRALARGE | 30 | 30 | 259,674,600 |
+
+All 150 reported code sizes agreed with the object text sections.
+Every selected entry symbol survived linking. Reported stack totals
+agreed with the largest reported entry requirement. Separate product
+tests checked compiled frames and the budgets immediately below,
+at and above the required size. The local evidence archive
+`mech-1077-e988f5e8f1-local.zip` includes the journal, emitted objects,
+measurements, compiler patch and an independent record verifier.
+The coverage pass recorded one observation per case and path.
+The repeated timing schedule remains open.
+
+The local Rust selections passed 285 distinct tests. Two were ignored.
+The table excludes plan comparisons, the 300 C comparisons and the
+development checks during individual repairs.
 
 | Selection | Passed | Ignored |
 | --- | ---: | ---: |
+| Numeric products, object limits and call cache | 32 | 0 |
 | Compact compiler and benchmark policy | 126 | 0 |
 | Frames, call chains and worker stacks | 6 | 0 |
 | Admission, compiler limits, iteration and image binding | 39 | 1 |
@@ -203,7 +238,7 @@ the plan comparisons and the 23 retirement checks.
 | PolyBench MINI | 30 | 0 |
 | CLI builds and input validation | 4 | 0 |
 
-The first three rows used the locked GPU library test executable.
+The first four rows used the locked GPU library test executable.
 The integration and MINI tests linked the checked-in Rust test sources
 against dependencies from the locked CLI test build. The two ignored
 cases require separate linked iteration and encoder setups. The
