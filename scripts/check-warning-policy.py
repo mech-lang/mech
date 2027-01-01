@@ -342,22 +342,49 @@ actual_deprecations = {}
 upstream_sources = {}
 expected_upstream = Counter()
 actual_upstream = Counter()
-for entry in contracts.get("upstream_attributes", []):
+
+
+def pin_attributes(entry: dict, prefix: str, kind: str) -> None:
     if set(entry) != {"path", "sha256", "attributes", "owner"}:
         fail("pinned upstream attribute fields differ from the reviewed schema")
     relative = entry["path"]
     if (
-        not relative.startswith("vendor/")
+        not relative.startswith(prefix)
         or ".." in Path(relative).parts
         or not entry["owner"]
         or re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]) is None
         or not entry["attributes"]
     ):
-        fail("upstream attributes require an owned, SHA-256-pinned vendor source")
+        fail(f"upstream attributes require an owned, SHA-256-pinned {kind} source")
     if relative in upstream_sources:
         fail(f"duplicate upstream source: {relative}")
     upstream_sources[relative] = entry
     expected_upstream.update((relative, attribute) for attribute in entry["attributes"])
+
+
+for entry in contracts.get("upstream_attributes", []):
+    pin_attributes(entry, "vendor/", "vendor")
+
+# Recorded standalone sources are part of the measured experiment. Check
+# their exact paths, contents and attributes with the same inventory as
+# vendored source. A new file still goes through the ordinary lint rules.
+for entry in contracts.get("polybench_snapshots", []):
+    if set(entry) != {"paths", "sha256", "attributes", "owner"} or not entry["paths"]:
+        fail("invalid PolyBench snapshot inventory")
+    if not set(entry["attributes"]) <= {
+        "#![allow(dead_code, unused_imports)]",
+        "#![allow(dead_code,unused_imports)]",
+        "#![allow(dead_code)]",
+        "#[allow(dead_code)]",
+    }:
+        fail("unreviewed PolyBench snapshot attribute")
+    pin = {key: value for key, value in entry.items() if key != "paths"}
+    for relative in entry["paths"]:
+        pin_attributes(
+            dict(pin, path=relative),
+            "hosts/gpu/tests/fixtures/polybench/qualification/",
+            "PolyBench snapshot",
+        )
 
 for path in repository_rust_sources():
     source = path.read_text(encoding="utf-8")
