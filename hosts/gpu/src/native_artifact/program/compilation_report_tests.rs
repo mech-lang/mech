@@ -221,6 +221,29 @@ sequence/append(view, sum)
 }
 
 #[test]
+fn thin_lowering_retains_the_definition_table_stage_and_byte_limit() {
+    use crate::native_artifact::{
+        NativeCompileError, NativeCompileLimits, NativeProgramLimitMode, JitProgramArtifact,
+        program::thin::emit_thin_program_object_with_limits,
+    };
+    let (artifact, catalog) = input();
+    let limits = NativeCompileLimits {
+        max_definition_table_bytes: 0,
+        ..NativeProgramLimitMode::NoLimits.compilation()
+    };
+    for artifact in original_and_decoded(artifact) {
+        let expected = JitProgramArtifact::compile_with_limits(&artifact, &catalog, limits)
+            .err().expect("ordinary definition table must hit its byte limit");
+        assert!(matches!(expected, NativeCompileError::DefinitionTableLimit {
+            stage, required, limit: 0,
+        } if !stage.is_empty() && required > 0));
+        let error = emit_thin_program_object_with_limits(&artifact, &catalog, limits)
+            .err().expect("thin lowering must apply the same byte limit");
+        assert_eq!(error, expected);
+    }
+}
+
+#[test]
 fn compact_preparation_honors_the_definition_table_budget() {
     use crate::native_artifact::program::compiler::emit_compact_numeric_object_with_limits;
     use crate::native_artifact::{NativeCompileLimits, NativeProgramLimitMode};

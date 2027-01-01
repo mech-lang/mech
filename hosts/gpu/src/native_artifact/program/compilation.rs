@@ -10,6 +10,30 @@ use mech_engine::native_artifact::{
     lower_native_program_artifact_with_definition_table_limit,
 };
 
+pub(super) fn lower_with_budget(
+    artifact: &ProgramArtifact,
+    catalog: &FunctionCatalog,
+    max_definition_table_bytes: u64,
+) -> Result<NativeProgramArtifactPlan, NativeCompileError> {
+    lower_native_program_artifact_with_definition_table_limit(
+        artifact,
+        catalog,
+        max_definition_table_bytes,
+    )
+    .map_err(|error| match error {
+        NativeArtifactLoweringError::DefinitionTableLimit {
+            stage,
+            required,
+            limit,
+        } => NativeCompileError::DefinitionTableLimit {
+            stage,
+            required,
+            limit,
+        },
+        other => backend(other),
+    })
+}
+
 pub(super) struct LoweredProgramCompilation<'a> {
     artifact: &'a ProgramArtifact,
     catalog: &'a FunctionCatalog,
@@ -24,23 +48,7 @@ impl<'a> LoweredProgramCompilation<'a> {
         max_definition_table_bytes: u64,
         inputs: &'a CompilationInputs,
     ) -> Result<Self, NativeCompileError> {
-        let plan = lower_native_program_artifact_with_definition_table_limit(
-            artifact,
-            catalog,
-            max_definition_table_bytes,
-        )
-        .map_err(|error| match error {
-            NativeArtifactLoweringError::DefinitionTableLimit {
-                stage,
-                required,
-                limit,
-            } => NativeCompileError::DefinitionTableLimit {
-                stage,
-                required,
-                limit,
-            },
-            other => backend(other),
-        })?;
+        let plan = lower_with_budget(artifact, catalog, max_definition_table_bytes)?;
         Ok(Self {
             artifact,
             catalog,

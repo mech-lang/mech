@@ -8,7 +8,6 @@ use cranelift_module::Module;
 use cranelift_object::{ObjectModule, ObjectProduct};
 use mech_core::FunctionCatalog;
 use mech_engine::ProgramArtifact;
-use mech_engine::native_artifact::lower_native_program_artifact_with_definition_table_limit;
 
 mod emit;
 mod lower;
@@ -56,12 +55,11 @@ pub fn emit_thin_program_object_with_limits(
 ) -> Result<ThinProgramObject, NativeCompileError> {
     host_supported()?;
     super::compiler::preflight_source(artifact, limits, ["nodes", "inputs", "outputs"])?;
-    let plan = lower_native_program_artifact_with_definition_table_limit(
+    let plan = super::compilation::lower_with_budget(
         artifact,
         catalog,
         limits.max_definition_table_bytes,
-    )
-    .map_err(backend)?;
+    )?;
     emit_thin_object(&plan, limits, true, true)
 }
 
