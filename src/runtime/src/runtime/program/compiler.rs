@@ -49,7 +49,7 @@ use crate::{
     ResourceSchemaPreflight, RuntimeCapabilityOperation, RuntimeHostInputValue,
     RuntimeInvalidOperationError, RuntimeModuleDependencyMissingError, RuntimeResourceKey,
     RuntimeResourceProviderNotFound, RuntimeResourceReadRequest, RuntimeResourceRegistry,
-    RuntimeResourceWriteCommand, RuntimeResourceWriteIntent, RuntimeResourceWritePreflightRequest,
+    RuntimeResourceWriteCommand, RuntimeResourceWriteIntent,
     SourceContextBase, SourceDocument, SourceImportAlias, SourceImportDeclaration, SourceIndex,
     SourceRequest, SourceResolver, artifact_has_closed_resource_payloads,
     import_may_resolve_source_dependency, import_requires_source_dependency,
@@ -1299,10 +1299,8 @@ impl<'a> ProgramCompilerView<'a> {
                 // carried those schemas over from the corresponding inputs.
                 return Ok(ResourceSchemaPreflight::Validated);
             }
-            let binding = self
-                .resources
-                .resident_provider_binding(&site.request.base_uri)?;
             if site.request.intent == ResourceIntent::Read {
+                let binding = self.resources.resident_provider_binding(&site.request.base_uri)?;
                 let cached = checked_reads.get(site.request);
                 // A planning-only provider can supply an inferred schema
                 // without overriding the default observation contract. Only
@@ -1326,28 +1324,7 @@ impl<'a> ProgramCompilerView<'a> {
                 validate_artifact_resource_read_schema(artifact, &site, representative)?;
                 return Ok(ResourceSchemaPreflight::Validated);
             }
-            let intent = match site.request.intent {
-                ResourceIntent::Assign => RuntimeResourceWriteIntent::Assign,
-                ResourceIntent::Send => RuntimeResourceWriteIntent::Send,
-                ResourceIntent::Consume => RuntimeResourceWriteIntent::Consume,
-                ResourceIntent::Read => unreachable!(),
-            };
-            validate_artifact_resource_schema_contract(
-                &site,
-                binding.semantic_write_contract(intent)?,
-            )?;
-            self.resources.preflight_write_schema(
-                RuntimeResourceWritePreflightRequest {
-                    base_uri: site.request.base_uri.clone(),
-                    path: site.request.path.clone(),
-                    context_name: site.request.context_name.clone(),
-                    operation: RuntimeCapabilityOperation::from_name(
-                        site.request.operation.clone(),
-                    )?,
-                    intent,
-                },
-                site.schema,
-            )
+            super::external::preflight_artifact_write(&self.resources, &site)
         })?;
         if !artifact_has_closed_resource_payloads(artifact) {
             // A deferred provider check is preserved in the report. Every

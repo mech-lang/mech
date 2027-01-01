@@ -230,6 +230,16 @@ fn writer_substitutions(
                 assert!(rt.select_callback("slot", "relay", "log").is_err());
                 assert!(rt.step_active_program().is_err());
                 assert_eq!(output(), expected);
+                enabled.store(true, Ordering::SeqCst);
+                // Failed selection retained echo. A new grant permits a fresh
+                // replacement, without replaying the rejected turn.
+                rt.step_active_program().unwrap();
+                assert_eq!(output(), expected);
+                rt.select_callback("slot", "relay", "log").unwrap();
+                rt.step_active_program().unwrap();
+                assert_eq!(output(), format!("{expected}x\n"));
+                let evidence = rt.drain_resident_evidence().unwrap();
+                assert!(evidence.receipts.iter().map(|r| r.1.body.effect_count).eq([0, 1]));
             },
         );
     }

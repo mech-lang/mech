@@ -173,6 +173,30 @@ pub fn validate_artifact_resource_schema_contract(
     }
 }
 
+/// Read the current provider contract and preflight exactly this occurrence.
+/// Neither the compiler's report nor an earlier selection grants a future write.
+#[cfg(feature = "resident-routing")]
+pub(in crate::runtime::program) fn preflight_artifact_write(
+    resources: &crate::RuntimeResourceRegistry,
+    site: &ArtifactResourceSchemaSite<'_>,
+) -> MResult<ResourceSchemaPreflight> {
+    let request = site.request;
+    let intent = super::write_intent(request)
+        .ok_or_else(|| invalid(site.node, "expected a resource write"))?;
+    let provider = resources.resident_provider_binding(&request.base_uri)?;
+    validate_artifact_resource_schema_contract(site, provider.semantic_write_contract(intent)?)?;
+    resources.preflight_write_schema(
+        crate::RuntimeResourceWritePreflightRequest {
+            base_uri: request.base_uri.clone(),
+            path: request.path.clone(),
+            context_name: request.context_name.clone(),
+            operation: crate::RuntimeCapabilityOperation::from_name(request.operation.clone())?,
+            intent,
+        },
+        site.schema,
+    )
+}
+
 /// Validate a non-consuming read representative against the retained port.
 /// Its data is never bound as a constant or supplied to an executable turn.
 pub fn validate_artifact_resource_read_schema(

@@ -21,7 +21,7 @@ use super::compiler::ExecutableProgram;
 use crate::{ModuleBuildOptions, SourceRequest};
 use crate::{
     ResidentExternalCoordinator, ResidentExternalLimits, RuntimeResourceReadRequest,
-    RuntimeResourceWriteIntent, runtime::MechRuntime,
+    runtime::MechRuntime,
 };
 
 use super::diagnostics::activation_failure_for_artifact;
@@ -900,20 +900,11 @@ impl MechRuntime {
                 .resources
                 .resident_provider_binding(&request.base_uri)
                 .map_err(classify_provider_preflight)?;
-            let contract = match request.intent {
-                ResourceIntent::Read => binding
-                    .semantic_read_contract()
-                    .map_err(classify_provider_preflight)?,
-                ResourceIntent::Assign => binding
-                    .semantic_write_contract(RuntimeResourceWriteIntent::Assign)
-                    .map_err(classify_provider_preflight)?,
-                ResourceIntent::Consume => binding
-                    .semantic_write_contract(RuntimeResourceWriteIntent::Consume)
-                    .map_err(classify_provider_preflight)?,
-                ResourceIntent::Send => binding
-                    .semantic_write_contract(RuntimeResourceWriteIntent::Send)
-                    .map_err(classify_provider_preflight)?,
-            };
+            let contract = match super::external::write_intent(request) {
+                Some(intent) => binding.semantic_write_contract(intent),
+                None => binding.semantic_read_contract(),
+            }
+            .map_err(classify_provider_preflight)?;
             if contract.is_none() {
                 return Err(route_failure(
                     ResidentRouteFailureClass::ProviderContractMismatch,
@@ -951,24 +942,7 @@ fn preflight_callback_sites(
         if !site.guarded_write {
             return Ok(crate::ResourceSchemaPreflight::Validated);
         }
-        let request = site.request;
-        let intent = super::external::write_intent(request)
-            .expect("artifact validation requires a guarded write");
-        let provider = resources.resident_provider_binding(&request.base_uri)?;
-        crate::validate_artifact_resource_schema_contract(
-            &site,
-            provider.semantic_write_contract(intent)?,
-        )?;
-        resources.preflight_write_schema(
-            crate::RuntimeResourceWritePreflightRequest {
-                base_uri: request.base_uri.clone(),
-                path: request.path.clone(),
-                context_name: request.context_name.clone(),
-                operation: crate::RuntimeCapabilityOperation::from_name(request.operation.clone())?,
-                intent,
-            },
-            site.schema,
-        )
+        super::external::preflight_artifact_write(resources, &site)
     })
     .map_err(classify_provider_preflight)?;
     Ok(())
