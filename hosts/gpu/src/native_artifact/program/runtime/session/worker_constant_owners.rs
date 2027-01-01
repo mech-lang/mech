@@ -13,15 +13,15 @@ pub(super) fn source() -> String {
 +> number
 +> text
 +> sequence
-render(s<string>, n<u64>, d<u64>) => (out<string>) :=
-  h := #Count(s, 1u64, n, empty)
+render(s<string>, n<u64>, d<u64>, initial<{{string:u64}}>) => (out<string>) :=
+  h := #Count(s, 1u64, n, initial)
   q := 100u64 / d
   out := text/join([number/format(h{{key}} + q, 0u64) | key <- ["a", "b"]], ",").
 serial-table := [{table}]
 marker := sequence/length(serial-table)
 s := seed<string>
 d := divisor<u64>
-text/join([render(s, n, d) | n <- [4u64 8u64]], "|") + ":" + number/format(marker, 0u64)
+text/join([render(s, n, d, empty) | n <- [4u64 8u64]], "|") + ":" + number/format(marker, 0u64)
 "#,
         crate::native_artifact::program::runtime::structural_projection_tests::COUNT
     )
