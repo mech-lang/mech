@@ -84,10 +84,12 @@ pub(super) fn coordinate_set_map(key: &SchemaBody, value: &SchemaBody) -> bool {
                 || is_u64_pair(element))
 }
 
+#[cfg(any(feature = "pure_text", feature = "map_ops", feature = "sequence_buffers"))]
 pub(super) fn coordinate_word_map(key: &SchemaBody, value: &SchemaBody) -> bool {
     is_u64_pair(key) && value == &SchemaBody::UnsignedInteger(IntegerWidth::W64)
 }
 
+#[cfg(any(feature = "pure_text", feature = "map_ops", feature = "sequence_buffers"))]
 pub(super) fn coordinate_map(key: &SchemaBody, value: &SchemaBody) -> bool {
     coordinate_word_map(key, value) || coordinate_set_map(key, value)
 }
