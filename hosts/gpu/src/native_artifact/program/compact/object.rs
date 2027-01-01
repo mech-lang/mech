@@ -1006,6 +1006,56 @@ mod tests {
     }
 
     #[test]
+    fn worker_address_starts_a_separate_stack_with_its_own_helpers() {
+        let mut module = module();
+        let entry = function(&mut module, "entry", Linkage::Export);
+        let child = function(&mut module, "child", Linkage::Local);
+        let worker = function(&mut module, "worker", Linkage::Local);
+        define(&mut module, child, &[]);
+        define(&mut module, worker, &[child]);
+        module
+            .published_activation(worker, Activation::Worker)
+            .unwrap();
+        let mut signature = module.make_signature();
+        let pointer = module.isa().pointer_type();
+        signature.params.push(ir::AbiParam::new(pointer));
+        let spawn = module
+            .declare_function("spawn", Linkage::Import, &signature)
+            .unwrap();
+        let mut context = module.make_context();
+        let mut builder_context = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut builder_context);
+        let block = b.create_block();
+        b.switch_to_block(block);
+        let target = module.declare_func_in_func(worker, b.func);
+        let address = b.ins().func_addr(pointer, target);
+        let launch = module.declare_func_in_func(spawn, b.func);
+        b.ins().call(launch, &[address]);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        module.define_function(entry, &mut context).unwrap();
+        // Fix the three frame sizes to isolate stack-domain composition from
+        // the target architecture. The call and address relocations are real.
+        for (id, bytes) in [(entry, 64), (worker, 96), (child, 160)] {
+            module.published_frame(id, Ok(bytes));
+        }
+        let (usage, entries) = module.retained_footprint().unwrap();
+        assert_eq!(usage.stack_bytes, 256);
+        assert_eq!(entries["entry"], 64);
+
+        let illegal = function(&mut module, "caller", Linkage::Export);
+        define(&mut module, illegal, &[worker]);
+        module.published_frame(illegal, Ok(32));
+        assert!(matches!(
+            module.retained_footprint(),
+            Err(NativeCompileError::StackMetadata {
+                reason: "worker root called on its parent's stack",
+            })
+        ));
+    }
+
+    #[test]
     fn a_reachable_retry_requires_its_own_frame_evidence() {
         use settings::Configurable;
         for missing in [false, true] {
