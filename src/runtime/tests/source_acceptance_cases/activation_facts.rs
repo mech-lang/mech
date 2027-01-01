@@ -1364,9 +1364,19 @@ fn refused_snapshot_boolean_copy_cannot_publish_selector_facts_through_masks() {
                         &ActivationFacts::default(),
                     );
                     if refused {
+                        // The producer's output limit is known before mask shape
+                        // resolution. Check that exact refusal on both artifacts.
                         assert!(
-                            matches!(result, Err(ResidentActivationError::UnresolvedShape { .. })),
-                            "refused snapshot {operation} supplied {comparison} mask facts"
+                            matches!(
+                                result.as_ref(),
+                                Err(ResidentActivationError::ResidentMemoryPlanRejected {
+                                    error: mech_core::MemoryPlanError::TargetLimitExceeded { violation }
+                                }) if violation.dimension == mech_core::MemoryBudgetDimension::OutputElements
+                                    && violation.required == 80_000
+                                    && violation.limit == 65_536
+                            ),
+                            "unexpected {operation} refusal for {comparison}: {:?}",
+                            result.as_ref().err()
                         );
                     } else {
                         let mut instance = result.unwrap();
@@ -1388,9 +1398,10 @@ fn refused_snapshot_boolean_copy_cannot_publish_selector_facts_through_masks() {
                     ResidentDurabilityPolicy::Volatile,
                 );
                 if refused {
+                    let error = format!("{:?}", result.err().expect("resident refusal"));
                     assert!(
-                        format!("{:?}", result.err().expect("resident refusal"))
-                            .contains("UnresolvedShape")
+                        error.contains("TargetLimitExceeded") && error.contains("OutputElements"),
+                        "{error}"
                     );
                     runtime
                         .load_source_program("[42]\n", ResidentDurabilityPolicy::Volatile)
