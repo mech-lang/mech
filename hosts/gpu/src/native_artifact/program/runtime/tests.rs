@@ -7,6 +7,21 @@ use mech_syntax::document::{
 fn artifact() -> mech_engine::ProgramArtifact {
     artifact_source("+> sequence\nsequence/length(seed<string>)\n")
 }
+pub(super) fn assert_source_refused(source: &str, expected: &str) {
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(0x50524f54), Revision(1), source).unwrap(),
+        ParseConfig::default(),
+    );
+    let error = mech_engine::CanonicalSourceFrontend
+        .compile_document_with_catalog(
+            &DocumentSyntax::cast(parsed.syntax()).unwrap(),
+            mech_stdlib::source_catalog(),
+        )
+        .err()
+        .expect("invalid literal selector reached artifact emission");
+    assert!(error.message.contains(expected), "{error:?}");
+}
+
 pub(in crate::native_artifact::program::runtime) fn artifact_source(
     source: &str,
 ) -> mech_engine::ProgramArtifact {

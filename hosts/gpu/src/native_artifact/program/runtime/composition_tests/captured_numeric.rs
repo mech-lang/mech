@@ -302,7 +302,11 @@ fn captured_bounds_assertion_and_arithmetic_errors_match_ordinary_and_retry() {
 #[test]
 fn captured_zero_and_maximum_indices_keep_the_original_rejection() {
     for index in ["0u64", "18446744073709551615u64"] {
-        let source = SOURCE.replace("xs[at + 1u64]", &format!("xs[{index}]"));
+        // Literal out-of-range selectors are source errors. Also exercise
+        // the same value at the first active iteration of a dynamic read.
+        let fixed = SOURCE.replace("xs[at + 1u64]", &format!("xs[{index}]"));
+        super::super::tests::assert_source_refused(&fixed, "selector outside 1..=u32::MAX");
+        let source = SOURCE.replace("xs[at + 1u64]", &format!("xs[at + {index}]"));
         let mut ordinary_error = None;
         for artifact in artifacts(&source) {
             let mode = NativeProgramLimitMode::NoLimits;

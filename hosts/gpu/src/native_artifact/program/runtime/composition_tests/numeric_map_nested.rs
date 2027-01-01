@@ -125,7 +125,7 @@ fn numeric_nested_map_reductions_share_one_native_loan_keep_order_current_values
     }
 }
 
-const DYNAMIC: &str = "+> stats\nvalues := data<[f64]:3,4>\nfirst := first<u64>\nlast := last<u64>\ndivisor := divisor<u64>\nskip := skip<u64>\n[((j > skip)? | true => stats/sum/column([values[i / divisor,j] | i <- first..=last])[1u64] | false => 0.0) | j <- 1u64..=4u64]\n";
+const DYNAMIC: &str = "+> stats\nvalues := data<[f64]:3,4>\nfirst := input-first<u64>\nlast := input-last<u64>\ndivisor := input-divisor<u64>\nskip := input-skip<u64>\n[((j > skip)? | true => stats/sum/column([values[i / divisor,j] | i <- first..=last])[1u64] | false => 0.0) | j <- 1u64..=4u64]\n";
 fn arguments(
     artifact: &ProgramArtifact,
     memory: &ManagedMemoryBudget,
@@ -145,10 +145,10 @@ fn arguments(
                 ]),
                 &[3, 4],
             ),
-            ("first", Data::U64(first), &[]),
-            ("last", Data::U64(last), &[]),
-            ("divisor", Data::U64(divisor), &[]),
-            ("skip", Data::U64(skip), &[]),
+            ("input-first", Data::U64(first), &[]),
+            ("input-last", Data::U64(last), &[]),
+            ("input-divisor", Data::U64(divisor), &[]),
+            ("input-skip", Data::U64(skip), &[]),
         ],
     )
 }

@@ -609,11 +609,15 @@ fn numeric_map_reductions_reconstruct_source_proofs_and_reject_forged_completion
 
 #[test]
 fn numeric_map_reductions_keep_escaped_integer_wrong_axis_and_wrong_selector_sources_ordinary() {
+    super::super::tests::assert_source_refused(
+        "+> stats\nstats/sum/column([value * 2.0 | value <- values<[f64]>])[2u64]\n",
+        "index 2 is out of bounds",
+    );
     for source in [
         "+> stats\nmapped := [value * 2.0 | value <- values<[f64]>]\n(mapped, stats/sum/column(mapped)[1u64])\n",
         "+> stats\nstats/sum/column([value + 1u64 | value <- values<[u64]>])[1u64]\n",
         "+> stats\nstats/sum/row([value * 2.0 | value <- values<[f64]>])[1u64]\n",
-        "+> stats\nstats/sum/column([value * 2.0 | value <- values<[f64]>])[2u64]\n",
+        "+> stats\nstats/sum/column([value * 2.0 | value <- values<[f64]>])[selector<u64>]\n",
         "+> stats\nsum := stats/sum/column([value * 2.0 | value <- values<[f64]>])\n(sum, sum[1u64])\n",
     ] {
         for artifact in artifacts(source) {
