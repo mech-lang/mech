@@ -5,7 +5,7 @@ use crate::native_artifact::NativeCompileError;
 use cranelift_codegen::{
     cursor::{Cursor, FuncCursor},
     inline::{Inline, InlineCommand},
-    ir::{DebugTag, ExternalName, FuncRef, Function, Inst, InstBuilder, Opcode, SourceLoc, Value},
+    ir::{DebugTag, FuncRef, Function, Inst, InstBuilder, Opcode, SourceLoc, Value},
 };
 use cranelift_module::FuncId;
 use std::{borrow::Cow, collections::BTreeMap};
@@ -72,13 +72,7 @@ pub(super) fn restore_production_loops(function: &mut Function) -> Result<(), Na
     Ok(())
 }
 
-pub(super) fn module_callee(caller: &Function, callee: FuncRef) -> Option<FuncId> {
-    let ExternalName::User(name) = caller.dfg.ext_funcs[callee].name else {
-        return None;
-    };
-    let name = &caller.params.user_named_funcs()[name];
-    (name.namespace == 0).then(|| FuncId::from_u32(name.index))
-}
+pub(super) use super::super::footprint::module_callee;
 
 impl Inline for OnceCalled<'_> {
     fn inline(
@@ -111,7 +105,9 @@ mod tests {
     use super::*;
     use cranelift_codegen::{
         Context,
-        ir::{AbiParam, ExtFuncData, InstBuilder, Signature, UserExternalName, types},
+        ir::{
+            AbiParam, ExtFuncData, ExternalName, InstBuilder, Signature, UserExternalName, types,
+        },
         isa::CallConv,
     };
     use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};

@@ -243,3 +243,94 @@ fn private_product_fallback_checks_the_entry_capacity_only_when_reached() {
         }
     }
 }
+
+#[test]
+fn scoped_entry_address_only_authorizes_the_parallel_run_hook() {
+    use crate::native_artifact::NativeCompileLimits;
+    use crate::native_artifact::program::footprint::MachineBodies;
+
+    // Compile each use through the real relocation and stack accounting path.
+    // The intentionally recursive and malformed cases are never invoked.
+    for case in [
+        "dispatch",
+        "direct call",
+        "other helper",
+        "escape",
+        "other frame",
+        "no evidence",
+    ] {
+        let builder = cranelift_jit::JITBuilder::with_flags(
+            &[("preserve_frame_pointers", "true"), ("unwind_info", "true")],
+            cranelift_module::default_libcall_names(),
+        )
+        .unwrap();
+        let mut module = cranelift_jit::JITModule::new(builder);
+        let mut signature = module.make_signature();
+        signature.params = vec![AbiParam::new(types::I64); 2];
+        signature.returns.push(AbiParam::new(types::I64));
+        let id = module
+            .declare_function("worker_address", Linkage::Export, &signature)
+            .unwrap();
+        let mut context = module.make_context();
+        context.func.signature = signature;
+        let mut fb = FunctionBuilderContext::new();
+        let mut bodies = MachineBodies::default();
+        {
+            let mut b = FunctionBuilder::new(&mut context.func, &mut fb);
+            let block = b.create_block();
+            b.append_block_params_for_function_params(block);
+            b.switch_to_block(block);
+            let frame = b.block_params(block)[0];
+            let user = b.block_params(block)[1];
+            let error = b.create_block();
+            b.append_block_param(error, types::I64);
+            let hooks = Hooks::load(true, &mut b, &module, frame, user, error)
+                .unwrap()
+                .unwrap();
+            let target = module.declare_func_in_func(id, b.func);
+            let address = b.ins().func_addr(types::I64, target);
+            let zero = b.ins().iconst(types::I64, 0);
+            if case != "no evidence" {
+                bodies.scoped_entry = Some(hooks.scoped_entry(address, frame));
+            }
+            let helper = if case == "other helper" {
+                GlobalHelper::ParallelTake
+            } else {
+                GlobalHelper::ParallelRun
+            };
+            let argument = if case == "other frame" { user } else { frame };
+            hooks.call(&mut b, 0, helper, [address, argument, zero], error);
+            if case == "direct call" {
+                b.ins().call(target, &[frame, user]);
+            }
+            let result = if case == "escape" { address } else { zero };
+            b.ins().return_(&[result]);
+            b.switch_to_block(error);
+            let status = b.block_params(error)[0];
+            b.ins().return_(&[status]);
+            b.seal_all_blocks();
+            b.finalize();
+        }
+        let measured = bodies.finish_entry(
+            &mut module,
+            id,
+            &mut context,
+            NativeCompileLimits::default(),
+            "stack",
+            "code",
+        );
+        if case == "dispatch" {
+            assert!(measured.unwrap().footprint.stack_bytes > 0);
+        } else {
+            assert!(
+                matches!(
+                    measured,
+                    Err(NativeCompileError::StackMetadata {
+                        reason: "generated self call lacks a decreasing depth bound",
+                    })
+                ),
+                "{case}"
+            );
+        }
+    }
+}

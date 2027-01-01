@@ -13,9 +13,7 @@ use super::{
     recipes::Recipe,
 };
 use crate::native_artifact::codegen::common::ssa_words::Words;
-use crate::native_artifact::program::prepare::{
-    PreparedNativeProgram, readonly_numeric::ResultRecipe,
-};
+use crate::native_artifact::program::prepare::PreparedNativeProgram;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::{
@@ -25,12 +23,13 @@ use cranelift_codegen::{
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{
-    NativeAggregateWord as Lane, NativeIterationAction as Action,
+    NativeAggregateWord as Lane, NativeControlLoop, NativeIterationAction as Action,
     NativeIterationTerminator as Term, NativeMatchAction as Scalar,
     NativeMatchTerminator as Branch, NativeMatchValue as Value,
     NativeScalarAggregateAction as Aggregate, NativeScalarOp as Op,
 };
-use std::collections::BTreeMap;
+use mech_core::{IntegerWidth, SchemaBody};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A vector weight is formed in U32 before widening. Every term is
 /// nonnegative, so the worst-case total also bounds each partial sum,
@@ -242,6 +241,70 @@ impl Visit<'_> {
     }
 }
 
+/// Compact lowering transports the complete view (including shape and owner).
+/// A fixed seed and a varying parameter need not have identical managed-frame
+/// schemas. Prove closure in the selected compact graph. Only the returned
+/// scalar can escape, and both symbolic visits must preserve every view lane.
+fn reduction_sites(
+    prepared: &PreparedNativeProgram,
+    flow: &Flow,
+    actions: &[Recipe],
+    iteration: u32,
+    tail: &mech_engine::native_artifact::NativeTailLoop,
+) -> Option<BTreeSet<usize>> {
+    let plan = prepared.plan();
+    let mut sites = BTreeSet::new();
+    let mut defined = BTreeSet::new();
+    let mut pending = vec![tail.header() as usize];
+    while let Some(site) = pending.pop() {
+        if !sites.insert(site) {
+            continue;
+        }
+        let block = &plan.blocks()[site];
+        if block.iteration() != Some(iteration)
+            || plan.activation_boundary() == Some(site as u32)
+            || flow.skip_action[site]
+            || !flow.reachable[site]
+        {
+            return None;
+        }
+        match &actions[site] {
+            Recipe::Aggregate(Aggregate::Copy { .. } | Aggregate::Pack { .. })
+            | Recipe::Length { .. }
+            | Recipe::Read { column: None, .. } => {}
+            Recipe::Aggregate(Aggregate::Project { guards, .. }) if guards.is_empty() => {}
+            Recipe::None => match block.action() {
+                Action::Scalar(Scalar::None | Scalar::Primitive { .. }) => {}
+                Action::Latch { iteration: id }
+                    if *id == iteration && site == tail.latch() as usize
+                        && flow.successors[site] == [tail.header() as usize] => {}
+                _ => return None,
+            },
+            _ => return None,
+        }
+        defined.extend(flow.defs[site].iter().copied());
+        for &next in &flow.successors[site] {
+            if next != tail.exit() as usize {
+                pending.push(next);
+            } else if site != tail.finish() as usize {
+                return None;
+            }
+        }
+    }
+    defined.remove(&tail.returned().get());
+    if !sites.contains(&(tail.latch() as usize))
+        || !sites.contains(&(tail.finish() as usize))
+        || flow.outputs.iter().any(|v| defined.contains(v))
+        || flow.uses.iter().enumerate().any(|(site, reads)| {
+            flow.reachable[site] && !sites.contains(&site)
+                && reads.iter().any(|v| defined.contains(v))
+        })
+    {
+        return None;
+    }
+    Some(sites)
+}
+
 pub(super) fn derive(
     prepared: &PreparedNativeProgram,
     layout: &Layout,
@@ -258,36 +321,44 @@ pub(super) fn derive(
         return BTreeMap::new();
     }
     let plan = prepared.plan();
-    prepared
-        .metadata()
-        .closed_tails
-        .regions
+    plan.iterations()
         .iter()
-        .filter_map(|region| {
-            let proof = region.numeric.as_ref()?;
-            if proof.writes()
-                || !matches!(proof.arrays.len(), 2 | 3)
-                || proof.phase.is_some()
-                || !proof.exits.is_empty()
-                || !matches!(proof.result, ResultRecipe::Scalar)
-            {
+        .enumerate()
+        .filter_map(|(iteration, control)| {
+            let NativeControlLoop::Tail(tail) = control else {
                 return None;
-            }
-            let tail = &region.tail;
+            };
             let carrier = tail.carrier().get();
             let returned = tail.returned().get();
+            if !flow.reachable[tail.header() as usize] {
+                return None;
+            }
+            let SchemaBody::Tuple(items) = plan.values()[carrier as usize].definition().body() else {
+                return None;
+            };
             let fields = layout.ty(carrier).fields().ok()?;
+            if !matches!(items.len(), 4 | 5) || items.len() != fields.len() {
+                return None;
+            }
             let base = layout.slot(carrier);
             let mut bytes = None;
             let mut words = Vec::new();
-            for array in &proof.arrays {
-                let (slot, ty) = layout.array_field(array, carrier).ok()?;
-                if ty.words != ARRAY_WORDS {
+            for (item, field) in items.iter().zip(fields) {
+                if *item == SchemaBody::UnsignedInteger(IntegerWidth::W64) {
+                    continue;
+                }
+                let SchemaBody::Matrix { element, dimensions } = item else {
+                    return None;
+                };
+                if dimensions.len() != 2 || field.ty.words != ARRAY_WORDS {
                     return None;
                 }
-                match array.width {
-                    1 if bytes.is_none() => bytes = Some(slot),
-                    4 if !words.contains(&slot) => words.push(slot),
+                let slot = base + field.offset;
+                match element.as_ref() {
+                    SchemaBody::UnsignedInteger(IntegerWidth::W8) if bytes.is_none() => {
+                        bytes = Some(slot);
+                    }
+                    SchemaBody::UnsignedInteger(IntegerWidth::W32) => words.push(slot),
                     _ => return None,
                 }
             }
@@ -302,15 +373,9 @@ pub(super) fn derive(
                 signed: false,
                 float: false,
             };
-            if fields.len() != proof.arrays.len() + 2
-                || layout.ty(returned).kind != unsigned_word
-                || proof.boundary_values.exit.iter().any(|value| {
-                    *value != returned
-                        && proof
-                            .sites
-                            .iter()
-                            .any(|&site| flow.defs[site].contains(value))
-                })
+            if layout.ty(returned).kind != unsigned_word
+                || layout.ty(tail.next().get()) != layout.ty(carrier)
+                || layout.ty(tail.seed().get()) != layout.ty(carrier)
             {
                 return None;
             }
@@ -326,13 +391,13 @@ pub(super) fn derive(
             let exit = tail.exit() as usize;
             let latch = tail.latch() as usize;
             let finish = tail.finish() as usize;
-            if !flow.reachable[header]
-                || !flow.reachable[exit]
+            if !flow.reachable[exit]
                 || !matches!(plan.blocks()[finish].action(), Action::Scalar(Scalar::None))
                 || plan.blocks()[finish].terminator() != Term::Scalar(Branch::Jump(tail.exit()))
             {
                 return None;
             }
+            let sites = reduction_sites(prepared, flow, actions, iteration as u32, tail)?;
             let current = (base..base + layout.ty(carrier).words)
                 .map(Word::Current)
                 .collect::<Vec<_>>();
@@ -352,7 +417,7 @@ pub(super) fn derive(
                         end,
                     };
                     let mut site = header;
-                    for _ in 0..proof.sites.len() {
+                    for _ in 0..sites.len() {
                         if site == latch && active {
                             let mut expected = current.clone();
                             expected[cursor - base] = Word::NextIndex;
@@ -368,7 +433,7 @@ pub(super) fn derive(
                             return (visit.word(tail.returned())? == Word::Current(cost))
                                 .then_some((visit.end?, None));
                         }
-                        if proof.sites.binary_search(&site).is_err() {
+                        if !sites.contains(&site) {
                             return None;
                         }
                         let block = &plan.blocks()[site];

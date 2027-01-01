@@ -2,10 +2,10 @@
 //! row proof has established the same bank, scalar captures and suffix at each
 //! column. Admission covers every coordinate before the first private store.
 use super::super::row_runs::RowRun;
-use super::{Step, Window};
+use super::super::FiniteChecks;
+use super::Window;
 use crate::native_artifact::{
     codegen::common::ssa_words::Words,
-    compiler::{f64_arithmetic, f64_unary},
     program::prepare::readonly_numeric::Proof,
 };
 use cranelift_codegen::ir::{
@@ -92,7 +92,11 @@ impl Window {
     /// Place the lower row behind the upper one. Every cross-row read of an
     /// updated cell then observes the same version as the row-major traversal.
     pub(in crate::native_artifact::program) fn adjacent_row_lag(&self) -> Option<i32> {
-        if !cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+        // A staggered lower row could fail before the upper row is complete.
+        // Explicitly checked cells must be committed in source order.
+        if self.prefix.has_finite_checks()
+            || !cfg!(all(target_arch = "aarch64", target_endian = "little"))
+        {
             return None;
         }
         let lag = self.reads.values().try_fold(1, |lag, &[row, column]| {
@@ -209,13 +213,19 @@ impl Window {
         let state = RowState { origins, carried };
         let done = b.create_block();
         let last_result = b.append_block_param(done, types::F64);
+        let retry = self.prefix.has_finite_checks().then(|| {
+            let block = b.create_block();
+            b.append_block_param(block, types::I64);
+            b.set_cold_block(block);
+            block
+        });
         if shape.carried.len() >= 2
             && shape
                 .points
                 .iter()
                 .all(|&[_, x]| x.checked_mul(8).and_then(|n| n.checked_add(8)).is_some())
         {
-            self.emit_pair_loop(b, &shape, &captured, state, count, done);
+            self.emit_pair_loop(b, &shape, &captured, state, count, done, retry);
         } else {
             let body = b.create_block();
             let remaining = b.append_block_param(body, types::I64);
@@ -225,14 +235,32 @@ impl Window {
                 .collect::<Vec<_>>();
             b.ins().jump(body, &enter);
             b.switch_to_block(body);
-            let (result, carried) =
-                self.emit_cell(b, &shape, &captured, &current.origins, current.carried, 0);
+            let (result, carried) = self.emit_cell(
+                b,
+                &shape,
+                &captured,
+                &current.origins,
+                current.carried,
+                0,
+                retry,
+            );
             let next = Self::advance(b, current.origins, carried, 8);
             let remaining = b.ins().iadd_imm(remaining, -1);
             let args = std::iter::once(remaining.into())
                 .chain(next.arguments())
                 .collect::<Vec<_>>();
             b.ins().brif(remaining, body, &args, done, &[result.into()]);
+        }
+        if let Some(retry) = retry {
+            // Earlier cells are already in the private bank. Resume at the
+            // failing cell, including the second cell of an unrolled pair.
+            b.switch_to_block(retry);
+            let address = b.block_params(retry)[0];
+            let bytes = b.ins().isub(address, center);
+            let offset = b.ins().ushr_imm(bytes, 3);
+            let cursor = b.ins().iadd(column, offset);
+            words.write(b, run.column as usize, cursor);
+            b.ins().jump(slow, &[]);
         }
         b.switch_to_block(done);
         let bits = b.ins().bitcast(types::I64, MemFlags::new(), last_result);
@@ -249,6 +277,7 @@ impl Window {
         seed: RowState,
         count: Value,
         done: Block,
+        retry: Option<Block>,
     ) {
         let body = b.create_block();
         let tail = b.create_block();
@@ -266,8 +295,11 @@ impl Window {
 
         // These cells share the same row origins. The second reads the
         // first's new center wherever the source carries its left neighbor.
-        let (_, carried) = self.emit_cell(b, shape, captured, &current.origins, current.carried, 0);
-        let (result, carried) = self.emit_cell(b, shape, captured, &current.origins, carried, 8);
+        let (_, carried) = self.emit_cell(
+            b, shape, captured, &current.origins, current.carried, 0, retry,
+        );
+        let (result, carried) =
+            self.emit_cell(b, shape, captured, &current.origins, carried, 8, retry);
         let next = Self::advance(b, current.origins, carried, 16);
         let pairs_left = b.ins().iadd_imm(pairs_left, -1);
         let args = std::iter::once(pairs_left.into())
@@ -280,7 +312,7 @@ impl Window {
         b.ins().brif(odd, tail, &args, done, &[result.into()]);
 
         b.switch_to_block(tail);
-        let (result, _) = self.emit_cell(b, shape, captured, &last.origins, last.carried, 0);
+        let (result, _) = self.emit_cell(b, shape, captured, &last.origins, last.carried, 0, retry);
         b.ins().jump(done, &[result.into()]);
     }
 
@@ -305,7 +337,7 @@ impl Window {
             .map(|&point| (point, load_cell(b, origins, point, 0)))
             .collect();
         for offset in 0..lag {
-            (_, top_carry) = self.emit_cell(b, shape, captured, origins, top_carry, offset * 8);
+            (_, top_carry) = self.emit_cell(b, shape, captured, origins, top_carry, offset * 8, None);
         }
         let top_origins = origins.iter().map(|(&row, &address)| {
             (row, b.ins().iadd_imm(address, i64::from(lag) * 8))
@@ -344,7 +376,8 @@ impl Window {
                 pack(b, a, z)
             });
         }
-        let result = self.evaluate_cells(b, &packed_captures, &cells);
+        let (result, checks) = self.evaluate_cells(b, &packed_captures, &cells);
+        assert!(checks.0.is_none(), "staggered rows exclude checked intermediates");
         let first = b.ins().extractlane(result, 0);
         let second = b.ins().extractlane(result, 1);
         b.ins().store(MemFlags::new(), first, top.origins[&0], 0);
@@ -363,7 +396,7 @@ impl Window {
         let mut result = second;
         for offset in 0..lag {
             (result, carried) = self.emit_cell(
-                b, shape, captured, &bottom, carried, offset * 8,
+                b, shape, captured, &bottom, carried, offset * 8, None,
             );
         }
         result
@@ -390,38 +423,36 @@ impl Window {
         origins: &BTreeMap<i32, Value>,
         mut cells: BTreeMap<Point, Value>,
         offset: i32,
+        retry: Option<Block>,
     ) -> (Value, BTreeMap<Point, Value>) {
         for &point in &shape.points {
             cells
                 .entry(point)
                 .or_insert_with(|| load_cell(b, origins, point, offset));
         }
-        let result = self.evaluate_cells(b, captured, &cells);
+        let (result, checks) = self.evaluate_cells(b, captured, &cells);
+        if let Some(bad) = checks.0 {
+            let retry = retry.expect("checked cell has a source retry");
+            let address = b.ins().iadd_imm(origins[&0], i64::from(offset));
+            let store = b.create_block();
+            b.ins().brif(bad, retry, &[address.into()], store, &[]);
+            b.switch_to_block(store);
+        }
         b.ins().store(MemFlags::new(), result, origins[&0], offset);
         (result, Self::carry_cells(shape, &cells, result))
     }
 
     fn evaluate_cells(
-        &self, b: &mut FunctionBuilder<'_>, captured: &BTreeMap<u32, Value>,
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        captured: &BTreeMap<u32, Value>,
         cells: &BTreeMap<Point, Value>,
-    ) -> Value {
+    ) -> (Value, FiniteChecks) {
         let mut values = captured.clone();
-        for (id, step) in &self.prefix.steps {
-            if self.prefix.kinds[id] != Kind::F64 {
-                continue;
-            }
-            let value = match step {
-                Step::Read { .. } => cells[&self.reads[id]],
-                Step::Copy(source) => values[source],
-                Step::Primitive(op, args) => match args.as_slice() {
-                    [x] => f64_unary(b, *op, values[x]),
-                    [x, y] => f64_arithmetic(b, *op, values[x], values[y]),
-                    _ => unreachable!("proved F64 window operation"),
-                },
-            };
-            values.insert(*id, value);
-        }
-        values[&self.prefix.exports[0]]
+        let checks = self.prefix.emit_floats(b, &mut values, |_, id, _, _, _| {
+            cells[&self.reads[&id]]
+        });
+        (values[&self.prefix.exports[0]], checks)
     }
 
     fn carry_cells(

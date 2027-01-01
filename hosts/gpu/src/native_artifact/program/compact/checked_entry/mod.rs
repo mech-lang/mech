@@ -205,6 +205,12 @@ impl CheckedDefinition {
             loop_plan: None,
         })
     }
+    /// Some source loops can only be certified once their layout and
+    /// operations are available. A completed proof survives emission retries.
+    pub(in crate::native_artifact::program) fn pending_loop_proof(&self) -> bool {
+        self.admission.cycle.is_some() && self.loop_plan.is_none()
+    }
+
     pub(super) fn prepare(
         &mut self,
         prepared: &crate::native_artifact::program::prepare::PreparedNativeProgram,

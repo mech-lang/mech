@@ -69,6 +69,36 @@ fn recipe(reciprocal: bool) -> Prefix {
 }
 type Kernel = unsafe extern "C" fn(*const u64, *mut u64) -> u64;
 fn compile(prefix: Prefix) -> (JITModule, Kernel) {
+    compile_kernel(true, |b, frame, slow| {
+        let mut load = |offset| b.ins().load(types::I64, MemFlags::new(), frame, offset);
+        let pointer = load(0);
+        let rows = load(8);
+        let columns = load(16);
+        let inputs = BTreeMap::from([
+            (1, load(24)),
+            (2, load(32)),
+            (3, load(40)),
+            (4, load(48)),
+            (5, load(56)),
+        ]);
+        let views = BTreeMap::from([(0, [pointer, rows, columns])]);
+        let values = evaluate(
+            b,
+            OptimizationOptions::default(),
+            &prefix,
+            &inputs,
+            &views,
+            slow,
+        );
+        assert_eq!(values.len(), 1);
+        values[0].1
+    })
+}
+
+pub(super) fn compile_kernel(
+    check_prefix_shape: bool,
+    emit: impl FnOnce(&mut FunctionBuilder<'_>, Value, Block) -> Value,
+) -> (JITModule, Kernel) {
     let mut module =
         JITModule::new(JITBuilder::new(cranelift_module::default_libcall_names()).unwrap());
     let mut ctx = module.make_context();
@@ -89,28 +119,8 @@ fn compile(prefix: Prefix) -> (JITModule, Kernel) {
         b.switch_to_block(entry);
         let frame = b.block_params(entry)[0];
         let output = b.block_params(entry)[1];
-        let mut load = |offset| b.ins().load(types::I64, MemFlags::new(), frame, offset);
-        let pointer = load(0);
-        let rows = load(8);
-        let columns = load(16);
-        let inputs = BTreeMap::from([
-            (1, load(24)),
-            (2, load(32)),
-            (3, load(40)),
-            (4, load(48)),
-            (5, load(56)),
-        ]);
-        let views = BTreeMap::from([(0, [pointer, rows, columns])]);
-        let values = evaluate(
-            &mut b,
-            OptimizationOptions::default(),
-            &prefix,
-            &inputs,
-            &views,
-            slow,
-        );
-        assert_eq!(values.len(), 1);
-        b.ins().store(MemFlags::new(), values[0].1, output, 0);
+        let result = emit(&mut b, frame, slow);
+        b.ins().store(MemFlags::new(), result, output, 0);
         let zero = b.ins().iconst(types::I64, 0);
         b.ins().return_(&[zero]);
         b.switch_to_block(slow);
@@ -119,7 +129,21 @@ fn compile(prefix: Prefix) -> (JITModule, Kernel) {
         b.seal_all_blocks();
         b.finalize();
     }
-    assert_eq!(ctx.func.layout.blocks().flat_map(|block| ctx.func.layout.block_insts(block)).filter(|inst| ctx.func.dfg.insts[*inst].opcode()==cranelift_codegen::ir::Opcode::Brif).count(),2,"one complete read admission and one escaping result guard");
+    if check_prefix_shape {
+        let branches = ctx
+            .func
+            .layout
+            .blocks()
+            .flat_map(|block| ctx.func.layout.block_insts(block))
+            .filter(|inst| {
+                ctx.func.dfg.insts[*inst].opcode() == cranelift_codegen::ir::Opcode::Brif
+            })
+            .count();
+        assert_eq!(
+            branches, 2,
+            "one read admission and one combined result guard"
+        );
+    }
     module.define_function(id, &mut ctx).unwrap();
     module.finalize_definitions().unwrap();
     // SAFETY: owned emitted function has the exact two-pointer signature above.
@@ -224,5 +248,29 @@ fn cell_prefix_direct_nonfinite_results_decline_but_intermediate_infinity_can_co
         } else {
             assert_eq!(out, 0xabcd)
         }
+    }
+}
+
+#[test]
+fn cell_prefix_checked_product_cannot_hide_overflow_in_a_finite_reciprocal() {
+    let mut checked = recipe(true);
+    checked.kinds.insert(32, Kind::F64);
+    let reciprocal = checked.steps.pop().unwrap();
+    assert!(matches!(reciprocal, (31, Step::Primitive(Op::F64Div, _))));
+    checked
+        .steps
+        .push((32, Step::Primitive(Op::F64RequireFinite, vec![30])));
+    checked
+        .steps
+        .push((31, Step::Primitive(Op::F64Div, vec![4, 32])));
+    let (_module, kernel) = compile(checked);
+    for (input, expected) in [(2.0_f64, Some(0.25_f64)), (f64::MAX, None)] {
+        let data = [input.to_bits()];
+        let frame = [data.as_ptr() as u64, 1, 1, 1, 1, 0, 1.0f64.to_bits(), 1];
+        let mut out = 0xabcd;
+        // SAFETY: both loads use the one initialized cell and out is writable.
+        let status = unsafe { kernel(frame.as_ptr(), &mut out) };
+        assert_eq!(status, u64::from(expected.is_none()));
+        assert_eq!(out, expected.map_or(0xabcd, f64::to_bits));
     }
 }

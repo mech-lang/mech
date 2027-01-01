@@ -129,12 +129,37 @@ fn main() {
 "#;
 
 #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+const WEIGHTED_SOURCE: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/fixtures/compiler/compact-profile-package/weighted.mec"
+));
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+#[test]
+fn widening_requires_invariant_views_and_the_exact_returned_accumulator() {
+    let config = NativeCompilerConfiguration::capture([
+        ("MECH_WIDENING_REDUCTION".into(), "1".into()),
+    ]);
+    let catalog = mech_stdlib::source_catalog();
+    for (before, after) in [
+        ("weighted-sum(cal, weights, coeff, index +", "weighted-sum(coeff, weights, cal, index +"),
+        ("| false => total).", "| false => total + 1u64)."),
+    ] {
+        assert_eq!(WEIGHTED_SOURCE.matches(before).count(), 1);
+        let changed = WEIGHTED_SOURCE.replace(before, after);
+        for artifact in artifacts(&changed).0 {
+            let (_, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, false, None,
+            )
+            .unwrap();
+            assert!(meta.get("widening_reductions").is_none(), "{after}");
+        }
+    }
+}
+
+#[cfg(all(target_arch = "aarch64", target_endian = "little"))]
 #[test]
 fn linked_shifted_weights_check_all_three_views_and_the_accumulator() {
-    let source = include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../tests/fixtures/compiler/compact-profile-package/weighted.mec"
-    ));
     let config = NativeCompilerConfiguration::capture([
         ("MECH_WIDENING_REDUCTION".into(), "1".into()),
     ]);
@@ -143,7 +168,7 @@ fn linked_shifted_weights_check_all_three_views_and_the_accumulator() {
     // A one-bit shift fits each scalar product but allows the full sum
     // to overflow. The general checked loop must remain in that case.
     for (shift, selected) in [(13, true), (9, true), (1, false)] {
-        let program = source.replace("13u64", &format!("{shift}u64"));
+        let program = WEIGHTED_SOURCE.replace("13u64", &format!("{shift}u64"));
         host.write_driver_with_constants(WEIGHTED_DRIVER, &format!("const SHIFT: u32 = {shift};"));
         for (kind, artifact) in ["source", "bytecode"].into_iter().zip(artifacts(&program).0) {
             let (object, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(

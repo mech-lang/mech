@@ -899,6 +899,12 @@ impl<'plan> CfgDefinition<'plan> {
             prefix_facts,
         } = prologue;
         #[cfg(feature = "canonical-native-program")]
+        if !parallel.regions.is_empty()
+            && let (Some(entry), Some(hooks)) = (parallel_entry, &hooks)
+        {
+            self.bodies.scoped_entry = Some(hooks.scoped_entry(entry, frame));
+        }
+        #[cfg(feature = "canonical-native-program")]
         let window_functions = &declarations.window_functions;
         #[cfg(feature = "canonical-native-program")]
         let map_functions = &declarations.map_functions;

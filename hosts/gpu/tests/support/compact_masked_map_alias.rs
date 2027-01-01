@@ -18,13 +18,13 @@ fn main() {
     let cells = original;
     let mut inputs = [0; 9];
     inputs[matrix..matrix + 6].copy_from_slice(&[cells.as_ptr() as u64, 12, 12, 3, 4, 0]);
-    inputs[selection] = 3;
     inputs[passes] = 3;
     let mut storage = OwnerStorage::default();
     let mut heap = Heap::with_owner_storage(&mut storage);
     // On the final pass, the invalid read follows successful staging of column one.
     // Retry on the same heap after cleaning up the failed invocation.
-    for failure in [true, false] {
+    for (failure, selected) in [(true, 3), (false, 3), (false, 1), (false, 0), (false, 4)] {
+        inputs[selection] = selected;
         inputs[fail_at] = if failure { 2 } else { 0 };
         let before = heap.counters.payload_requests;
         let mut output = [0xfeed_beef; 12];
@@ -40,7 +40,10 @@ fn main() {
         #[cfg(source_work)]
         if !failure {
             assert_eq!(rows.values().map(|r| r.payload_requests).sum::<u64>(), heap.counters.payload_requests - before);
-            assert!(rows.iter().any(|(site,r)| site.is_some() && r.materialized_cells == 27 && r.emitted_copy_bytes >= 144));
+            let updates = 3 * selected * inputs[passes];
+            // The first publication also copies the complete twelve-cell seed.
+            let copied = 96 + 8 * updates;
+            assert!(rows.iter().any(|(site,r)| site.is_some() && r.materialized_cells == updates && r.emitted_copy_bytes == copied), "mask {selected}: {rows:?}");
             assert!(rows.iter().any(|(site,r)| site.is_some() && r.peak_while_active >= 192));
         }
         if failure {
@@ -53,7 +56,7 @@ fn main() {
             for _ in 0..inputs[passes] {
                 let old = expected;
                 for (i, word) in expected.iter_mut().enumerate() {
-                    if i % 4 < 3 {
+                    if i % 4 < selected as usize {
                         *word = old[i] + old[i / 4 * 4];
                     }
                 }

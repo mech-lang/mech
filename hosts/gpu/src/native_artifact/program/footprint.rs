@@ -10,6 +10,18 @@ use std::collections::{BTreeMap, BTreeSet};
 #[path = "raw_frames.rs"]
 pub(super) mod raw_frames;
 
+#[cfg(feature = "canonical-native-program")]
+use cranelift_codegen::ir::{ExternalName, FuncRef, Function};
+
+#[cfg(feature = "canonical-native-program")]
+pub(super) fn module_callee(caller: &Function, callee: FuncRef) -> Option<FuncId> {
+    let ExternalName::User(name) = caller.dfg.ext_funcs[callee].name else {
+        return None;
+    };
+    let name = &caller.params.user_named_funcs()[name];
+    (name.namespace == 0).then(|| FuncId::from_u32(name.index))
+}
+
 type Result<T> = std::result::Result<T, NativeCompileError>;
 
 fn invalid(reason: &'static str) -> NativeCompileError {
@@ -66,6 +78,8 @@ pub(in crate::native_artifact) struct MachineBodies {
     // can differ from both declaration order and call order.
     placement: Vec<(FuncId, u64)>,
     bodies: BTreeMap<FuncId, Body>,
+    #[cfg(feature = "canonical-native-program")]
+    pub scoped_entry: Option<super::codegen::hooks::ScopedEntry>,
 }
 
 pub(in crate::native_artifact) struct Measured {
@@ -90,7 +104,17 @@ impl CompiledBody {
         id: FuncId,
         context: &mut cranelift_codegen::Context,
     ) -> Result<Self> {
+        Self::compile_definition(module, id, context, false)
+    }
+
+    fn compile_definition(
+        module: &mut dyn Module,
+        id: FuncId,
+        context: &mut cranelift_codegen::Context,
+        scoped_entry: bool,
+    ) -> Result<Self> {
         use crate::native_artifact::compiler::{backend, compiled_stack_bytes};
+        use cranelift_codegen::binemit::Reloc;
         module.define_function(id, context).map_err(backend)?;
         #[cfg(all(test, feature = "canonical-native-program", target_arch = "aarch64", target_os = "macos"))]
         raw_frames::record(module, id, context);
@@ -105,6 +129,24 @@ impl CompiledBody {
                     index,
                 } => {
                     let callee = FuncId::from_u32(index);
+                    // Scoped workers start on their own stack. Only the address
+                    // materialization for their proved dispatch can be skipped.
+                    // Direct calls and unknown relocations still enter the graph.
+                    if scoped_entry
+                        && callee == id
+                        && matches!(
+                            reloc.kind,
+                            Reloc::Abs8
+                                | Reloc::X86PCRel4
+                                | Reloc::X86GOTPCRel4
+                                | Reloc::Aarch64AdrGotPage21
+                                | Reloc::Aarch64AdrPrelPgHi21
+                                | Reloc::Aarch64AddAbsLo12Nc
+                                | Reloc::Aarch64Ld64GotLo12Nc
+                        )
+                    {
+                        continue;
+                    }
                     if module
                         .declarations()
                         .get_function_decl(callee)
@@ -160,7 +202,18 @@ impl MachineBodies {
         stack: &'static str,
         code: &'static str,
     ) -> Result<Measured> {
-        self.compile(module, id, context, Activation::Ordinary)?;
+        #[cfg(feature = "canonical-native-program")]
+        let scoped = self
+            .scoped_entry
+            .is_some_and(|entry| entry.only_dispatches(&context.func, id));
+        #[cfg(not(feature = "canonical-native-program"))]
+        let scoped = false;
+        if scoped {
+            let body = CompiledBody::compile_definition(module, id, context, true)?;
+            self.retain(body, Activation::Ordinary)?;
+        } else {
+            self.compile(module, id, context, Activation::Ordinary)?;
+        }
         let measured = self.measure()?;
         measured.footprint.admit(limits, stack, code)?;
         Ok(measured)
