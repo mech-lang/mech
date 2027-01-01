@@ -235,7 +235,7 @@ fn numeric_product_tiles_ordered_rectangles_empty_axes_aliases_and_restored_imag
     }
 }
 #[test]
-fn numeric_product_tiles_exception_replay_funding_failures_and_retry() {
+fn numeric_product_tiles_invalid_roots_precede_storage_and_preserve_owners() {
     let catalog = mech_stdlib::source_catalog();
     for artifact in artifacts(TREE) {
         let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
@@ -258,17 +258,43 @@ fn numeric_product_tiles_exception_replay_funding_failures_and_retry() {
                 shapes,
                 banks.each_ref().map(|v| v.as_slice()),
             );
-            let mut expected = vec![None; artifact.outputs().len()];
-            let mut out = expected.clone();
-            ordinary
-                .evaluate_into(&args, &mut expected, mode.execution(), &memory)
-                .unwrap();
-            let (result, seen) =
-                observe::run_restored(&native, &args, &mut out, mode.execution(), &memory);
-            result.unwrap();
-            assert_eq!(output_data(&out), output_data(&expected));
-            assert_eq!(seen.product_cancellations.len(), 1);
+            let good = inputs(&artifact, &memory, shapes, [&normal; 4]);
+            for compiler in [&native, &ordinary] {
+                super::checked_inputs::reject_and_retry(&artifact, compiler, &good, &args, &memory);
+            }
         }
+        let inf = [f64::INFINITY.to_bits()];
+        let args = inputs(
+            &artifact,
+            &memory,
+            shapes,
+            [&normal, &normal, &inf, &normal],
+        );
+        let good = inputs(&artifact, &memory, shapes, [&normal; 4]);
+        for compiler in [&native, &ordinary] {
+            super::checked_inputs::reject_and_retry(&artifact, compiler, &good, &args, &memory);
+        }
+        drop(args);
+        drop(good);
+        assert_eq!((memory.used_bytes(), memory.retained_nodes()), (0, 0));
+    }
+}
+
+#[test]
+fn numeric_product_tiles_exception_replay_funding_failures_and_retry() {
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in artifacts(TREE) {
+        let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let ordinary = JitProgramArtifact::compile_for_test(
+            &artifact,
+            &catalog,
+            OptimizationPass::NumericMatrixArithmetic,
+        )
+        .unwrap();
+        let mode = NativeProgramLimitMode::NoLimits;
+        let memory = mode.memory_budget();
+        let normal = [1.25f64.to_bits()];
+        let shapes = [[5, 2], [2, 4], [4, 3], [3, 5]];
         for shapes in [
             [[5, 3], [2, 4], [4, 3], [2, 5]],
             [[5, 2], [2, 4], [3, 2], [2, 5]],
@@ -284,13 +310,7 @@ fn numeric_product_tiles_exception_replay_funding_failures_and_retry() {
             assert_eq!(format!("{a:?}"), format!("{:?}", b.unwrap_err()));
             assert!(seen.product_tree_storage.is_empty() && new.iter().all(Option::is_none));
         }
-        let inf = [f64::INFINITY.to_bits()];
-        let args = inputs(
-            &artifact,
-            &memory,
-            shapes,
-            [&normal, &normal, &inf, &normal],
-        );
+        let args = inputs(&artifact, &memory, shapes, [&normal; 4]);
         let mut original = vec![None; artifact.outputs().len()];
         let mut prior = original.clone();
         ordinary
