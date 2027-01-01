@@ -158,8 +158,9 @@ build = [
       "dep:mech-build",
       # Build planning calls the standard host catalog even without distribution defaults.
       "mech-build/standard-hosts",
-      "mech-stdlib/native-plan",
+      "mech-stdlib/source", "mech-stdlib/native-plan",
       "mech-runtime", "mech-runtime/compiler", "mech-runtime/native-link", "mech-runtime/serde",
+      "mech-runtime/resident-routing-source",
       ]
 # `mech run` is a complete source-to-resident product surface: it compiles the
 # standard language, admits the resulting resident program, and installs the

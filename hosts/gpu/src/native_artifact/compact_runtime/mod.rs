@@ -10,6 +10,8 @@ mod terminal_appends;
 #[path = "zero_pages.rs"]
 mod zero_pages;
 pub use terminal_appends::mech_compact_finish_byte_appends;
+#[cfg(feature = "canonical-native-program-runtime")]
+pub(in crate::native_artifact) use terminal_appends::copy_bytes;
 pub const ALLOCATION: u64 = 0x19402;
 pub const INVALID: u64 = 0x19403;
 pub type View = [u64; 6];
@@ -52,8 +54,10 @@ pub struct Counters {
     pub live_payload_bytes: u64,
     pub peak_payload_bytes: u64,
 }
+#[cfg(test)]
 #[derive(Default, Debug)]
 pub struct ScratchAudit {
+    pub words: Option<usize>,
     pub allocations: u64,
     pub copies: u64,
     pub copied_bytes: u64,
@@ -62,21 +66,51 @@ pub struct ScratchAudit {
     pub last_overwritten_word: u64,
 }
 
-// Diagnostic for the pinned fixture only. Both poison values fit U32 and
-// cannot be a legal packed level-12 match/header.
-const CACHE_WORDS: usize = 1_500_513;
-
+#[cfg(all(test, feature = "canonical-native-program-runtime"))]
+#[path = "../../../tests/support/compact_backing_probe.rs"]
+pub(in crate::native_artifact) mod backing_probe;
+#[cfg(feature = "canonical-native-program-runtime")]
+mod bounded;
+#[cfg(feature = "canonical-native-program-runtime")]
+mod byte_context;
+#[cfg(feature = "canonical-native-program-runtime")]
+pub use byte_context::CompactByteContext;
+#[cfg(all(test, feature = "canonical-native-program-runtime"))]
+mod bounded_tests;
 mod fixed_transform;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) use fixed_transform::CHECKED_FIXED_REPLAY_WORK;
 mod gap_kernel;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) use gap_kernel::{CHECKED_GAP_SORT_STACK, CHECKED_GAP_SORT_WORK};
+#[cfg(feature = "canonical-native-program-runtime")]
+pub(in crate::native_artifact) mod invocation_abi;
+#[cfg(feature = "canonical-native-program-runtime")]
+mod indexed_history;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) use indexed_history::{
+    INDEX_BUCKETS, INDEX_INPUT_MAX, INDEX_INPUT_MIN,
+};
 mod owner_registry;
 mod owner_storage;
+#[cfg(feature = "canonical-native-program-runtime")]
+mod sliding_history;
+#[cfg(feature = "canonical-native-program")]
+pub use sliding_history::supports_history_workers;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) use sliding_history::{
+    HistoryLayout, RelativeFields, HOST_SCOPE_STACK,
+    PREPARED_APPLY_WORK, PREPARED_CALL_STACK,
+};
 mod small_scratch;
 #[cfg(feature = "canonical-native-program")]
 pub(crate) use small_scratch::reusable_payload_size;
 mod workspace;
 mod workspace_plan;
-pub use owner_registry::WorkspaceSlot;
 use owner_registry::{OwnerRegistry, SecondaryOwners};
+pub use owner_registry::WorkspaceSlot;
+#[cfg(feature = "canonical-native-program-runtime")]
+pub use bounded::{CompactOwnedBytes, CompactOwnedU16Row, CompactOwnedU32Row, CompactOwnedU64Row};
 pub use owner_storage::OwnerStorage;
 pub use workspace::{Workspace, WorkspaceRequirements};
 pub use workspace_plan::{F64ProductPlacement, F64StackPlan, F64WorkspacePlan, F64WorkspaceStep};
@@ -93,7 +127,9 @@ pub struct Heap<'storage> {
     owner_loan: PhantomData<&'storage mut OwnerStorage>,
     registry: SecondaryOwners,
     pub counters: Counters,
+    #[cfg(test)]
     pub scratch_audit: ScratchAudit,
+    #[cfg(test)]
     pub scratch_poison: Option<u32>,
 }
 impl Heap<'static> {
@@ -187,6 +223,21 @@ impl<'storage> Heap<'storage> {
     fn registry(&mut self) -> &mut OwnerRegistry {
         self.registry.ensure_registry()
     }
+
+    fn is_bounded(&self) -> bool {
+        self.workspace().is_some() || self.registry.as_ref().is_some_and(|r| r.is_bounded())
+    }
+
+    #[inline]
+    fn sync_bounded_payload_observation(&mut self) -> bool {
+        #[cfg(feature = "canonical-native-program-runtime")]
+        if let Some(bounded) = self.bounded_mut() {
+            self.counters.live_payload_bytes = bounded.live_payload_bytes();
+            return true;
+        }
+        false
+    }
+
     fn remove_slot(&mut self, slot: usize) {
         if slot == 0 {
             self.first_owner = ptr::null_mut();
@@ -213,6 +264,12 @@ impl<'storage> Heap<'storage> {
             debug_assert_eq!(self.counters.live_payload_bytes, 0);
             return;
         }
+        #[cfg(feature = "canonical-native-program-runtime")]
+        if let Some(registry) = self.registry.as_mut()
+            && registry.is_bounded()
+        {
+            registry.evict_fixed_transforms();
+        }
         if !self.first_owner.is_null() {
             let owner = self.first_owner;
             unsafe {
@@ -221,7 +278,9 @@ impl<'storage> Heap<'storage> {
                     .expect("owned diagnostic backing cleanup");
             }
         }
-        let slots = if self.counters.live_payload_bytes == 0 {
+        // Bounded owners are always discovered by visiting the registry,
+        // including after the caller edits the public observation.
+        let slots = if self.counters.live_payload_bytes == 0 && !self.is_bounded() {
             0
         } else {
             self.registry.slots()
@@ -234,6 +293,21 @@ impl<'storage> Heap<'storage> {
                         .expect("owned diagnostic backing cleanup");
                 }
             }
+        }
+        #[cfg(feature = "canonical-native-program-runtime")]
+        if let Some(registry) = self.registry.as_ref()
+            && let Some(bounded) = &registry.bounded
+        {
+            assert!(
+                self.first_owner.is_null(),
+                "bounded first owner still registered"
+            );
+            assert!(
+                registry.owners().all(|owner| owner.is_null()),
+                "bounded secondary owners still registered"
+            );
+            bounded.assert_empty();
+            self.counters.live_payload_bytes = bounded.live_payload_bytes();
         }
         assert_eq!(self.counters.live_payload_bytes, 0);
         #[cfg(test)]
@@ -262,6 +336,7 @@ impl<'storage> Heap<'storage> {
         let bytes = capacity.checked_mul(stride).ok_or(1u64)?;
         let layout = Layout::from_size_align(bytes, alignment).map_err(|_| 1u64)?;
         if bytes == 0 {
+            self.sync_bounded_payload_observation();
             return Ok([alignment as u64, 0, 0, 1, 0, 0]);
         }
         if let Some(workspace) = self.workspace_mut() {
@@ -270,11 +345,18 @@ impl<'storage> Heap<'storage> {
             return Ok(view);
         }
         debug_assert_eq!(alignment & Owner::MAPPED, 0);
+        #[cfg(feature = "canonical-native-program-runtime")]
+        let admission = self.admit_owner(layout)?;
+        #[cfg(feature = "canonical-native-program-runtime")]
+        let bounded = admission.is_some();
+        #[cfg(not(feature = "canonical-native-program-runtime"))]
+        let bounded = false;
         // Fresh page mappings provide the same initialized zero words.
         // Byte outputs keep their original allocator for direct Vec transfer.
         // Worker heaps use owned descriptors and can transfer them to their
         // caller. Only the final invocation heap borrows owner storage.
-        let small = if stride != 1
+        let small = if !bounded
+            && stride != 1
             && !self.first_owner.is_null()
             && self.owner_storage().is_some()
             && (owner_storage::RECORDS == 1 || self.counters.live_payload_bytes <= 2 * 1024 * 1024)
@@ -283,7 +365,11 @@ impl<'storage> Heap<'storage> {
         } else {
             None
         };
-        let mapping = if small.is_none() && zeroed && stride != 1 {
+        #[cfg(feature = "canonical-native-program-runtime")]
+        let allow_mapping = admission.as_ref().is_none_or(|a| a.private_zero_pages);
+        #[cfg(not(feature = "canonical-native-program-runtime"))]
+        let allow_mapping = true;
+        let mapping = if allow_mapping && small.is_none() && zeroed && stride != 1 {
             zero_pages::reserve(layout)?
         } else {
             None
@@ -305,31 +391,9 @@ impl<'storage> Heap<'storage> {
         } else if let Some(mapping) = mapping {
             mapping.as_ptr()
         } else {
-            // SAFETY: checked nonzero layout. The selected allocator operation
-            // establishes the original initialization contract.
-            unsafe {
-                if zeroed {
-                    alloc_zeroed(layout)
-                } else {
-                    alloc(layout)
-                }
-            }
+            allocate_ordinary_backing(layout, zeroed, bounded)?.as_ptr()
         };
-        if data.is_null() {
-            return Err(ALLOCATION);
-        }
-        if stride == 4 && capacity == CACHE_WORDS && zeroed {
-            self.scratch_audit.allocations += 1;
-            if let Some(poison) = self.scratch_poison {
-                // The original allocator and its initialization/failure
-                // behavior have completed. This separate diagnostic supplies
-                // alternate initialized bit patterns before native use.
-                for index in 0..capacity {
-                    unsafe { data.cast::<u32>().add(index).write(poison) };
-                }
-            }
-        }
-        let owner = Owner {
+        let record = Owner {
             references: 0,
             slot: 0,
             data,
@@ -341,21 +405,84 @@ impl<'storage> Heap<'storage> {
                 alignment
             },
         };
+        #[cfg(feature = "canonical-native-program-runtime")]
+        let owner = match admission {
+            Some(admission) => self.install_bounded_owner(admission, record, layout)?,
+            None => self.install_diagnostic_owner(record, small),
+        };
+        #[cfg(not(feature = "canonical-native-program-runtime"))]
+        let owner = self.install_diagnostic_owner(record, small);
+
+        #[cfg(test)]
+        if stride == size_of::<u32>() && alignment >= align_of::<u32>()
+            && Some(capacity) == self.scratch_audit.words && zeroed {
+            self.scratch_audit.allocations += 1;
+            if let Some(poison) = self.scratch_poison {
+                // The original allocator and its initialization/failure
+                // behavior have completed. This separate diagnostic supplies
+                // alternate initialized bit patterns before native use.
+                for index in 0..capacity {
+                    unsafe { data.cast::<u32>().add(index).write(poison) };
+                }
+            }
+        }
+        self.account_allocation(bytes, zeroed);
+        #[cfg(test)]
+        if mapped {
+            self.counters.mapped_payload_requests += 1;
+            self.counters.mapped_payload_bytes += bytes as u64;
+            self.counters.live_mapped_payload_bytes += bytes as u64;
+        }
+        Ok([data as u64, 0, capacity as u64, 1, 0, owner as u64])
+    }
+
+    fn account_allocation(&mut self, bytes: usize, zeroed: bool) {
+        self.counters.payload_requests += 1;
+        self.counters.requested_payload_bytes += bytes as u64;
+        if !self.sync_bounded_payload_observation() {
+            self.counters.live_payload_bytes += bytes as u64;
+        }
+        self.counters.peak_payload_bytes = self
+            .counters
+            .peak_payload_bytes
+            .max(self.counters.live_payload_bytes);
+        if zeroed {
+            self.counters.zeroed_bytes += bytes as u64
+        }
+    }
+
+    /// # Safety
+    /// The slot must be vacant and immediately registered after this write.
+    unsafe fn store_inline_owner(
+        &mut self,
+        owner: Owner,
+        slot: usize,
+    ) -> Result<*mut Owner, Owner> {
+        let Some(storage) = self.owner_storage() else {
+            return Err(owner);
+        };
+        // SAFETY: this heap exclusively borrows the storage and the caller has
+        // chosen the vacant slot that immediate registration will consume.
+        unsafe { OwnerStorage::store(storage.as_ptr().cast(), owner, slot) }
+    }
+
+    fn install_diagnostic_owner(
+        &mut self,
+        owner: Owner,
+        small: Option<NonNull<Owner>>,
+    ) -> *mut Owner {
         let owner = if let Some(header) = small {
             // SAFETY: the scratch span remains exclusive up to retirement.
             unsafe { header.as_ptr().write(owner) };
             header.as_ptr()
-        } else if owner_storage::RECORDS > 1
-            && let Some(storage) = self.owner_storage()
-        {
+        } else if owner_storage::RECORDS > 1 && self.owner_storage().is_some() {
             let vacant = if self.first_owner.is_null() {
                 0
             } else {
                 self.registry.next_slot()
             };
-            // SAFETY: this heap exclusively borrows the storage, and vacant is
-            // exactly the unoccupied slot that register consumes next.
-            match unsafe { OwnerStorage::store(storage.as_ptr().cast(), owner, vacant) } {
+            // SAFETY: registration immediately consumes this same vacant slot.
+            match unsafe { self.store_inline_owner(owner, vacant) } {
                 Ok(record) => record,
                 Err(record) => Box::into_raw(Box::new(record)),
             }
@@ -371,29 +498,12 @@ impl<'storage> Heap<'storage> {
         };
         // SAFETY: this fresh owner is transferred to the scope of this heap.
         unsafe { self.register(owner) };
-        self.account_allocation(bytes, zeroed);
-        #[cfg(test)]
-        if mapped {
-            self.counters.mapped_payload_requests += 1;
-            self.counters.mapped_payload_bytes += bytes as u64;
-            self.counters.live_mapped_payload_bytes += bytes as u64;
-        }
-        Ok([data as u64, 0, capacity as u64, 1, 0, owner as u64])
+        owner
     }
-    fn account_allocation(&mut self, bytes: usize, zeroed: bool) {
-        self.counters.payload_requests += 1;
-        self.counters.requested_payload_bytes += bytes as u64;
-        self.counters.live_payload_bytes += bytes as u64;
-        self.counters.peak_payload_bytes = self
-            .counters
-            .peak_payload_bytes
-            .max(self.counters.live_payload_bytes);
-        if zeroed {
-            self.counters.zeroed_bytes += bytes as u64
-        }
-    }
+
     unsafe fn release(&mut self, owner: *mut Owner) -> Result<(), u64> {
         if owner.is_null() {
+            self.sync_bounded_payload_observation();
             return Ok(());
         }
         // SAFETY: only the owning native transaction supplies concrete owner
@@ -408,17 +518,38 @@ impl<'storage> Heap<'storage> {
             self.counters.live_payload_bytes -= bytes as u64;
             return Ok(());
         }
-        let Some(layout) = (unsafe { self.release_layout(owner, bytes) })? else {
-            return Ok(());
-        };
+        let Some(layout) = (unsafe { self.release_layout(owner, bytes) })? else { return Ok(()) };
         let slot = record.slot;
         let data = record.data;
-        if record.stride == 4 && record.capacity == CACHE_WORDS && record.is_mapped() {
+        #[cfg(feature = "canonical-native-program-runtime")]
+        let reservation = match self.registry.as_mut() {
+            Some(registry) if registry.is_bounded() => {
+                let bounded = registry.bounded.as_mut().ok_or(INVALID)?;
+                if record.is_mapped() {
+                    if !registry.private_numeric_scratch
+                        || slot >= owner_storage::RECORDS
+                        || record.stride == 1
+                    {
+                        return Err(INVALID);
+                    }
+                    // Keep both the registered owner and its full capacity
+                    // claim intact until the operating system accepts release.
+                    bounded.check_retirement(slot, bytes)?;
+                    None
+                } else {
+                    Some(bounded.take_owner(slot, bytes)?)
+                }
+            }
+            _ => None,
+        };
+        #[cfg(test)]
+        if record.stride == size_of::<u32>() && record.alignment() >= align_of::<u32>()
+            && Some(record.capacity) == self.scratch_audit.words && record.is_mapped() {
             self.scratch_audit.releases += 1;
             if let Some(poison) = self.scratch_poison {
                 // Every original word was initialized by the mapping and the
                 // diagnostic fill, so untouched words can be inspected here.
-                let words = unsafe { std::slice::from_raw_parts(data.cast::<u32>(), CACHE_WORDS) };
+                let words = unsafe { std::slice::from_raw_parts(data.cast::<u32>(), record.capacity) };
                 for (index, &word) in words.iter().enumerate() {
                     if word != poison {
                         self.scratch_audit.overwritten_words += 1;
@@ -440,9 +571,22 @@ impl<'storage> Heap<'storage> {
             if record.is_mapped() {
                 // SAFETY: this exact mapping is live, exclusive and registered.
                 unsafe { zero_pages::release(data, bytes)? };
+                #[cfg(feature = "canonical-native-program-runtime")]
+                if let Some(bounded) = self.bounded_mut() {
+                    // The exclusive heap and registered descriptor have not
+                    // changed since check_retirement above.
+                    drop(
+                        bounded
+                            .take_owner(slot, bytes)
+                            .expect("validated mapped owner"),
+                    );
+                }
                 #[cfg(test)]
                 {
-                    self.counters.live_mapped_payload_bytes -= bytes as u64;
+                    self.counters.live_mapped_payload_bytes = self
+                        .counters
+                        .live_mapped_payload_bytes
+                        .saturating_sub(bytes as u64);
                 }
             } else {
                 // SAFETY: this pointer retains its original allocator layout.
@@ -452,7 +596,11 @@ impl<'storage> Heap<'storage> {
             unsafe { self.retire_record(owner) };
         }
         self.remove_slot(slot);
-        self.counters.live_payload_bytes -= bytes as u64;
+        if !self.sync_bounded_payload_observation() {
+            self.counters.live_payload_bytes -= bytes as u64;
+        }
+        #[cfg(feature = "canonical-native-program-runtime")]
+        drop(reservation);
         Ok(())
     }
     unsafe fn retire_record(&self, owner: *mut Owner) {
@@ -519,7 +667,8 @@ impl<'storage> Heap<'storage> {
                 ptr::copy_nonoverlapping(source[0] as *const u8, result[0] as *mut u8, bytes)
             };
         }
-        if stride == 4 && capacity == CACHE_WORDS && bytes != 0 {
+        #[cfg(test)]
+        if stride == size_of::<u32>() && Some(capacity) == self.scratch_audit.words && bytes != 0 {
             self.scratch_audit.copies += 1;
             self.scratch_audit.copied_bytes += bytes as u64;
         }
@@ -530,11 +679,43 @@ impl<'storage> Heap<'storage> {
         Ok(result)
     }
 }
+
+#[inline]
+fn allocate_ordinary_backing(
+    layout: Layout,
+    zeroed: bool,
+    _bounded: bool,
+) -> Result<NonNull<u8>, u64> {
+    if layout.size() == 0 {
+        return Err(INVALID);
+    }
+    #[cfg(all(test, feature = "canonical-native-program-runtime"))]
+    if _bounded && bounded_tests::deny_backing_allocation() {
+        return Err(ALLOCATION);
+    }
+    // SAFETY: the caller supplies a validated nonzero layout. Both allocation
+    // paths use the same global allocator and signal refusal with a null pointer.
+    let data = unsafe {
+        if zeroed {
+            alloc_zeroed(layout)
+        } else {
+            alloc(layout)
+        }
+    };
+    NonNull::new(data).ok_or(ALLOCATION)
+}
+
 impl Drop for Heap<'_> {
     fn drop(&mut self) {
         // A failed private transaction publishes no roots. Generated values
         // and views cannot escape this lifetime; discard all remaining scratch.
         self.discard_invocation();
+        #[cfg(feature = "canonical-native-program-runtime")]
+        if let Some(bounded) = self.bounded_mut() {
+            let infrastructure = bounded.infrastructure.take();
+            drop(std::mem::take(&mut self.registry));
+            drop(infrastructure);
+        }
     }
 }
 
@@ -811,10 +992,7 @@ pub unsafe extern "C" fn mech_compact_free(context: *mut Heap, owner: *mut Owner
     if context.is_null() {
         return INVALID;
     }
-    #[cfg(any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-pair"
-    ))]
+    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
     {
         let heap = unsafe { &mut *context };
         if let Some(owner) = NonNull::new(owner)
@@ -824,20 +1002,14 @@ pub unsafe extern "C" fn mech_compact_free(context: *mut Heap, owner: *mut Owner
         }
         unsafe { release_final_owner(heap, owner) }
     }
-    #[cfg(not(any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-pair"
-    )))]
+    #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair")))]
     match unsafe { (&mut *context).release(owner) } {
         Ok(()) => 0,
         Err(status) => status,
     }
 }
 
-#[cfg(any(
-    feature = "canonical-native-runtime",
-    feature = "compact-native-inline-pair"
-))]
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 #[cold]
 #[inline(never)]
 unsafe extern "C" fn release_final_owner(heap: &mut Heap<'_>, owner: *mut Owner) -> u64 {
@@ -1258,6 +1430,22 @@ mod tests {
         assert_eq!(heap.counters.payload_requests, before);
     }
     #[test]
+    fn scratch_probe_observes_only_the_explicitly_selected_word_count() {
+        for words in [13, 47, 103] {
+            let mut heap = Heap::new();
+            heap.scratch_audit.words = Some(words);
+            heap.scratch_poison = Some(17);
+            let selected = heap.allocate(words, 4, 4, true).unwrap();
+            let other = heap.allocate(words + 1, 4, 4, true).unwrap();
+            assert_eq!(heap.scratch_audit.allocations, 1);
+            // SAFETY: both live U32 arrays were fully initialized.
+            unsafe {
+                assert_eq!((selected[0] as *const u32).add(words - 1).read(), 17);
+                assert_eq!((other[0] as *const u32).add(words - 1).read(), 0);
+            }
+        }
+    }
+    #[test]
     fn real_cache_and_tree_are_initialized_but_path_reserve_is_not() {
         let mut heap = Heap::new();
         let tree = heap.allocate(262144, 2, 2, true).unwrap();
@@ -1349,9 +1537,29 @@ impl Heap<'_> {
     /// The view must originate from this heap in the exact generated entry.
     #[inline]
     pub unsafe fn take_u8(&mut self, view: View) -> Result<Vec<u8>, u64> {
-        if self.workspace().is_some() {
+        if self.is_bounded() {
             return Err(INVALID);
         }
+        // SAFETY: this diagnostic view and its owner are live in this heap.
+        let slot = unsafe { self.checked_row_slot(view, 1, 1)? };
+        let [pointer, length, capacity, _, _, owner] = view;
+        self.remove_slot(slot);
+        self.counters.live_payload_bytes -= capacity;
+        // SAFETY: the validated record is sole and belongs to the current heap.
+        unsafe { self.retire_record(owner as *mut Owner) };
+        // Allocation uses this exact U8 layout through the pinned global
+        // allocator. The Vec becomes its sole owner and retains full capacity.
+        let result =
+            unsafe { Vec::from_raw_parts(pointer as *mut u8, length as usize, capacity as usize) };
+        Ok(result)
+    }
+
+    unsafe fn checked_row_slot(
+        &self,
+        view: View,
+        stride: usize,
+        align: usize,
+    ) -> Result<usize, u64> {
         let [pointer, length, capacity, rows, columns, owner] = view;
         if rows != 1 || columns != length || length > capacity || owner == 0 {
             return Err(INVALID);
@@ -1363,23 +1571,14 @@ impl Heap<'_> {
         let record = unsafe { &*owner };
         if self.owner_at(record.slot) != Some(owner)
             || record.references != 1
-            || record.stride != 1
-            || record.alignment_and_mapping != 1
+            || record.stride != stride
+            || record.alignment_and_mapping != align
             || record.data as u64 != pointer
             || record.capacity as u64 != capacity
         {
             return Err(INVALID);
         }
-        let slot = record.slot;
-        self.remove_slot(slot);
-        self.counters.live_payload_bytes -= capacity;
-        // SAFETY: the validated record is sole and belongs to the current heap.
-        unsafe { self.retire_record(owner) };
-        // Allocation uses this exact U8 layout through the pinned global
-        // allocator. The Vec becomes its sole owner and retains full capacity.
-        let result =
-            unsafe { Vec::from_raw_parts(pointer as *mut u8, length as usize, capacity as usize) };
-        Ok(result)
+        Ok(record.slot)
     }
 }
 
@@ -1506,8 +1705,14 @@ struct Completed {
     status: NativeStatus,
 }
 impl Heap<'_> {
-    fn adopt(&mut self, other: &mut Heap<'static>) {
-        debug_assert!(other.storage.is_none(), "workers use owned descriptors");
+    fn adopt(&mut self, other: &mut Heap<'static>) -> Result<(), u64> {
+        if self.is_bounded() || other.is_bounded() {
+            return Err(INVALID);
+        }
+        debug_assert!(
+            other.storage.is_none(),
+            "workers use owned descriptors"
+        );
         let secondary = other.registry.owners();
         for owner in std::iter::once(other.first_owner).chain(secondary) {
             if owner.is_null() {
@@ -1536,6 +1741,7 @@ impl Heap<'_> {
         other.first_owner = ptr::null_mut();
         other.registry = Default::default();
         other.counters.live_payload_bytes = 0;
+        Ok(())
     }
 }
 #[unsafe(no_mangle)]
@@ -1552,8 +1758,15 @@ pub unsafe extern "C" fn mech_compact_parallel(
         status: INVALID,
         origin: u64::MAX,
     };
-    if context.is_null()
-        || function == 0
+    if context.is_null() {
+        return invalid;
+    }
+    // SAFETY: the caller supplies the exclusive invocation's live heap.
+    // End this borrow before any diagnostic jobs run.
+    if unsafe { (&*context).is_bounded() } {
+        return invalid;
+    }
+    if function == 0
         || input.is_null()
         || output.is_null()
         || count == 0
@@ -1652,7 +1865,12 @@ pub unsafe extern "C" fn mech_compact_parallel(
     parent.counters.parallel_peak_payload_upper_bound =
         parent.counters.parallel_peak_payload_upper_bound.max(upper);
     for job in &mut jobs {
-        parent.adopt(&mut job.heap);
+        if let Err(status) = parent.adopt(&mut job.heap) {
+            return NativeStatus {
+                status,
+                origin: u64::MAX,
+            };
+        }
     }
     status
 }
@@ -1835,10 +2053,7 @@ mod parallel_tests {
     }
 }
 
-#[cfg(any(
-    feature = "canonical-native-runtime",
-    feature = "compact-native-paired-outputs"
-))]
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
 mod f64_output_pair;
 
 #[cfg(all(test, feature = "canonical-native-program"))]
@@ -1861,10 +2076,7 @@ pub(crate) use f64_output_pair::{
     mech_compact_writable_inline_f64,
 };
 
-#[cfg(any(
-    feature = "canonical-native-runtime",
-    feature = "compact-native-grouped-outputs"
-))]
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs"))]
 mod f64_output_group;
 
 impl Heap<'_> {
@@ -1879,28 +2091,19 @@ impl Heap<'_> {
         match Layout::from_size_align(bytes, alignment) {
             Ok(layout) => Ok(Some(layout)),
             Err(_) => {
-                #[cfg(any(
-                    feature = "canonical-native-runtime",
-                    feature = "compact-native-grouped-outputs"
-                ))]
+                #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs"))]
                 if let Some(lane) = f64_output_group::lane(alignment) {
                     // SAFETY: the caller validated a live zero-reference owner.
                     unsafe { f64_output_group::retire(self, owner, lane, bytes) };
                     return Ok(None);
                 }
-                #[cfg(any(
-                    feature = "canonical-native-runtime",
-                    feature = "compact-native-paired-outputs"
-                ))]
+                #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
                 {
                     // SAFETY: the paired release validates its layout tag.
                     unsafe { f64_output_pair::release(self, owner, bytes) }?;
                     Ok(None)
                 }
-                #[cfg(not(any(
-                    feature = "canonical-native-runtime",
-                    feature = "compact-native-paired-outputs"
-                )))]
+                #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs")))]
                 Err(INVALID)
             }
         }
@@ -1914,24 +2117,15 @@ impl Owner {
 
 /// Number of F64 cells in the inline payload of an automatic heap.
 pub const INLINE_F64_CELLS: usize = 128;
-#[cfg(any(
-    feature = "canonical-native-runtime",
-    feature = "compact-native-inline-pair"
-))]
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 pub(crate) const INLINE_WIDE_RESULT_BYTES: usize = 4 * 1024;
-#[cfg(any(
-    feature = "canonical-native-runtime",
-    feature = "compact-native-inline-pair"
-))]
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 pub(crate) const INLINE_DENSE_RESULT_BYTES: usize = 8 * 1024;
 
 impl Heap<'_> {
     #[inline(always)]
     fn discard_invocation(&mut self) {
-        #[cfg(any(
-            feature = "compact-native-terminal-pair",
-            feature = "compact-native-terminal-group"
-        ))]
+        #[cfg(any(feature = "compact-native-terminal-pair", feature = "compact-native-terminal-group"))]
         if self.discard_complete_outputs() {
             return;
         }
@@ -1942,10 +2136,7 @@ impl Heap<'_> {
 mod borrowed_f64_input;
 pub use borrowed_f64_input::BorrowedF64Input;
 
-#[cfg(any(
-    feature = "compact-native-terminal-pair",
-    feature = "compact-native-terminal-group"
-))]
+#[cfg(any(feature = "compact-native-terminal-pair", feature = "compact-native-terminal-group"))]
 impl Heap<'_> {
     #[inline(always)]
     fn discard_complete_outputs(&mut self) -> bool {

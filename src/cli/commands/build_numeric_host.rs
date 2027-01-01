@@ -301,30 +301,9 @@ pub(super) fn build(
     let (prepared, _) = prepare_build_input(&options, name, bytecode_count, true)?;
     let temporary = tempfile::Builder::new().prefix("mech-compact-").tempdir()?;
     let directory = temporary.path();
-    let tier = match &prepared.origin {
-        PreparedBuildOrigin::CanonicalSource {
-            _artifact: artifact,
-            _sources: sources,
-            ..
-        } => generate_host(
-            artifact,
-            sources.function_catalog(),
-            dimensions,
-            limits,
-            directory,
-        )?,
-        PreparedBuildOrigin::SourceUnpairedBytecode => {
-            let artifact =
-                decode_program_artifact_bytecode_v1(&prepared.bytecode).map_err(native_error)?;
-            generate_host(
-                &artifact,
-                &mech_stdlib::source_catalog(),
-                dimensions,
-                limits,
-                directory,
-            )?
-        }
-    };
+    let tier = with_prepared_artifact(&prepared, |artifact, catalog, _| {
+        generate_host(artifact, catalog, dimensions, limits, directory)
+    })?;
     let mut rustc = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()));
     if let Some(feature) = tier {
         rustc.arg("--cfg").arg(format!("feature={feature:?}"));

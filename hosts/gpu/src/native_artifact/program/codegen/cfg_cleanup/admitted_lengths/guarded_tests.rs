@@ -6,7 +6,7 @@ use cranelift_module::{Linkage, Module, default_libcall_names};
 
 type Run = unsafe extern "C" fn(*mut u32, u64, u64) -> u64;
 
-fn body(module: &JITModule, bitwise: bool) -> (Context, Value) {
+fn body(module: &JITModule, bitwise: bool, base: i64) -> (Context, Value) {
     let mut context = module.make_context();
     context.func.signature.params = vec![AbiParam::new(types::I64); 3];
     context.func.signature.returns = vec![AbiParam::new(types::I64)];
@@ -52,6 +52,7 @@ fn body(module: &JITModule, bitwise: bool) -> (Context, Value) {
         } else {
             b.ins().iadd_imm(bit, 8)
         };
+        let index = if base == 0 { index } else { b.ins().iadd_imm(index, base) };
         let in_bounds = b.ins().icmp(IntCC::UnsignedLessThan, index, current);
         b.ins().brif(in_bounds, read, &[], empty, &[]);
         b.switch_to_block(read);
@@ -95,7 +96,7 @@ fn body(module: &JITModule, bitwise: bool) -> (Context, Value) {
     (context, length)
 }
 
-fn check_guarded(bitwise: bool) {
+fn check_guarded(bitwise: bool, base: usize) {
     let mut module = JITModule::new(
         JITBuilder::with_flags(
             &[("opt_level", "speed"), ("regalloc_checker", "true")],
@@ -103,18 +104,24 @@ fn check_guarded(bitwise: bool) {
         )
         .unwrap(),
     );
-    let (mut original, length) = body(&module, bitwise);
+    let (mut original, length) = body(&module, bitwise, base as i64);
     let mut fast = module.make_context();
     fast.func = original.func.clone();
-    let floors = required_index_floors(
-        &fast.func,
-        &std::collections::BTreeSet::from([length]),
-        bitwise,
-    );
-    assert_eq!(
-        floors,
-        BTreeMap::from([(length, if bitwise { 8 } else { 10 })])
-    );
+    let minimum = base as u64 + if bitwise { 8 } else { 10 };
+    let propose = |limit| {
+        index_floors_within(&fast.func, &BTreeMap::from([(length, limit)]), bitwise)
+    };
+    assert!(propose(minimum - 1).is_empty());
+    assert!(propose(0).is_empty());
+    let floors = propose(minimum);
+    assert_eq!(floors, BTreeMap::from([(length, minimum)]));
+    assert_eq!(propose(minimum + 19), floors);
+    if base == 0 {
+        assert_eq!(
+            required_index_floors(&fast.func, &std::collections::BTreeSet::from([length]), bitwise),
+            floors
+        );
+    }
     assert_eq!(fold_index_ranges(&mut fast.func, &floors, bitwise), (0, 2));
     let mut ids = Vec::new();
     for (name, context) in [("original", &mut original), ("fast", &mut fast)] {
@@ -166,7 +173,9 @@ fn check_guarded(bitwise: bool) {
     let old =
         unsafe { core::mem::transmute::<*const u8, Run>(module.get_finalized_function(ids[0])) };
     let new = unsafe { core::mem::transmute::<*const u8, Run>(module.get_finalized_function(id)) };
-    for length in [0, 1, 7, 8, 9, 10, 11, 12, u64::MAX] {
+    for length in [
+        0, 1, 7, 8, 9, 10, 11, 12, minimum - 2, minimum - 1, minimum, minimum + 1, u64::MAX,
+    ] {
         let tags: &[u64] = if bitwise {
             &[0, 1, 64, 65, 128, 129, 192, 193, 255, u64::MAX]
         } else {
@@ -174,12 +183,12 @@ fn check_guarded(bitwise: bool) {
         };
         for &tag in tags {
             for seed in [0, 1, u32::MAX - 1, u32::MAX] {
-                let mut a = [seed; 12];
-                let mut b = a;
-                // Only slots 0 through 9 and marker slot 11 are touched, backed by both live arrays.
+                // The largest index is base + 9. Marker slot 11 stays disjoint.
+                let mut a = vec![seed; base + 12];
+                let mut b = a.clone();
                 let before = unsafe { old(a.as_mut_ptr(), length, tag) };
                 let after = unsafe { new(b.as_mut_ptr(), length, tag) };
-                assert_eq!((before, a), (after, b), "{length} {tag} {seed}");
+                assert_eq!((before, &a), (after, &b), "{base} {length} {tag} {seed}");
                 assert_eq!(b[11], tag as u32);
             }
         }
@@ -188,9 +197,15 @@ fn check_guarded(bitwise: bool) {
 
 #[test]
 fn guarded_small_table_preserves_partial_state_and_error_origins() {
-    check_guarded(false);
+    check_guarded(false, 0);
 }
 #[test]
 fn guarded_bitwise_table_preserves_partial_state_and_error_origins() {
-    check_guarded(true);
+    check_guarded(true, 0);
+}
+
+#[test]
+fn fixed_view_floors_follow_joined_and_masked_indices_at_different_offsets() {
+    check_guarded(false, 73);
+    check_guarded(true, 401);
 }

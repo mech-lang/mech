@@ -200,15 +200,16 @@ fn compact_automatic_products_reject_unused_aliases_and_preserve_first_failure()
             .unwrap();
         let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
         let mut module = test_module();
-        let meta = crate::native_artifact::program::compact::define(
-            &mut module,
-            &prepared,
-            false,
-            false,
-            &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
-            None,
-        )
-        .unwrap();
+        let meta =
+            crate::native_artifact::program::compact::define(
+                &mut module,
+                &prepared,
+                false,
+                crate::native_artifact::codegen::compilation_policy::PhaseBodySharing::Disabled,
+                &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
+                None,
+            )
+                .unwrap();
         module.finalize_definitions().unwrap();
         let symbol = |name| {
             let Some(FuncOrDataId::Func(id)) = module.get_name(name) else {
@@ -294,15 +295,16 @@ fn compact_product_epilogue_checks_shapes_and_matches_dynamic_bits() {
             .unwrap();
         let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
         let mut module = test_module();
-        let meta = crate::native_artifact::program::compact::define(
-            &mut module,
-            &prepared,
-            false,
-            false,
-            &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
-            None,
-        )
-        .unwrap();
+        let meta =
+            crate::native_artifact::program::compact::define(
+                &mut module,
+                &prepared,
+                false,
+                crate::native_artifact::codegen::compilation_policy::PhaseBodySharing::Disabled,
+                &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
+                None,
+            )
+                .unwrap();
         let route = &meta["automatic_matrix_storage"];
         assert_eq!(route["selected"], true);
         assert_eq!(route["plan"]["scratch_slots"], 0);
@@ -548,15 +550,16 @@ fn compact_product_epilogue_trailing_scalar_and_first_unsupported_operation() {
             .unwrap();
         let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
         let mut module = test_module();
-        let meta = crate::native_artifact::program::compact::define(
-            &mut module,
-            &prepared,
-            false,
-            false,
-            &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
-            None,
-        )
-        .unwrap();
+        let meta =
+            crate::native_artifact::program::compact::define(
+                &mut module,
+                &prepared,
+                false,
+                crate::native_artifact::codegen::compilation_policy::PhaseBodySharing::Disabled,
+                &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
+                None,
+            )
+                .unwrap();
         let ports = meta["inputs"].as_array().unwrap();
         let layout = ports
             .iter()
@@ -610,15 +613,16 @@ fn compact_product_chain_keeps_stage_results_live_through_the_next_product() {
             .unwrap();
         let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, plan).unwrap();
         let mut module = test_module();
-        let meta = crate::native_artifact::program::compact::define(
-            &mut module,
-            &prepared,
-            false,
-            false,
-            &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
-            None,
-        )
-        .unwrap();
+        let meta =
+            crate::native_artifact::program::compact::define(
+                &mut module,
+                &prepared,
+                false,
+                crate::native_artifact::codegen::compilation_policy::PhaseBodySharing::Disabled,
+                &crate::native_artifact::program::compact::profile_inputs::SelectedProfiles::new(),
+                None,
+            )
+                .unwrap();
         let route = &meta["automatic_matrix_storage"];
         assert_eq!(route["selected"], true);
         let steps = route["plan"]["steps"].as_array().unwrap();

@@ -1,9 +1,11 @@
 //! Existing same-Plan numeric phases through a compact concrete array boundary.
 //! The generic source CFG remains the fallback when an actual writable owner
 //! is shared. Real unit append growth uses the existing concrete array helper.
+use super::checked_entry::resources::ResourceModule;
 use super::profile_inputs::SelectedProfiles;
 use super::{
     arrays::Arrays,
+    compile_jobs::{Pool, RecordedModule},
     immutable_arrays::LiteralViews,
     layout::{Layout, LayoutKind, Type},
     owner_flow::OwnerFlow,
@@ -11,15 +13,15 @@ use super::{
     phase_storage, vector_guard_facts,
 };
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
+use crate::native_artifact::codegen::compilation_policy::PhaseBodySharing;
 use crate::native_artifact::codegen::route_work::RouteWorkCollector;
 use crate::native_artifact::codegen::{
     common::ssa_words::Words,
     control::plan::CodePlan,
     options::{CompilationControls, OptimizationOptions},
 };
-use crate::native_artifact::program::compact::object::ResourceModule;
 use crate::native_artifact::program::{
-    codegen::{cfg_cleanup, numeric_compact, numeric_minimal},
+    codegen::{append_run::PacketSpans, cfg_cleanup, numeric_compact, numeric_minimal},
     prepare::{
         PreparedNativeProgram,
         readonly_numeric::{ArrayStorage, Operation, Proof},
@@ -49,16 +51,16 @@ mod private;
 mod seeded_histograms;
 #[path = "seedless_solve.rs"]
 mod seedless_solve;
-#[path = "shadow_entry.rs"]
-mod shadow_entry;
 #[path = "shadow_phase.rs"]
 mod shadow_phase;
 #[path = "shadow_return.rs"]
 mod shadow_return;
-pub(in crate::native_artifact) use private::{HANDOFF as PRIVATE_HANDOFF, PrivatePhase};
-pub(super) use seeded_histograms::{define_seeded_histograms, prove_seeded_histograms};
+#[path = "shadow_entry.rs"]
+mod shadow_entry;
 pub(super) use shadow_entry::ShadowEntry;
 pub(super) use shadow_return::ShadowReturn;
+pub(in crate::native_artifact) use private::{HANDOFF as PRIVATE_HANDOFF, PrivatePhase};
+pub(super) use seeded_histograms::{define_seeded_histograms, prove_seeded_histograms};
 
 // Only this caller constructs the contract and emits its current-view guards.
 // General matrices retain the original native body, not a weakened index rule.
@@ -66,6 +68,9 @@ pub(in crate::native_artifact) struct VectorContract {
     guards: Vec<(usize, bool)>,
     // The caller tests these exact fixed-view lengths before either body.
     admitted_lengths: Vec<(usize, u64)>,
+    // Hints for a locally dispatched vector alternative. Only a successful
+    // comparison with a current packet length can establish a new floor.
+    index_limits: BTreeMap<usize, u64>,
     // This caller adopts and guards additional fixed lengths from the fast body.
     extend_bounds: bool,
     // Only a refused private body can add relational guards to its caller.
@@ -91,6 +96,7 @@ impl VectorContract {
             .collect::<Vec<_>>();
         (!guards.is_empty()).then(|| Self {
             guards,
+            index_limits: BTreeMap::new(),
             extend_bounds: false,
             extend_spans: false,
             admitted_lengths: existing
@@ -99,6 +105,37 @@ impl VectorContract {
                 .collect(),
         })
     }
+    fn fixed_views(
+        &mut self,
+        prepared: &PreparedNativeProgram,
+        proof: &crate::native_artifact::program::prepare::readonly_numeric::Proof,
+    ) {
+        use mech_core::{DimensionExpr, SchemaBody};
+        use mech_engine::native_artifact::NativeIterationAction;
+        for &(array, grows) in &self.guards {
+            let view = &proof.arrays[array];
+            if grows || !view.writable {
+                continue;
+            }
+            let Some(block) = prepared.plan().blocks().get(view.witness) else {
+                continue;
+            };
+            let NativeIterationAction::LibraryCall { template, .. } = block.action() else {
+                continue;
+            };
+            let Some(SchemaBody::Matrix { dimensions, .. }) =
+                template.inputs().first().map(|input| input.body())
+            else {
+                continue;
+            };
+            if let [DimensionExpr::Constant(rows), DimensionExpr::Constant(cols)] = dimensions.as_ref()
+                && let Some(limit) = rows.checked_mul(*cols)
+            {
+                self.index_limits.insert(array, limit);
+            }
+        }
+    }
+
     pub(in crate::native_artifact) fn arrays(&self) -> impl Iterator<Item = usize> + '_ {
         self.guards.iter().map(|&(array, _)| array)
     }
@@ -106,6 +143,7 @@ impl VectorContract {
 struct VectorAlternative {
     function: FuncId,
     contract: VectorContract,
+    guarded_lengths: Vec<(usize, u64)>,
 }
 
 // Only the compact caller can construct this contract. Its current owner
@@ -114,6 +152,8 @@ pub(in crate::native_artifact) struct NoGrowth {
     pub(super) array: usize,
     countdown: usize,
     append_value_forwarding: bool,
+    append_capacity_words: Option<[usize; 2]>,
+    append_spans: std::cell::Cell<Option<PacketSpans>>,
 }
 impl NoGrowth {
     fn derive(
@@ -171,15 +211,34 @@ impl NoGrowth {
                 .frames
                 .iter()
                 .all(|frame| frame.scalar_slots().all(|slot| slot < proof.scalar_words));
+        let append_capacity_words = (|| {
+            let packet = numeric_minimal::input_words(proof, region.tail.carrier().get()).ok()?;
+            let word = |slot| packet.iter().position(|&candidate| candidate == slot);
+            Some([word(proof.view(array))?, word(proof.capacity(array)?)?])
+        })();
         Some(Self {
             array,
             countdown,
             append_value_forwarding,
+            append_capacity_words,
+            append_spans: std::cell::Cell::new(None),
         })
     }
 
     pub(in crate::native_artifact) fn permits_append_value_forwarding(&self) -> bool {
         self.append_value_forwarding
+    }
+
+    pub(in crate::native_artifact) fn append_capacity_words(&self) -> Option<[usize; 2]> {
+        self.append_capacity_words
+    }
+
+    pub(in crate::native_artifact) fn bind_append_spans(&self, spans: PacketSpans) -> bool {
+        if self.append_spans.get().is_some_and(|current| current != spans) {
+            return false;
+        }
+        self.append_spans.set(Some(spans));
+        true
     }
 
     pub(in crate::native_artifact) fn proves_append(&self, array: usize, maximum: usize) -> bool {
@@ -192,6 +251,7 @@ struct NoGrowthAlternative {
     countdown_slot: usize,
     composed: Option<function::Composed>,
     refuse_growth: bool,
+    append_spans: Option<PacketSpans>,
 }
 
 /// Bind the complete prefix proof to one actual compact entry variant. The
@@ -213,122 +273,53 @@ impl TaggedEntry {
         reflected: Option<&private::ReflectedMap>,
         shadow: bool,
     ) -> Result<Self, NativeCompileError> {
-        let variant = proof
-            .tagged
-            .as_deref()
-            .ok_or_else(|| backend("no tagged carrier proof"))?;
-        let prefix = variant
-            .prefix
-            .as_deref()
-            .ok_or_else(|| backend("no common tagged prefix"))?;
-        let phase = proof
-            .phase
-            .as_ref()
-            .ok_or_else(|| backend("no numeric phase schedule"))?;
+        let variant = proof.tagged.as_deref().ok_or_else(|| backend("no tagged carrier proof"))?;
+        let prefix = variant.prefix.as_deref().ok_or_else(|| backend("no common tagged prefix"))?;
+        let phase = proof.phase.as_ref().ok_or_else(|| backend("no numeric phase schedule"))?;
         let carrier = region.tail.carrier().get();
         let ordered_folds = shadow || PrivatePhase::supports_summaries(proof, reflected);
-        let refusal = if variant.carrier != carrier {
-            Some("tagged proof belongs to a different carrier")
-        } else if phase.loops.len() != 1 {
-            Some("tagged entry requires exactly one loop")
-        } else if phase.checked_children && !ordered_folds {
-            Some("tagged entry has checked children")
-        } else if !phase.cold.is_empty() {
-            Some("tagged entry has cold transfers")
-        } else if !proof.exits.is_empty() && !ordered_folds {
-            Some("tagged entry has checked exit obligations")
-        } else if !shadow && proof.staged_map_requirements() {
-            Some("map geometry or indexed writes require staged banks")
-        } else if !shadow && prefix.retired_managed_tags != 0 {
-            Some("terminal owner retirement requires staged banks")
-        } else if !shadow && proof.result.direct_array().is_none() {
-            Some("tagged publication requires a direct array result")
-        } else if !proof.scalar_captures.is_empty() {
-            Some("tagged carrier has unbound scalar capture lanes")
-        } else if !shadow && !proof.map_banks.is_empty() {
-            Some("tagged map banks have no compact old/new binding")
-        } else if proof.arrays.iter().any(|a| a.appends) {
-            Some("tagged array appends require growing storage")
-        } else if !shadow
-            && proof
-                .arrays
-                .iter()
-                .any(|a| matches!(a.storage, ArrayStorage::PhaseLocal { .. }))
-        {
-            Some("tagged phase-local array lacks an entry owner")
-        } else if !shadow
-            && reflected.is_none()
-            && proof
-                .actions
-                .iter()
-                .any(|(_, a)| matches!(a, Operation::Map { .. }))
-        {
-            Some("tagged map operation lacks a compact destination")
-        } else if !ordered_folds
-            && proof
-                .actions
-                .iter()
-                .any(|(_, a)| matches!(a, Operation::Reduce { .. }))
-        {
-            Some("tagged reduction lacks a compact fold binding")
-        } else if !shadow
-            && proof
-                .actions
-                .iter()
-                .any(|(_, a)| matches!(a, Operation::Fallback))
-        {
-            Some("tagged source requires ordinary fallback")
-        } else {
-            None
-        };
-        if let Some(reason) = refusal {
-            return Err(backend(reason));
-        }
+        let refusal = if variant.carrier != carrier { Some("tagged proof belongs to a different carrier") }
+            else if phase.loops.len() != 1 { Some("tagged entry requires exactly one loop") }
+            else if phase.checked_children && !ordered_folds { Some("tagged entry has checked children") }
+            else if !phase.cold.is_empty() { Some("tagged entry has cold transfers") }
+            else if !proof.exits.is_empty() && !ordered_folds { Some("tagged entry has checked exit obligations") }
+            else if !shadow && proof.staged_map_requirements() { Some("map geometry or indexed writes require staged banks") }
+            else if !shadow && prefix.retired_managed_tags != 0 { Some("terminal owner retirement requires staged banks") }
+            else if !shadow && proof.result.direct_array().is_none() { Some("tagged publication requires a direct array result") }
+            else if !proof.scalar_captures.is_empty() { Some("tagged carrier has unbound scalar capture lanes") }
+            else if !shadow && !proof.map_banks.is_empty() { Some("tagged map banks have no compact old/new binding") }
+            else if proof.arrays.iter().any(|a| a.appends) { Some("tagged array appends require growing storage") }
+            else if !shadow && proof.arrays.iter().any(|a| matches!(a.storage, ArrayStorage::PhaseLocal { .. })) { Some("tagged phase-local array lacks an entry owner") }
+            else if !shadow && reflected.is_none() && proof.actions.iter().any(|(_, a)| matches!(a, Operation::Map { .. })) { Some("tagged map operation lacks a compact destination") }
+            else if !ordered_folds && proof.actions.iter().any(|(_, a)| matches!(a, Operation::Reduce { .. })) { Some("tagged reduction lacks a compact fold binding") }
+            else if !shadow && proof.actions.iter().any(|(_, a)| matches!(a, Operation::Fallback)) { Some("tagged source requires ordinary fallback") }
+            else { None };
+        if let Some(reason) = refusal { return Err(backend(reason)); }
         let LayoutKind::Tagged(variants) = &layout.ty(carrier).kind else {
             return Err(backend("carrier layout lacks tagged variants"));
         };
         let ordinal = prefix.longest;
         if reflected.is_some_and(|map| map.post.recurring_tag != ordinal) {
-            return Err(backend(
-                "reflected map requires its proved post-write carrier",
-            ));
+            return Err(backend("reflected map requires its proved post-write carrier"));
         }
-        let payload = variants
-            .get(ordinal as usize)
-            .ok_or_else(|| backend("tagged prefix ordinal absent from carrier layout"))?;
+        let payload = variants.get(ordinal as usize).ok_or_else(|| backend("tagged prefix ordinal absent from carrier layout"))?;
         let tag_slot = layout.slot(carrier);
-        let mut fields = payload
-            .ty
-            .as_ref()
-            .ok_or_else(|| backend("tagged payload lacks fields"))?
-            .leaves();
+        let mut fields = payload.ty.as_ref().ok_or_else(|| backend("tagged payload lacks fields"))?.leaves();
         for (offset, _) in &mut fields {
             *offset += tag_slot + payload.offset;
         }
-        let tag = prefix
-            .tag(carrier)
-            .ok_or_else(|| backend("tagged prefix has no carrier tag slot"))?;
+        let tag = prefix.tag(carrier).ok_or_else(|| backend("tagged prefix has no carrier tag slot"))?;
         let mut bindings = BTreeMap::from([(tag, tag_slot)]);
-        for (path, word) in &proof
-            .frame(carrier)
-            .ok_or_else(|| backend("tagged carrier lacks a proof frame"))?
-            .scalar_paths
-        {
+        for (path, word) in &proof.frame(carrier).ok_or_else(|| backend("tagged carrier lacks a proof frame"))?.scalar_paths {
             if *word == tag {
                 continue;
             }
             let [field] = path.as_slice() else {
-                return Err(backend(
-                    "tagged scalar binding requires a direct field path",
-                ));
+                return Err(backend("tagged scalar binding requires a direct field path"));
             };
-            let (slot, ty) = fields
-                .get(*field)
-                .ok_or_else(|| backend("tagged scalar field outside carrier payload"))?;
+            let (slot, ty) = fields.get(*field).ok_or_else(|| backend("tagged scalar field outside carrier payload"))?;
             if !matches!(ty.kind, LayoutKind::Scalar { .. }) {
-                return Err(backend(
-                    "tagged scalar binding resolved to a nonscalar field",
-                ));
+                return Err(backend("tagged scalar binding resolved to a nonscalar field"));
             }
             bindings.insert(*word, *slot);
         }
@@ -382,13 +373,14 @@ pub(super) struct Phase {
     projection_seed: Option<shadow_phase::ProjectionSeed>,
     stencil_seeds: Option<numeric_compact::StencilSeeds>,
     copies_seed_group: bool,
-    inline_body: Option<Box<cranelift_codegen::ir::Function>>,
+    inline_body: Option<std::sync::Arc<cranelift_codegen::ir::Function>>,
     heap_independent: bool,
     relative_error_origins: bool,
     histogram: Option<function::Histogram>,
     seeded: Option<cfg_cleanup::grouped_histogram::seeded::Seeded>,
     fixed_transform_scalars: Option<usize>,
     seedless_solve: Option<seedless_solve::SeedlessSolve>,
+    history_port: Option<(usize, crate::native_artifact::compact_runtime::HistoryLayout)>,
 }
 // A handoff may start at the producer. Entering a later site would let
 // the product read a canonical transpose as a virtual one.
@@ -411,43 +403,21 @@ fn view_lifetime_conflict(
 fn compact_view_lifetime_rejects_covered_aliases_and_interior_phase_handoffs() {
     let lifetime = [9, 7, 12]; // Producer, private copy, consumer in CFG order.
     for &site in &lifetime {
-        assert_eq!(
-            view_lifetime_conflict(&lifetime, |s| s == site, &[]),
-            Some("source_overlap")
-        );
+        assert_eq!(view_lifetime_conflict(&lifetime, |s| s == site, &[]), Some("source_overlap"));
     }
-    assert_eq!(
-        view_lifetime_conflict(&lifetime, |_| false, &[15, 7]),
-        Some("interior_handoff")
-    );
-    assert_eq!(
-        view_lifetime_conflict(&lifetime, |_| false, &[12]),
-        Some("interior_handoff")
-    );
+    assert_eq!(view_lifetime_conflict(&lifetime, |_| false, &[15, 7]), Some("interior_handoff"));
+    assert_eq!(view_lifetime_conflict(&lifetime, |_| false, &[12]), Some("interior_handoff"));
     assert_eq!(view_lifetime_conflict(&lifetime, |_| false, &[14, 9]), None);
 }
 
 impl Phase {
     pub(super) fn uses_reflected_updates(&self) -> bool {
-        self.private
-            .as_ref()
-            .is_some_and(|phase| phase.reflected.is_some())
+        self.private.as_ref().is_some_and(|phase| phase.reflected.is_some())
     }
 
     pub(super) fn supports_terminal_group(&self) -> bool {
-        !self.observe
-            && self
-                .private
-                .as_ref()
-                .and_then(|phase| phase.shadow.as_ref())
-                .is_some_and(|shadow| {
-                    shadow
-                        .banks
-                        .iter()
-                        .filter(|bank| bank.local_offset.is_none())
-                        .count()
-                        == 3
-                })
+        !self.observe && self.private.as_ref().and_then(|phase| phase.shadow.as_ref())
+            .is_some_and(|shadow| shadow.banks.iter().filter(|bank| bank.local_offset.is_none()).count() == 3)
     }
 
     #[cfg(feature = "early-region-emission")]
@@ -474,16 +444,12 @@ impl Phase {
                         effect.read(word);
                     }
                 }
-                let shadow = self
-                    .private
-                    .as_ref()
-                    .and_then(|phase| phase.shadow.as_ref());
+                let shadow = self.private.as_ref().and_then(|phase| phase.shadow.as_ref());
                 for (array, &(base, _)) in self.arrays.iter().enumerate() {
                     if shadow.is_some_and(|shadow| {
-                        shadow
-                            .banks
-                            .iter()
-                            .any(|bank| bank.array == array && bank.local_offset.is_some())
+                        shadow.banks.iter().any(|bank| {
+                            bank.array == array && bank.local_offset.is_some()
+                        })
                     }) {
                         continue;
                     }
@@ -550,8 +516,7 @@ impl Phase {
                 }
                 (site, effect)
             };
-        (!self.has_shadow())
-            .then(|| effects(self.exit, &self.outputs, &self.output_owners, true))
+        (!self.has_shadow()).then(|| effects(self.exit, &self.outputs, &self.output_owners, true))
             .into_iter()
             .chain(
                 self.private
@@ -594,21 +559,15 @@ impl Phase {
         if let Some(reason) = view_lifetime_conflict(lifetime, inside, &self.destinations()) {
             return Some(reason);
         }
-        let private_word = |word: usize| {
-            descriptor_owners
-                .iter()
-                .any(|&owner| word <= owner && owner - word <= super::layout::ARRAY_OWNER)
-        };
+        let private_word = |word: usize| descriptor_owners.iter().any(|&owner| {
+            word <= owner && owner - word <= super::layout::ARRAY_OWNER
+        });
         let private_output = |(destination, source): &(usize, Output)| {
             private_word(*destination) || matches!(source, Output::Word(w) if private_word(*w))
         };
         if self.inputs.iter().copied().any(private_word)
             || self.outputs.iter().any(private_output)
-            || self
-                .private
-                .iter()
-                .flat_map(|p| &p.handoffs)
-                .any(|h| h.outputs.iter().any(private_output))
+            || self.private.iter().flat_map(|p| &p.handoffs).any(|h| h.outputs.iter().any(private_output))
             || self.arrays.iter().any(|&(base, _)| {
                 descriptor_owners.iter().any(|&private| {
                     owners.connected_owners(base + super::layout::ARRAY_OWNER, private)
@@ -620,9 +579,9 @@ impl Phase {
         // A writable phase packet connected to the original owner needs a
         // distinct proof of the version it mutates. The ordinary operator
         // keeps that case materialized. Immutable base sharing is safe.
-        if self.arrays.iter().any(|&(base, writable)| {
-            writable && owners.connected_owners(base + super::layout::ARRAY_OWNER, backing_owner)
-        }) {
+        if self.arrays.iter().any(|&(base, writable)| writable
+            && owners.connected_owners(base + super::layout::ARRAY_OWNER, backing_owner))
+        {
             return Some("shared_writable_owner");
         }
         None
@@ -662,13 +621,10 @@ impl Phase {
         )
     }
     pub fn has_shadow(&self) -> bool {
-        self.private
-            .as_ref()
-            .is_some_and(|phase| phase.shadow.is_some())
+        self.private.as_ref().is_some_and(|phase| phase.shadow.is_some())
     }
     pub fn destinations(&self) -> Vec<usize> {
-        (!self.has_shadow())
-            .then_some(self.exit)
+        (!self.has_shadow()).then_some(self.exit)
             .into_iter()
             .chain(
                 self.private
@@ -685,11 +641,20 @@ impl Phase {
         &self,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
-        vector: &VectorContract,
+        vector: &VectorAlternative,
         declined: Block,
         vector_guards: &mut Option<&mut Vec<vector_guard_facts::Guard>>,
     ) {
-        for &(array, grows) in &vector.guards {
+        // Keep length tests separate from unit-dimension proofs. A short
+        // view must still execute the general body from the original start.
+        for &(array, minimum) in &vector.guarded_lengths {
+            let length = words.read(b, self.arrays[array].0 + 1);
+            let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, length, minimum as i64);
+            let next = b.create_block();
+            b.ins().brif(enough, next, &[], declined, &[]);
+            b.switch_to_block(next);
+        }
+        for &(array, grows) in &vector.contract.guards {
             let base = self.arrays[array].0;
             let rows = words.read(b, base + 3);
             let columns = words.read(b, base + 4);
@@ -730,7 +695,19 @@ impl Phase {
         let fits = b
             .ins()
             .icmp(IntCC::UnsignedLessThanOrEqual, remaining, available);
-        let enough = b.ins().band(valid, fits);
+        let mut enough = b.ins().band(valid, fits);
+        if let Some(spans) = no_growth.append_spans {
+            use cranelift_codegen::cursor::{Cursor, FuncCursor};
+
+            let [output, cache, literals] = [spans.output[0], spans.cache[0], spans.literals]
+                .map(|word| words.read(b, self.inputs[word]));
+            let cache_length = words.read(b, self.inputs[spans.cache[1]]);
+            let block = b.current_block().expect("phase guard has a current block");
+            let mut cursor = FuncCursor::new(b.func).at_bottom(block);
+            let separated =
+                spans.guard(&mut cursor, [output, cache, literals], capacity, cache_length);
+            enough = b.ins().band(enough, separated);
+        }
         (remaining, enough)
     }
 
@@ -773,6 +750,28 @@ impl Phase {
         b.ins().band(geometry, ready)
     }
 
+    pub(super) fn resumes_source(&self) -> bool {
+        self.private.as_ref().is_some_and(|phase| !phase.handoffs.is_empty())
+    }
+
+    pub(super) fn history_worker(&self) -> Option<super::checked_entry::HistoryWorker> {
+        Some(super::checked_entry::HistoryWorker {
+            port: self.history_port?.0,
+            layout: self.history_port?.1,
+            fill: self.vector.as_ref()?.function,
+        })
+    }
+
+    pub(super) fn fixed_replay(&self) -> Option<([Option<FuncId>; 2], u8)> {
+        // Match the emission order and the call identities. A vector
+        // callback cannot replace the fallback selected by its guard.
+        let bodies = match &self.vector {
+            Some(vector) => [Some(vector.function), Some(self.function)],
+            None => [Some(self.function), None],
+        };
+        Some((bodies, u8::try_from(self.fixed_transform_scalars?).ok()?))
+    }
+
     pub fn emit<M: Module>(
         &self,
         module: &mut M,
@@ -786,12 +785,30 @@ impl Phase {
         source_blocks: &[Option<Block>],
         error: Block,
         root_entry: bool,
+        checked_outline: bool,
+        outline: Option<&mut super::checked_entry::resources::OutlinePackets>,
+        mut phase_effects: Option<PhaseEffects<'_>>,
         seeded: Option<&seeded_histograms::Route>,
         mut vector_guards: Option<&mut Vec<vector_guard_facts::Guard>>,
         collections: &super::collections::Collections,
         shadow_replay: Option<cranelift_frontend::Variable>,
         shadow_return: Option<(&ShadowReturn, Value)>,
     ) -> Result<(), NativeCompileError> {
+        let next_call = std::cell::Cell::new(0);
+        let outline = std::cell::RefCell::new(outline);
+        let mark_call = |b: &mut FunctionBuilder<'_>, call, target| {
+            if checked_outline {
+                let ordinal = next_call.get();
+                let marker = super::checked_entry::production_marks::outline_call(self.header, ordinal)
+                    .ok_or_else(|| super::checked_entry::invalid("outlined production call identity is too large"))?;
+                b.func.set_srcloc(call, marker);
+                if let Some(outline) = outline.borrow_mut().as_mut() {
+                    outline.calls.insert(marker.bits(), target);
+                }
+                next_call.set(ordinal + 1);
+            }
+            Ok::<_, NativeCompileError>(())
+        };
         let observe = observer(module, b, self.observe)?;
         let fallback = b.create_block();
         if let Some((slot, ordinal)) = self.entry_tag {
@@ -802,32 +819,12 @@ impl Phase {
             b.switch_to_block(admitted);
         }
         if root_entry && let Some(solve) = &self.seedless_solve {
-            solve.emit(
-                module,
-                b,
-                words,
-                storage,
-                owners,
-                [self.header, self.exit],
-                destination,
-                error,
-            )?;
+            solve.emit(module, b, words, storage, owners, [self.header, self.exit], destination, error)?;
         }
-        let shadow = self
-            .private
-            .as_ref()
-            .and_then(|phase| phase.shadow.as_ref());
+        let shadow = self.private.as_ref().and_then(|phase| phase.shadow.as_ref());
         if let Some(shadow) = shadow {
-            shadow.guard(
-                module,
-                b,
-                words,
-                storage,
-                collections,
-                &self.arrays,
-                shadow_replay.expect("shadow replay variable"),
-                fallback,
-            )?;
+            shadow.guard(module, b, words, storage, collections, &self.arrays,
+                shadow_replay.expect("shadow replay variable"), fallback)?;
         }
         if self.refuse_general_vector
             && let Some(vector) = &self.vector
@@ -835,7 +832,7 @@ impl Phase {
             // A geometry refusal enters the same checked continuation as an
             // owner refusal. The view words are available before inspecting
             // owners or preparing the phase packets.
-            self.guard_vector_geometry(b, words, &vector.contract, fallback, &mut vector_guards);
+            self.guard_vector_geometry(b, words, vector, fallback, &mut vector_guards);
         }
         for &(base, writable) in &self.arrays {
             if !writable {
@@ -848,7 +845,14 @@ impl Phase {
             b.switch_to_block(inspect);
             let count = b.ins().load(types::I64, MemFlags::new(), owner, 0);
             let unique = b.ins().icmp_imm(IntCC::Equal, count, 1);
-            b.ins().brif(unique, next, &[], fallback, &[]);
+            let branch = b.ins().brif(unique, next, &[], fallback, &[]);
+            if let Some(effects) = &mut phase_effects {
+                let cranelift_codegen::ir::ValueDef::Result(load, 0) = b.func.dfg.value_def(count)
+                else { unreachable!("phase owner count has a load") };
+                effects.owners.push(super::checked_entry::production_owner_access::OwnerAccess::unique(
+                    b.func, effects.owners.len(), effects.site.1, owner, load, branch,
+                )?);
+            }
             b.switch_to_block(next);
         }
         if let Some(map) = self.private.as_ref().and_then(|p| p.reflected.as_ref()) {
@@ -861,18 +865,14 @@ impl Phase {
             let mut fits = b
                 .ins()
                 .icmp(IntCC::UnsignedLessThanOrEqual, length, capacity);
-            if let Some(&[cells, rows, columns]) = self
-                .private
-                .as_ref()
-                .and_then(|p| p.row_fold_spans.get(&array))
+            if let Some(&[cells, rows, columns]) =
+                self.private.as_ref().and_then(|p| p.row_fold_spans.get(&array))
             {
                 // Check the invariant view while the original source can
                 // still resume at the header without any phase mutation.
                 let row_count = words.read(b, base + 3);
                 let column_count = words.read(b, base + 4);
-                for (actual, expected) in
-                    [(length, cells), (row_count, rows), (column_count, columns)]
-                {
+                for (actual, expected) in [(length, cells), (row_count, rows), (column_count, columns)] {
                     let exact = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
                     fits = b.ins().band(fits, exact);
                 }
@@ -989,35 +989,20 @@ impl Phase {
             b.ins().brif(admitted, packet, &[], fallback, &[]);
             b.switch_to_block(packet);
         }
-        let staged = shadow
-            .map(|shadow| {
-                shadow.stage(
-                    module,
-                    b,
-                    |b, word| words.read(b, word),
-                    storage,
-                    &self.arrays,
-                    shadow_replay.unwrap(),
-                    fallback,
-                    error,
-                    self.projection_seed.as_ref(),
-                    self.stencil_seeds,
-                    self.copies_seed_group,
-                    None,
-                )
-            })
-            .transpose()?;
+        let staged = shadow.map(|shadow| {
+            shadow.stage(
+                module, b, |b, word| words.read(b, word), storage, &self.arrays,
+                shadow_replay.unwrap(), fallback, error,
+                self.projection_seed.as_ref(), self.stencil_seeds, self.copies_seed_group, None,
+            )
+        }).transpose()?;
         if staged.is_some() {
             storage.source(self.header);
         }
         let (input_words, output_words) = self.packet_words();
         let input = packets.input_for_call(input_words, output_words)?;
         for (at, &slot) in self.inputs.iter().enumerate() {
-            let value = if let Some(staged) = &staged {
-                staged.word(b, |b, word| words.read(b, word), slot)
-            } else {
-                words.read(b, slot)
-            };
+            let value = if let Some(staged) = &staged { staged.word(b, |b, word| words.read(b, word), slot) } else { words.read(b, slot) };
             b.ins().stack_store(value, input, offset(at)?);
         }
         if !self
@@ -1074,12 +1059,24 @@ impl Phase {
         let replay = self
             .fixed_transform_scalars
             .filter(|_| root_entry && observe.is_none() && phase_timer.is_none());
-        let call_fixed = |module: &mut M, b: &mut FunctionBuilder<'_>, function| {
-            let function = module.declare_func_in_func(function, b.func);
-            storage.work(b, super::arrays::work_events::PHASE, |b| {
-                b.ins().iconst(types::I64, 1)
-            });
-            let call = if let Some(scalars) = replay {
+        let call_fixed = |module: &mut M, b: &mut FunctionBuilder<'_>, target| {
+            let function = module.declare_func_in_func(target, b.func);
+            storage.work(b, super::arrays::work_events::PHASE, |b| b.ins().iconst(types::I64, 1));
+            let call = if root_entry && observe.is_none() && phase_timer.is_none()
+                && self.history_worker().is_some_and(|worker| worker.fill == target)
+            {
+                let mut signature = module.make_signature();
+                signature.params.extend([AbiParam::new(types::I64); 4]);
+                signature.returns.extend([AbiParam::new(types::I64); 2]);
+                let helper = module.declare_function(
+                    "mech_compact_sliding_history_fill", Linkage::Import, &signature,
+                ).map_err(backend)?;
+                let helper = module.declare_func_in_func(helper, b.func);
+                let address = b.ins().func_addr(types::I64, function);
+                let call = b.ins().call(helper, &[storage.heap, input, out, address]);
+                mark_call(b, call, target)?;
+                call
+            } else if let Some(scalars) = replay {
                 let mut signature = module.make_signature();
                 signature.params.extend([AbiParam::new(types::I64); 5]);
                 signature.returns.extend([AbiParam::new(types::I64); 2]);
@@ -1089,20 +1086,22 @@ impl Phase {
                 let replay = module.declare_func_in_func(replay, b.func);
                 let address = b.ins().func_addr(types::I64, function);
                 let scalars = b.ins().iconst(types::I64, scalars as i64);
-                b.ins()
-                    .call(replay, &[storage.heap, input, out, address, scalars])
+                let call = b.ins().call(replay, &[storage.heap, input, out, address, scalars]);
+                mark_call(b, call, target)?;
+                call
             } else {
-                b.ins().call(function, &[storage.heap, input, out])
+                let call = b.ins().call(function, &[storage.heap, input, out]);
+                mark_call(b, call, target)?;
+                call
             };
             let result = b.inst_results(call);
             Ok::<_, NativeCompileError>((result[0], result[1]))
         };
         let (status, at) = if let Some((_, composed)) = dense {
             let function = module.declare_func_in_func(composed.function, b.func);
-            storage.work(b, super::arrays::work_events::PHASE, |b| {
-                b.ins().iconst(types::I64, 1)
-            });
+            storage.work(b, super::arrays::work_events::PHASE, |b| b.ins().iconst(types::I64, 1));
             let call = b.ins().call(function, &[storage.heap, input, out]);
+            mark_call(b, call, composed.function)?;
             let result = b.inst_results(call);
             (result[0], result[1])
         } else if let Some(no_growth) = &self.no_growth {
@@ -1152,13 +1151,12 @@ impl Phase {
                 b.switch_to_block(fast);
                 b.ins().jump(fallback, &[]);
             }
-            for (block, function) in routes {
+            for (block, target) in routes {
                 b.switch_to_block(block);
-                let function = module.declare_func_in_func(function, b.func);
-                storage.work(b, super::arrays::work_events::PHASE, |b| {
-                    b.ins().iconst(types::I64, 1)
-                });
+                let function = module.declare_func_in_func(target, b.func);
+                storage.work(b, super::arrays::work_events::PHASE, |b| b.ins().iconst(types::I64, 1));
                 let call = b.ins().call(function, &[storage.heap, input, out]);
+                mark_call(b, call, target)?;
                 let result = b.inst_results(call);
                 let args = [result[0].into(), result[1].into()];
                 b.ins().jump(returned, &args);
@@ -1173,7 +1171,7 @@ impl Phase {
             b.append_block_param(returned, types::I64);
             // The local general body uses the populated call packet.
             if !self.refuse_general_vector {
-                self.guard_vector_geometry(b, words, &vector.contract, general, &mut vector_guards);
+                self.guard_vector_geometry(b, words, vector, general, &mut vector_guards);
             }
             if let Some(observe) = observe {
                 let header = b.ins().iconst(types::I64, self.header as i64);
@@ -1195,7 +1193,7 @@ impl Phase {
             (result[0], result[1])
         } else {
             if let Some(route) = seeded {
-                let target = module.declare_func_in_func(route.target, b.func);
+                let function = module.declare_func_in_func(route.target, b.func);
                 let raw = route.seed.raw_view;
                 let seed = route.seed.seed_view;
                 let raw_ptr = words.read(b, raw);
@@ -1203,11 +1201,9 @@ impl Phase {
                 let begin = words.read(b, route.seed.begin);
                 let seed_ptr = words.read(b, seed);
                 let seed_len = words.read(b, seed + 1);
-                storage.work(b, super::arrays::work_events::PHASE, |b| {
-                    b.ins().iconst(types::I64, 1)
-                });
+                storage.work(b, super::arrays::work_events::PHASE, |b| b.ins().iconst(types::I64, 1));
                 let call = b.ins().call(
-                    target,
+                    function,
                     &[
                         storage.heap,
                         input,
@@ -1219,6 +1215,7 @@ impl Phase {
                         seed_len,
                     ],
                 );
+                mark_call(b, call, route.target)?;
                 let result = b.inst_results(call);
                 (result[0], result[1])
             } else {
@@ -1233,9 +1230,7 @@ impl Phase {
             let [exit] = self.private.as_ref().unwrap().handoffs.as_slice() else {
                 return Err(backend("private map phase lacks its exact terminal export"));
             };
-            let terminal = b
-                .ins()
-                .icmp_imm(IntCC::Equal, status, PRIVATE_HANDOFF as i64);
+            let terminal = b.ins().icmp_imm(IntCC::Equal, status, PRIVATE_HANDOFF as i64);
             let site = b.ins().icmp_imm(IntCC::Equal, at, exit.site as i64);
             let valid = b.ins().band(terminal, site);
             let publish = b.create_block();
@@ -1252,18 +1247,8 @@ impl Phase {
             if let Some((terminal, output)) = shadow_return {
                 terminal.emit(b, staged, output)?;
             } else {
-                self.publish_handoff(
-                    b,
-                    words,
-                    storage,
-                    packets,
-                    owners,
-                    exit,
-                    source_blocks,
-                    error,
-                    observe,
-                    Some(staged),
-                )?;
+                self.publish_handoff(b, words, storage, packets, owners, exit, source_blocks,
+                    error, observe, Some(staged), phase_effects.as_mut())?;
             }
             b.switch_to_block(fallback);
             if let Some(observe) = observe {
@@ -1289,18 +1274,8 @@ impl Phase {
                 let matches = b.ins().icmp_imm(IntCC::Equal, at, exit.site as i64);
                 b.ins().brif(matches, selected, &[], next, &[]);
                 b.switch_to_block(selected);
-                self.publish_handoff(
-                    b,
-                    words,
-                    storage,
-                    packets,
-                    owners,
-                    exit,
-                    source_blocks,
-                    error,
-                    observe,
-                    None,
-                )?;
+                self.publish_handoff(b, words, storage, packets, owners, exit,
+                    source_blocks, error, observe, None, phase_effects.as_mut())?;
                 b.switch_to_block(next);
             }
             // A callee can return only an exhaustively listed checked export.
@@ -1451,18 +1426,11 @@ impl Phase {
                 words.write(b, source, zero);
             } else {
                 let owner = words.read(b, slot);
-                storage.retain(b, owner);
+                phase_retain(storage, b, owner, phase_effects.as_mut())?;
             }
         }
-        for owner in prior {
-            storage.release(b, owner, error);
-        }
-        storage.retire(
-            b,
-            words,
-            &owners.retire_bypass(self.header, self.exit, &self.output_owners),
-            error,
-        );
+        phase_retire(storage, b, words, error, prior,
+            &owners.retire_bypass(self.header, self.exit, &self.output_owners), phase_effects.as_mut())?;
         b.ins().jump(destination, &[]);
         b.switch_to_block(fallback);
         if let Some(observe) = observe {
@@ -1486,6 +1454,7 @@ impl Phase {
         error: Block,
         observe: Option<FuncRef>,
         staged: Option<&shadow_phase::Staged>,
+        mut phase_effects: Option<&mut PhaseEffects<'_>>,
     ) -> Result<(), NativeCompileError> {
         if let Some(observer) = observe {
             let site = b.ins().iconst(types::I64, exit.site as i64);
@@ -1517,17 +1486,10 @@ impl Phase {
         }
         for &slot in &exit.owners {
             let owner = words.read(b, slot);
-            storage.retain(b, owner);
+            phase_retain(storage, b, owner, phase_effects.as_deref_mut())?;
         }
-        for owner in old {
-            storage.release(b, owner, error);
-        }
-        storage.retire(
-            b,
-            words,
-            &owners.retire_bypass(self.header, exit.site, &exit.owners),
-            error,
-        );
+        phase_retire(storage, b, words, error, old,
+            &owners.retire_bypass(self.header, exit.site, &exit.owners), phase_effects)?;
         b.ins().jump(
             source_blocks[exit.site]
                 .ok_or_else(|| backend("private cold continuation is absent"))?,
@@ -1536,6 +1498,60 @@ impl Phase {
         Ok(())
     }
 }
+// A capacity-only candidate and a general/vector pair are mutually
+// exclusive. Only the latter can have a general numeric growth edge.
+#[derive(Default)]
+struct PhaseFamily {
+    general: Option<function::General>,
+    capacity_only: Option<(FuncId, NoGrowth, function::Prepared)>,
+}
+
+impl PhaseFamily {
+    fn admit_dense<M: ResourceModule>(
+        &mut self,
+        module: &mut M,
+        recorded: RecordedModule,
+        candidate: (FuncId, NoGrowth, function::Prepared),
+    ) -> Result<bool, NativeCompileError> {
+        let (_, contract, prepared) = &candidate;
+        if !prepared.has_dense_composition()
+            || !prepared
+                .entry_bounds()
+                .iter()
+                .any(|&(array, _, row)| array == contract.array && row)
+        {
+            return Ok(false);
+        }
+        recorded.replay(module)?;
+        self.capacity_only = Some(candidate);
+        Ok(true)
+    }
+
+    fn finish_parallel<M: ResourceModule>(
+        &mut self,
+        module: &mut M,
+        pool: &Pool,
+        compare_ir: bool,
+        prepare_vector: impl FnOnce(
+            &mut RecordedModule,
+        ) -> Result<function::Prepared, NativeCompileError>,
+    ) -> Result<(function::Compiled, function::Compiled), NativeCompileError> {
+        let mut general = self
+            .general
+            .take()
+            .expect("a compared phase needs its general body")
+            .start(pool, compare_ir)?;
+        let mut recorded = pool.record(module)?;
+        let vector =
+            prepare_vector(&mut recorded).and_then(|ready| general.start_vector(ready, pool));
+        // Finish the earlier report and replay every later event before
+        // inspecting the saved vector result.
+        let (general, definition) = general.finish(module)?;
+        recorded.replay(module)?;
+        Ok((general, vector?.finish(module, &definition)?))
+    }
+}
+
 pub(super) fn define<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
@@ -1545,9 +1561,11 @@ pub(super) fn define<M: ResourceModule>(
     layout: &Layout,
     literals: &LiteralViews,
     observe: bool,
-    share_phase_bodies: bool,
+    phase_body_sharing: PhaseBodySharing,
     pool: Option<&super::compile_jobs::Pool>,
     mut diagnostics: Option<&mut BTreeMap<u32, serde_json::Value>>,
+    certified_production: bool,
+    history_packets: &BTreeMap<u32, (usize, crate::native_artifact::compact_runtime::HistoryLayout)>,
 ) -> Result<Vec<Phase>, NativeCompileError> {
     // Body sharing chooses earlier call targets as each definition is published.
     // Keep that choice in serial order; independent bodies can use the pool.
@@ -1557,11 +1575,10 @@ pub(super) fn define<M: ResourceModule>(
         .var_os("MECH_COMPACT_INLINE_SINGLE_CALLS")
         .is_some();
     let inline_symbols = compiler_inputs.var("MECH_COMPACT_INLINE_SYMBOLS").ok();
+    let mut shared_bodies = PhaseBodies::new(phase_body_sharing);
+    let share_phase_bodies = shared_bodies.is_some();
     let pool = pool.filter(|_| !share_phase_bodies && (!inlining || inline_symbols.is_some()));
-    let compare_vector_ir = !observe
-        && compiler_inputs
-            .var_os("MECH_COMPACT_REUSE_EQUIVALENT_VECTOR_IR")
-            .is_some();
+    let compare_vector_ir = !observe && compiler_inputs.reuse_equivalent_vector_ir();
     let skip_refused_general_ssa = !observe
         && !compare_vector_ir
         && compiler_inputs
@@ -1572,11 +1589,6 @@ pub(super) fn define<M: ResourceModule>(
     let closed = &prepared.metadata().closed_tails;
     let mut result = vec![];
     let mut dense_tables = cfg_cleanup::composed_reads::DenseTables::default();
-    let mut shared_bodies = PhaseBodies::new(
-        compiler_inputs
-            .var_os("MECH_COMPACT_SHARE_PHASE_RELOCATIONS")
-            .is_some(),
-    );
     let mut refuse_general = compiler_inputs
         .var("MECH_COMPACT_REFUSE_GENERAL_VECTORS")
         .ok()
@@ -1588,6 +1600,20 @@ pub(super) fn define<M: ResourceModule>(
         })
         .transpose()?
         .unwrap_or_default();
+    if certified_production {
+        // The production recipe can be reused across programs. Its numeric
+        // routes attach to actual numeric regions, even when an unrelated
+        // source block has the same ordinal in a reduced program.
+        let numeric: BTreeSet<_> = closed.regions.iter()
+            .filter(|region| region.numeric.is_some())
+            .map(|region| region.tail.header() as usize)
+            .collect();
+        let absent: Vec<_> = refuse_general.difference(&numeric).copied().collect();
+        if !absent.is_empty() {
+            eprintln!("compact-stage: configured vector routes without numeric region {absent:?}");
+            refuse_general.retain(|header| numeric.contains(header));
+        }
+    }
     if observe && !refuse_general.is_empty() {
         return Err(backend(
             "geometry refusal requires the unobserved compact entry",
@@ -1602,22 +1628,12 @@ pub(super) fn define<M: ResourceModule>(
         if let Some(rows) = diagnostics.as_deref_mut() {
             rows.insert(header, decisions::region(prepared, region, layout));
         }
-        let Some(proof) = region.numeric.as_ref() else {
-            continue;
-        };
-        let reflected = if proof
-            .actions
-            .iter()
-            .any(|(_, op)| matches!(op, Operation::Map { .. }))
-        {
+        let Some(proof) = region.numeric.as_ref() else { continue };
+        let reflected = if proof.actions.iter().any(|(_,op)| matches!(op, Operation::Map { .. })) {
             PrivatePhase::reflected_map(prepared, region, proof)
-        } else {
-            None
-        };
+        } else { None };
         let shadow = shadow_phase::ShadowPhase::derive(
-            prepared.plan(),
-            proof,
-            region.tail.exit() as usize,
+            prepared.plan(), proof, region.tail.exit() as usize,
             &CompilationControls::with_inputs(OptimizationOptions::default(), compiler_inputs),
             |class, obligation, total, local| {
                 if let Some(rows) = diagnostics.as_deref_mut() {
@@ -1636,14 +1652,7 @@ pub(super) fn define<M: ResourceModule>(
             }
         };
         let mut tagged = if proof.tagged.is_some() {
-            match TaggedEntry::derive(
-                layout,
-                code,
-                region,
-                proof,
-                reflected.as_ref(),
-                shadow.is_some(),
-            ) {
+            match TaggedEntry::derive(layout, code, region, proof, reflected.as_ref(), shadow.is_some()) {
                 Ok(entry) => Some(entry),
                 Err(error) => {
                     if diagnostic_enabled {
@@ -1656,19 +1665,14 @@ pub(super) fn define<M: ResourceModule>(
             None
         };
         let private = if let Some(entry) = tagged.as_mut().filter(|_| !proof.exits.is_empty()) {
-            let Some(contract) = PrivatePhase::derive_tagged_folds(
-                prepared, region, layout, entry, reflected, shadow,
-            )?
-            else {
+            let Some(contract) = PrivatePhase::derive_tagged_folds(prepared, region, layout, entry, reflected, shadow)? else {
                 reject("ordered fold lacks an exact checked cold export");
                 continue;
             };
             match numeric_minimal::compact_scalar_captures(code, region, Some(&contract)) {
                 Ok(captures) => entry.captures = captures,
                 Err(error) => {
-                    if diagnostic_enabled {
-                        reject(&error.to_string());
-                    }
+                    if diagnostic_enabled { reject(&error.to_string()); }
                     continue;
                 }
             }
@@ -1703,29 +1707,29 @@ pub(super) fn define<M: ResourceModule>(
         if tagged.is_none() && private.is_none() && !proof.exits.is_empty() {
             reject("checked exits require a tagged entry or a private handoff");
         } else if tagged.is_none() && private.is_none() && !computation {
-            reject(
-                if proof.phase.as_ref().is_some_and(|p| p.checked_children) {
-                    "checked children require a private handoff"
-                } else if proof.phase.is_some() {
-                    "single-loop schedule lacks a complete read-only result frame or compact private entry"
-                } else {
-                    "leaf lacks a complete read-only frame or fixed indexed-write computation"
-                },
-            );
-        } else if proof.result.direct_array().is_none()
-            && proof.result.frame().is_none()
+            reject(if proof.phase.as_ref().is_some_and(|p| p.checked_children) {
+                "checked children require a private handoff"
+            } else if proof.phase.is_some() {
+                "single-loop schedule lacks a complete read-only result frame or compact private entry"
+            } else {
+                "leaf lacks a complete read-only frame or fixed indexed-write computation"
+            });
+        } else if proof.result.direct_array().is_none() && proof.result.frame().is_none()
             && private.as_ref().is_none_or(|phase| phase.shadow.is_none())
         {
             reject("result lacks a compact array or frame publication binding");
-        } else if proof
-            .actions
-            .iter()
-            .any(|(_, a)| matches!(a, Operation::AppendLeBytes { .. }))
-        {
+        } else if proof.actions.iter().any(|(_, a)| matches!(a, Operation::AppendLeBytes { .. })) {
             reject("compact phase has no little-endian append binding");
         } else {
             candidates.push((id, private, tagged));
         }
+    }
+    if certified_production
+        && !observe
+        && module.isa().name() == "aarch64"
+        && compiler_inputs.var_os("MECH_PHASE_VECTOR_FAST").is_some()
+    {
+        private::prefer_complete_writers(&closed.regions, &mut candidates, &refuse_general);
     }
     candidates.sort_by_key(|(id, _, _)| {
         (
@@ -1754,11 +1758,8 @@ pub(super) fn define<M: ResourceModule>(
         if ordered_folds {
             for (_, action) in &proof.actions {
                 match action {
-                    Operation::Reduce { fold } => {
-                        source_sites.extend(fold.source.source_sites().map(|site| site as usize))
-                    }
-                    Operation::Map { replacement } => source_sites
-                        .extend(replacement.source.source_sites().map(|site| site as usize)),
+                    Operation::Reduce { fold } => source_sites.extend(fold.source.source_sites().map(|site| site as usize)),
+                    Operation::Map { replacement } => source_sites.extend(replacement.source.source_sites().map(|site| site as usize)),
                     _ => {}
                 }
             }
@@ -1833,11 +1834,11 @@ pub(super) fn define<M: ResourceModule>(
             .iter()
             .enumerate()
             .filter_map(|(array, definition)| {
-                let writable =
-                    shadow.is_none() && definition.writable && proof.capacity(array).is_none();
-                let inherited = private
-                    .as_ref()
-                    .is_some_and(|phase| phase.row_fold_spans.contains_key(&array));
+                let writable = shadow.is_none() && definition.writable
+                    && proof.capacity(array).is_none();
+                let inherited = private.as_ref().is_some_and(|phase| {
+                    phase.row_fold_spans.contains_key(&array)
+                });
                 (writable || inherited).then_some(array)
             })
             .collect::<Vec<_>>();
@@ -1946,12 +1947,7 @@ pub(super) fn define<M: ResourceModule>(
         let output_owners = if shadow.is_some() {
             Vec::new()
         } else {
-            layout
-                .ty(target)
-                .owners
-                .iter()
-                .map(|&lane| layout.slot(target) + lane)
-                .collect()
+            layout.ty(target).owners.iter().map(|&lane| layout.slot(target) + lane).collect()
         };
         let writable = arrays.iter().filter(|a| a.1).count();
         let (input_words, output_words) = if compact_packet {
@@ -1997,7 +1993,7 @@ pub(super) fn define<M: ResourceModule>(
             && private
                 .as_ref()
                 .is_none_or(|phase| phase.handoffs.is_empty());
-        let mut bodies = relative_error_origins.then_some(&mut shared_bodies);
+        let mut bodies = shared_bodies.as_mut().filter(|_| relative_error_origins);
         // A refused general geometry uses the checked source continuation.
         // Once a vector contract is available this declaration has no callers.
         // Keep body-sharing definitions intact because another phase can use
@@ -2020,7 +2016,12 @@ pub(super) fn define<M: ResourceModule>(
                 })
                 .collect()
         };
-        let refuse_growth = !observe
+        // The numeric growth helper changes backing and performs owner
+        // traffic outside the current phase proof. A certified append can
+        // use the phase only behind a whole-traversal capacity guard. A
+        // failed guard resumes the checked source before the first visit.
+        let checked_growth = certified_production && proof.actions.iter().any(|(_, op)| op.grows());
+        let refuse_growth = checked_growth || !observe
             && !share_phase_bodies
             && compiler_inputs
                 .var_os("MECH_COMPACT_PROFILE_PHASE_CALLS")
@@ -2035,7 +2036,7 @@ pub(super) fn define<M: ResourceModule>(
             && compiler_inputs
                 .var_os("MECH_COMPACT_DENSE_NO_GROWTH_ONLY")
                 .is_some();
-        let mut chosen = None;
+        let mut family = PhaseFamily::default();
         if unobserved_growth
             && !omit_general
             && private.is_none()
@@ -2078,17 +2079,31 @@ pub(super) fn define<M: ResourceModule>(
                     "_no_growth",
                 );
                 if let Ok(fast) = fast
-                    && fast.has_dense_composition()
-                    && fast
-                        .entry_bounds()
-                        .iter()
-                        .any(|&(array, _, row)| array == contract.array && row)
+                    && family.admit_dense(module, recorded, (general, contract, fast))?
                 {
-                    recorded.replay(module)?;
                     dense_tables = tables;
-                    chosen = Some((general, contract, fast));
                 }
             }
+        }
+        if checked_growth && family.capacity_only.is_none() {
+            let Some(contract) = NoGrowth::derive(prepared, &facts, region) else {
+                continue;
+            };
+            if private.is_some() || omit_general {
+                continue;
+            }
+            let declaration = function::declare_refused_general(compiler_inputs, module, header)?;
+            let fast = function::prepare(
+                module, compiler_inputs, selected_profiles, route_work, prepared, id, observe,
+                input_words, output_words, fixed_count, selected_output.as_ref(), false,
+                None, None, Some(&contract), &literal_views(), &mut dense_tables,
+                bodies.as_deref_mut(), "_no_growth",
+            )?;
+            if !fast.entry_bounds().iter().any(|&(array, _, row)| array == contract.array && row) {
+                // Without row geometry even the no-growth variant is ineligible.
+                continue;
+            }
+            family.capacity_only = Some((declaration, contract, fast));
         }
         let source_admission = if skip_refused_general_ssa && omit_general && vector_fast {
             private
@@ -2132,13 +2147,13 @@ pub(super) fn define<M: ResourceModule>(
             || source_admission
                 .as_ref()
                 .is_some_and(|(_, contract)| contract.extend_bounds);
-        let (ready, general_declaration, mut entry_bounds, vector_contract) =
-            if let Some((general, _, fast)) = &chosen {
-                (None, *general, fast.entry_bounds().to_vec(), None)
+        let (general_declaration, mut entry_bounds, vector_contract) =
+            if let Some((general, _, fast)) = &family.capacity_only {
+                (*general, fast.entry_bounds().to_vec(), None)
             } else if let Some((bounds, contract)) = source_admission.or(vector_only) {
                 let declaration =
                     function::declare_refused_general(compiler_inputs, module, header)?;
-                (None, declaration, bounds, Some(contract))
+                (declaration, bounds, Some(contract))
             } else {
                 let ready = function::prepare_general(
                     module,
@@ -2163,10 +2178,9 @@ pub(super) fn define<M: ResourceModule>(
                     pool.is_some() || omit_general,
                 );
                 let ready = match ready {
-                    Err(NativeCompileError::Limit {
-                        dimension: "private numeric summary instructions",
-                        ..
-                    }) if shadow.is_some() => {
+                    Err(NativeCompileError::Limit { dimension: "private numeric summary instructions", .. })
+                        if shadow.is_some() =>
+                    {
                         if let Some(rows) = diagnostics.as_deref_mut() {
                             rows.get_mut(&region.tail.header()).unwrap()["rejection"] =
                                 "private map phase exhausted its source summary envelope".into();
@@ -2178,24 +2192,36 @@ pub(super) fn define<M: ResourceModule>(
                 let declaration = ready.function();
                 let bounds = ready.entry_bounds().to_vec();
                 let contract = if vector_fast {
-                    VectorContract::additional(proof, &bounds)
+                    VectorContract::additional(proof, &bounds).map(|mut contract| {
+                        // Alternate worker entry points can bypass the local
+                        // dispatch. Shared bodies may serve other callers.
+                        if !observe && !omit_general && !share_phase_bodies
+                            && !history_packets.contains_key(&region.tail.header())
+                            && compiler_inputs.var("MECH_REUSE_ADMITTED_INDEX_RANGES")
+                                .is_ok_and(|mode| mode == "fixed-views")
+                        {
+                            contract.fixed_views(prepared, proof);
+                        }
+                        contract
+                    })
                 } else {
                     None
                 };
-                (Some(ready), declaration, bounds, contract)
+                family.general = Some(ready);
+                (declaration, bounds, contract)
             };
         let pack_input = compact_packet
             && refuse_general.contains(&header)
             && compiler_inputs
                 .var_os("MECH_COMPACT_PACK_PHASE_INPUTS")
                 .is_some();
-        let (general, fast) = if chosen.is_some() {
+        let (general, fast) = if family.capacity_only.is_some() {
             (None, None)
         } else if omit_general && let Some(contract) = vector_contract.as_ref() {
-            let skipped_general_ssa = ready.is_none();
+            let skipped_general_ssa = family.general.is_none();
             // The source proof or the verified general IR supplied the same
             // bounds. No general code or cleanup result is needed here.
-            drop(ready);
+            drop(family.general.take());
             let fast = function::prepare(
                 module,
                 compiler_inputs,
@@ -2231,40 +2257,39 @@ pub(super) fn define<M: ResourceModule>(
             };
             (None, Some(fast))
         } else if let (Some(pool), Some(contract)) = (pool, vector_contract.as_ref()) {
-            let mut general = ready
-                .expect("a compared phase needs its general body")
-                .start(pool, compare_vector_ir && !pack_input)?;
-            let mut recorded = pool.record(module)?;
-            let fast = function::prepare(
-                &mut recorded,
-                compiler_inputs,
-                selected_profiles,
-                route_work,
-                prepared,
-                id,
-                observe,
-                input_words,
-                output_words,
-                fixed_count,
-                selected_output.as_ref(),
-                pack_input,
-                Some(contract),
-                private.as_ref(),
-                None,
-                &BTreeMap::new(),
-                &mut dense_tables,
-                bodies.as_deref_mut(),
-                "_vector",
-            )
-            .and_then(|ready| general.start_vector(ready, pool));
-            // Complete and publish the earlier function before replaying ANY
-            // later declaration/data/function event, including an error.
-            let (general, context) = general.finish(module)?;
-            recorded.replay(module)?;
-            let fast = fast?.finish(module, &context)?;
+            let (general, fast) = family.finish_parallel(
+                module,
+                pool,
+                compare_vector_ir && !pack_input,
+                |recorded| {
+                    function::prepare(
+                        recorded,
+                        compiler_inputs,
+                        selected_profiles,
+                        route_work,
+                        prepared,
+                        id,
+                        observe,
+                        input_words,
+                        output_words,
+                        fixed_count,
+                        selected_output.as_ref(),
+                        pack_input,
+                        Some(contract),
+                        private.as_ref(),
+                        None,
+                        &BTreeMap::new(),
+                        &mut dense_tables,
+                        bodies.as_deref_mut(),
+                        "_vector",
+                    )
+                },
+            )?;
             (Some(general), Some(fast))
         } else {
-            let general = ready
+            let general = family
+                .general
+                .take()
                 .expect("a retained phase needs its general body")
                 .define(module, bodies.as_deref_mut())?;
             let fast = if let Some(contract) = vector_contract.as_ref() {
@@ -2304,8 +2329,8 @@ pub(super) fn define<M: ResourceModule>(
                     "symbol": format!("mech_compact_numeric_{header}"),
                     "phase_entry_bounds": entry_bounds,
                     "code_bytes": 0, "stack_bytes": 0,
-                    "compilation": if chosen.is_some() {
-                        "omitted: admitted dense scorer uses checked continuation"
+                    "compilation": if family.capacity_only.is_some() {
+                        "omitted: insufficient capacity resumes checked source"
                     } else {
                         "omitted: geometry uses checked continuation"
                     },
@@ -2322,16 +2347,13 @@ pub(super) fn define<M: ResourceModule>(
         {
             summary["inherited_row_fold_spans"] = serde_json::json!(private.row_fold_spans);
         }
-        if let Some(prefix) = private
-            .as_ref()
+        if let Some(prefix) = private.as_ref()
             .and_then(|phase| phase.reflected.as_ref())
             .and_then(|map| map.prefix.as_ref())
         {
             summary["reflected_prefix_dot"] = serde_json::json!(prefix);
         }
-        if let Some(facts) = private
-            .as_ref()
-            .and_then(|phase| phase.reflected.as_ref())
+        if let Some(facts) = private.as_ref().and_then(|phase| phase.reflected.as_ref())
             .and_then(|map| map.continuation.as_ref())
         {
             summary["proved_reflected_cutoff_transfer"] = serde_json::json!(facts.carries_prefix);
@@ -2346,6 +2368,9 @@ pub(super) fn define<M: ResourceModule>(
             let used = general.as_ref().is_none_or(|body| fast.code != body.code);
             let mut info = fast.summary;
             info["guard_arrays"] = serde_json::json!(contract.guards);
+            if !fast.guarded_lengths.is_empty() {
+                info["guarded_lengths"] = serde_json::json!(fast.guarded_lengths);
+            }
             info["selected_by_guard"] = serde_json::json!(used);
             summary["vector_variant"] = info;
             if used {
@@ -2383,6 +2408,7 @@ pub(super) fn define<M: ResourceModule>(
                 packed_input = fast.packed_input;
                 vector = Some(VectorAlternative {
                     function: fast.function,
+                    guarded_lengths: fast.guarded_lengths,
                     contract,
                 });
             }
@@ -2424,7 +2450,9 @@ pub(super) fn define<M: ResourceModule>(
         if refuse_general_vector {
             summary["general_geometry_uses_checked_continuation"] = serde_json::json!(true);
         }
-        let planned = chosen
+        let planned = family
+            .capacity_only
+            .take()
             .map(|(_, contract, ready)| (contract, Some(ready)))
             .or_else(|| {
                 if compiler_inputs
@@ -2492,6 +2520,15 @@ pub(super) fn define<M: ResourceModule>(
             if refuse_growth {
                 summary["general_growth_uses_checked_continuation"] = serde_json::json!(true);
             }
+            let append_spans = contract.append_spans.get();
+            if let Some(spans) = append_spans {
+                let base = arrays[contract.array].0;
+                if spans.output.map(|at| inputs.get(at).copied()) != [Some(base), Some(base + 2)]
+                    || spans.cache.into_iter().chain([spans.literals]).any(|at| at >= inputs.len())
+                {
+                    return Err(backend("append guard lost its original packet views"));
+                }
+            }
             Some(NoGrowthAlternative {
                 refuse_growth,
                 function,
@@ -2500,27 +2537,19 @@ pub(super) fn define<M: ResourceModule>(
                 countdown_slot: *bindings
                     .get(&contract.countdown)
                     .ok_or_else(|| backend("no-growth countdown lacks current binding"))?,
+                append_spans,
             })
         } else {
             None
         };
-        let projection_seed = if let Some(coverage) =
-            general.as_ref().and_then(|body| body.complete_columns)
-        {
-            let entry = tagged
-                .as_ref()
-                .ok_or_else(|| backend("projection seed requires a tagged entry"))?;
+        let projection_seed = if let Some(coverage) = general.as_ref().and_then(|body| body.complete_columns) {
+            let entry = tagged.as_ref().ok_or_else(|| backend("projection seed requires a tagged entry"))?;
             let counter = entry.fields.get(coverage.counter_field).map(|word| word.0);
             let limit = layout.slot(coverage.limit);
-            let complete = counter
-                .filter(|slot| {
-                    entry.ordinal == coverage.tag
-                        && inputs.contains(slot)
-                        && inputs.contains(&limit)
-                })
-                .map(|counter| (counter, limit, coverage.columns));
-            if vector.is_some() || no_growth.is_some() || packed_input.is_some() || !compact_packet
-            {
+            let complete = counter.filter(|slot| {
+                entry.ordinal == coverage.tag && inputs.contains(slot) && inputs.contains(&limit)
+            }).map(|counter| (counter, limit, coverage.columns));
+            if vector.is_some() || no_growth.is_some() || packed_input.is_some() || !compact_packet {
                 return Err(backend("projection seed requires one shadow phase packet"));
             }
             Some(shadow_phase::ProjectionSeed {
@@ -2541,36 +2570,25 @@ pub(super) fn define<M: ResourceModule>(
             summary["stencil_seeds"] = serde_json::json!(seeds);
         }
         if stencil_seeds.is_some()
-            && (vector.is_some()
-                || no_growth.is_some()
-                || packed_input.is_some()
-                || !compact_packet
-                || projection_seed.is_some())
+            && (vector.is_some() || no_growth.is_some() || packed_input.is_some()
+                || !compact_packet || projection_seed.is_some())
         {
             return Err(backend("stencil seeds require one shadow phase packet"));
         }
         let copies_seed_group = general.as_ref().is_some_and(|body| body.copies_seed_group);
         if copies_seed_group {
-            if vector.is_some()
-                || no_growth.is_some()
-                || packed_input.is_some()
-                || !compact_packet
-                || projection_seed.is_some()
-                || stencil_seeds.is_some()
+            if vector.is_some() || no_growth.is_some() || packed_input.is_some()
+                || !compact_packet || projection_seed.is_some() || stencil_seeds.is_some()
             {
                 return Err(backend("seed group copies require one shadow phase packet"));
             }
             summary["fused_seed_copy_and_admission"] = true.into();
         }
-        let input_words = input_words
-            + projection_seed
-                .as_ref()
-                .map_or(0, |seed| 1 + usize::from(seed.validates_residual))
-            + 2 * usize::from(stencil_seeds.is_some())
-            + 3 * usize::from(copies_seed_group);
+        let input_words = input_words + projection_seed.as_ref().map_or(0, |seed| {
+            1 + usize::from(seed.validates_residual)
+        }) + 2 * usize::from(stencil_seeds.is_some()) + 3 * usize::from(copies_seed_group);
         let heap_independent = general.as_ref().is_some_and(|body| body.heap_independent);
-        let (seeded, inline_body) = general
-            .map(|body| (body.seeded, body.inline_body))
+        let (seeded, inline_body) = general.map(|body| (body.seeded, body.inline_body))
             .unwrap_or_default();
         let (inputs, input_words) = if let Some(words) = packed_input {
             // Only the selected vector body can read this layout. Geometry
@@ -2652,56 +2670,74 @@ pub(super) fn define<M: ResourceModule>(
             row["covered_sites"] = serde_json::json!(source_sites);
             row["bound_input_slots"] = serde_json::json!(inputs);
             row["output_owner_slots"] = serde_json::json!(output_owners);
-            row["current_unique_owner_guards"] = serde_json::json!(
-                arrays
-                    .iter()
-                    .filter(|(_, w)| *w)
-                    .map(|(slot, _)| slot + super::layout::ARRAY_OWNER)
-                    .collect::<Vec<_>>()
-            );
+            row["current_unique_owner_guards"] = serde_json::json!(arrays.iter().filter(|(_, w)| *w).map(|(slot,_)| slot + super::layout::ARRAY_OWNER).collect::<Vec<_>>());
         }
         let seedless_solve = (|| {
             let private = private.as_ref().filter(|p| p.shadow.is_none())?;
             let entry = tagged.as_ref()?;
-            if observe
-                || module.isa().name() != "aarch64"
-                || module.isa().default_call_conv()
-                    != cranelift_codegen::isa::CallConv::AppleAarch64
-                || !CompilationControls::with_inputs(
-                    OptimizationOptions::default(),
-                    compiler_inputs,
-                )
-                .enabled(crate::native_artifact::codegen::options::OptimizationPass::OrderedMapDots)
+            if observe || module.isa().name() != "aarch64"
+                || module.isa().default_call_conv() != cranelift_codegen::isa::CallConv::AppleAarch64
+                || !CompilationControls::with_inputs(OptimizationOptions::default(), compiler_inputs)
+                    .enabled(crate::native_artifact::codegen::options::OptimizationPass::OrderedMapDots)
                 || compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_some()
             {
                 return None;
             }
             let solve = numeric_compact::CompleteSolve::derive(
-                &facts,
-                &prepared.metadata().buffer_frames,
-                proof,
-                &region.tail,
-                private,
+                &facts, &prepared.metadata().buffer_frames, proof, &region.tail, private,
             )?;
             let row = entry.fields.get(solve.row_field)?.0;
             let limit = layout.slot(solve.limit);
             Some((solve, row, limit))
-        })()
-        .map(|(solve, row, limit)| {
-            seedless_solve::SeedlessSolve::define(
-                module,
-                solve,
-                &arrays,
-                row,
-                limit,
-                layout.slot(target),
-                header,
-            )
-        })
-        .transpose()?;
+        })().map(|(solve, row, limit)| {
+            seedless_solve::SeedlessSolve::define(module, solve, &arrays, row, limit, layout.slot(target), header)
+        }).transpose()?;
         if let Some(solve) = &seedless_solve {
-            summary["unseeded_ordered_solve"] =
-                serde_json::json!({"fully_initialized_cells": solve.cells()});
+            summary["unseeded_ordered_solve"] = serde_json::json!({"fully_initialized_cells": solve.cells()});
+        }
+        let history_port = (|| {
+            use crate::native_artifact::program::prepare::readonly_numeric::ArrayStorage;
+            let (input, layout_proof) = *history_packets.get(&region.tail.header())?;
+            let workers = match compiler_inputs.var("MECH_COMPACT_HISTORY_WORKERS") {
+                Ok(value) => value.parse().ok()?,
+                Err(_) => 3,
+            };
+            let port = (input, layout_proof.schedule(workers)?);
+            if observe || module.isa().name() != "aarch64"
+                || !cfg!(target_os = "macos")
+                || compact_packet || input_words != 18
+                || no_growth.is_some() || fixed_transform_scalars.is_some()
+                || vector.is_none()
+                || fixed_arrays.as_slice() != [0, 1]
+                || ![0, 1].iter().all(|array| invariant_views.contains(array))
+                || proof.arrays.len() != 3
+                || proof.actions.iter().any(|(_, action)| action.grows())
+                || private.as_ref().is_some_and(|phase| !phase.handoffs.is_empty())
+                || outputs.iter().any(|(_, from)| matches!(from, Output::Stack(_)))
+            {
+                return None;
+            }
+            let [(heads, true), (links, true), (raw, false)] = arrays.as_slice() else {
+                return None;
+            };
+            for ((index, array), width) in proof.arrays.iter().enumerate().zip([2, 2, 1]) {
+                if array.width != width || !matches!(array.storage, ArrayStorage::Carrier { field, .. } if field == index) {
+                    return None;
+                }
+            }
+            let scalar = |field| {
+                let (offset, ty) = layout.ty(carrier).at_path(&[field]).ok()?;
+                (ty.words == 1).then_some(layout.slot(carrier) + offset)
+            };
+            let view: Vec<_> = [heads, links, raw].into_iter()
+                .flat_map(|&base| [base, base + 1, base + 3, base + 4]).collect();
+            let [start, stop, rest @ ..] = inputs.as_slice() else { return None };
+            (*start == scalar(3)? && *stop == scalar(4)? && rest == view.as_slice())
+                .then_some(port)
+        })();
+        if let Some(port) = history_port {
+            summary["sliding_history_loan"] = serde_json::json!(port.0);
+            summary["history_layout"] = serde_json::json!(port.1);
         }
         result.push(Phase {
             compiler_inputs: compiler_inputs.clone(),
@@ -2738,6 +2774,7 @@ pub(super) fn define<M: ResourceModule>(
             seeded,
             fixed_transform_scalars,
             seedless_solve,
+            history_port,
         });
         covered.extend(source_sites);
     }
@@ -2878,4 +2915,40 @@ pub(super) fn observer<M: Module>(
         .declare_function("mech_compact_phase_observe", Linkage::Import, &signature)
         .map_err(backend)?;
     Ok(Some(module.declare_func_in_func(id, b.func)))
+}
+
+
+pub(super) struct PhaseEffects<'a> {
+    pub site: (u32, Option<u32>),
+    pub owners: &'a mut Vec<super::checked_entry::production_owner_access::OwnerAccess<Value>>,
+    pub retirements: &'a mut Vec<super::checked_entry::production_retirement::Retirement<Value>>,
+}
+
+fn phase_retain(
+    storage: &Arrays, b: &mut FunctionBuilder<'_>, owner: Value, effects: Option<&mut PhaseEffects<'_>>,
+) -> Result<(), NativeCompileError> {
+    if let Some(effects) = effects {
+        storage.retain_checked(b, owner, effects.site.1, effects.owners)?;
+    } else {
+        storage.retain(b, owner);
+    }
+    Ok(())
+}
+
+fn phase_retire(
+    storage: &Arrays, b: &mut FunctionBuilder<'_>, words: &Words, error: Block,
+    prior: Vec<Value>, slots: &[usize], effects: Option<&mut PhaseEffects<'_>>,
+) -> Result<(), NativeCompileError> {
+    if let Some(effects) = effects {
+        for owner in prior {
+            storage.release_checked(b, owner, error, effects.site, effects.retirements)?;
+        }
+        storage.retire_checked(b, words, slots, error, Some(effects.site), effects.retirements)
+    } else {
+        for owner in prior {
+            storage.release(b, owner, error);
+        }
+        storage.retire(b, words, slots, error);
+        Ok(())
+    }
 }

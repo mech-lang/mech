@@ -1,14 +1,26 @@
 //! Retain the existing confined byte-expression proof and machine word load.
 //! A fresh source window can also admit one shared matrix read.
-use super::{arrays::Arrays, layout::Layout, owner_flow::OwnerFlow};
+use super::{
+    arrays::Arrays,
+    checked_entry::{
+        invalid, production_marks,
+        production_reads::{MatrixAlternative, PackAccess, PackOperands, PackReadAnchor, SourcePack},
+        resources::{self, ResourceModule},
+    },
+    layout::Layout,
+    owner_flow::OwnerFlow,
+};
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
-    codegen::numeric_read_packs::{self, Pack},
+    codegen::{
+        numeric_read_packs::{self, Pack},
+        numeric_words::has_linear_order,
+    },
     prepare::PreparedNativeProgram,
 };
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::{AbiParam, Block, InstBuilder, MemFlags, Value, types};
+use cranelift_codegen::ir::{AbiParam, Block, InstBuilder, MemFlags, Value, ValueDef, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use std::collections::{BTreeMap, BTreeSet};
@@ -67,7 +79,7 @@ pub(super) fn word_effects(
 }
 /// The caller's source window admits every logical byte and the current
 /// view's descriptor proves its physical backing. Width is always 2, 4 or 8.
-pub(super) fn define_matrix_word(module: &mut impl Module) -> Result<FuncId, NativeCompileError> {
+pub(super) fn define_matrix_word(module: &mut impl ResourceModule) -> Result<FuncId, NativeCompileError> {
     let mut context = module.make_context();
     let mut signature = module.make_signature();
     signature.params = vec![AbiParam::new(types::I64); 5];
@@ -160,6 +172,9 @@ pub(super) fn define_matrix_word(module: &mut impl Module) -> Result<FuncId, Nat
     module
         .define_function(function, &mut context)
         .map_err(backend)?;
+    if module.tracks_production_scopes() {
+        module.published_summary(function, resources::summarize_matrix_word(&context));
+    }
     Ok(function)
 }
 
@@ -173,16 +188,19 @@ fn admitted_matrix_word(
     columns: Value,
     flat: Value,
     width: u8,
-) -> Value {
+) -> (Value, cranelift_codegen::ir::Inst, MatrixAlternative) {
     let contiguous = b.create_block();
     let matrix = b.create_block();
     let next = b.create_block();
     b.append_block_param(next, types::I64);
     b.set_cold_block(matrix);
-    b.ins().brif(flat, contiguous, &[], matrix, &[]);
+    let branch = b.ins().brif(flat, contiguous, &[], matrix, &[]);
     b.switch_to_block(contiguous);
     let address = b.ins().iadd(pointer, ordinal);
     let value = numeric_read_packs::load_word(b, Default::default(), address, width);
+    let ValueDef::Result(load, 0) = b.func.dfg.value_def(value) else {
+        unreachable!("word pack load result");
+    };
     b.ins().jump(next, &[value.into()]);
     b.switch_to_block(matrix);
     let function = module.declare_func_in_func(helper, b.func);
@@ -193,7 +211,8 @@ fn admitted_matrix_word(
     let value = b.inst_results(call)[0];
     b.ins().jump(next, &[value.into()]);
     b.switch_to_block(next);
-    b.block_params(next)[0]
+    let result = b.block_params(next)[0];
+    (result, load, MatrixAlternative { branch, call, target: helper.as_u32(), result })
 }
 
 pub(super) fn emit<M: Module>(
@@ -206,9 +225,11 @@ pub(super) fn emit<M: Module>(
     observe: bool,
     matrix_word: Option<FuncId>,
     pack: &Pack,
+    certified: Option<SourcePack>,
+    source: &mech_core::SchemaBody,
     next: Block,
     error: Block,
-) -> Result<(), NativeCompileError> {
+) -> Result<Option<PackReadAnchor>, NativeCompileError> {
     let observer = super::phases::observer(module, b, observe)?;
     let base_slot = layout.slot(pack.source.get());
     let element = layout.ty(pack.source.get()).element()?;
@@ -218,18 +239,34 @@ pub(super) fn emit<M: Module>(
         ));
     }
     let base = words.read(b, layout.slot(pack.base.get()));
-    let length = words.read(b, base_slot + 1);
-    let rows = words.read(b, base_slot + 3);
-    let columns = words.read(b, base_slot + 4);
-    let row = b.ins().icmp_imm(IntCC::Equal, rows, 1);
-    let column = b.ins().icmp_imm(IntCC::Equal, columns, 1);
-    let mut valid = b.ins().bor(row, column);
-    if let Some(helper) = matrix_word.filter(|_| pack.source_window) {
+    let flat = has_linear_order(source);
+    let matrix = (!flat).then(|| {
+        let rows = words.read(b, base_slot + 3);
+        let columns = words.read(b, base_slot + 4);
+        let row = b.ins().icmp_imm(IntCC::Equal, rows, 1);
+        let column = b.ins().icmp_imm(IntCC::Equal, columns, 1);
+        (rows, columns, b.ins().bor(row, column))
+    });
+    if let (Some(helper), Some((rows, columns, valid))) =
+        (matrix_word.filter(|_| pack.source_window), matrix)
+    {
         let ordinal = b.ins().iadd_imm(base, pack.offset.wrapping_sub(1) as i64);
         let pointer = words.read(b, base_slot);
-        let value = admitted_matrix_word(
+        let (value, load, matrix) = admitted_matrix_word(
             module, b, helper, pointer, ordinal, rows, columns, valid, pack.width,
         );
+        let witness = certified.map(|source| {
+            let marker = production_marks::packed_read(source.first)
+                .ok_or_else(|| invalid("packed read source marker exceeds its range"))?;
+            let access = PackAccess { width: pack.width, offset: pack.offset, linear: false, load, matrix: Some(matrix) };
+            b.func.set_srcloc(load, marker);
+            b.func.set_srcloc(matrix.call, marker);
+            let length = words.read(b, base_slot + 1);
+            Ok(PackReadAnchor {
+                source, access, words: PackOperands { data: pointer, length, base, rows, columns },
+                scalar_fallback: false,
+            })
+        }).transpose()?;
         words.write(b, layout.slot(pack.output.get()), value);
         if let Some(storage) = storage {
             storage.retire(
@@ -242,24 +279,35 @@ pub(super) fn emit<M: Module>(
         b.ins().jump(next, &[]);
         let original = b.create_block();
         b.switch_to_block(original);
-        return Ok(());
+        return Ok(witness);
     }
-    let end = b.ins().iconst(types::I64, pack.end as i64);
-    let enough = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, length, end);
-    let available = b.ins().isub(length, end);
-    let fits = b
-        .ins()
-        .icmp(IntCC::UnsignedLessThanOrEqual, base, available);
-    valid = b.ins().band(valid, enough);
-    valid = b.ins().band(valid, fits);
-    if pack.offset == 0 {
-        let nonzero = b.ins().icmp_imm(IntCC::NotEqual, base, 0);
-        valid = b.ins().band(valid, nonzero);
-    }
-    let fast = b.create_block();
-    let fallback = b.create_block();
-    b.ins().brif(valid, fast, &[], fallback, &[]);
-    b.switch_to_block(fast);
+    let fallback = if flat && pack.source_window {
+        None
+    } else {
+        let mut valid = matrix
+            .map(|(_, _, valid)| valid)
+            .unwrap_or_else(|| b.ins().iconst(types::I8, 1));
+        if !pack.source_window {
+            let length = words.read(b, base_slot + 1);
+            let end = b.ins().iconst(types::I64, pack.end as i64);
+            let enough = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, length, end);
+            let available = b.ins().isub(length, end);
+            let fits = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, base, available);
+            valid = b.ins().band(valid, enough);
+            valid = b.ins().band(valid, fits);
+            if pack.offset == 0 {
+                let nonzero = b.ins().icmp_imm(IntCC::NotEqual, base, 0);
+                valid = b.ins().band(valid, nonzero);
+            }
+        }
+        let fast = b.create_block();
+        let fallback = b.create_block();
+        b.ins().brif(valid, fast, &[], fallback, &[]);
+        b.switch_to_block(fast);
+        Some(fallback)
+    };
     if let (Some(observer), Some(storage)) = (observer, storage) {
         let at = b
             .ins()
@@ -271,6 +319,21 @@ pub(super) fn emit<M: Module>(
     let pointer = words.read(b, base_slot);
     let address = b.ins().iadd(pointer, ordinal);
     let value = numeric_read_packs::load_word(b, Default::default(), address, pack.width);
+    let witness = certified.map(|source| {
+        let ValueDef::Result(load, 0) = b.func.dfg.value_def(value) else {
+            return Err(invalid("packed read lost its load"));
+        };
+        let marker = production_marks::packed_read(source.first)
+            .ok_or_else(|| invalid("packed read source marker exceeds its range"))?;
+        b.func.set_srcloc(load, marker);
+        let [length, rows, columns] = [1, 3, 4].map(|lane| words.read(b, base_slot + lane));
+        Ok(PackReadAnchor {
+            source,
+            access: PackAccess { width: pack.width, offset: pack.offset, linear: flat, load, matrix: None },
+            scalar_fallback: fallback.is_some(),
+            words: PackOperands { data: pointer, length, base, rows, columns },
+        })
+    }).transpose()?;
     words.write(b, layout.slot(pack.output.get()), value);
     if let Some(storage) = storage {
         storage.retire(
@@ -281,13 +344,19 @@ pub(super) fn emit<M: Module>(
         );
     }
     b.ins().jump(next, &[]);
-    b.switch_to_block(fallback);
-    if let (Some(observer), Some(storage)) = (observer, storage) {
-        let at = b
-            .ins()
-            .iconst(types::I64, (pack.first as u64 | (1 << 63)) as i64);
-        let no = b.ins().iconst(types::I64, 0);
-        b.ins().call(observer, &[storage.heap, at, no]);
+    if let Some(fallback) = fallback {
+        b.switch_to_block(fallback);
+        if let (Some(observer), Some(storage)) = (observer, storage) {
+            let at = b
+                .ins()
+                .iconst(types::I64, (pack.first as u64 | (1 << 63)) as i64);
+            let no = b.ins().iconst(types::I64, 0);
+            b.ins().call(observer, &[storage.heap, at, no]);
+        }
+    } else {
+        // Keep the original source blocks available to the emitter and CFG cleanup.
+        let original = b.create_block();
+        b.switch_to_block(original);
     }
-    Ok(())
+    Ok(witness)
 }

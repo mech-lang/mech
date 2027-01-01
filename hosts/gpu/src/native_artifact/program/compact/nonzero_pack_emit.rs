@@ -3,7 +3,7 @@ use super::nonzero_pack::Pack;
 use cranelift_codegen::{
     cursor::{Cursor, FuncCursor},
     ir::{
-        Block, ConstantData, Endianness, Function, InstBuilder, MemFlags, Value, condcodes::IntCC,
+        Block, ConstantData, Endianness, Function, Inst, InstBuilder, MemFlags, Value, condcodes::IntCC,
         types,
     },
 };
@@ -19,7 +19,13 @@ fn address(b: &mut FuncCursor<'_>, data: Value, index: Value) -> Value {
     b.ins().iadd(data, offset)
 }
 
-pub(crate) fn lower(f: &mut Function, pack: Pack) {
+pub(crate) struct PackSelection {
+    pub header: Block,
+    pub latch: Inst,
+    pub accesses: Vec<Inst>,
+}
+
+pub(crate) fn lower(f: &mut Function, pack: Pack) -> PackSelection {
     use IntCC::{Equal, UnsignedGreaterThanOrEqual, UnsignedLessThanOrEqual};
     let group = block(f);
     let present = block(f);
@@ -98,6 +104,8 @@ pub(crate) fn lower(f: &mut Function, pack: Pack) {
     b.goto_bottom(group);
     let input_at = address(&mut b, source, index);
     let values = b.ins().load(types::I32X4, mem, input_at, 0);
+    let load = b.func.dfg.value_def(values).inst().expect("issued packed read");
+    let mut accesses = vec![load];
     let any = b.ins().vany_true(values);
     b.ins().brif(any, present, &[], advance, &[used.into()]);
 
@@ -112,7 +120,7 @@ pub(crate) fn lower(f: &mut Function, pack: Pack) {
     let weights = b.ins().ishl_imm(values, 10);
     let keys = b.ins().bor(weights, ids);
     let destination = address(&mut b, pack.output, used);
-    b.ins().store(mem, keys, destination, 0);
+    accesses.push(b.ins().store(mem, keys, destination, 0));
     let after = b.ins().iadd_imm(used, 4);
     b.ins().jump(advance, &[after.into()]);
 
@@ -133,7 +141,7 @@ pub(crate) fn lower(f: &mut Function, pack: Pack) {
         let high = b.ins().ishl_imm(value, 10);
         let key = b.ins().bor(high, symbol);
         let cell = address(&mut b, pack.output, count);
-        b.ins().store(mem, key, cell, 0);
+        accesses.push(b.ins().store(mem, key, cell, 0));
         let increment = b.ins().iadd_imm(count, 1);
         b.ins().jump(join, &[increment.into()]);
         b.goto_bottom(join);
@@ -145,5 +153,6 @@ pub(crate) fn lower(f: &mut Function, pack: Pack) {
     let next_index = b.ins().iadd_imm(index, 4);
     let more = b.ins().icmp(UnsignedLessThanOrEqual, next_index, last);
     let args = [next_index.into(), next_used.into()];
-    b.ins().brif(more, group, &args, checked, &args);
+    let latch = b.ins().brif(more, group, &args, checked, &args);
+    PackSelection { header: group, latch, accesses }
 }

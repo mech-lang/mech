@@ -15,7 +15,7 @@ mod control_usage;
 mod repeated_output;
 
 #[path = "../fixtures/native/deflate_assembly.rs"]
-mod assembly;
+pub(super) mod assembly;
 use assembly::COMPONENTS;
 
 #[path = "../fixtures/native/source-variants/zero_trip.rs"]

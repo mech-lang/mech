@@ -102,8 +102,8 @@ impl Word {
 enum Effect {
     Read(Word),
     ReadHalfword(Word),
-    ReadByte(Word),
-    StoreByte(Word, Word),
+    ReadByte(Inst, Word),
+    StoreByte(Inst, Word, Word),
     Store(Word, Word),
     Output,
 }
@@ -334,7 +334,7 @@ impl Path<'_> {
                         {
                             Word::Input(offset as usize)
                         } else if byte_scatter && opcode == Op::Uload8 && offset == 0 {
-                            self.effects.push(Effect::ReadByte(address.clone()));
+                            self.effects.push(Effect::ReadByte(inst, address.clone()));
                             Word::Byte(Box::new(address))
                         } else if opcode == Op::Uload32 && offset == 0 {
                             self.effects.push(Effect::Read(address.clone()));
@@ -363,7 +363,7 @@ impl Path<'_> {
                             self.effects.push(Effect::Output);
                         } else if byte_scatter && width == types::I8 && offset == 0 {
                             self.effects
-                                .push(Effect::StoreByte(address, self.word(args[0])?));
+                                .push(Effect::StoreByte(inst, address, self.word(args[0])?));
                         } else if width == types::I32 && offset == 0 {
                             self.effects
                                 .push(Effect::Store(address, self.word(args[0])?));
@@ -406,6 +406,7 @@ impl Path<'_> {
 
 pub(super) struct Sort {
     pub entry: Inst,
+    pub header: Block,
     pub original: BlockCall,
     pub success: Block,
     pub data: Value,
@@ -535,6 +536,7 @@ pub(super) fn prove(f: &Function) -> Option<Sort> {
     }
     Some(Sort {
         entry,
+        header: top,
         original,
         success,
         data,

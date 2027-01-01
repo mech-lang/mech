@@ -3,7 +3,9 @@
 use super::super::route_uses::Uses;
 use super::super::word_ranges::{Facts, Range};
 use super::values::{self, Word};
+use crate::native_artifact::program::compact::checked_entry::loop_boundary;
 use cranelift_codegen::dominator_tree::DominatorTree;
+use cranelift_codegen::flowgraph::ControlFlowGraph;
 use cranelift_codegen::ir::{Block, Function, Inst, InstructionData as Data, Opcode, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -64,6 +66,7 @@ impl Drop for SourceRanges<'_> {
 
 pub(super) fn find(
     f: &Function,
+    cfg: &ControlFlowGraph,
     dom: &DominatorTree,
     edge: Edge,
     known: &mut BTreeMap<Value, Range>,
@@ -71,7 +74,7 @@ pub(super) fn find(
     uses: Option<&mut Option<Uses>>,
 ) -> Option<Plan> {
     let source = f.layout.inst_block(edge.inst)?;
-    if !dom.is_reachable(source) {
+    if !dom.is_reachable(source) || loop_boundary(f.srcloc(edge.inst)) {
         return None;
     }
     let mut source_ranges = SourceRanges { known, prior: None };
@@ -119,7 +122,7 @@ pub(super) fn find(
             return None;
         }
         let last = f.layout.last_inst(target)?;
-        if !pure(f, target, last) {
+        if loop_boundary(f.srcloc(last)) || !pure(f, target, last) {
             break;
         }
         let params = f.dfg.block_params(target);
@@ -201,11 +204,16 @@ pub(super) fn find(
     for value in definitions {
         let owner = values::owner(f, value)?;
         let used = if let Some(query) = &mut live_outs {
-            query.required(dom, value, owner)?
+            let used = query.required(dom, value, owner)?;
+            if used && !query.existing_inputs_available(cfg, dom, owner) {
+                return None;
+            }
+            used
         } else {
             let mut pending = vec![target];
             visits.begin();
             let mut used = false;
+            let mut shared_predecessor = false;
             while let Some(block) = pending.pop() {
                 // A fresh definition starts a new activation of this value.
                 if block == owner || !visits.insert(block) {
@@ -219,7 +227,11 @@ pub(super) fn find(
                         uses |= call
                             .args(&f.dfg.value_lists)
                             .any(|a| a.as_value() == Some(value));
-                        pending.push(call.block(&f.dfg.value_lists));
+                        let destination = call.block(&f.dfg.value_lists);
+                        if destination == target && !dom.block_dominates(target, block) {
+                            shared_predecessor = true;
+                        }
+                        pending.push(destination);
                     }
                     if uses {
                         if !dom.block_dominates(target, block)
@@ -230,6 +242,9 @@ pub(super) fn find(
                         used = true;
                     }
                 }
+            }
+            if used && shared_predecessor {
+                return None;
             }
             used
         };

@@ -6,7 +6,8 @@ use crate::native_artifact::compiler::backend;
 use mech_core::FunctionCatalog;
 use mech_engine::ProgramArtifact;
 use mech_engine::native_artifact::{
-    NativeProgramArtifactPlan, lower_native_program_artifact_with_definition_table_limit,
+    NativeArtifactLoweringError, NativeProgramArtifactPlan,
+    lower_native_program_artifact_with_definition_table_limit,
 };
 
 pub(super) struct LoweredProgramCompilation<'a> {
@@ -28,7 +29,18 @@ impl<'a> LoweredProgramCompilation<'a> {
             catalog,
             max_definition_table_bytes,
         )
-        .map_err(backend)?;
+        .map_err(|error| match error {
+            NativeArtifactLoweringError::DefinitionTableLimit {
+                stage,
+                required,
+                limit,
+            } => NativeCompileError::DefinitionTableLimit {
+                stage,
+                required,
+                limit,
+            },
+            other => backend(other),
+        })?;
         Ok(Self {
             artifact,
             catalog,

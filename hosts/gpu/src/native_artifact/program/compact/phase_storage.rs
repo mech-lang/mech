@@ -238,6 +238,24 @@ pub(super) struct Slots {
 }
 
 impl Slots {
+    pub fn local_packets(
+        &self,
+        input: usize,
+        output: usize,
+    ) -> Option<super::checked_entry::resources::OutlinePackets> {
+        Some(super::checked_entry::resources::OutlinePackets {
+            input: self.input,
+            output: self.output?,
+            input_bytes: u32::try_from(input.max(1).checked_mul(8)?).ok()?,
+            output_bytes: u32::try_from(output.max(1).checked_mul(8)?).ok()?,
+            fixed_replay: None,
+            history_fill: None,
+            calls: Default::default(),
+            descendants: Default::default(),
+            resumes_source: false,
+        })
+    }
+
     #[cfg(feature = "early-region-emission")]
     pub fn for_call(
         &self,

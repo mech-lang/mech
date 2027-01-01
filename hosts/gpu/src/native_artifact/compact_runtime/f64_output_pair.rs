@@ -12,24 +12,15 @@ const ALIGNMENT: usize = 16;
 const FIRST: usize = ALIGNMENT | 1;
 const SECOND: usize = ALIGNMENT | 2;
 
-#[cfg(any(
-    feature = "canonical-native-runtime",
-    feature = "compact-native-inline-pair"
-))]
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 const INLINE_BYTES: usize = super::INLINE_F64_CELLS * size_of::<f64>();
 
 /// An uninitialized, stable reservation in the ordinary owner storage.
-#[cfg(any(
-    feature = "canonical-native-runtime",
-    feature = "compact-native-inline-pair"
-))]
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 #[repr(C, align(16))]
 pub(super) struct InlineStorage(std::mem::MaybeUninit<[u8; INLINE_STORAGE_BYTES]>);
 
-#[cfg(any(
-    feature = "canonical-native-runtime",
-    feature = "compact-native-inline-pair"
-))]
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 impl InlineStorage {
     pub(super) const fn new() -> Self {
         Self(std::mem::MaybeUninit::uninit())
@@ -44,10 +35,7 @@ pub(super) struct OutputPair {
 }
 
 impl OutputPair {
-    #[cfg(any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-pair"
-    ))]
+    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
     fn inline_block(heap: &mut Heap<'_>, bytes: usize) -> Option<*mut Self> {
         if bytes > INLINE_BYTES || !heap.first_owner.is_null() || !heap.registry.is_none() {
             return None;
@@ -87,17 +75,11 @@ impl OutputPair {
             .ok_or(INVALID)?;
         let layout =
             Layout::from_size_align(allocated_bytes, align_of::<Self>()).map_err(|_| INVALID)?;
-        #[cfg(any(
-            feature = "canonical-native-runtime",
-            feature = "compact-native-inline-pair"
-        ))]
+        #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
         let inline = _prefer_inline
             .then(|| Self::inline_block(heap, allocated_bytes))
             .flatten();
-        #[cfg(not(any(
-            feature = "canonical-native-runtime",
-            feature = "compact-native-inline-pair"
-        )))]
+        #[cfg(not(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair")))]
         let inline: Option<*mut Self> = None;
         // SAFETY: Each backing covers both descriptors and the two disjoint,
         // aligned payload spans established above.
@@ -156,10 +138,7 @@ impl OutputPair {
         unsafe { owner.drop_in_place() };
         // The registry alone governs reuse of inline storage. It has no
         // independently allocated backing to retire.
-        #[cfg(any(
-            feature = "canonical-native-runtime",
-            feature = "compact-native-inline-pair"
-        ))]
+        #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
         if allocated_bytes == 0 {
             return;
         }
@@ -183,12 +162,8 @@ pub(super) unsafe fn release(
     // SAFETY: the caller validated this current registered, unreferenced owner.
     let record = unsafe { &*owner };
     #[cfg(all(
-        target_arch = "aarch64",
-        target_os = "macos",
-        any(
-            feature = "canonical-native-runtime",
-            feature = "compact-native-inline-single"
-        )
+        target_arch = "aarch64", target_os = "macos",
+        any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
     ))]
     if record.alignment_and_mapping == INLINE_SINGLE_TAG {
         heap.remove_slot(record.slot);
@@ -200,15 +175,9 @@ pub(super) unsafe fn release(
     let side = match record.alignment_and_mapping {
         FIRST => 0,
         SECOND => 1,
-        #[cfg(any(
-            feature = "canonical-native-runtime",
-            feature = "compact-native-inline-pair"
-        ))]
+        #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
         tag if tag == INLINE_TAGS[0] => 0,
-        #[cfg(any(
-            feature = "canonical-native-runtime",
-            feature = "compact-native-inline-pair"
-        ))]
+        #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
         tag if tag == INLINE_TAGS[1] => 1,
         _ => return Err(INVALID),
     };
@@ -251,10 +220,7 @@ pub unsafe extern "C" fn mech_compact_allocate_f64_output_pair(
 /// # Safety
 /// The context is the current exclusive heap. The four output words are
 /// writable and disjoint from the heap and its retained inputs.
-#[cfg(any(
-    feature = "canonical-native-runtime",
-    feature = "compact-native-inline-pair"
-))]
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mech_compact_allocate_inline_f64_output_pair(
     context: *mut Heap<'_>,
@@ -281,10 +247,7 @@ mod tests {
         OwnerStorage, mech_compact_exclusive_f64, mech_compact_release_owner,
     };
 
-    #[cfg(any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-pair"
-    ))]
+    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
     #[test]
     fn inline_backing_stays_live_until_both_registered_views_retire() {
         for released in [0, 1] {
@@ -312,10 +275,7 @@ mod tests {
             assert_eq!(unsafe { mech_compact_release_owner(&mut moved, first) }, 0);
             let other = OutputPair::allocate_with_inline(&mut moved, [3, 5], true, 0).unwrap();
             assert_ne!(other[0][5] as usize, inline);
-            assert_eq!(
-                unsafe { (remaining[0] as *const u64).read() },
-                100 + (1 - released) as u64
-            );
+            assert_eq!(unsafe { (remaining[0] as *const u64).read() }, 100 + (1 - released) as u64);
             moved.discard_private();
             assert_eq!(moved.counters.live_payload_bytes, 0);
 
@@ -360,10 +320,7 @@ mod tests {
                 }
             }
             assert!(heap.registry.as_ref().is_none());
-            assert_eq!(
-                heap.registry.at_inline_slot(1),
-                Some(views[1][5] as *mut Owner)
-            );
+            assert_eq!(heap.registry.at_inline_slot(1), Some(views[1][5] as *mut Owner));
             assert_eq!(heap.counters.payload_requests, 2);
             assert_eq!(heap.counters.live_payload_bytes, 80);
             let owner = views[released][5] as *mut Owner;
@@ -414,7 +371,7 @@ mod tests {
         let mut worker = Heap::new();
         let views = OutputPair::allocate(&mut worker, [3, 7]).unwrap();
         let mut parent = Heap::new();
-        parent.adopt(&mut worker);
+        parent.adopt(&mut worker).expect("worker transfers both owned results");
         drop(worker);
         for view in views {
             let owner = view[5] as *mut Owner;
@@ -442,10 +399,7 @@ mod tests {
         assert_eq!(heap.counters.live_payload_bytes, 0);
     }
 
-    #[cfg(any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-pair"
-    ))]
+    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
     #[test]
     fn contiguous_pair_preserves_independent_release_and_layout() {
         let mut storage = OwnerStorage::default();
@@ -474,60 +428,33 @@ mod tests {
                 if lengths[0] < 128 {
                     assert_eq!(record.alignment_and_mapping, INLINE_TAGS[index]);
                 }
-                assert_eq!(
-                    unsafe { super::super::mech_compact_free(&mut heap, owner) },
-                    INVALID
-                );
+                assert_eq!(unsafe { super::super::mech_compact_free(&mut heap, owner) }, INVALID);
                 unsafe { record.data.write(index as u8 + 7) };
             }
             let extra = expand.then(|| heap.allocate(8, 8, 8, false).unwrap());
             let bytes = (lengths.iter().sum::<usize>() * 8) as u64;
             let extra_bytes = if expand { 64 } else { 0 };
             assert_eq!(heap.counters.live_payload_bytes, bytes + extra_bytes);
-            assert_eq!(
-                unsafe { mech_compact_release_owner(&mut heap, owners[order[0]]) },
-                0
-            );
-            assert_eq!(
-                unsafe { (*owners[order[1]]).data.read() },
-                order[1] as u8 + 7
-            );
-            assert_eq!(
-                heap.counters.live_payload_bytes,
-                (lengths[order[1]] * 8) as u64 + extra_bytes
-            );
-            assert_eq!(
-                unsafe { mech_compact_release_owner(&mut heap, owners[order[1]]) },
-                0
-            );
+            assert_eq!(unsafe { mech_compact_release_owner(&mut heap, owners[order[0]]) }, 0);
+            assert_eq!(unsafe { (*owners[order[1]]).data.read() }, order[1] as u8 + 7);
+            assert_eq!(heap.counters.live_payload_bytes, (lengths[order[1]] * 8) as u64 + extra_bytes);
+            assert_eq!(unsafe { mech_compact_release_owner(&mut heap, owners[order[1]]) }, 0);
             if let Some(extra) = extra {
                 assert_eq!(unsafe { heap.release(extra[5] as *mut Owner) }, Ok(()));
             }
-            assert_eq!(
-                heap.counters.payload_requests,
-                requested_before + 2 + u64::from(expand)
-            );
+            assert_eq!(heap.counters.payload_requests, requested_before + 2 + u64::from(expand));
             assert_eq!(heap.counters.live_payload_bytes, 0);
         }
         let before = heap.counters.payload_requests;
         for [first, second] in [[0, 4], [4, 0], [usize::MAX, 4]] {
-            assert!(
-                unsafe {
-                    mech_compact_allocate_owned_inline_f64_output_pair(&mut heap, first, second)
-                }
-                .is_null()
-            );
+            assert!(unsafe { mech_compact_allocate_owned_inline_f64_output_pair(&mut heap, first, second) }.is_null());
         }
         assert_eq!(heap.counters.payload_requests, before);
     }
 
     #[cfg(all(
-        target_arch = "aarch64",
-        target_os = "macos",
-        any(
-            feature = "canonical-native-runtime",
-            feature = "compact-native-inline-single"
-        )
+        target_arch = "aarch64", target_os = "macos",
+        any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
     ))]
     #[test]
     fn single_terminal_result_keeps_live_output_and_reuses_retired_space() {
@@ -553,26 +480,19 @@ mod tests {
         assert!(!next.is_null());
         assert_ne!(unsafe { (*next).data }, inline);
         assert_eq!(unsafe { inline.cast::<u64>().read() }, 37);
-        assert_eq!(
-            heap.counters.live_payload_bytes,
-            INLINE_BYTES as u64 + 8 * 46
-        );
+        assert_eq!(heap.counters.live_payload_bytes, INLINE_BYTES as u64 + 8 * 46);
         assert_eq!(unsafe { mech_compact_release_owner(&mut heap, next) }, 0);
         assert_eq!(heap.counters.live_payload_bytes, INLINE_BYTES as u64);
         heap.discard_private();
         assert_eq!(heap.counters.live_payload_bytes, 0);
         assert_eq!(heap.counters.payload_requests, 3);
         assert!(reserve(&mut heap, 0).is_null());
-        let rejected =
-            unsafe { mech_compact_allocate_owned_inline_f64_output(&mut heap, usize::MAX) };
+        let rejected = unsafe { mech_compact_allocate_owned_inline_f64_output(&mut heap, usize::MAX) };
         assert_eq!(rejected.data, 0);
         assert_eq!(heap.counters.payload_requests, 3);
     }
 
-    #[cfg(any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-pair"
-    ))]
+    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
     #[test]
     fn terminal_pair_starts_with_one_reference_per_result() {
         let mut storage = OwnerStorage::default();
@@ -583,14 +503,8 @@ mod tests {
             };
             assert!(!owners.is_null());
             let sibling = unsafe { owners.add(1) };
-            assert_eq!(
-                unsafe { [(*owners).references, (*sibling).references] },
-                [1, 1]
-            );
-            assert_eq!(
-                heap.counters.live_payload_bytes,
-                (first + second) as u64 * 8
-            );
+            assert_eq!(unsafe { [(*owners).references, (*sibling).references] }, [1, 1]);
+            assert_eq!(heap.counters.live_payload_bytes, (first + second) as u64 * 8);
             let data = unsafe { (*sibling).data.cast::<u64>() };
             unsafe { data.write(41) };
             assert_eq!(unsafe { mech_compact_release_owner(&mut heap, owners) }, 0);
@@ -599,8 +513,9 @@ mod tests {
             assert_eq!(unsafe { mech_compact_release_owner(&mut heap, sibling) }, 0);
             assert_eq!(heap.counters.live_payload_bytes, 0);
         }
-        let refused =
-            unsafe { mech_compact_allocate_owned_inline_f64_output_pair(&mut heap, 0, 5) };
+        let refused = unsafe {
+            mech_compact_allocate_owned_inline_f64_output_pair(&mut heap, 0, 5)
+        };
         assert!(refused.is_null());
         assert_eq!(heap.counters.payload_requests, 4);
     }
@@ -614,12 +529,8 @@ mod tests {
 /// `context` is the current exclusive heap. The caller fully initializes the
 /// returned owner's payload before publishing the final view.
 #[cfg(all(
-    target_arch = "aarch64",
-    target_os = "macos",
-    any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-single"
-    )
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
 ))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mech_compact_allocate_owned_inline_f64_output(
@@ -640,9 +551,7 @@ pub unsafe extern "C" fn mech_compact_allocate_owned_inline_f64_output(
     if length <= INLINE_BYTES / CELL_BYTES {
         let bytes = length * CELL_BYTES;
         if let Some(payload) = OutputPair::inline_block(heap, bytes) {
-            let owner = heap
-                .owner_storage()
-                .expect("inline backing has owner storage");
+            let owner = heap.owner_storage().expect("inline backing has owner storage");
             return unsafe { initialize_inline_single(heap, owner, payload.cast(), length) };
         }
     }
@@ -650,12 +559,8 @@ pub unsafe extern "C" fn mech_compact_allocate_owned_inline_f64_output(
 }
 
 #[cfg(all(
-    target_arch = "aarch64",
-    target_os = "macos",
-    any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-single"
-    )
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
 ))]
 #[cold]
 #[inline(never)]
@@ -670,12 +575,8 @@ fn allocate_owned_single(heap: &mut Heap<'_>, length: usize) -> super::BackingRe
 }
 
 #[cfg(all(
-    target_arch = "aarch64",
-    target_os = "macos",
-    any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-single"
-    )
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
 ))]
 const INLINE_SINGLE_TAG: usize = ALIGNMENT | 8;
 
@@ -686,10 +587,7 @@ const INLINE_SINGLE_TAG: usize = ALIGNMENT | 8;
 /// # Safety
 /// The context is the current exclusive heap. On success the native body
 /// initializes both spans completely before publishing either view.
-#[cfg(any(
-    feature = "canonical-native-runtime",
-    feature = "compact-native-inline-pair"
-))]
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mech_compact_allocate_owned_inline_f64_output_pair(
     context: *mut Heap<'_>,
@@ -705,39 +603,23 @@ pub unsafe extern "C" fn mech_compact_allocate_owned_inline_f64_output_pair(
         .unwrap_or_else(|| allocate_owned_pair_slow(heap, first, second))
 }
 
-#[cfg(any(
-    feature = "canonical-native-runtime",
-    feature = "compact-native-inline-pair"
-))]
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 #[cold]
 #[inline(never)]
-extern "C" fn allocate_owned_pair_slow(
-    heap: &mut Heap<'_>,
-    first: usize,
-    second: usize,
-) -> *mut Owner {
+extern "C" fn allocate_owned_pair_slow(heap: &mut Heap<'_>, first: usize, second: usize) -> *mut Owner {
     match OutputPair::allocate_with_inline(heap, [first, second], false, 1) {
         Ok([first, _]) => first[5] as *mut Owner,
         Err(_) => ptr::null_mut(),
     }
 }
 
-#[cfg(any(
-    feature = "canonical-native-runtime",
-    feature = "compact-native-inline-pair"
-))]
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 const INLINE_TAGS: [usize; 2] = [ALIGNMENT | 3, ALIGNMENT | 4];
 
-#[cfg(any(
-    feature = "canonical-native-runtime",
-    feature = "compact-native-inline-pair"
-))]
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 impl OutputPair {
     /// Write the two independently owned records into the checked inline span.
-    #[cfg(any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-pair"
-    ))]
+    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
     #[inline(always)]
     unsafe fn initialize_inline(
         block: *mut Self,
@@ -756,20 +638,13 @@ impl OutputPair {
         });
         // SAFETY: this backing contains the two records and both disjoint spans.
         unsafe {
-            block.write(Self {
-                owners,
-                allocated_bytes: 0,
-                live: AtomicU8::new(2),
-            })
+            block.write(Self { owners, allocated_bytes: 0, live: AtomicU8::new(2) })
         };
         let first = unsafe { ptr::addr_of_mut!((*block).owners).cast::<Owner>() };
         [first, unsafe { first.add(1) }]
     }
 
-    #[cfg(any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-pair"
-    ))]
+    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
     #[inline(always)]
     fn allocate_fresh_inline(heap: &mut Heap<'_>, lengths: [usize; 2]) -> Option<*mut Owner> {
         const CELL_BYTES: usize = size_of::<f64>();
@@ -788,28 +663,22 @@ impl OutputPair {
         // backing. The checked total includes both descriptors and payloads.
         let [first, second] = unsafe { Self::initialize_inline(block, lengths, second_start) };
         heap.first_owner = first;
-        heap.registry
-            .set_inline(unsafe { NonNull::new_unchecked(second) });
+        heap.registry.set_inline(unsafe { NonNull::new_unchecked(second) });
         // Both successful reservations add positive bytes to the same
         // running total, so the second total also covers the first peak.
         let combined = (first_bytes + second_bytes) as u64;
         heap.counters.payload_requests += 2;
         heap.counters.requested_payload_bytes += combined;
         heap.counters.live_payload_bytes += combined;
-        heap.counters.peak_payload_bytes = heap
-            .counters
-            .peak_payload_bytes
-            .max(heap.counters.live_payload_bytes);
+        heap.counters.peak_payload_bytes =
+            heap.counters.peak_payload_bytes.max(heap.counters.live_payload_bytes);
         Some(first)
     }
 }
 
 /// Retire an inline pair owner directly while its current slot is unexpanded.
 /// The caller supplies a live owner pointer. A miss leaves the record intact.
-#[cfg(any(
-    feature = "canonical-native-runtime",
-    feature = "compact-native-inline-pair"
-))]
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 #[inline(always)]
 pub(super) unsafe fn release_inline(heap: &mut Heap<'_>, owner: NonNull<Owner>) -> bool {
     // SAFETY: the runtime release entry receives a live owner pointer.
@@ -819,12 +688,8 @@ pub(super) unsafe fn release_inline(heap: &mut Heap<'_>, owner: NonNull<Owner>) 
     }
     match (record.alignment_and_mapping, record.slot) {
         #[cfg(all(
-            target_arch = "aarch64",
-            target_os = "macos",
-            any(
-                feature = "canonical-native-runtime",
-                feature = "compact-native-inline-single"
-            )
+            target_arch = "aarch64", target_os = "macos",
+            any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
         ))]
         (INLINE_SINGLE_TAG, 0) if heap.first_owner == owner.as_ptr() => {
             heap.first_owner = ptr::null_mut();
@@ -832,9 +697,8 @@ pub(super) unsafe fn release_inline(heap: &mut Heap<'_>, owner: NonNull<Owner>) 
         (tag, 0) if tag == INLINE_TAGS[0] && heap.first_owner == owner.as_ptr() => {
             heap.first_owner = ptr::null_mut();
         }
-        (tag, 1)
-            if tag == INLINE_TAGS[1]
-                && heap.registry.0 == Some(owner.cast().map_addr(|address| address | 1)) =>
+        (tag, 1) if tag == INLINE_TAGS[1]
+            && heap.registry.0 == Some(owner.cast().map_addr(|address| address | 1)) =>
         {
             heap.registry.0 = None;
         }
@@ -852,12 +716,8 @@ pub(super) unsafe fn release_inline(heap: &mut Heap<'_>, owner: NonNull<Owner>) 
 /// The heap is exclusive, and the view and any recorded owner belong to this
 /// invocation. The consume flag requires last-use proof for an owned input.
 #[cfg(all(
-    target_arch = "aarch64",
-    target_os = "macos",
-    any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-single"
-    )
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
 ))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mech_compact_writable_inline_f64(
@@ -872,30 +732,18 @@ pub unsafe extern "C" fn mech_compact_writable_inline_f64(
         return Err(INVALID).into();
     };
     let source = [data, length as u64, capacity as u64, 0, 0, owner];
-    if owner == 0
-        && length <= capacity
+    if owner == 0 && length <= capacity
         && (1..=super::INLINE_F64_CELLS).contains(&capacity)
         && let Some(result) = copy_borrowed_inline(heap, data as usize, length, capacity)
     {
         return result;
     }
-    heap.writable(
-        source,
-        consume != 0,
-        capacity,
-        size_of::<f64>(),
-        align_of::<f64>(),
-    )
-    .into()
+    heap.writable(source, consume != 0, capacity, size_of::<f64>(), align_of::<f64>()).into()
 }
 
 #[cfg(all(
-    target_arch = "aarch64",
-    target_os = "macos",
-    any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-single"
-    )
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
 ))]
 #[inline(always)]
 fn copy_borrowed_inline(
@@ -937,12 +785,8 @@ fn copy_borrowed_inline(
 
 #[cfg(all(
     test,
-    target_arch = "aarch64",
-    target_os = "macos",
-    any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-single"
-    )
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
 ))]
 mod inline_writable_tests {
     use super::*;
@@ -963,10 +807,7 @@ mod inline_writable_tests {
         let owner = result.owner_or_status as *mut Owner;
         assert_eq!(unsafe { (*owner).references }, 1);
         unsafe { inline.cast::<[u64; 2]>().write(seed) };
-        assert_eq!(
-            unsafe { super::super::mech_compact_release_owner(&mut heap, owner) },
-            0
-        );
+        assert_eq!(unsafe { super::super::mech_compact_release_owner(&mut heap, owner) }, 0);
 
         let overlapping = [inline as u64, seed.len() as u64];
         let result = unsafe {
@@ -977,12 +818,7 @@ mod inline_writable_tests {
         unsafe { (result.data as *mut [u64; 2]).write([0, 0]) };
         assert_eq!(unsafe { inline.cast::<[u64; 2]>().read() }, seed);
         assert_eq!(
-            unsafe {
-                super::super::mech_compact_release_owner(
-                    &mut heap,
-                    result.owner_or_status as *mut Owner,
-                )
-            },
+            unsafe { super::super::mech_compact_release_owner(&mut heap, result.owner_or_status as *mut Owner) },
             0,
         );
         assert_eq!(heap.counters.initialized_bytes_copied, 0);
@@ -1008,27 +844,19 @@ mod inline_writable_tests {
         assert_eq!(heap.counters.live_payload_bytes, 0);
 
         // A borrow that intersects storage falls back and retains every word.
-        let copied =
-            unsafe { mech_compact_writable_inline_f64(&mut heap, inline as u64, 3, 3, 0, 0) };
+        let copied = unsafe {
+            mech_compact_writable_inline_f64(&mut heap, inline as u64, 3, 3, 0, 0)
+        };
         assert_ne!(copied.data, inline as u64);
-        assert_eq!(
-            unsafe { std::slice::from_raw_parts(copied.data as *const u64, 3) },
-            values
-        );
+        assert_eq!(unsafe { std::slice::from_raw_parts(copied.data as *const u64, 3) }, values);
         assert_eq!(unsafe { std::slice::from_raw_parts(inline, 3) }, values);
         assert_eq!(heap.counters.initialized_bytes_copied, 48);
-        assert_eq!(
-            unsafe { heap.release(copied.owner_or_status as *mut Owner) },
-            Ok(())
-        );
+        assert_eq!(unsafe { heap.release(copied.owner_or_status as *mut Owner) }, Ok(()));
         assert_eq!(heap.counters.live_payload_bytes, 0);
     }
 }
 
-#[cfg(any(
-    feature = "canonical-native-runtime",
-    feature = "compact-native-inline-pair"
-))]
+#[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 pub(super) const INLINE_STORAGE_BYTES: usize = if cfg!(feature = "compact-native-inline-group") {
     32 * 1024
 } else if cfg!(feature = "compact-native-inline-dense-output") {
@@ -1040,19 +868,12 @@ pub(super) const INLINE_STORAGE_BYTES: usize = if cfg!(feature = "compact-native
 };
 
 #[cfg(all(
-    target_arch = "aarch64",
-    target_os = "macos",
-    any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-single"
-    )
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
 ))]
 #[inline(always)]
 unsafe fn initialize_inline_single(
-    heap: &mut Heap<'_>,
-    owner: NonNull<Owner>,
-    data: *mut u8,
-    length: usize,
+    heap: &mut Heap<'_>, owner: NonNull<Owner>, data: *mut u8, length: usize,
 ) -> super::BackingResult {
     // SAFETY: the caller checked the vacant record and the disjoint aligned
     // payload range under the heap's exclusive owner-storage loan.
@@ -1068,10 +889,7 @@ unsafe fn initialize_inline_single(
     }
     heap.first_owner = owner.as_ptr();
     heap.account_allocation(length * size_of::<f64>(), false);
-    super::BackingResult {
-        data: data as u64,
-        owner_or_status: owner.as_ptr() as u64,
-    }
+    super::BackingResult { data: data as u64, owner_or_status: owner.as_ptr() as u64 }
 }
 
 /// Reserve the terminal result in the automatic heap's aligned owner storage.
@@ -1082,19 +900,12 @@ unsafe fn initialize_inline_single(
 /// matrix view whose length is the following word. The packet is aligned,
 /// readable through all recorded fields, and disjoint from the heap loan.
 #[cfg(all(
-    target_arch = "aarch64",
-    target_os = "macos",
-    any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-wide"
-    )
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-wide")
 ))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mech_compact_allocate_owned_row_product_output(
-    context: *mut Heap<'_>,
-    length: usize,
-    input: *const u64,
-    matrix_fields: u64,
+    context: *mut Heap<'_>, length: usize, input: *const u64, matrix_fields: u64,
 ) -> super::BackingResult {
     let Some(heap) = (unsafe { context.as_mut() }) else {
         return Err(INVALID).into();
@@ -1126,19 +937,12 @@ pub unsafe extern "C" fn mech_compact_allocate_owned_row_product_output(
 /// The same input loan, initialization and publication rules as
 /// [mech_compact_allocate_owned_row_product_output] apply.
 #[cfg(all(
-    target_arch = "aarch64",
-    target_os = "macos",
-    any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-dense-output"
-    )
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-dense-output")
 ))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mech_compact_allocate_owned_dense_product_output(
-    context: *mut Heap<'_>,
-    length: usize,
-    input: *const u64,
-    matrix_fields: u64,
+    context: *mut Heap<'_>, length: usize, input: *const u64, matrix_fields: u64,
 ) -> super::BackingResult {
     // SAFETY: the caller provides the exclusive heap and validated packet.
     unsafe { mech_compact_allocate_owned_row_product_output(context, length, input, matrix_fields) }
@@ -1151,12 +955,8 @@ pub unsafe extern "C" fn mech_compact_allocate_owned_dense_product_output(
 /// The packet contains readable data/length pairs at the supplied field bits
 /// and is disjoint from the heap loan. The result stays private until filled.
 #[cfg(all(
-    target_arch = "aarch64",
-    target_os = "macos",
-    any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-single"
-    )
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
 ))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mech_compact_allocate_checked_inline_f64_output(
@@ -1175,9 +975,7 @@ pub unsafe extern "C" fn mech_compact_allocate_checked_inline_f64_output(
         .checked_mul(size_of::<f64>())
         .and_then(|bytes| OutputPair::inline_block(heap, bytes))
     {
-        let owner = heap
-            .owner_storage()
-            .expect("inline backing has owner storage");
+        let owner = heap.owner_storage().expect("inline backing has owner storage");
         let start = owner.addr().get();
         if let Some(end) = start.checked_add(size_of::<super::OwnerStorage>())
             && unsafe { disjoint_product_inputs(input, matrix_fields, start, end) }
@@ -1197,17 +995,12 @@ pub unsafe extern "C" fn mech_compact_allocate_checked_inline_f64_output(
 /// The caller proves a positive cell count and fills the whole result before
 /// publication. A miss keeps the ordinary heap allocation and refusal behavior.
 #[cfg(all(
-    target_arch = "aarch64",
-    target_os = "macos",
-    any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-inline-wide"
-    )
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-wide")
 ))]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mech_compact_allocate_exact_borrowed_product_output(
-    context: *mut Heap<'_>,
-    length: usize,
+    context: *mut Heap<'_>, length: usize,
 ) -> super::BackingResult {
     let Some(heap) = (unsafe { context.as_mut() }) else {
         return Err(INVALID).into();
@@ -1230,8 +1023,7 @@ pub unsafe extern "C" fn mech_compact_allocate_exact_borrowed_product_output(
 /// The set bits come from the compiler's current packet layout.
 /// Each reached span is checked independently against the owner loan.
 #[cfg(all(
-    target_arch = "aarch64",
-    target_os = "macos",
+    target_arch = "aarch64", target_os = "macos",
     any(
         feature = "canonical-native-runtime",
         feature = "compact-native-inline-wide",
@@ -1239,10 +1031,7 @@ pub unsafe extern "C" fn mech_compact_allocate_exact_borrowed_product_output(
     )
 ))]
 unsafe fn disjoint_product_inputs(
-    input: *const u64,
-    mut fields: u64,
-    start: usize,
-    end: usize,
+    input: *const u64, mut fields: u64, start: usize, end: usize,
 ) -> bool {
     while fields != 0 {
         let at = fields.trailing_zeros() as usize;
@@ -1252,10 +1041,7 @@ unsafe fn disjoint_product_inputs(
         if length == 0 {
             continue;
         }
-        let Some(limit) = length
-            .checked_mul(size_of::<f64>())
-            .and_then(|bytes| data.checked_add(bytes))
-        else {
+        let Some(limit) = length.checked_mul(size_of::<f64>()).and_then(|bytes| data.checked_add(bytes)) else {
             return false;
         };
         if data < end && start < limit {
@@ -1265,12 +1051,7 @@ unsafe fn disjoint_product_inputs(
     true
 }
 
-#[cfg(all(
-    test,
-    target_arch = "aarch64",
-    target_os = "macos",
-    feature = "compact-native-inline-wide"
-))]
+#[cfg(all(test, target_arch = "aarch64", target_os = "macos", feature = "compact-native-inline-wide"))]
 mod inline_wide_tests {
     use super::*;
     use crate::native_artifact::compact_runtime::{OwnerStorage, mech_compact_release_owner};
@@ -1283,25 +1064,13 @@ mod inline_wide_tests {
         let borrowed = [0x8000_0000_0000_0000u64, 0x7ff8_0000_0000_0019];
         let input = [borrowed.as_ptr() as u64, borrowed.len() as u64];
         let mut heap = Heap::with_owner_storage(&mut storage);
-        let result = unsafe {
-            mech_compact_allocate_owned_row_product_output(&mut heap, capacity, input.as_ptr(), 1)
-        };
+        let result = unsafe { mech_compact_allocate_owned_row_product_output(&mut heap, capacity, input.as_ptr(), 1) };
         assert_eq!(result.data, payload as u64);
-        assert_eq!(
-            heap.counters.live_payload_bytes,
-            INLINE_STORAGE_BYTES as u64
-        );
+        assert_eq!(heap.counters.live_payload_bytes, INLINE_STORAGE_BYTES as u64);
         let first = result.owner_or_status as *mut Owner;
-        let occupied = unsafe {
-            mech_compact_allocate_owned_row_product_output(&mut heap, 3, input.as_ptr(), 1)
-        };
+        let occupied = unsafe { mech_compact_allocate_owned_row_product_output(&mut heap, 3, input.as_ptr(), 1) };
         assert_ne!(occupied.data, result.data);
-        assert_eq!(
-            unsafe {
-                mech_compact_release_owner(&mut heap, occupied.owner_or_status as *mut Owner)
-            },
-            0
-        );
+        assert_eq!(unsafe { mech_compact_release_owner(&mut heap, occupied.owner_or_status as *mut Owner) }, 0);
         assert_eq!(unsafe { mech_compact_release_owner(&mut heap, first) }, 0);
         assert_eq!(heap.counters.live_payload_bytes, 0);
 
@@ -1310,32 +1079,14 @@ mod inline_wide_tests {
         let before = payload as usize;
         let overlapping_input = [before as u64, 1];
         let overlap = unsafe {
-            mech_compact_allocate_owned_row_product_output(
-                &mut heap,
-                2,
-                overlapping_input.as_ptr(),
-                1,
-            )
+            mech_compact_allocate_owned_row_product_output(&mut heap, 2, overlapping_input.as_ptr(), 1)
         };
         assert_ne!(overlap.data, before as u64);
         assert_eq!(unsafe { payload.read() }, borrowed[0]);
-        assert_eq!(
-            unsafe { mech_compact_release_owner(&mut heap, overlap.owner_or_status as *mut Owner) },
-            0
-        );
-        let larger = unsafe {
-            mech_compact_allocate_owned_row_product_output(
-                &mut heap,
-                capacity + 1,
-                input.as_ptr(),
-                1,
-            )
-        };
+        assert_eq!(unsafe { mech_compact_release_owner(&mut heap, overlap.owner_or_status as *mut Owner) }, 0);
+        let larger = unsafe { mech_compact_allocate_owned_row_product_output(&mut heap, capacity + 1, input.as_ptr(), 1) };
         assert_ne!(larger.data, payload as u64);
-        assert_eq!(
-            unsafe { mech_compact_release_owner(&mut heap, larger.owner_or_status as *mut Owner) },
-            0
-        );
+        assert_eq!(unsafe { mech_compact_release_owner(&mut heap, larger.owner_or_status as *mut Owner) }, 0);
         assert_eq!(heap.counters.live_payload_bytes, 0);
     }
 
@@ -1369,8 +1120,7 @@ pub(super) fn discard_complete_inline_pair(heap: &mut Heap<'_>) -> bool {
     if [left.alignment_and_mapping, right.alignment_and_mapping] != INLINE_TAGS
         || [left.slot, right.slot] != [0, 1]
         || [left.references, right.references] != [1, 1]
-        || heap.counters.live_payload_bytes
-            != ((left.capacity + right.capacity) * size_of::<f64>()) as u64
+        || heap.counters.live_payload_bytes != ((left.capacity + right.capacity) * size_of::<f64>()) as u64
     {
         return false;
     }
@@ -1421,15 +1171,12 @@ mod terminal_pair_tests {
         let mut storage = OwnerStorage::default();
         let mut heap = Heap::with_owner_storage(&mut storage);
         for lengths in [[4, 5], [256, 5]] {
-            let pair = unsafe {
-                mech_compact_allocate_owned_inline_f64_output_pair(
-                    &mut heap, lengths[0], lengths[1],
-                )
-            };
+            let pair = unsafe { mech_compact_allocate_owned_inline_f64_output_pair(
+                &mut heap, lengths[0], lengths[1],
+            ) };
             assert!(!pair.is_null());
             if lengths[0] == 4 {
-                heap.allocate(1, size_of::<f64>(), align_of::<f64>(), true)
-                    .unwrap();
+                heap.allocate(1, size_of::<f64>(), align_of::<f64>(), true).unwrap();
             }
             assert!(!discard_complete_inline_pair(&mut heap));
             heap.discard_invocation();

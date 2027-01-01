@@ -194,3 +194,67 @@ fn complementary_edges_preserve_current_words_effects_and_original_outcomes() {
     }
     assert_eq!(calls, 14_400);
 }
+
+#[test]
+fn selected_edge_reuses_comparison_until_a_loop_changes_the_position() {
+    let mut context = cranelift_codegen::Context::new();
+    context.func.signature.params = vec![AbiParam::new(types::I64); 2];
+    let mut scratch = FunctionBuilderContext::new();
+    let mut b = FunctionBuilder::new(&mut context.func, &mut scratch);
+    let entry = b.create_block();
+    let header = b.create_block();
+    let body = b.create_block();
+    let update = b.create_block();
+    let done = b.create_block();
+    b.append_block_params_for_function_params(entry);
+    let position = b.append_block_param(header, types::I64);
+    b.switch_to_block(entry);
+    let [start, end] = b.block_params(entry).try_into().unwrap();
+    b.ins().jump(header, &[start.into()]);
+
+    b.switch_to_block(header);
+    let in_range = b
+        .ins()
+        .icmp(IntCC::UnsignedGreaterThanOrEqual, end, position);
+    b.ins().brif(in_range, body, &[], done, &[]);
+
+    b.switch_to_block(body);
+    let past_end = b.ins().icmp(IntCC::UnsignedGreaterThan, position, end);
+    b.ins().brif(past_end, done, &[], update, &[]);
+
+    b.switch_to_block(update);
+    let same = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, position, end);
+    let next = b.ins().iadd_imm(position, 1);
+    let current = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, next, end);
+    let more = b.ins().band(same, current);
+    b.ins().brif(more, header, &[next.into()], done, &[]);
+
+    b.switch_to_block(done);
+    b.ins().return_(&[]);
+    b.seal_all_blocks();
+    b.finalize();
+    context.compute_cfg();
+    context.compute_domtree();
+    assert_eq!(
+        fold_with_mode(&mut context.func, &context.cfg, &context.domtree, true),
+        2
+    );
+    let f = &context.func;
+    for (value, expected) in [
+        (in_range, None),
+        (past_end, Some(0)),
+        (same, Some(1)),
+        (current, None),
+    ] {
+        use cranelift_codegen::ir::{InstructionData, ValueDef};
+        let ValueDef::Result(inst, 0) = f.dfg.value_def(value) else {
+            unreachable!()
+        };
+        let found = match f.dfg.insts[inst] {
+            InstructionData::UnaryImm { imm, .. } => Some(imm.bits()),
+            InstructionData::IntCompare { .. } => None,
+            _ => panic!("unexpected comparison form"),
+        };
+        assert_eq!(found, expected);
+    }
+}

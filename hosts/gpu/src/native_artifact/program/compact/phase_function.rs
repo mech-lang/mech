@@ -1,8 +1,11 @@
 //! Compile the same checked numeric plan under an explicit entry contract.
+use super::super::checked_entry::resources::ResourceModule;
 use super::super::profile_inputs::SelectedProfiles;
 use super::super::{
     arrays::ArrayImports,
     checked_region_discovery, checked_traversals,
+    compile_jobs::{Pool, Ticket},
+    function_unit::{DefinedFunction, MachineFunction, ReadyFunction},
     phase_bodies::{PhaseBodies, define_body, define_prepared_body, prepare_body},
     phase_layout,
 };
@@ -43,19 +46,18 @@ pub(super) enum Histogram {
 
 pub(super) struct Compiled {
     pub function: FuncId,
-    pub complete_columns: Option<
-        crate::native_artifact::program::prepare::numeric_phase::complete_columns::CompleteColumns,
-    >,
+    pub complete_columns: Option<crate::native_artifact::program::prepare::numeric_phase::complete_columns::CompleteColumns>,
     pub stencil_seeds: Option<numeric_compact::StencilSeeds>,
     pub copies_seed_group: bool,
     pub heap_independent: bool,
     pub summary: serde_json::Value,
     pub code: Vec<u8>,
-    pub inline_body: Option<Box<ir::Function>>,
+    pub inline_body: Option<std::sync::Arc<ir::Function>>,
     pub composed: Option<Composed>,
     pub packed_input: Option<Vec<usize>>,
     pub entry_spans: Vec<cfg_cleanup::admitted_spans::Admission>,
     pub entry_halfwords: Vec<usize>,
+    pub guarded_lengths: Vec<(usize, u64)>,
     pub histogram: Option<Histogram>,
     pub seeded: Option<cfg_cleanup::grouped_histogram::seeded::Seeded>,
 }
@@ -66,20 +68,53 @@ type FinishReport = Box<
     ) -> Result<serde_json::Value, NativeCompileError>,
 >;
 
-pub(super) struct Prepared {
+struct BuiltPhaseIr {
     context: Context,
+    report: numeric_compact::Report,
+    production: bool,
+    production_sites: Option<std::sync::Arc<super::super::checked_entry::provenance::LoopSites>>,
+    accesses: Vec<super::super::checked_entry::resources::PhaseAccess>,
+    histogram_calls: Vec<super::super::checked_entry::resources::HistogramCall>,
+    gap_sort: Option<super::super::checked_entry::resources::GapSortCall>,
+}
+
+impl BuiltPhaseIr {
+    fn into_ready(mut self, function: FuncId) -> (ReadyFunction, numeric_compact::Report) {
+        let packet = if self.production {
+            super::super::checked_entry::resources::PhasePacket::capture(&mut self.context)
+        } else {
+            None
+        };
+        let ready = ReadyFunction::new(function, self.context)
+            .with_loops(std::mem::take(&mut self.report.loop_anchors))
+            .with_phase_packet(packet)
+            .with_histogram_calls(self.histogram_calls)
+            .with_gap_sort(self.gap_sort)
+            .with_phase_accesses(self.accesses);
+        let vector = self.report.stencil_seeds.is_some_and(|plan| plan.borrowed_vector);
+        let ready = if vector || self.report.complete_columns.is_some() || self.report.copies_seed_group {
+            ready.with_phase_output(vector)
+        } else {
+            ready
+        };
+        (ready, self.report)
+    }
+}
+
+pub(super) struct Prepared {
+    ready: ReadyFunction,
     details: Details,
+    #[cfg(test)]
+    snapshot_alive: Option<mpsc::Sender<()>>,
 }
 struct Details {
-    function: FuncId,
-    complete_columns: Option<
-        crate::native_artifact::program::prepare::numeric_phase::complete_columns::CompleteColumns,
-    >,
+    complete_columns: Option<crate::native_artifact::program::prepare::numeric_phase::complete_columns::CompleteColumns>,
     stencil_seeds: Option<numeric_compact::StencilSeeds>,
     copies_seed_group: bool,
     entry_bounds: Vec<(usize, u64, bool)>,
     entry_spans: Vec<cfg_cleanup::admitted_spans::Admission>,
     entry_halfwords: Vec<usize>,
+    guarded_lengths: Vec<(usize, u64)>,
     histogram: Option<Histogram>,
     seeded: Option<cfg_cleanup::grouped_histogram::seeded::Seeded>,
     finish_report: FinishReport,
@@ -88,7 +123,7 @@ struct Details {
     vcode_path: Option<std::path::PathBuf>,
 }
 pub(super) struct Pending {
-    ticket: super::super::compile_jobs::Ticket,
+    ticket: Ticket<MachineFunction>,
     details: Details,
 }
 pub(super) enum General {
@@ -96,41 +131,56 @@ pub(super) enum General {
     Deferred(DeferredGeneral),
 }
 pub(super) struct DeferredGeneral {
-    context: Context,
+    function: FuncId,
+    built: BuiltPhaseIr,
     controls: CompilationControls,
-    report: std::sync::Arc<numeric_compact::Report>,
     private: bool,
     input: SummaryInput,
 }
 pub(super) struct GeneralPending {
     job: GeneralJob,
-    prepared_ir: Option<mpsc::Receiver<ir::Function>>,
+    prepared_ir: Option<mpsc::Receiver<PreparedIr>>,
+}
+struct PreparedIr {
+    function: ir::Function,
+    #[cfg(test)]
+    _alive: Option<mpsc::Sender<()>>,
 }
 enum GeneralJob {
     Ready(Pending),
     Deferred {
-        ticket: super::super::compile_jobs::Ticket<(Context, PhaseCleanup)>,
-        report: std::sync::Arc<numeric_compact::Report>,
+        ticket: Ticket<DeferredMachine>,
         input: SummaryInput,
     },
 }
-pub(super) enum VectorCompilation {
-    Equivalent(Prepared),
+struct DeferredMachine {
+    machine: MachineFunction,
+    facts: numeric_compact::Report,
+    cleanup: PhaseCleanup,
+}
+
+pub(super) struct VectorCompilation(VectorJob);
+
+enum VectorJob {
+    Equivalent { function: FuncId, details: Details },
     Pending(Pending),
 }
+
 impl General {
     pub(super) fn function(&self) -> FuncId {
         match self {
-            Self::Ready(ready) => ready.details.function,
-            Self::Deferred(ready) => ready.input.function,
+            Self::Ready(ready) => ready.ready.function(),
+            Self::Deferred(ready) => ready.function,
         }
     }
+
     pub(super) fn entry_bounds(&self) -> &[(usize, u64, bool)] {
         match self {
             Self::Ready(ready) => ready.entry_bounds(),
             Self::Deferred(ready) => &ready.input.entry_bounds,
         }
     }
+
     pub(super) fn define<M: ResourceModule>(
         self,
         module: &mut M,
@@ -141,9 +191,10 @@ impl General {
             Self::Deferred(ready) => ready.optimize(module.isa())?.define(module, bodies),
         }
     }
+
     pub(super) fn start(
         self,
-        pool: &super::super::compile_jobs::Pool,
+        pool: &Pool,
         compare_vector_ir: bool,
     ) -> Result<GeneralPending, NativeCompileError> {
         let (sender, prepared_ir) = if compare_vector_ir {
@@ -155,30 +206,33 @@ impl General {
         let job = match self {
             Self::Ready(ready) => {
                 if let Some(sender) = sender
-                    && !ready.context.want_disasm
+                    && let Some(function) = ready.ready.comparison_ir()
                 {
-                    let _ = sender.send(ready.context.func.clone());
+                    let _ = sender.send(PreparedIr {
+                        function: function.clone(),
+                        #[cfg(test)]
+                        _alive: ready.snapshot_alive.clone(),
+                    });
                 }
                 GeneralJob::Ready(ready.start(pool)?)
             }
             Self::Deferred(ready) => {
                 let DeferredGeneral {
-                    mut context,
+                    function,
+                    mut built,
                     controls,
-                    report,
                     private,
                     input,
                 } = ready;
-                let worker_report = report.clone();
                 let symbol = input.symbol.clone();
                 let input_words = input.input_words;
                 let output_words = input.output_words;
+                let checked = pool.checked;
                 let ticket = pool.submit_work(move |isa| {
-                    let cleanup = optimize_phase(
-                        &mut context,
+                    let mut cleanup = optimize_phase(
+                        &mut built,
                         &controls,
                         isa,
-                        &worker_report,
                         &symbol,
                         input_words,
                         output_words,
@@ -187,32 +241,37 @@ impl General {
                         None,
                         true,
                     )?;
-                    prepare_body(controls.inputs(), isa, &mut context)?;
-                    // Send the input before lowering so different vector bodies can still
-                    // start machine compilation while the general job is running.
+                    prepare_body(controls.inputs(), isa, &mut built.context)?;
+                    // Supply the optional comparison before machine lowering.
                     if let Some(sender) = sender {
-                        let _ = sender.send(context.func.clone());
+                        let _ = sender.send(PreparedIr {
+                            function: built.context.func.clone(),
+                            #[cfg(test)]
+                            _alive: None,
+                        });
                     }
-                    let context = super::super::compile_jobs::compile(context, isa)?;
-                    Ok((context, cleanup))
+                    cleanup.append_previous = None;
+                    let (ready, facts) = built.into_ready(function);
+                    let machine = ready.compile(isa, checked)?;
+                    Ok(DeferredMachine {
+                        machine,
+                        facts,
+                        cleanup,
+                    })
                 })?;
-                GeneralJob::Deferred {
-                    ticket,
-                    report,
-                    input,
-                }
+                GeneralJob::Deferred { ticket, input }
             }
         };
         Ok(GeneralPending { job, prepared_ir })
     }
 }
+
 impl DeferredGeneral {
     fn optimize(mut self, isa: &dyn TargetIsa) -> Result<Prepared, NativeCompileError> {
         let cleanup = optimize_phase(
-            &mut self.context,
+            &mut self.built,
             &self.controls,
             isa,
-            &self.report,
             &self.input.symbol,
             self.input.input_words,
             self.input.output_words,
@@ -221,64 +280,71 @@ impl DeferredGeneral {
             None,
             true,
         )?;
-        prepare_body(self.controls.inputs(), isa, &mut self.context)?;
-        Ok(finish_preparation(
-            self.context,
-            &self.report,
-            cleanup,
-            self.input,
-            Vec::new(),
-            None,
-            None,
-            None,
-            None,
-        ))
+        prepare_body(self.controls.inputs(), isa, &mut self.built.context)?;
+        let (ready, facts) = self.built.into_ready(self.function);
+        Ok(Prepared {
+            ready,
+            details: finish_details(
+                facts,
+                cleanup,
+                self.input,
+                Vec::new(),
+                None,
+                None,
+                None,
+                None,
+            ),
+            #[cfg(test)]
+            snapshot_alive: None,
+        })
     }
 }
+
 impl GeneralPending {
     pub(super) fn start_vector(
         &mut self,
         vector: Prepared,
-        pool: &super::super::compile_jobs::Pool,
+        pool: &Pool,
     ) -> Result<VectorCompilation, NativeCompileError> {
-        // Compare the whole function, including its signature, effects, source locations,
-        // external names, and target layout hints. Both jobs use the same ISA and control plane.
-        if !vector.context.want_disasm
+        // Compare the whole prepared function under the same ISA and control plane.
+        if let Some(vector_ir) = vector.ready.comparison_ir()
             && let Some(receiver) = self.prepared_ir.take()
             && receiver
                 .recv()
-                .is_ok_and(|general| general == vector.context.func)
+                .is_ok_and(|general| &general.function == vector_ir)
         {
-            return Ok(VectorCompilation::Equivalent(vector));
+            let Prepared { ready, details, .. } = vector;
+            let function = ready.function();
+            drop(ready);
+            return Ok(VectorCompilation(VectorJob::Equivalent {
+                function,
+                details,
+            }));
         }
-        vector.start(pool).map(VectorCompilation::Pending)
+        vector
+            .start(pool)
+            .map(|pending| VectorCompilation(VectorJob::Pending(pending)))
     }
 
     pub(super) fn finish<M: ResourceModule>(
         self,
         module: &mut M,
-    ) -> Result<(Compiled, Context), NativeCompileError> {
+    ) -> Result<(Compiled, DefinedFunction), NativeCompileError> {
         match self.job {
-            GeneralJob::Ready(pending) => pending.finish_with_context(module),
-            GeneralJob::Deferred {
-                ticket,
-                report,
-                input,
-            } => {
-                let (context, cleanup) = ticket.wait()?;
-                let Prepared { context, details } = finish_preparation(
-                    context,
-                    &report,
+            GeneralJob::Ready(pending) => pending.finish_with_definition(module),
+            GeneralJob::Deferred { ticket, input } => {
+                let DeferredMachine {
+                    machine,
+                    facts,
                     cleanup,
-                    input,
-                    Vec::new(),
-                    None,
-                    None,
-                    None,
-                    None,
-                );
-                super::super::compile_jobs::publish(module, details.function, &context)?;
-                Ok((details.finish(&context)?, context))
+                } = ticket.wait()?;
+                let details =
+                    finish_details(facts, cleanup, input, Vec::new(), None, None, None, None);
+                let definition = machine.publish(module)?;
+                Ok((
+                    details.finish(definition.function(), &definition)?,
+                    definition,
+                ))
             }
         }
     }
@@ -288,17 +354,17 @@ impl VectorCompilation {
     pub(super) fn finish<M: ResourceModule>(
         self,
         module: &mut M,
-        general: &Context,
+        general: &DefinedFunction,
     ) -> Result<Compiled, NativeCompileError> {
-        match self {
-            Self::Equivalent(vector) => {
-                // Keep the vector's own guard and cleanup metadata. Its declaration was
-                // replayed for stable IDs, and the identical body will never be selected.
-                let compiled = vector.details.finish(general)?;
+        match self.0 {
+            VectorJob::Equivalent { function, details } => {
+                // The replayed vector declaration retains its own guards and report.
+                // Its identical body will never be selected or defined.
+                let compiled = details.finish(function, general)?;
                 eprintln!("compact vector code reused: {}", compiled.summary["symbol"]);
                 Ok(compiled)
             }
-            Self::Pending(pending) => pending.finish(module),
+            VectorJob::Pending(pending) => pending.finish(module),
         }
     }
 }
@@ -307,6 +373,7 @@ impl Prepared {
     pub(super) fn entry_bounds(&self) -> &[(usize, u64, bool)] {
         &self.details.entry_bounds
     }
+
     pub(super) fn has_dense_composition(&self) -> bool {
         self.details
             .composed
@@ -319,60 +386,59 @@ impl Prepared {
     }
 
     pub(super) fn define<M: ResourceModule>(
-        mut self,
+        self,
         module: &mut M,
         bodies: Option<&mut PhaseBodies>,
     ) -> Result<Compiled, NativeCompileError> {
         let symbol = module
             .declarations()
-            .get_function_decl(self.details.function)
+            .get_function_decl(self.ready.function())
             .name
             .clone()
             .ok_or_else(|| backend("compact numeric phase lacks a symbol"))?;
-        let (function, target) = define_prepared_body(
-            module,
-            self.details.function,
-            &symbol,
-            &mut self.context,
-            bodies,
-        )?;
-        self.details.function = function;
-        let mut compiled = self.details.finish(&self.context)?;
+        let (definition, target) = define_prepared_body(module, self.ready, &symbol, bodies)?;
+        let mut compiled = self.details.finish(definition.function(), &definition)?;
         compiled.summary["symbol"] = serde_json::json!(target);
         Ok(compiled)
     }
-    pub(super) fn start(
-        self,
-        pool: &super::super::compile_jobs::Pool,
-    ) -> Result<Pending, NativeCompileError> {
+
+    pub(super) fn start(self, pool: &Pool) -> Result<Pending, NativeCompileError> {
         Ok(Pending {
-            ticket: pool.submit(self.context)?,
+            ticket: pool.submit(self.ready)?,
             details: self.details,
         })
     }
 }
+
 impl Pending {
     pub(super) fn finish<M: ResourceModule>(
         self,
         module: &mut M,
     ) -> Result<Compiled, NativeCompileError> {
-        self.finish_with_context(module)
+        self.finish_with_definition(module)
             .map(|(compiled, _)| compiled)
     }
 
-    fn finish_with_context<M: ResourceModule>(
+    fn finish_with_definition<M: ResourceModule>(
         self,
         module: &mut M,
-    ) -> Result<(Compiled, Context), NativeCompileError> {
-        let context = self.ticket.wait()?;
-        super::super::compile_jobs::publish(module, self.details.function, &context)?;
-        Ok((self.details.finish(&context)?, context))
+    ) -> Result<(Compiled, DefinedFunction), NativeCompileError> {
+        let definition = self.ticket.wait()?.publish(module)?;
+        Ok((
+            self.details.finish(definition.function(), &definition)?,
+            definition,
+        ))
     }
 }
+
 impl Details {
-    fn finish(self, context: &Context) -> Result<Compiled, NativeCompileError> {
-        let compiled = context
-            .compiled_code()
+    fn finish(
+        self,
+        function: FuncId,
+        definition: &DefinedFunction,
+    ) -> Result<Compiled, NativeCompileError> {
+        let compiled = definition
+            .code()
             .ok_or_else(|| backend("compact numeric phase lacks code"))?;
         if let Some(path) = self.vcode_path {
             let text = compiled
@@ -386,40 +452,20 @@ impl Details {
             summary["input_words"] = serde_json::json!(words.len());
             summary["packed_input_words"] = serde_json::json!(words);
         }
-        let may_use_caller_output = self.complete_columns.is_some()
-            || self.copies_seed_group
-            || self.stencil_seeds.is_some_and(|plan| plan.borrowed_vector);
-        let heap_independent = may_use_caller_output
-            && context.func.layout.entry_block().is_some_and(|entry| {
-                let heap = context.func.dfg.block_params(entry)[0];
-                context.func.layout.blocks().all(|block| {
-                    context.func.layout.block_insts(block).all(|inst| {
-                        context
-                            .func
-                            .dfg
-                            .inst_values(inst)
-                            .all(|value| context.func.dfg.resolve_aliases(value) != heap)
-                    })
-                })
-            });
-        // The ordinary terminal call may join a small, closed vector
-        // phase to its staged owner. Keep the exact legalized body so it
-        // can share SSA with the binding and publication code.
-        let inline_body = self.stencil_seeds.is_some_and(|plan| plan.borrowed_vector)
-            && compiled.code_info().total_size <= 1536;
         Ok(Compiled {
-            function: self.function,
+            function,
             complete_columns: self.complete_columns,
             stencil_seeds: self.stencil_seeds,
             copies_seed_group: self.copies_seed_group,
-            heap_independent,
+            heap_independent: definition.phase_output.heap_independent,
             summary,
             code: compiled.buffer.data().to_vec(),
-            inline_body: inline_body.then(|| Box::new(context.func.clone())),
+            inline_body: definition.phase_output.inline_body.clone(),
             composed: self.composed,
             packed_input: self.packed_input,
             entry_spans: self.entry_spans,
             entry_halfwords: self.entry_halfwords,
+            guarded_lengths: self.guarded_lengths,
             histogram: self.histogram,
             seeded: self.seeded,
         })
@@ -677,6 +723,36 @@ fn reuse_phase_compared_reads(
     })
 }
 
+/// These admitted paths advance the original recurrence. A grouped prefix
+/// that transfers its advanced cursors into a scalar tail shares the tail's
+/// source budget.
+fn selected_memory_variant(
+    context: &mut Context,
+    report: &mut numeric_compact::Report,
+    accesses: &mut Vec<super::super::checked_entry::resources::PhaseAccess>,
+    source_header: usize,
+    header: cranelift_codegen::ir::Block,
+    latch: cranelift_codegen::ir::Inst,
+    segment: bool,
+    instructions: impl IntoIterator<Item = cranelift_codegen::ir::Inst>,
+) -> Result<(), NativeCompileError> {
+    let site = u32::try_from(source_header).map_err(backend)?;
+    let source = report.loop_anchors.iter().find(|anchor| anchor.header == report.machine_header)
+        .map(|anchor| anchor.source)
+        .ok_or_else(|| backend("selected memory loop lacks its source scope"))?;
+    for (lane, instruction) in instructions.into_iter().enumerate() {
+        let access = super::super::checked_entry::resources::PhaseAccessAnchor::grouped(
+            &context.func, site, Some(source), lane, instruction,
+        )?;
+        accesses.push(access.observe(context));
+    }
+    context.observe_pruning(latch);
+    report.loop_anchors.push(super::super::checked_entry::resources::LoopAnchor {
+        source, header, latch, segment, fixed_visits: None,
+    });
+    Ok(())
+}
+
 fn general_ir_observed(compiler_inputs: &CompilationInputs) -> bool {
     [
         "MECH_COMPACT_PHASE_CONTROLLER_WINDOWS",
@@ -785,7 +861,7 @@ fn prepare_impl<M: ResourceModule>(
             .with_route_recorder(route_work.map(|work| work.register(&symbol)));
     let signature = phase_signature(module);
     let error_origin_base = bodies.is_some().then_some(header);
-    let (mut context, mut report) = phase_ir(
+    let mut built = phase_ir(
         module,
         code,
         region,
@@ -799,15 +875,15 @@ fn prepare_impl<M: ResourceModule>(
         false,
         error_origin_base,
     )?;
-    phase_layout::apply_comparison_options(compiler_inputs, &mut context, &symbol);
+    phase_layout::apply_comparison_options(compiler_inputs, &mut built.context, &symbol);
     let function = declare_phase(module, &symbol, &signature)?;
-    if let Err(error) = context.verify(module.isa()) {
+    if let Err(error) = built.context.verify(module.isa()) {
         if let Some(path) = compiler_inputs.var_os("MECH_COMPACT_FAILURE_DIR") {
             let root = std::path::PathBuf::from(path);
             std::fs::create_dir_all(&root).map_err(backend)?;
             std::fs::write(
                 root.join(format!("{symbol}.clif")),
-                context.func.display().to_string(),
+                built.context.func.display().to_string(),
             )
             .map_err(backend)?;
             std::fs::write(root.join(format!("{symbol}.proof")), format!("{proof:#?}"))
@@ -915,8 +991,7 @@ fn prepare_impl<M: ResourceModule>(
         && !possible_histogram
     {
         let input = SummaryInput {
-            function,
-            entry_bounds: entry_bounds(proof, &report.phase_entry_bounds),
+            entry_bounds: entry_bounds(proof, &built.report.phase_entry_bounds),
             header,
             exit: region.tail.exit(),
             symbol,
@@ -932,21 +1007,21 @@ fn prepare_impl<M: ResourceModule>(
             admitted_index_guards: 0,
             entry_spans: Vec::new(),
             entry_halfwords: Vec::new(),
+            guarded_lengths: Vec::new(),
             seeded: None,
         };
         return Ok(General::Deferred(DeferredGeneral {
-            context,
+            function,
+            built,
             controls,
-            report: std::sync::Arc::new(report),
             private: private.is_some(),
             input,
         }));
     }
     let phase_cleanup = optimize_phase(
-        &mut context,
+        &mut built,
         &controls,
         module.isa(),
-        &report,
         &symbol,
         input_words,
         output_words,
@@ -955,6 +1030,7 @@ fn prepare_impl<M: ResourceModule>(
         no_growth,
         true,
     )?;
+    let BuiltPhaseIr { context, report, accesses, production, production_sites, histogram_calls, gap_sort } = &mut built;
     let cleanup = &phase_cleanup.cleanup;
     let pack_halfwords = cfg!(target_arch = "aarch64")
         && module.isa().endianness() == cranelift_codegen::ir::Endianness::Little
@@ -976,6 +1052,8 @@ fn prepare_impl<M: ResourceModule>(
     let mut paired_halfword_stores = None;
     let mut zero_store_floors = None;
     let mut admitted_index_guards = 0;
+    let mut guarded_lengths = Vec::new();
+    let private_views = private.is_some_and(|contract| contract.permits(proof));
     let mut entry_spans = Vec::new();
     if !observe
         && cleanup.enabled
@@ -1023,8 +1101,8 @@ fn prepare_impl<M: ResourceModule>(
         && !observe
         && cleanup.enabled
         && let Some(vectors) = vectors
-        && (!vectors.admitted_lengths.is_empty() || vectors.extend_bounds)
-        && private.is_some_and(|contract| contract.permits(proof))
+        && ((private_views && (!vectors.admitted_lengths.is_empty() || vectors.extend_bounds))
+            || (reuse_lengths && !vectors.index_limits.is_empty()))
         && let Some(loads) = phase_storage::input_word_loads(&context.func, input_words)
     {
         let packet = numeric_minimal::input_words(proof, region.tail.carrier().get())?;
@@ -1034,7 +1112,7 @@ fn prepare_impl<M: ResourceModule>(
             let (&value, _) = values.next()?;
             values.next().is_none().then_some(value)
         };
-        if pack_halfwords {
+        if pack_halfwords && private_views {
             let mut floors = BTreeMap::new();
             for &(array, minimum) in &vectors.admitted_lengths {
                 let view = &proof.arrays[array];
@@ -1049,12 +1127,17 @@ fn prepare_impl<M: ResourceModule>(
             }
             if !floors.is_empty() {
                 context.flowgraph();
+                let mut fusions = Vec::new();
                 let (packed, stores) = cfg_cleanup::packed_halfword_reads::fold(
                     &mut context.func,
                     &context.cfg,
                     &context.domtree,
                     &floors,
+                    |fusion| fusions.push(fusion),
                 );
+                for fusion in fusions {
+                    super::super::checked_entry::resources::PhaseAccess::fuse_halfwords(context, accesses, fusion)?;
+                }
                 paired_halfword_stores = Some(stores);
                 if packed != 0 {
                     context.verify(module.isa()).map_err(backend)?;
@@ -1064,7 +1147,7 @@ fn prepare_impl<M: ResourceModule>(
                 }
             }
         }
-        if pack_halfwords && pack_zero_stores {
+        if pack_halfwords && pack_zero_stores && private_views {
             let admitted = if vectors.extend_bounds {
                 &report.phase_entry_bounds
             } else {
@@ -1088,12 +1171,35 @@ fn prepare_impl<M: ResourceModule>(
             } else {
                 &vectors.admitted_lengths
             };
-            let floors: BTreeMap<_, _> = admitted_lengths
+            let mut floors: BTreeMap<_, _> = admitted_lengths
                 .iter()
+                .filter(|_| private_views)
                 .filter_map(|&(array, minimum)| {
                     input_word(proof.view(array) + 1).map(|length| (length, minimum))
                 })
                 .collect();
+            // Only exact, uniquely loaded words in this call's immutable
+            // input packet are eligible. The declared sizes merely cap the
+            // proposed checks. Derive each floor from the actual SSA indices.
+            if !vectors.index_limits.is_empty() && no_growth.is_none() {
+                let lengths: BTreeMap<_, _> = vectors.index_limits.iter()
+                    .filter_map(|(&array, &limit)| {
+                        Some((input_word(proof.view(array) + 1)?, (array, limit)))
+                    })
+                    .collect();
+                let limits = lengths.iter().map(|(&word, &(_, limit))| (word, limit)).collect();
+                let required = cfg_cleanup::admitted_lengths::index_floors_within(
+                    &context.func, &limits, bitwise_indices,
+                );
+                for (word, minimum) in required {
+                    let (array, _) = lengths[&word];
+                    guarded_lengths.push((array, minimum));
+                    floors.insert(word, minimum);
+                }
+                if !guarded_lengths.is_empty() {
+                    eprintln!("compact-stage: {symbol} guarded lengths {guarded_lengths:?}");
+                }
+            }
             if !floors.is_empty() {
                 // Keep the later dense scorer composition's default-read structure.
                 let (folded, ranged) = if no_growth.is_none()
@@ -1266,13 +1372,18 @@ fn prepare_impl<M: ResourceModule>(
             .filter_map(|write| bases.get(&write.array).map(|&base| (write.store, base)))
             .collect();
         context.flowgraph();
+        let mut scheduled = None;
         if cfg_cleanup::independent_private_read::schedule(
             &mut context.func,
             &context.cfg,
             &context.domtree,
             &views,
             &writes,
+            |effects| scheduled = Some(effects),
         ) {
+            if let Some(scheduled) = scheduled {
+                super::super::checked_entry::resources::PhaseAccess::repair_scheduled_halfwords(context, accesses, scheduled)?;
+            }
             context.verify(module.isa()).map_err(backend)?;
             if compiler_inputs.var_os("MECH_INSPECT_PHASE_CLIF").is_some() {
                 eprintln!("{symbol} scheduled independent private read");
@@ -1294,7 +1405,7 @@ fn prepare_impl<M: ResourceModule>(
         bounded_histogram::prepare(
             compiler_inputs,
             module,
-            &mut context,
+            context,
             proof,
             region,
             report.machine_header,
@@ -1302,11 +1413,17 @@ fn prepare_impl<M: ResourceModule>(
             &symbol,
             &signature,
             bodies.as_deref_mut(),
+            production.then(|| bounded_histogram::SelectedPhase {
+                header,
+                loops: &mut report.loop_anchors,
+                accesses,
+                calls: histogram_calls,
+            }),
         )?
     } else {
         None
     };
-    let word_loops = &report;
+    let word_loops = &*report;
     let mut histogram = None;
     let mut seeded = None;
     if compiler_inputs
@@ -1356,7 +1473,7 @@ fn prepare_impl<M: ResourceModule>(
                 && !pack_input
             {
                 seeded = cfg_cleanup::grouped_histogram::seeded::prepare(
-                    &mut context,
+                    context,
                     word_loops.machine_header,
                     &loads,
                     &nodes,
@@ -1364,8 +1481,14 @@ fn prepare_impl<M: ResourceModule>(
                     &lookups,
                 );
             }
-            let mut grouped = module.make_context();
-            grouped.func = context.func.clone();
+            let mut grouped = if *production {
+                context.clone_for_recompile()
+            } else {
+                let mut grouped = module.make_context();
+                grouped.func = context.func.clone();
+                grouped
+            };
+            let mut grouped_variant = None;
             if let Some(admission) = cfg_cleanup::grouped_histogram::optimize(
                 compiler_inputs,
                 &mut grouped,
@@ -1399,7 +1522,16 @@ fn prepare_impl<M: ResourceModule>(
                         .var_os("MECH_GROUP_PACKED_HISTOGRAM_PAIR_VECTOR_CHUNKS")
                         .is_some(),
                 },
+                |variant| grouped_variant = Some(variant),
             ) {
+                let selection = if *production {
+                    let source = report.loop_anchors.iter().find(|anchor| anchor.header == word_loops.machine_header)
+                        .ok_or_else(|| backend("packed tally lacks its certified source loop"))?.source;
+                    let site = u32::try_from(header).map_err(|_| backend("packed tally source identity overflows"))?;
+                    Some((source, site))
+                } else {
+                    None
+                };
                 let name = format!("{symbol}_grouped");
                 let field_mode = compiler_inputs
                     .var("MECH_GROUP_PACKED_HISTOGRAM_FOLD_FIELDS")
@@ -1437,16 +1569,21 @@ fn prepare_impl<M: ResourceModule>(
                     std::fs::write(clif, grouped.func.display().to_string()).map_err(backend)?;
                     grouped.set_disasm(true);
                 }
-                let (grouped_id, target) = define_body(
-                    compiler_inputs,
-                    module,
-                    grouped_id,
-                    &name,
-                    &mut grouped,
-                    bodies.as_deref_mut(),
-                )?;
-                let machine = grouped
-                    .compiled_code()
+                let (definition, target) = if let Some((source, site)) = selection {
+                    super::super::phase_bodies::prepare_definition_context(
+                        compiler_inputs, module, &name, &mut grouped,
+                    )?;
+                    let variant = grouped_variant.ok_or_else(|| backend("packed tally omitted its selected effects"))?;
+                    let unit = bounded_histogram::packed_variant(
+                        grouped_id, grouped, source, site, 0, &report.loop_anchors, accesses, variant,
+                    )?;
+                    define_prepared_body(module, unit, &name, bodies.as_deref_mut())?
+                } else {
+                    define_body(compiler_inputs, module, grouped_id, &name, grouped, bodies.as_deref_mut())?
+                };
+                let grouped_target = definition.function();
+                let machine = definition
+                    .code()
                     .ok_or_else(|| backend("grouped phase lacks code"))?;
                 if let Some(path) = inspection {
                     let vcode = machine
@@ -1464,14 +1601,20 @@ fn prepare_impl<M: ResourceModule>(
                         "stack_bytes": compiled_stack_bytes(&machine.buffer)?,
                     }),
                 ));
-                let fast = module.declare_func_in_func(grouped_id, &mut context.func);
+                let fast = module.declare_func_in_func(definition.function(), &mut context.func);
                 let single = if module.isa().name() == "aarch64"
                     && compiler_inputs
                         .var_os("MECH_GROUP_PACKED_HISTOGRAM_MIXED_DISPATCH")
                         .is_some()
                 {
-                    let mut scalar = module.make_context();
-                    scalar.func = context.func.clone();
+                    let mut scalar = if *production {
+                        context.clone_for_recompile()
+                    } else {
+                        let mut scalar = module.make_context();
+                        scalar.func = context.func.clone();
+                        scalar
+                    };
+                    let mut scalar_variant = None;
                     if let Some(sample) = cfg_cleanup::grouped_histogram::specialize_single_literals(
                         compiler_inputs,
                         &mut scalar,
@@ -1479,8 +1622,11 @@ fn prepare_impl<M: ResourceModule>(
                         &loads,
                         &nodes,
                         &bins,
+                        |variant| scalar_variant = Some(variant),
                     ) {
                         let name = format!("{symbol}_single_literals");
+                        scalar.func.aarch64_reuse_branch_bit_fields =
+                            compiler_inputs.aarch64_options().extract_masked_fields;
                         if let Some(mode) = &field_mode {
                             let (masks, borrows) =
                                 cfg_cleanup::grouped_histogram::fold_fields(&mut scalar, mode);
@@ -1499,30 +1645,56 @@ fn prepare_impl<M: ResourceModule>(
                         let id = module
                             .declare_function(&name, Linkage::Local, &signature)
                             .map_err(backend)?;
-                        let (id, _) = define_body(
-                            compiler_inputs,
-                            module,
-                            id,
-                            &name,
-                            &mut scalar,
-                            bodies.as_deref_mut(),
-                        )?;
-                        let single = module.declare_func_in_func(id, &mut context.func);
+                        let (definition, _) = if let Some((source, site)) = selection {
+                            super::super::phase_bodies::prepare_definition_context(
+                                compiler_inputs, module, &name, &mut scalar,
+                            )?;
+                            let variant = scalar_variant.ok_or_else(|| backend("scalar tally omitted its selected effects"))?;
+                            let unit = bounded_histogram::packed_variant(
+                                id, scalar, source, site, 96, &report.loop_anchors, accesses, variant,
+                            )?;
+                            define_prepared_body(module, unit, &name, bodies.as_deref_mut())?
+                        } else {
+                            define_body(compiler_inputs, module, id, &name, scalar, bodies.as_deref_mut())?
+                        };
+                        let single =
+                            module.declare_func_in_func(definition.function(), &mut context.func);
                         eprintln!("{symbol} admitted separate literal tally");
-                        Some((single, sample))
+                        Some((single, sample, definition.function()))
                     } else {
                         None
                     }
                 } else {
                     None
                 };
-                cfg_cleanup::grouped_histogram::guard_entry(
+                let single_target = single.as_ref().map(|(_, _, function)| *function);
+                let dispatch = cfg_cleanup::grouped_histogram::guard_entry(
                     compiler_inputs,
-                    &mut context,
+                    context,
                     admission,
                     fast,
-                    single,
+                    single.map(|(function, sample, _)| (function, sample)),
                 );
+                if let Some((source, site)) = selection {
+                    use super::super::checked_entry::resources::{HistogramCall, PhaseAccessAnchor};
+                    let grouped = HistogramCall::observe(
+                        context, dispatch.grouped, grouped_target, site, source, dispatch.guard, None,
+                    ).with_variant(1);
+                    histogram_calls.push(grouped);
+                    if let Some(sample) = dispatch.sample {
+                        let parent = production_sites.as_ref().and_then(|sites| sites.production_parent(source))
+                            .ok_or_else(|| backend("packed tally sample lacks its certified source parent"))?;
+                        for (lane, &instruction) in (160..).zip(&sample.reads) {
+                            let access = PhaseAccessAnchor::grouped(&context.func, site, parent, lane, instruction)?;
+                            accesses.push(access.observe(context));
+                        }
+                        let target = single_target.ok_or_else(|| backend("packed tally sample lacks its scalar body"))?;
+                        let scalar = HistogramCall::observe(
+                            context, sample.call, target, site, source, dispatch.guard, None,
+                        ).with_variant(2).with_sample(context, sample.guard, sample.reads);
+                        histogram_calls.push(scalar);
+                    }
+                }
                 context.verify(module.isa()).map_err(backend)?;
             }
         }
@@ -1555,8 +1727,16 @@ fn prepare_impl<M: ResourceModule>(
         if let Some(countdown_word) = word_at(contract.countdown)
             && let Some(loads) = phase_storage::input_word_loads(&context.func, input_words)
         {
-            let mut candidate = module.make_context();
-            candidate.func = context.func.clone();
+            let mut candidate = if *production {
+                context.clone_for_recompile()
+            } else {
+                let mut candidate = module.make_context();
+                candidate.func = context.func.clone();
+                candidate
+            };
+            let mut selected_loops = report.loop_anchors.clone();
+            let mut selected_accesses = accesses.clone();
+            let site = u32::try_from(header).map_err(|_| backend("composed lookup source identity overflows"))?;
             let mut composed_previous = phase_cleanup.append_previous.clone();
             let capture = Capture {
                 packet_loads: &loads,
@@ -1564,13 +1744,24 @@ fn prepare_impl<M: ResourceModule>(
                 header: word_loops.machine_header,
                 countdown_word,
             };
-            if let Some(admission) = cfg_cleanup::compose_readonly_lookups(
+            if let Some((admission, routes)) = cfg_cleanup::compose_readonly_lookups(
                 &controls,
                 &mut candidate,
                 module,
                 dense_tables,
                 &capture,
+                |context, selected| {
+                    if *production {
+                        super::super::checked_entry::resources::PhaseAccess::dense_lookup(
+                            context, &mut selected_accesses, site, selected,
+                        )?;
+                    }
+                    Ok(())
+                },
             )? {
+                if *production {
+                    rebind_forwarded_entry(&mut candidate, &mut selected_loops, &routes);
+                }
                 let mut composed_header = capture.header;
                 // Select the countdown only for this independently admitted
                 // immutable lookup variant. Re-emit from the same numeric
@@ -1579,7 +1770,7 @@ fn prepare_impl<M: ResourceModule>(
                     && !word_loops.reduction_completions.is_empty()
                     && compiler_inputs.var_os("MECH_REDUCTION_COUNTDOWN").is_some()
                 {
-                    let (mut fast, fast_report) = phase_ir(
+                    let mut fast = phase_ir(
                         module,
                         code,
                         region,
@@ -1597,7 +1788,6 @@ fn prepare_impl<M: ResourceModule>(
                         &mut fast,
                         &controls,
                         module.isa(),
-                        &fast_report,
                         &symbol,
                         input_words,
                         output_words,
@@ -1606,22 +1796,41 @@ fn prepare_impl<M: ResourceModule>(
                         no_growth,
                         false,
                     )?;
+                    let BuiltPhaseIr {
+                        context: mut fast,
+                        report: mut fast_report,
+                        accesses: mut fast_accesses,
+                        ..
+                    } = fast;
                     if let Some(loads) = phase_storage::input_word_loads(&fast.func, input_words) {
                         let fast_capture = Capture {
                             packet_loads: &loads,
                             header: fast_report.machine_header,
                             ..capture
                         };
-                        if let Some(fast_admission) = cfg_cleanup::compose_readonly_lookups(
+                        if let Some((fast_admission, fast_routes)) = cfg_cleanup::compose_readonly_lookups(
                             &controls,
                             &mut fast,
                             module,
                             dense_tables,
                             &fast_capture,
+                            |context, selected| {
+                                if *production {
+                                    super::super::checked_entry::resources::PhaseAccess::dense_lookup(
+                                        context, &mut fast_accesses, site, selected,
+                                    )?;
+                                }
+                                Ok(())
+                            },
                         )? && fast_admission == admission
                         {
                             composed_header = fast_capture.header;
                             candidate = fast;
+                            if *production {
+                                rebind_forwarded_entry(&mut candidate, &mut fast_report.loop_anchors, &fast_routes);
+                            }
+                            selected_loops = fast_report.loop_anchors;
+                            selected_accesses = fast_accesses;
                             composed_previous = fast_cleanup.append_previous;
                         }
                     }
@@ -1670,6 +1879,11 @@ fn prepare_impl<M: ResourceModule>(
                         admission.cursor_word,
                         output_base,
                     );
+                    if *production {
+                        super::super::checked_entry::resources::PhaseAccess::narrow_composed_reads(
+                            &mut candidate, &mut selected_accesses, site, &changes.narrowed_reads,
+                        )?;
+                    }
                     candidate.flowgraph();
                     candidate.verify(module.isa()).map_err(backend)?;
                     if compiler_inputs.var_os("MECH_INSPECT_PHASE_CLIF").is_some() {
@@ -1753,6 +1967,13 @@ fn prepare_impl<M: ResourceModule>(
                         output_word,
                         length_word,
                     );
+                    if *production
+                        && let Ok((_, Some(seed))) = forwarded
+                    {
+                        super::super::checked_entry::resources::PhaseAccess::seeded_previous(
+                            &mut candidate, &mut selected_accesses, site, seed,
+                        )?;
+                    }
                     if forwarded.is_ok()
                         && compiler_inputs
                             .var_os("MECH_FORWARD_PREVIOUS_CLEANUP")
@@ -1896,16 +2117,23 @@ fn prepare_impl<M: ResourceModule>(
                     std::fs::write(clif, candidate.func.display().to_string()).map_err(backend)?;
                     candidate.set_disasm(true);
                 }
-                let (id, target) = define_body(
-                    compiler_inputs,
-                    module,
-                    id,
-                    &name,
-                    &mut candidate,
-                    bodies.as_deref_mut(),
-                )?;
-                let machine = candidate
-                    .compiled_code()
+                if let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE") {
+                    let file = std::path::PathBuf::from(dir).join(format!("{name}.clif"));
+                    let _ = std::fs::write(file, candidate.func.to_string());
+                }
+                let (definition, target) = if *production {
+                    super::super::phase_bodies::prepare_definition_context(
+                        compiler_inputs, module, &name, &mut candidate,
+                    )?;
+                    let ready = ReadyFunction::new(id, candidate)
+                        .with_loops(selected_loops)
+                        .with_phase_accesses(selected_accesses);
+                    define_prepared_body(module, ready, &name, bodies.as_deref_mut())?
+                } else {
+                    define_body(compiler_inputs, module, id, &name, candidate, bodies.as_deref_mut())?
+                };
+                let machine = definition
+                    .code()
                     .ok_or_else(|| backend("composed phase lacks code"))?;
                 if let Some(path) = inspect_path {
                     let vcode = machine
@@ -1915,7 +2143,7 @@ fn prepare_impl<M: ResourceModule>(
                     std::fs::write(path.with_extension("vcode"), vcode).map_err(backend)?;
                 }
                 composed = Some(Composed {
-                    function: id,
+                    function: definition.function(),
                     admission,
                     summary: serde_json::json!({"symbol":target,"admission":admission,
                         "code_bytes":machine.code_info().total_size,
@@ -1929,7 +2157,11 @@ fn prepare_impl<M: ResourceModule>(
         && let Some(stores) = paired_halfword_stores
     {
         context.compute_cfg();
-        let packed = stores.fold(&mut context.func, &context.cfg);
+        let mut fusions = Vec::new();
+        let packed = stores.fold(&mut context.func, &context.cfg, |fusion| fusions.push(fusion));
+        for fusion in fusions {
+            super::super::checked_entry::resources::PhaseAccess::fuse_halfwords(context, accesses, fusion)?;
+        }
         if packed != 0 {
             context.verify(module.isa()).map_err(backend)?;
         }
@@ -1951,7 +2183,7 @@ fn prepare_impl<M: ResourceModule>(
                 .is_some())
     {
         let removed = unsigned_guard_facts::optimize_with_ranges(
-            &mut context,
+            context,
             &[],
             controls.enabled(OptimizationPass::ModularUnsignedRanges),
             extrema,
@@ -1977,7 +2209,7 @@ fn prepare_impl<M: ResourceModule>(
     {
         let (reused, _) = reuse_phase_compared_reads(
             compiler_inputs,
-            &mut context,
+            context,
             proof,
             region,
             private,
@@ -2018,13 +2250,20 @@ fn prepare_impl<M: ResourceModule>(
         let rematerialize = compiler_inputs
             .var_os("MECH_COMPACT_REMATERIALIZE_IMMUTABLE_READS")
             .is_some();
+        let mut replacements = Vec::new();
         let (folded, immutable) = cfg_cleanup::defaulted_loads::fold_immutable(
             module,
-            &mut context,
+            context,
             &loads,
             &views,
             rematerialize,
+            &mut replacements,
         )?;
+        if let Some(sites) = production_sites {
+            super::super::checked_entry::resources::PhaseAccess::defaulted_reads(
+                context, accesses, sites, &replacements,
+            )?;
+        }
         eprintln!("{symbol} defaulted loads folded: {folded}, immutable: {immutable}");
     } else if !observe
         && private.is_some()
@@ -2033,11 +2272,10 @@ fn prepare_impl<M: ResourceModule>(
             .var_os("MECH_COMPACT_SELECT_PHASE_DEFAULTED_LOADS")
             .is_some_and(|target| target == "all" || target == symbol.as_str())
     {
-        let folded = cfg_cleanup::defaulted_loads::fold(module, &mut context)?;
+        let folded = cfg_cleanup::defaulted_loads::fold(module, context)?;
         eprintln!("{symbol} defaulted loads folded: {folded}");
     }
     if !observe
-        && private.is_some()
         && vectors.is_some()
         && controls.enabled(OptimizationPass::ScalarSelects)
         && compiler_inputs
@@ -2072,7 +2310,7 @@ fn prepare_impl<M: ResourceModule>(
             })
             .collect();
         entry_spans = cfg_cleanup::admitted_spans::fold(
-            &mut context,
+            context,
             &loads,
             &lengths,
             compiler_inputs
@@ -2131,14 +2369,9 @@ fn prepare_impl<M: ResourceModule>(
             .var_os("MECH_COMPACT_DELAY_IMMUTABLE_WORDS")
             .is_some()
         {
-            cfg_cleanup::immutable_word_reads::schedule_delayed(
-                module,
-                &mut context,
-                &loads,
-                &views,
-            )?
+            cfg_cleanup::immutable_word_reads::schedule_delayed(module, context, &loads, &views)?
         } else {
-            cfg_cleanup::immutable_word_reads::schedule(module, &mut context, &loads, &views)?
+            cfg_cleanup::immutable_word_reads::schedule(module, context, &loads, &views)?
         };
         if moved != 0
             && compiler_inputs
@@ -2147,7 +2380,7 @@ fn prepare_impl<M: ResourceModule>(
             && !entry_spans.is_empty()
         {
             let windows =
-                cfg_cleanup::admitted_spans::refine_windows(&mut context, &loads, &mut entry_spans);
+                cfg_cleanup::admitted_spans::refine_windows(context, &loads, &mut entry_spans);
             let lengths = if compiler_inputs
                 .var_os("MECH_REUSE_ADMITTED_INPUT_WORD_LENGTHS")
                 .is_some()
@@ -2174,6 +2407,19 @@ fn prepare_impl<M: ResourceModule>(
         }
         eprintln!("{symbol} immutable words scheduled: {moved}");
     }
+    let diagnostic_routes = |context: &Context, stage: &str, anchors: &[super::super::checked_entry::resources::LoopAnchor]| {
+        if let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE")
+            && !anchors.is_empty()
+        {
+            let dir = std::path::PathBuf::from(dir);
+            let checkpoint = anchors.iter().map(|anchor| {
+                (anchor.source, anchor.header, anchor.latch, context.func.layout.inst_block(anchor.latch))
+            }).collect::<Vec<_>>();
+            let _ = std::fs::write(dir.join(format!("{stage}-{symbol}.clif")), context.func.to_string());
+            eprintln!("{symbol} {stage}: {checkpoint:?}");
+        }
+    };
+    diagnostic_routes(context, "before-jumps", &report.loop_anchors);
     if !observe
         && private.is_some()
         && vectors.is_some()
@@ -2181,14 +2427,11 @@ fn prepare_impl<M: ResourceModule>(
             .var_os("MECH_COMPACT_SKIP_EMPTY_JUMPS")
             .is_some_and(|scope| scope == "vector" || scope == "all")
     {
-        let count = cfg_cleanup::empty_jumps::forward(&mut context.func);
-        if count != 0 {
-            let isa = module.isa();
-            context.flowgraph();
-            context.eliminate_unreachable_code(isa).map_err(backend)?;
-            context.verify(isa).map_err(backend)?;
-        }
+        let count = forward_phase_jumps(context, module.isa(), &mut report.loop_anchors, |f, record| {
+            cfg_cleanup::empty_jumps::forward_with(f, record)
+        })?;
         eprintln!("{symbol} forwarded empty jumps: {count}");
+        diagnostic_routes(context, "after-empty-jumps", &report.loop_anchors);
     }
     if !observe
         && private.is_some()
@@ -2197,14 +2440,11 @@ fn prepare_impl<M: ResourceModule>(
             .var_os("MECH_COMPACT_FORWARD_ARGUMENT_JUMPS")
             .is_some_and(|scope| scope == "vector" || scope == "all")
     {
-        let count = cfg_cleanup::argument_jumps::forward(&mut context.func);
-        if count != 0 {
-            let isa = module.isa();
-            context.flowgraph();
-            context.eliminate_unreachable_code(isa).map_err(backend)?;
-            context.verify(isa).map_err(backend)?;
-        }
+        let count = forward_phase_jumps(context, module.isa(), &mut report.loop_anchors, |f, record| {
+            cfg_cleanup::argument_jumps::forward_with(f, record)
+        })?;
         eprintln!("{symbol} forwarded argument jumps: {count}");
+        diagnostic_routes(context, "after-argument-jumps", &report.loop_anchors);
     }
     if !observe
         && private.is_some()
@@ -2214,30 +2454,25 @@ fn prepare_impl<M: ResourceModule>(
             .is_some_and(|scope| scope == "vector" || scope == "all")
     {
         let removed =
-            cfg_cleanup::coalesce_identical_join_arguments(&controls, &mut context, module.isa())?;
+            cfg_cleanup::coalesce_identical_join_arguments(&controls, context, module.isa())?;
         eprintln!("{symbol} coalesced identical arguments: {removed}");
         if removed != 0
             && let Ok(mode) = compiler_inputs.var("MECH_COMPACT_REFINE_COALESCED_ARGUMENTS")
         {
             let mut jumps = 0;
             if matches!(mode.as_str(), "transport" | "all") {
-                jumps = cfg_cleanup::argument_jumps::forward(&mut context.func);
-                if jumps != 0 {
-                    context.flowgraph();
-                    context
-                        .eliminate_unreachable_code(module.isa())
-                        .map_err(backend)?;
-                    context.verify(module.isa()).map_err(backend)?;
-                }
+                jumps = forward_phase_jumps(context, module.isa(), &mut report.loop_anchors, |f, record| {
+                    cfg_cleanup::argument_jumps::forward_with(f, record)
+                })?;
             }
             let predicates = if matches!(mode.as_str(), "predicates" | "all") {
-                cfg_cleanup::refine_current_predicates(&controls, &mut context, module.isa())?
+                cfg_cleanup::refine_current_predicates(&controls, context, module.isa())?
                     .removed_branches
             } else {
                 0
             };
             let widths = if matches!(mode.as_str(), "widths" | "all") {
-                cfg_cleanup::fold_proved_widths(&controls, &mut context, module.isa())?
+                cfg_cleanup::fold_proved_widths(&controls, context, module.isa())?
             } else {
                 0
             };
@@ -2266,7 +2501,7 @@ fn prepare_impl<M: ResourceModule>(
                     .is_some_and(|target| target == "all" || target == symbol.as_str())
             {
                 let ranges =
-                    cfg_cleanup::fold_selected_value_ranges(&controls, &mut context, module.isa())?;
+                    cfg_cleanup::fold_selected_value_ranges(&controls, context, module.isa())?;
                 eprintln!("{symbol} selected value guards folded: {ranges}");
             }
         }
@@ -2291,22 +2526,29 @@ fn prepare_impl<M: ResourceModule>(
             "MECH_COMPACT_FORWARD_PHASE_ROUTES",
             &symbol,
         ) {
+            diagnostic_routes(context, "before-late-routes", &report.loop_anchors);
             let isa = module.isa();
-            let mut sequence = cfg_cleanup::RouteSequence::new(
-                &controls,
-                &mut context,
-                isa,
-                cfg_cleanup::RouteCleanup::Ordered,
-            );
-            let loops = sequence.thread_loops()?;
-            let routes = sequence.forward_identity(cfg_cleanup::IdentityRouteOptions::default())?;
+            let ((loops, routes), forward) = with_forwarded_phase_loops(
+                context,
+                &mut report.loop_anchors,
+                |context| {
+                    let mut sequence = cfg_cleanup::RouteSequence::new(
+                        &controls, context, isa, cfg_cleanup::RouteCleanup::Ordered,
+                    );
+                    let loops = sequence.thread_loops()?;
+                    let routes = sequence.forward_identity(cfg_cleanup::IdentityRouteOptions::default())?;
+                    let forward = loops.rewrites.into_iter().chain(routes.rewrites).collect();
+                    Ok(((loops.threaded_edges, routes.threaded_edges), forward))
+                },
+            )?;
+            report_forwarded_phase_loops(context, &symbol, "late-routes", forward);
             if compiler_inputs
                 .var_os("MECH_INSPECT_OPTIMIZED_PHASE_CLIF")
                 .is_some()
             {
                 eprintln!(
                     "{symbol} forwarded late routes: {} loop edges, {} acyclic edges",
-                    loops.threaded_edges, routes.threaded_edges
+                    loops, routes
                 );
             }
         }
@@ -2335,8 +2577,7 @@ fn prepare_impl<M: ResourceModule>(
             .var_os("MECH_COMPACT_REFINE_PHASE_PREDICATES")
             .is_some_and(|target| target == "all" || target == symbol.as_str())
         {
-            let report =
-                cfg_cleanup::refine_current_predicates(&controls, &mut context, module.isa())?;
+            let report = cfg_cleanup::refine_current_predicates(&controls, context, module.isa())?;
             if compiler_inputs
                 .var_os("MECH_INSPECT_OPTIMIZED_PHASE_CLIF")
                 .is_some()
@@ -2355,11 +2596,10 @@ fn prepare_impl<M: ResourceModule>(
                 .map_or((selection.as_str(), false), |target| (target, true));
             if target == "all" || target == symbol.as_str() {
                 let isa = module.isa();
-                let joins = cfg_cleanup::carry_branch_outcomes(&mut context, isa, thread)?;
+                let joins = cfg_cleanup::carry_branch_outcomes(context, isa, thread)?;
                 context.func.aarch64_branch_on_negated_disjunction = true;
                 let routes = if thread && joins != 0 {
-                    cfg_cleanup::forward_identity_routes(&controls, &mut context, isa)?
-                        .threaded_edges
+                    cfg_cleanup::forward_identity_routes(&controls, context, isa)?.threaded_edges
                 } else {
                     0
                 };
@@ -2400,7 +2640,7 @@ fn prepare_impl<M: ResourceModule>(
     {
         let (forwarded, reversed) = reuse_phase_compared_reads(
             compiler_inputs,
-            &mut context,
+            context,
             proof,
             region,
             private,
@@ -2419,12 +2659,17 @@ fn prepare_impl<M: ResourceModule>(
     }
     if let Some(floors) = zero_store_floors {
         context.flowgraph();
+        let mut fusions = Vec::new();
         let zeroes = cfg_cleanup::packed_halfword_reads::fold_zero_stores(
             &mut context.func,
             &context.cfg,
             &context.domtree,
             &floors,
+            |fusion| fusions.push(fusion),
         );
+        for fusion in fusions {
+            super::super::checked_entry::resources::PhaseAccess::fuse_halfwords(context, accesses, fusion)?;
+        }
         if zeroes != 0 {
             packed_halfword_stores += zeroes;
             context.verify(module.isa()).map_err(backend)?;
@@ -2462,7 +2707,7 @@ fn prepare_impl<M: ResourceModule>(
             })
             .collect();
         if let Some(span) =
-            cfg_cleanup::admitted_spans::fold_decreasing_indices(&mut context, &loads, &lengths)
+            cfg_cleanup::admitted_spans::fold_decreasing_indices(context, &loads, &lengths)
         {
             context
                 .compute_flowgraph_cleanup_and_verify(module.isa())
@@ -2509,14 +2754,20 @@ fn prepare_impl<M: ResourceModule>(
     {
         // Only the already-admitted tail is eligible for specialization.
         let isa = module.isa();
-        let tails = cfg_cleanup::specialize_tagged_store_tails(&mut context, isa)?;
+        let mut copies = Vec::new();
+        let tails = cfg_cleanup::specialize_tagged_store_tails(context, isa, |source, selected| {
+            copies.push((source, selected));
+        })?;
+        if *production {
+            super::super::checked_entry::resources::PhaseAccess::tagged_store_copies(context, accesses, &copies)?;
+        }
         let routes = if tails != 0
             && phase_selected(
                 compiler_inputs,
                 "MECH_COMPACT_FORWARD_PHASE_ROUTES",
                 &symbol,
             ) {
-            cfg_cleanup::forward_identity_routes_from(&controls, &mut context, isa, None, true)?
+            cfg_cleanup::forward_identity_routes_from(&controls, context, isa, None, true)?
                 .threaded_edges
         } else {
             0
@@ -2621,7 +2872,7 @@ fn prepare_impl<M: ResourceModule>(
         let kernel = module
             .declare_function(name, Linkage::Import, &signature)
             .map_err(backend)?;
-        let kernel = module.declare_func_in_func(kernel, &mut context.func);
+        let target = module.declare_func_in_func(kernel, &mut context.func);
         let mut arguments = Vec::with_capacity(4);
         if scratch {
             let entry = context
@@ -2633,7 +2884,7 @@ fn prepare_impl<M: ResourceModule>(
         }
         arguments.extend([sort.data, sort.length, sort.gaps]);
         let mut cursor = FuncCursor::new(&mut context.func).at_inst(sort.entry);
-        let call = cursor.ins().call(kernel, &arguments);
+        let call = cursor.ins().call(target, &arguments);
         let sorted = cursor.func.dfg.first_result(call);
         let lists = &cursor.func.dfg.value_lists;
         let original = sort.original.block(lists);
@@ -2643,6 +2894,14 @@ fn prepare_impl<M: ResourceModule>(
             .dfg
             .replace(sort.entry)
             .brif(sorted, sort.success, &[], original, &args);
+        if *production && !scratch {
+            let source = report.loop_anchors.iter().find(|anchor| anchor.header == sort.header)
+                .ok_or_else(|| backend("gap sort lacks its certified source loop"))?.source;
+            let site = u32::try_from(header).map_err(|_| backend("gap sort source identity overflows"))?;
+            *gap_sort = Some(super::super::checked_entry::resources::GapSortCall::new(
+                call, kernel, sort.entry, source, site,
+            ));
+        }
         context.flowgraph();
         context.verify(module.isa()).map_err(backend)?;
         eprintln!("{symbol} verified native gapped sort");
@@ -2669,42 +2928,102 @@ fn prepare_impl<M: ResourceModule>(
             && let Some(scatter) =
                 gap_proof::byte_scatter::prove(&context.func, input_extent, src, dst)
         {
-            gap_proof::byte_scatter::lower(&mut context.func, scatter);
-            context.flowgraph();
-            context.verify(module.isa()).map_err(backend)?;
-            eprintln!("{symbol} verified checked byte scatter");
+            let scope = report.loop_anchors.iter().find(|anchor| anchor.header == scatter.header(&context.func))
+                .map(|anchor| anchor.source);
+            let certified = scope.is_some_and(|scope| scatter.source_effects.into_iter().enumerate().all(|(lane, instruction)| {
+                accesses.iter().any(|effect| effect.is_byte_effect(scope, instruction, lane == 1))
+            }));
+            if !*production || certified {
+                let group = gap_proof::byte_scatter::lower(&mut context.func, scatter);
+                if *production {
+                    let source = scope.expect("proved grouped byte access scope");
+                    let site = u32::try_from(header).map_err(|_| backend("grouped byte scatter source overflows"))?;
+                    for (lane, instruction) in group.effects.into_iter().enumerate() {
+                        let access = super::super::checked_entry::resources::PhaseAccessAnchor::grouped(
+                            &context.func, site, Some(source), lane, instruction,
+                        )?;
+                        accesses.push(access.observe(context));
+                    }
+                    context.observe_pruning(group.latch);
+                    report.loop_anchors.push(super::super::checked_entry::resources::LoopAnchor {
+                        source, header: group.header, latch: group.latch, segment: true, fixed_visits: None,
+                    });
+                }
+                context.flowgraph();
+                context.verify(module.isa()).map_err(backend)?;
+                eprintln!("{symbol} verified checked byte scatter");
+            }
         }
     }
     if nonzero_pack && let Some(pack) = gap_proof::nonzero_pack::prove(&context.func) {
-        gap_proof::nonzero_pack_emit::lower(&mut context.func, pack);
+        let selection = gap_proof::nonzero_pack_emit::lower(&mut context.func, pack);
+        if *production {
+            selected_memory_variant(context, report, accesses, header, selection.header, selection.latch, true, selection.accesses)?;
+        }
         context.flowgraph();
         context.verify(module.isa()).map_err(backend)?;
         eprintln!("{symbol} verified stable nonzero U32 pack");
     }
     if bounded_tree && let Some(tree) = gap_proof::tree::prove(&context.func) {
-        gap_proof::tree_emit::lower(&mut context.func, tree);
+        let selection = gap_proof::tree_emit::lower(&mut context.func, tree);
+        if *production {
+            selected_memory_variant(context, report, accesses, header, selection.header, selection.latch, false, selection.accesses)?;
+        }
         context.flowgraph();
         context.verify(module.isa()).map_err(backend)?;
         eprintln!("{symbol} verified bounded U32 tree");
     }
     if bounded_price && let Some(blend) = gap_proof::price::prove(&context.func) {
-        gap_proof::price_emit::lower(&mut context.func, blend);
+        let selection = gap_proof::price_emit::lower(&mut context.func, blend);
+        if *production {
+            let site = u32::try_from(header).map_err(backend)?;
+            let source = report.loop_anchors.iter().find(|anchor| anchor.header == report.machine_header)
+                .map(|anchor| anchor.source).ok_or_else(|| backend("grouped pricing lacks its original source loop"))?;
+            for (lane, instruction) in selection.accesses.into_iter().enumerate() {
+                let access = super::super::checked_entry::resources::PhaseAccessAnchor::grouped(
+                    &context.func, site, Some(source), lane, instruction,
+                )?;
+                accesses.push(access.observe(context));
+            }
+            for (header, latch, visits) in selection.backedges {
+                context.observe_pruning(latch);
+                report.loop_anchors.push(super::super::checked_entry::resources::LoopAnchor {
+                    source, header, latch, segment: false,
+                    fixed_visits: Some(super::super::checked_entry::resources::FixedLoop::Variant(visits)),
+                });
+            }
+        }
         context.flowgraph();
         context.verify(module.isa()).map_err(backend)?;
         eprintln!("{symbol} verified bounded packed price blend");
     }
     if code_prices && let Some(codes) = gap_proof::price::code_prices(&context.func) {
-        gap_proof::price_emit::lower_codes(&mut context.func, codes);
+        let selection = gap_proof::price_emit::lower_codes(&mut context.func, codes);
+        if *production {
+            selected_memory_variant(context, report, accesses, header, selection.header, selection.latch, false, selection.accesses)?;
+        }
         context.flowgraph();
         context.verify(module.isa()).map_err(backend)?;
         eprintln!("{symbol} verified grouped code prices");
     }
     if !observe && vectors.is_some() && module.isa().name() == "aarch64" {
+        if *production && cleanup.enabled && module.isa().endianness() == ir::Endianness::Little {
+            let masks = cfg_cleanup::prefix_masks::fold(&mut context.func);
+            if masks != 0 {
+                context.verify(module.isa()).map_err(backend)?;
+                eprintln!("{symbol} complemented prefix masks: {masks}");
+            }
+            let groups = cfg_cleanup::sliding_products::fold(context);
+            if groups != 0 {
+                context.verify(module.isa()).map_err(backend)?;
+                eprintln!("{symbol} grouped sliding products: {groups}");
+            }
+        }
         if private.is_some() {
-            phase_layout::apply_fp_spill_cache(compiler_inputs, &mut context, &symbol)
+            phase_layout::apply_fp_spill_cache(compiler_inputs, context, &symbol)
                 .map_err(backend)?;
         }
-        phase_layout::apply(compiler_inputs, selected_profiles, &mut context, &symbol)
+        phase_layout::apply(compiler_inputs, selected_profiles, context, &symbol)
             .map_err(backend)?;
     }
     if !observe
@@ -2732,15 +3051,10 @@ fn prepare_impl<M: ResourceModule>(
             );
         }
     }
-    prepare_body(compiler_inputs, module.isa(), &mut context)?;
+    prepare_body(compiler_inputs, module.isa(), context)?;
     if !observe && vectors.is_some() {
-        phase_layout::apply_register_weights(
-            compiler_inputs,
-            selected_profiles,
-            &mut context,
-            &symbol,
-        )
-        .map_err(backend)?;
+        phase_layout::apply_register_weights(compiler_inputs, selected_profiles, context, &symbol)
+            .map_err(backend)?;
     }
     // Inspect the actual prepared body without requesting the general observed
     // pipeline or changing disassembly, compilation sharing, or admission.
@@ -2752,12 +3066,11 @@ fn prepare_impl<M: ResourceModule>(
         std::fs::write(path, context.func.display().to_string()).map_err(backend)?;
     }
     let entry_bounds = entry_bounds(proof, &report.phase_entry_bounds);
-    Ok(General::Ready(finish_preparation(
-        context,
-        &report,
+    let (ready, facts) = built.into_ready(function);
+    let details = finish_details(
+        facts,
         phase_cleanup,
         SummaryInput {
-            function,
             entry_bounds,
             header,
             exit: region.tail.exit(),
@@ -2774,6 +3087,7 @@ fn prepare_impl<M: ResourceModule>(
             admitted_index_guards,
             entry_spans,
             entry_halfwords,
+            guarded_lengths,
             seeded,
         },
         future_write_hints,
@@ -2781,11 +3095,16 @@ fn prepare_impl<M: ResourceModule>(
         bounded_histogram,
         composed,
         vcode_path,
-    )))
+    );
+    Ok(General::Ready(Prepared {
+        ready,
+        details,
+        #[cfg(test)]
+        snapshot_alive: None,
+    }))
 }
 
-pub(super) struct SummaryInput {
-    function: FuncId,
+struct SummaryInput {
     entry_bounds: Vec<(usize, u64, bool)>,
     header: usize,
     exit: u32,
@@ -2802,12 +3121,12 @@ pub(super) struct SummaryInput {
     admitted_index_guards: usize,
     entry_spans: Vec<cfg_cleanup::admitted_spans::Admission>,
     entry_halfwords: Vec<usize>,
+    guarded_lengths: Vec<(usize, u64)>,
     seeded: Option<cfg_cleanup::grouped_histogram::seeded::Seeded>,
 }
 
-fn finish_preparation(
-    context: Context,
-    report: &numeric_compact::Report,
+fn finish_details(
+    facts: numeric_compact::Report,
     phase_cleanup: PhaseCleanup,
     input: SummaryInput,
     future_write_hints: Vec<cfg_cleanup::future_store::Hint>,
@@ -2818,9 +3137,8 @@ fn finish_preparation(
     )>,
     composed: Option<Composed>,
     vcode_path: Option<std::path::PathBuf>,
-) -> Prepared {
+) -> Details {
     let SummaryInput {
-        function,
         entry_bounds,
         header,
         exit,
@@ -2837,6 +3155,7 @@ fn finish_preparation(
         admitted_index_guards,
         entry_spans,
         entry_halfwords,
+        guarded_lengths,
         seeded,
     } = input;
     let PhaseCleanup {
@@ -2849,25 +3168,26 @@ fn finish_preparation(
         window_bounds,
         append_previous: _,
     } = phase_cleanup;
-    let ordered_folds = report.ordered_folds.clone();
-    let direct_private_maps = report.direct_private_maps.clone();
+    let report = facts;
+    let ordered_folds = report.ordered_folds;
+    let direct_private_maps = report.direct_private_maps;
     let rectangular_finite_budget = report.rectangular_finite_budget;
     let persistent_bank_count = report.persistent_bank_count;
-    let contiguous_row_folds = report.contiguous_row_folds.clone();
+    let contiguous_row_folds = report.contiguous_row_folds;
     let paired_row_updates = report.paired_row_updates;
     let paired_row_solves = report.paired_row_solves;
-    let opposing_vector_folds = report.opposing_vector_folds.clone();
-    let cell_windows = report.cell_windows.clone();
-    let row_runs = report.row_runs.clone();
-    let conditional_folds = report.conditional_folds.clone();
-    let reflected_maps = report.reflected_maps.clone();
-    let pack_sites = report.read_pack_sites.clone();
-    let read_guards = report.proven_scalar_read_guards.clone();
-    let write_guards = report.proven_scalar_write_guards.clone();
-    let reused_reads = report.reused_scalar_reads.clone();
-    let reused_operands = report.reused_scalar_operands.clone();
-    let changed_writes = report.proven_changed_writes.clone();
-    let private_writes = report.private_write_sites.clone();
+    let opposing_vector_folds = report.opposing_vector_folds;
+    let cell_windows = report.cell_windows;
+    let row_runs = report.row_runs;
+    let conditional_folds = report.conditional_folds;
+    let reflected_maps = report.reflected_maps;
+    let pack_sites = report.read_pack_sites;
+    let read_guards = report.proven_scalar_read_guards;
+    let write_guards = report.proven_scalar_write_guards;
+    let reused_reads = report.reused_scalar_reads;
+    let reused_operands = report.reused_scalar_operands;
+    let changed_writes = report.proven_changed_writes;
+    let private_writes = report.private_write_sites;
     let span_summary = (!entry_spans.is_empty()).then(|| serde_json::json!(entry_spans));
     let halfword_summary =
         (!entry_halfwords.is_empty()).then(|| serde_json::json!(entry_halfwords));
@@ -2915,22 +3235,17 @@ fn finish_preparation(
             summary["rectangular_finite_budget"] = serde_json::json!(steps);
         }
         if persistent_bank_count > 0 {
-            summary["finite_banks_checked_at_publication"] =
-                serde_json::json!(persistent_bank_count);
+            summary["finite_banks_checked_at_publication"] = serde_json::json!(persistent_bank_count);
         }
         if !direct_private_maps.is_empty() {
-            summary["direct_private_maps"] = serde_json::json!(
-                direct_private_maps
-                    .iter()
-                    .map(|&(site, bank, cells, placement)| serde_json::json!({
-                        "site": site, "bank": bank, "cells": cells, "placement": placement,
-                    }))
-                    .collect::<Vec<_>>()
-            );
+            summary["direct_private_maps"] = serde_json::json!(direct_private_maps.iter().map(
+                |&(site, bank, cells, placement)| serde_json::json!({
+                    "site": site, "bank": bank, "cells": cells, "placement": placement,
+                })
+            ).collect::<Vec<_>>());
         }
         if !ordered_folds.is_empty() {
-            summary["ordered_folds"] =
-                serde_json::json!(ordered_folds.iter().map(|&(site, header, maximum)| {
+            summary["ordered_folds"] = serde_json::json!(ordered_folds.iter().map(|&(site, header, maximum)| {
                 serde_json::json!({"site":site,"source_header":header,"maximum_terms":maximum})
             }).collect::<Vec<_>>());
         }
@@ -3010,23 +3325,20 @@ fn finish_preparation(
 
         Ok(summary)
     });
-    Prepared {
-        context,
-        details: Details {
-            function,
-            complete_columns: report.complete_columns,
-            stencil_seeds: report.stencil_seeds,
-            copies_seed_group: report.copies_seed_group,
-            entry_bounds,
-            entry_spans,
-            entry_halfwords,
-            histogram: histogram_shape,
-            seeded,
-            finish_report,
-            composed,
-            packed_input,
-            vcode_path,
-        },
+    Details {
+        complete_columns: report.complete_columns,
+        stencil_seeds: report.stencil_seeds,
+        copies_seed_group: report.copies_seed_group,
+        entry_bounds,
+        entry_spans,
+        entry_halfwords,
+        guarded_lengths,
+        histogram: histogram_shape,
+        seeded,
+        finish_report,
+        composed,
+        packed_input,
+        vcode_path,
     }
 }
 
@@ -3034,7 +3346,7 @@ fn finish_preparation(
 #[path = "phase_layout_tests.rs"]
 mod phase_layout_tests;
 
-fn phase_ir<M: Module>(
+fn phase_ir<M: ResourceModule>(
     module: &mut M,
     code: CodePlan<'_>,
     region: &crate::native_artifact::program::prepare::tail::Region,
@@ -3047,8 +3359,9 @@ fn phase_ir<M: Module>(
     selected_output: Option<&BTreeSet<usize>>,
     countdown: bool,
     error_origin_base: Option<usize>,
-) -> Result<(Context, numeric_compact::Report), NativeCompileError> {
+) -> Result<BuiltPhaseIr, NativeCompileError> {
     let report;
+    let sites = module.production_sites().cloned();
     let mut context = module.make_context();
     context.func.signature = signature.clone();
     let mut fb = FunctionBuilderContext::new();
@@ -3082,7 +3395,7 @@ fn phase_ir<M: Module>(
         };
         report = numeric_compact::emit(
             controls, &mut b, code, region, &native, vectors, private, no_growth, done, error,
-            countdown,
+            countdown, module.tracks_production_scopes(), sites.as_deref(),
         )?;
         b.switch_to_block(done);
         b.ins().return_(&[zero, zero]);
@@ -3093,7 +3406,18 @@ fn phase_ir<M: Module>(
         b.seal_all_blocks();
         b.finalize();
     }
-    Ok((context, report))
+    if !report.loop_anchors.is_empty() && let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE") {
+        let path = std::path::PathBuf::from(dir).join(format!("numeric-raw-{}-{}-{}.clif", report.header, u8::from(vectors.is_some()), u8::from(no_growth.is_some())));
+        let _ = std::fs::write(path, context.func.to_string());
+    }
+    for anchor in &report.loop_anchors {
+        context.observe_pruning(anchor.latch);
+    }
+    let accesses = report.production_accesses.iter().map(|anchor| anchor.observe(&mut context)).collect();
+    Ok(BuiltPhaseIr {
+        context, report, accesses, production: module.tracks_production_scopes(),
+        production_sites: sites, histogram_calls: Vec::new(), gap_sort: None,
+    })
 }
 
 pub(super) struct PhaseCleanup {
@@ -3107,11 +3431,188 @@ pub(super) struct PhaseCleanup {
     append_previous: Option<crate::native_artifact::program::codegen::append_run::Previous>,
 }
 
-fn optimize_phase(
+fn with_forwarded_phase_loops<T>(
     context: &mut Context,
+    anchors: &mut Vec<super::super::checked_entry::resources::LoopAnchor>,
+    optimize: impl FnOnce(&mut Context) -> Result<(T, Vec<cfg_cleanup::ForwardedRoute>), NativeCompileError>,
+) -> Result<(T, Vec<(u32, ir::Inst)>), NativeCompileError> {
+    let original = anchors.iter().filter_map(|anchor| {
+        Some((*anchor, context.func.layout.inst_block(anchor.latch)?))
+    }).collect::<Vec<_>>();
+    let (report, routes) = optimize(context)?;
+    let f = &context.func;
+    let mut retained = Vec::new();
+    for (original, latch) in original {
+        let mut header_route = std::collections::BTreeSet::new();
+        let mut at = original.header;
+        while header_route.insert(at) {
+            let Some(jump) = f.layout.first_inst(at) else { break };
+            if f.layout.last_inst(at) != Some(jump) {
+                break;
+            }
+            let ir::InstructionData::Jump { destination, .. } = f.dfg.insts[jump] else { break };
+            at = destination.block(&f.dfg.value_lists);
+        }
+        for route in &routes {
+            if !route.bypassed.contains(&latch)
+                || !header_route.contains(&route.destination)
+            {
+                if route.bypassed.contains(&latch) && std::env::var_os("MECH_DIAGNOSTIC_ROUTE").is_some() {
+                    eprintln!("compact-stage: source loop {} forwarded to {} from {} via {:?}", original.source, route.destination, original.header, route.bypassed);
+                }
+                continue;
+            }
+            let Some(from) = f.layout.inst_block(route.instruction) else { continue };
+            if f.layout.last_inst(from) != Some(route.instruction)
+                || !f.block_successors(from).any(|target| target == route.destination)
+                || anchors.iter().any(|anchor| {
+                    anchor.source == original.source && anchor.latch == route.instruction
+                })
+            {
+                continue;
+            }
+            anchors.push(super::super::checked_entry::resources::LoopAnchor {
+                source: original.source, header: route.destination, latch: route.instruction, segment: original.segment, fixed_visits: original.fixed_visits,
+            });
+            retained.push((original.source, route.instruction));
+        }
+    }
+    for anchor in anchors {
+        context.observe_pruning(anchor.latch);
+    }
+    Ok((report, retained))
+}
+
+// A proved first visit can take the body edge directly while the recurring
+// visit still evaluates the old header's test. Keep the exact source segment
+// on that recurring edge. The selected validator still checks its full region.
+fn rebind_forwarded_entry(
+    context: &mut Context,
+    loops: &mut [super::super::checked_entry::resources::LoopAnchor],
+    routes: &[cfg_cleanup::ForwardedRoute],
+) {
+    if routes.is_empty() || !loops.iter().any(|anchor| anchor.segment) {
+        return;
+    }
+    context.flowgraph();
+    let f = &context.func;
+    for anchor in loops.iter_mut().filter(|anchor| anchor.segment) {
+        let Some(old_latch) = f.layout.inst_block(anchor.latch) else { continue };
+        if f.layout.last_inst(old_latch) != Some(anchor.latch)
+            || context.domtree.block_dominates(anchor.header, old_latch)
+            || !f.block_successors(old_latch).any(|target| target == anchor.header)
+        {
+            continue;
+        }
+        let Some(test) = f.layout.last_inst(anchor.header) else { continue };
+        let mut targets = routes.iter().filter_map(|route| {
+            let from = f.layout.inst_block(route.instruction)?;
+            let to = route.destination;
+            (route.bypassed.contains(&anchor.header)
+                && f.layout.last_inst(from) == Some(route.instruction)
+                && f.block_successors(from).any(|target| target == to)
+                && f.block_successors(anchor.header).any(|target| target == to)
+                && context.domtree.block_dominates(to, old_latch)
+                && !context.domtree.block_dominates(to, from))
+                .then_some(to)
+        });
+        if let Some(header) = targets.next()
+            && targets.all(|target| target == header)
+        {
+            anchor.header = header;
+            anchor.latch = test;
+        } else if std::env::var_os("MECH_DIAGNOSTIC_ROUTE").is_some() {
+            eprintln!("compact-stage: forwarded entry for scope {} at {} has no retained route to its latch {}",
+                anchor.source, anchor.header, old_latch);
+        }
+    }
+    for anchor in loops {
+        context.observe_pruning(anchor.latch);
+    }
+}
+
+fn report_forwarded_phase_loops(
+    context: &Context, symbol: &str, stage: &str, retained: Vec<(u32, ir::Inst)>,
+) {
+    if let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE")
+        && symbol.starts_with("mech_compact_numeric_")
+    {
+        let dir = std::path::PathBuf::from(dir);
+        let _ = std::fs::write(dir.join(format!("{stage}-{symbol}.clif")), context.func.to_string());
+        eprintln!("{symbol} {stage}: retained source backedges {retained:?}");
+    }
+}
+
+fn forward_phase_jumps(
+    context: &mut Context,
+    isa: &dyn TargetIsa,
+    anchors: &mut Vec<super::super::checked_entry::resources::LoopAnchor>,
+    forward: impl FnOnce(&mut ir::Function, &mut dyn FnMut(ir::Inst, ir::Inst, ir::Block, ir::Block)) -> usize,
+) -> Result<usize, NativeCompileError> {
+    let mut replacements = std::collections::BTreeMap::<ir::Inst, Vec<(ir::Inst, ir::Block)>>::new();
+    let changed = forward(&mut context.func, &mut |edge, through, from, to| {
+        for anchor in anchors.iter_mut() {
+            if anchor.latch == edge && anchor.header == from {
+                anchor.header = to;
+            }
+        }
+        if !anchors.is_empty() {
+            replacements.entry(through).or_default().push((edge, to));
+        }
+    });
+    if changed == 0 {
+        return Ok(0);
+    }
+    context.flowgraph();
+    context.eliminate_unreachable_code(isa).map_err(backend)?;
+    context.verify(isa).map_err(backend)?;
+
+    let f = &context.func;
+    let mut moved_edges = Vec::new();
+    for anchor in anchors.iter_mut() {
+        if f.layout.inst_block(anchor.latch).is_some() {
+            continue;
+        }
+        // When a jump-only latch is bypassed, follow only edges recorded
+        // by the actual forwarding pass, including removed intermediates.
+        let mut pending = vec![anchor.latch];
+        let mut visited = std::collections::BTreeSet::new();
+        let mut retained = std::collections::BTreeSet::new();
+        while let Some(moved) = pending.pop() {
+            if !visited.insert(moved) {
+                continue;
+            }
+            for &(edge, header) in replacements.get(&moved).into_iter().flatten() {
+                if let Some(block) = f.layout.inst_block(edge) {
+                    if f.layout.last_inst(block) == Some(edge) && f.block_successors(block).any(|to| to == header) {
+                        retained.insert((edge, header));
+                    }
+                } else {
+                    pending.push(edge);
+                }
+            }
+        }
+        if let Some((latch, header)) = retained.pop_first()
+            && retained.iter().all(|&(_, target)| target == header)
+        {
+            anchor.latch = latch;
+            anchor.header = header;
+            moved_edges.extend(retained.into_iter().map(|(latch, header)| {
+                super::super::checked_entry::resources::LoopAnchor { source: anchor.source, header, latch, segment: anchor.segment, fixed_visits: anchor.fixed_visits }
+            }));
+        }
+    }
+    anchors.extend(moved_edges);
+    for anchor in anchors {
+        context.observe_pruning(anchor.latch);
+    }
+    Ok(changed)
+}
+
+fn optimize_phase(
+    built: &mut BuiltPhaseIr,
     controls: &CompilationControls,
     isa: &dyn TargetIsa,
-    report: &numeric_compact::Report,
     symbol: &str,
     input_words: usize,
     output_words: usize,
@@ -3120,6 +3621,7 @@ fn optimize_phase(
     no_growth: Option<&NoGrowth>,
     report_diagnostics: bool,
 ) -> Result<PhaseCleanup, NativeCompileError> {
+    let BuiltPhaseIr { context, report, accesses, production_sites, .. } = built;
     let compiler_inputs = controls.inputs();
     let selected = |option| {
         compiler_inputs.var_os(option).is_some_and(|selection| {
@@ -3139,7 +3641,10 @@ fn optimize_phase(
     // Numeric phases have their own sealed SSA; never match through packets.
     let mut bit_counts =
         crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
-    let cleanup = cfg_cleanup::optimize(controls, context, isa)?;
+    let (cleanup, forward) = with_forwarded_phase_loops(context, &mut report.loop_anchors, |context| {
+        cfg_cleanup::optimize_with_forwarded_routes(controls, context, isa)
+    })?;
+    report_forwarded_phase_loops(context, symbol, "early-routes", forward);
     let word_loops = report;
     // Resolve literal admission flags before allocating the already selected
     // capacity-proved reduction. Keep other native routines on the usual pass.
@@ -3164,7 +3669,30 @@ fn optimize_phase(
                 .var_os("MECH_REUSE_EQUALITY_PREFIX")
                 .is_some(),
         !compact_equality,
+        production_sites.is_some(),
     );
+    if let Some(sites) = production_sites {
+        for group in &equality.groups {
+            let source = word_loops.loop_anchors.iter().find(|anchor| anchor.header == group.header)
+                .map(|anchor| anchor.source)
+                .ok_or_else(|| backend("grouped comparison lost its original source loop"))?;
+            let parent = sites.production_parent(source)
+                .ok_or_else(|| backend("grouped comparison lost its source activation"))?;
+            let site = u32::try_from(group.source_site).map_err(backend)?;
+            for (lane, &instruction) in group.reads.iter().enumerate() {
+                let read = super::super::checked_entry::resources::PhaseAccessAnchor::grouped(
+                    &context.func, site, Some(source), lane, instruction,
+                )?;
+                accesses.push(read.with_group_parent(parent).observe(context));
+            }
+            for &(header, latch) in &group.segments {
+                context.observe_pruning(latch);
+                word_loops.loop_anchors.push(super::super::checked_entry::resources::LoopAnchor {
+                    source, header, latch, segment: true, fixed_visits: None,
+                });
+            }
+        }
+    }
     // Named experimental condition: growth state is absent from this callee.
     let threaded = if no_growth.is_some()
         && compiler_inputs
@@ -3187,6 +3715,7 @@ fn optimize_phase(
             && compiler_inputs
                 .var_os("MECH_PAIR_CHECKED_APPENDS")
                 .is_some();
+        let mut selected_run = None;
         let outcome = if compiler_inputs
             .var_os("MECH_FORWARD_PREVIOUS_APPEND")
             .is_some()
@@ -3203,6 +3732,7 @@ fn optimize_phase(
                 // Unsupported recurrences retain the checked implementation.
                 contract,
                 &mut append_previous,
+                |selection| selected_run = Some(selection),
             )
         } else {
             crate::native_artifact::program::codegen::append_run::optimize(
@@ -3211,8 +3741,36 @@ fn optimize_phase(
                 word_loops.machine_header,
                 packet,
                 paired,
+                |selection| selected_run = Some(selection),
             )
         };
+        if let (Some(sites), Some(run)) = (production_sites, selected_run) {
+            use super::super::checked_entry::resources::{LoopAnchor, PhaseAccessAnchor, PhasePacket};
+            let header = word_loops.machine_header;
+            let source = word_loops.loop_anchors.iter().find(|anchor| anchor.header == header)
+                .ok_or_else(|| backend("append run lacks its certified source loop"))?.source;
+            let parent = sites.production_parent(source)
+                .ok_or_else(|| backend("append run lacks its certified source parent"))?;
+            let site = u32::try_from(sites.production_header(source)
+                .ok_or_else(|| backend("append run lacks its source header"))?).map_err(backend)?;
+            for (header, latch) in run.loops {
+                context.observe_pruning(latch);
+                word_loops.loop_anchors.push(LoopAnchor { source, header, latch, segment: true, fixed_visits: None });
+            }
+            for latch in run.returns {
+                context.observe_pruning(latch);
+                word_loops.loop_anchors.push(LoopAnchor { source, header, latch, segment: false, fixed_visits: None });
+            }
+            for (lane, instruction) in (128..).zip(run.accesses) {
+                // The current input packet has its own selected lane ledger.
+                // An eliminated descriptor reload is not a row effect.
+                if PhasePacket::reads_input(&context.func, instruction) {
+                    continue;
+                }
+                let access = PhaseAccessAnchor::grouped(&context.func, site, Some(source), lane, instruction)?;
+                accesses.push(access.with_group_parent(parent).observe(context));
+            }
+        }
         if compiler_inputs.var_os("MECH_INSPECT_PHASE_CLIF").is_some() {
             eprintln!("{symbol} checked append run: {outcome:?}");
         }
@@ -3340,11 +3898,13 @@ fn optimize_phase(
             }
         }
     }
-    if private
-        && vectors.is_some()
+    // These are comparisons of immutable SSA words, independent of
+    // whether the vector's backing is private. A later load has its own
+    // SSA identity even when it reads from the same address.
+    if vectors.is_some()
         && compiler_inputs
             .var_os("MECH_REUSE_DOMINATING_WINDOW_FACTS")
-            .is_some()
+            .is_some_and(|scope| private || scope == "all")
     {
         let changed = cfg_cleanup::reuse_dominating_window_facts(controls, context, isa)?;
         if changed != 0 && compiler_inputs.var_os("MECH_INSPECT_PHASE_CLIF").is_some() {
@@ -3395,13 +3955,16 @@ fn optimize_phase(
             .var_os("MECH_FORWARD_SELECTED_CONTINUATIONS")
             .is_some()
     {
-        context.compute_cfg();
-        context.compute_domtree();
-        let forwarded = cfg_cleanup::selected_continuations::optimize(
-            &mut context.func,
-            &context.cfg,
-            &context.domtree,
-        );
+        let (forwarded, forward) = with_forwarded_phase_loops(context, &mut word_loops.loop_anchors, |context| {
+            context.compute_cfg();
+            context.compute_domtree();
+            let mut routes = Vec::new();
+            let forwarded = cfg_cleanup::selected_continuations::optimize_with(
+                &mut context.func, &context.cfg, &context.domtree, |route| routes.push(route),
+            );
+            Ok((forwarded, routes))
+        })?;
+        report_forwarded_phase_loops(context, symbol, "selected-continuations", forward);
         if forwarded != 0 {
             context.compute_cfg();
             context.compute_domtree();
@@ -3449,4 +4012,197 @@ fn optimize_phase(
         window_bounds,
         append_previous,
     })
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::super::super::{
+        compile_jobs::tests::{body, module},
+        object::DirectRuntimeCalls,
+    };
+    use super::super::PhaseFamily;
+    use super::*;
+    use crate::native_artifact::codegen::compilation_policy::CompactCompilationPolicy;
+    use cranelift_module::DataDescription;
+
+    fn observed_phase<M: Module>(
+        module: &mut M,
+        name: &'static str,
+        linkage: Linkage,
+        context: Context,
+        bounds: Vec<(usize, u64, bool)>,
+    ) -> (Prepared, mpsc::Receiver<()>, mpsc::Receiver<()>) {
+        let function = module
+            .declare_function(name, linkage, &context.func.signature)
+            .unwrap();
+        let mut ready = ReadyFunction::new(function, context);
+        let ir_released = ready.observe_ir_drop();
+        let (snapshot_alive, snapshot_released) = mpsc::channel();
+        let details = Details {
+            complete_columns: None,
+            copies_seed_group: false,
+            stencil_seeds: None,
+            entry_bounds: bounds,
+            entry_spans: Vec::new(),
+            entry_halfwords: Vec::new(),
+            guarded_lengths: Vec::new(),
+            histogram: None,
+            seeded: None,
+            finish_report: Box::new(move |_, bounds| {
+                Ok(serde_json::json!({"symbol": name, "phase_entry_bounds": bounds}))
+            }),
+            composed: None,
+            packed_input: None,
+            vcode_path: None,
+        };
+        (
+            Prepared {
+                ready,
+                details,
+                snapshot_alive: Some(snapshot_alive),
+            },
+            ir_released,
+            snapshot_released,
+        )
+    }
+
+    #[test]
+    fn completed_and_failed_families_release_owned_ir_and_snapshot() {
+        for (equivalent, reuse, fail_general) in [
+            (true, true, false),
+            (true, false, false),
+            (false, true, false),
+            (false, true, true),
+        ] {
+            let legacy =
+                (!reuse).then(|| ("MECH_COMPACT_REUSE_EQUIVALENT_VECTOR_IR".into(), "".into()));
+            let inputs =
+                CompilationInputs::capture(legacy).with_compact_policy(CompactCompilationPolicy {
+                    reuse_equivalent_vector_ir: Some(reuse),
+                    ..CompactCompilationPolicy::default()
+                });
+            let (mut module, isa) = module();
+            let pool = Pool::new(isa, 1, DirectRuntimeCalls::default(), false).unwrap();
+            let mut context = body(&mut module, false);
+            if fail_general {
+                // A signature/return mismatch is rejected by the machine verifier.
+                context.func.signature.returns.clear();
+            }
+            let reference = fail_general.then(|| Context::for_function(context.func.clone()));
+            let (general, general_released, snapshot_released) = observed_phase(
+                &mut module,
+                "general",
+                Linkage::Local,
+                context,
+                vec![(0, 16, true)],
+            );
+            let expected_error = reference.map(|mut context| {
+                backend(
+                    module
+                        .define_function(general.ready.function(), &mut context)
+                        .unwrap_err(),
+                )
+            });
+            let mut family = PhaseFamily {
+                general: Some(General::Ready(general)),
+                capacity_only: None,
+            };
+            let mut vector_lifetime = None;
+            let mut vector_id = None;
+            let result = family.finish_parallel(
+                &mut module,
+                &pool,
+                inputs.reuse_equivalent_vector_ir(),
+                |recorded| {
+                    let mut context = body(recorded, !equivalent);
+                    // Leave the general snapshot unread on the failure route.
+                    context.set_disasm(fail_general);
+                    let (vector, ir_released, _) = observed_phase(
+                        recorded,
+                        "vector",
+                        Linkage::Local,
+                        context,
+                        vec![(1, 32, false)],
+                    );
+                    vector_lifetime = Some(ir_released);
+                    vector_id = Some(vector.ready.function());
+                    Ok(vector)
+                },
+            );
+            assert_eq!(
+                snapshot_released.try_recv(),
+                Err(mpsc::TryRecvError::Disconnected)
+            );
+            // An early error discards the later ticket. Pool teardown joins
+            // its work and releases the last context before returning.
+            drop(pool);
+            assert_eq!(
+                general_released.try_recv(),
+                Err(mpsc::TryRecvError::Disconnected)
+            );
+            assert_eq!(
+                vector_lifetime.unwrap().try_recv(),
+                Err(mpsc::TryRecvError::Disconnected),
+            );
+
+            if let Some(expected) = expected_error {
+                assert_eq!(result.err().unwrap(), expected);
+            } else {
+                let (general, vector) = result.unwrap();
+                assert_eq!(general.code == vector.code, equivalent);
+                assert_eq!(vector.summary["symbol"], "vector");
+                assert_eq!(
+                    vector.summary["phase_entry_bounds"],
+                    serde_json::json!([[1, 32, false]])
+                );
+                assert_eq!(vector.function, vector_id.unwrap());
+                let mut context = body(&mut module, !equivalent);
+                // Enabled comparison replays an equivalent vector's declaration
+                // and leaves its definition absent.
+                assert_eq!(
+                    module
+                        .define_function(vector.function, &mut context)
+                        .is_ok(),
+                    equivalent && reuse
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_rejected_dense_candidate_discards_its_module_events_and_ir() {
+        let (mut module, isa) = module();
+        let pool = Pool::new(isa, 1, DirectRuntimeCalls::default(), false).unwrap();
+        let mut recorded = pool.record(&module).unwrap();
+        let data = recorded.declare_anonymous_data(false, false).unwrap();
+        // This description would panic if its rejected event were replayed.
+        recorded.define_data(data, &DataDescription::new()).unwrap();
+        let context = body(&mut recorded, false);
+        let general = recorded
+            .declare_anonymous_function(&context.func.signature)
+            .unwrap();
+        let (candidate, released, _) = observed_phase(
+            &mut recorded,
+            "dense",
+            Linkage::Local,
+            context,
+            vec![(0, 16, true)],
+        );
+        let contract = NoGrowth {
+            array: 0,
+            countdown: 0,
+            append_value_forwarding: false,
+            append_capacity_words: None,
+            append_spans: std::cell::Cell::new(None),
+        };
+        let mut family = PhaseFamily::default();
+        assert!(
+            !family
+                .admit_dense(&mut module, recorded, (general, contract, candidate))
+                .unwrap()
+        );
+        assert!(family.capacity_only.is_none());
+        assert_eq!(released.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+        assert_eq!(module.declare_anonymous_data(false, false).unwrap(), data);
+    }
 }

@@ -286,6 +286,7 @@ pub(in crate::native_artifact) fn schedule(
     dom: &DominatorTree,
     views: &[View],
     writes: &BTreeMap<Inst, Value>,
+    mut record: impl FnMut([Inst; 2]),
 ) -> bool {
     if views.len() < 2 || writes.is_empty() {
         return false;
@@ -396,6 +397,7 @@ pub(in crate::native_artifact) fn schedule(
                 unreachable!("verified fixed view store");
             };
             *base = pointer;
+            record([load, *store]);
             return true;
         }
     }

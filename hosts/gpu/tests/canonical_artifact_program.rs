@@ -28,6 +28,62 @@ mod binding_pressure_qualification;
 #[path = "support/canonical_compilation_boundary.rs"]
 mod compilation_boundary;
 
+#[path = "support/mechdeflate_level6.rs"]
+mod mechdeflate_level6;
+
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+#[path = "support/compact_bounded_memory.rs"]
+mod compact_bounded_memory;
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+#[path = "support/compact_checked_collections.rs"]
+mod compact_checked_collections;
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+#[path = "support/compact_checked_composition.rs"]
+mod compact_checked_composition;
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+#[path = "support/compact_checked_countdown.rs"]
+mod compact_checked_countdown;
+#[path = "support/checked_nested_byte_table.rs"]
+mod checked_nested_byte_table;
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+#[path = "support/compact_checked_destinations.rs"]
+mod compact_checked_destinations;
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+#[path = "support/compact_checked_invocation.rs"]
+mod compact_checked_invocation;
+#[path = "support/compact_checked_iteration.rs"]
+mod compact_checked_iteration;
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+#[path = "support/compact_checked_typed_collections.rs"]
+mod compact_checked_typed_collections;
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+#[path = "support/compact_linked_host.rs"]
+mod compact_linked_host;
+
 #[path = "support/canonical_program_argument_transport.rs"]
 mod argument_transport_qualification;
 

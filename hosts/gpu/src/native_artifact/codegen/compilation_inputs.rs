@@ -1,9 +1,15 @@
 //! Captured inputs for one native compilation.
-use cranelift_codegen::isa::{Aarch64CompilationOptions, Aarch64FieldPlacement, Aarch64MaskedFields};
+#[cfg(feature = "canonical-native-program")]
+use super::compilation_policy::CompactCompilationPolicy;
+use cranelift_codegen::isa::{
+    Aarch64CompilationOptions, Aarch64FieldPlacement, Aarch64MaskedFields,
+};
 use std::{collections::BTreeMap, env::VarError, ffi::OsString, sync::Arc};
 #[derive(Clone)]
 pub(in crate::native_artifact) struct CompilationInputs {
-    values: Arc<BTreeMap<OsString, OsString>>,
+    raw_settings: Arc<BTreeMap<OsString, OsString>>,
+    #[cfg(feature = "canonical-native-program")]
+    compact_policy: CompactCompilationPolicy,
     #[cfg(feature = "canonical-native-program")]
     matrix_shapes: Arc<BTreeMap<String, [u64; 2]>>,
 }
@@ -22,19 +28,31 @@ impl CompilationInputs {
             .filter(|(key, _)| key.as_encoded_bytes().starts_with(b"MECH_"))
             .collect();
         Self {
-            values: Arc::new(values),
+            raw_settings: Arc::new(values),
             #[cfg(feature = "canonical-native-program")]
+            compact_policy: CompactCompilationPolicy::default(),
+    #[cfg(feature = "canonical-native-program")]
             matrix_shapes: Arc::default(),
         }
     }
 
     #[cfg(feature = "canonical-native-program")]
+    pub fn with_compact_policy(mut self, policy: CompactCompilationPolicy) -> Self {
+        self.compact_policy = policy;
+        self
+    }
+
+    #[cfg(feature = "canonical-native-program")]
     pub fn with_matrix_shapes(
-        mut self,
-        shapes: impl IntoIterator<Item = (String, [u64; 2])>,
+        mut self, shapes: impl IntoIterator<Item = (String, [u64; 2])>,
     ) -> Self {
         self.matrix_shapes = Arc::new(shapes.into_iter().collect());
         self
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    pub fn compact_policy(&self) -> CompactCompilationPolicy {
+        self.compact_policy
     }
 
     #[cfg(feature = "canonical-native-program")]
@@ -43,7 +61,7 @@ impl CompilationInputs {
     }
 
     pub fn var_os(&self, key: &str) -> Option<OsString> {
-        self.values.get(std::ffi::OsStr::new(key)).cloned()
+        self.raw_settings.get(std::ffi::OsStr::new(key)).cloned()
     }
 
     pub fn var(&self, key: &str) -> Result<String, VarError> {
@@ -54,10 +72,21 @@ impl CompilationInputs {
     }
 
     #[cfg(feature = "canonical-native-program")]
+    const HISTORY_FEEDBACK: &str = "MECH_COMPACT_HISTORY_FEEDBACK";
+
+    #[cfg(feature = "canonical-native-program")]
+    pub fn history_feedback(&self) -> bool {
+        self.var_os(Self::HISTORY_FEEDBACK).is_some_and(|v| v == "1")
+    }
+
+    #[cfg(feature = "canonical-native-program")]
     pub fn has_diagnostic_environment(&self) -> bool {
-        self.values
-            .keys()
-            .any(|key| key.as_encoded_bytes().starts_with(b"MECH_COMPACT_"))
+        // An explicit feedback opt-out affects request identity only. Other
+        // compact settings can be presence switches, even with a zero value.
+        self.raw_settings.iter().any(|(key, value)| {
+            key.as_encoded_bytes().starts_with(b"MECH_COMPACT_")
+                && !(key == Self::HISTORY_FEEDBACK && value == "0")
+        })
     }
 
     pub fn aarch64_options(&self) -> Aarch64CompilationOptions {
@@ -106,8 +135,8 @@ impl CompilationInputs {
         use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
         bytes(&mut hash, b"mech-native-settings-v2");
-        bytes(&mut hash, &(self.values.len() as u64).to_le_bytes());
-        for (key, value) in self.values.iter() {
+        bytes(&mut hash, &(self.raw_settings.len() as u64).to_le_bytes());
+        for (key, value) in self.raw_settings.iter() {
             bytes(&mut hash, key.as_encoded_bytes());
             bytes(&mut hash, value.as_encoded_bytes());
         }
@@ -124,7 +153,7 @@ impl CompilationInputs {
         let digest = crate::native_artifact::identity::hex(&raw);
         let mut report = serde_json::json!({
             "raw_settings_sha256": digest,
-            "raw_setting_count": self.values.len(),
+            "raw_setting_count": self.raw_settings.len(),
             "sha256": digest,
             "scope": "captured settings and matrix input shapes",
         });
@@ -147,13 +176,36 @@ mod tests {
         let a = ("a".to_owned(), [2, 3]);
         let b = ("b".to_owned(), [1, 6]);
         let (original, metadata) = report(a.clone(), b.clone());
-        assert_eq!(
-            metadata["matrix_input_shapes"]["a"],
-            serde_json::json!([2, 3])
-        );
+        assert_eq!(metadata["matrix_input_shapes"]["a"], serde_json::json!([2, 3]));
         assert_eq!(original, report(b.clone(), a).0);
         assert_ne!(original, report(("a".to_owned(), [3, 2]), b).0);
         assert_ne!(original, inputs.settings_report().0);
+    }
+
+    #[cfg(feature = "canonical-native-program")]
+    #[test]
+    fn explicitly_disabled_feedback_keeps_request_identity_without_selecting_diagnostics() {
+        let key = CompilationInputs::HISTORY_FEEDBACK;
+        let absent = CompilationInputs::capture([]);
+        let disabled = CompilationInputs::capture([(key.into(), "0".into())]);
+        let enabled = CompilationInputs::capture([(key.into(), "1".into())]);
+        assert!(!absent.history_feedback());
+        assert!(!absent.has_diagnostic_environment());
+        assert!(!disabled.history_feedback());
+        assert!(!disabled.has_diagnostic_environment());
+        assert_ne!(absent.settings_report().0, disabled.settings_report().0);
+        assert!(enabled.history_feedback());
+        assert!(enabled.has_diagnostic_environment());
+        assert_ne!(enabled.settings_report().0, disabled.settings_report().0);
+
+        let malformed = CompilationInputs::capture([(key.into(), "invalid".into())]);
+        assert!(!malformed.history_feedback());
+        assert!(malformed.has_diagnostic_environment());
+        let other = CompilationInputs::capture([
+            (key.into(), "0".into()),
+            ("MECH_COMPACT_BRANCH_ON_ZERO".into(), "0".into()),
+        ]);
+        assert!(other.has_diagnostic_environment());
     }
 
     #[test]

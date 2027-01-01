@@ -471,6 +471,13 @@ pub(in crate::native_artifact) fn optimize(
     Some(histogram.admission)
 }
 
+pub(in crate::native_artifact) struct GroupSelection {
+    pub header: Block,
+    pub latch: Inst,
+    pub returns_to_source: bool,
+    pub accesses: Vec<Inst>,
+}
+
 pub(in crate::native_artifact) fn optimize_counter_capacity(
     ctx: &mut Context,
     header: Block,
@@ -478,7 +485,7 @@ pub(in crate::native_artifact) fn optimize_counter_capacity(
     input: &[View],
     bins: &[View],
 ) -> Option<Admission> {
-    optimize_capacity(ctx, header, loads, input, bins, None)
+    optimize_capacity(ctx, header, loads, input, bins, None).map(|(admission, _)| admission)
 }
 
 pub(in crate::native_artifact) fn optimize_grouped_counter_capacity(
@@ -488,8 +495,13 @@ pub(in crate::native_artifact) fn optimize_grouped_counter_capacity(
     input: &[View],
     bins: &[View],
     grouping: ByteGrouping,
+    mut record: impl FnMut(GroupSelection),
 ) -> Option<Admission> {
-    optimize_capacity(ctx, header, loads, input, bins, Some(grouping))
+    let (admission, selection) = optimize_capacity(ctx, header, loads, input, bins, Some(grouping))?;
+    if let Some(selection) = selection {
+        record(selection);
+    }
+    Some(admission)
 }
 
 fn optimize_capacity(
@@ -499,7 +511,7 @@ fn optimize_capacity(
     input: &[View],
     bins: &[View],
     grouping: Option<ByteGrouping>,
-) -> Option<Admission> {
+) -> Option<(Admission, Option<GroupSelection>)> {
     ctx.compute_cfg();
     ctx.compute_domtree();
     let histogram = prove(ctx, header, loads, input, bins)?;
@@ -508,10 +520,8 @@ fn optimize_capacity(
         ctx,
         histogram.bounds.into_iter().chain([histogram.increment]),
     );
-    if let Some(grouping) = grouping {
-        group_visits(ctx, header, loads, histogram.admission, grouping);
-    }
-    Some(histogram.admission)
+    let selection = grouping.map(|grouping| group_visits(ctx, header, loads, histogram.admission, grouping));
+    Some((histogram.admission, selection))
 }
 
 // Only the exact, effect-checked histogram reaches this construction.
@@ -522,7 +532,7 @@ fn group_visits(
     loads: &BTreeMap<Value, (Inst, usize)>,
     a: Admission,
     grouping: ByteGrouping,
-) {
+) -> GroupSelection {
     let f = &mut ctx.func;
     let field = |word| {
         loads
@@ -543,7 +553,7 @@ fn group_visits(
     let mut c = FuncCursor::new(f);
     c.goto_bottom(header);
     let remaining = c.ins().isub(end, cursor);
-    if grouping == ByteGrouping::Four {
+    let (latch, selected_header) = if grouping == ByteGrouping::Four {
         let four = c
             .ins()
             .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 4);
@@ -557,7 +567,7 @@ fn group_visits(
             increment_bin(&mut c, bins, byte);
         }
         let next = c.ins().iadd_imm(cursor, 4);
-        c.ins().jump(header, &[next.into()]);
+        (c.ins().jump(header, &[next.into()]), header)
     } else {
         // The entry guard proves cursor <= end and at most u32::MAX visits.
         // Advance a single address across full groups, then hand the exact
@@ -585,11 +595,15 @@ fn group_visits(
         }
         let next = c.ins().iadd_imm(address, 8);
         let done = c.ins().icmp(IntCC::Equal, next, stop);
-        c.ins()
-            .brif(done, header, &[tail_at.into()], group, &[next.into()]);
-    }
+        (c.ins().brif(done, header, &[tail_at.into()], group, &[next.into()]), group)
+    };
+    let accesses = c.func.layout.block_insts(group).filter(|&inst| {
+        let op = c.func.dfg.insts[inst].opcode();
+        op.can_load() || op.can_store()
+    }).collect();
     ctx.compute_cfg();
     ctx.compute_domtree();
+    GroupSelection { header: selected_header, latch, returns_to_source: selected_header != header, accesses }
 }
 
 fn increment_bin(c: &mut FuncCursor<'_>, bins: Value, byte: Value) {
@@ -610,24 +624,39 @@ fn block(f: &mut Function) -> Block {
 // These are runtime conditions on the original packet, before source effects.
 // Source initialization is not assumed: overflowing existing counts still fail
 // at the original checked increment in the specialized function.
-pub(in crate::native_artifact) fn guard_entry(ctx: &mut Context, a: Admission, fast: FuncRef) {
-    guard(ctx, a, fast, None, false);
+pub(in crate::native_artifact) struct CounterCheck {
+    pub header: Block,
+    pub latch: Inst,
+    pub read: Inst,
+    pub visits: u64,
+    pub empty: Inst,
+    pub capacity: Inst,
+}
+
+pub(in crate::native_artifact) struct HistogramDispatch {
+    pub call: Inst,
+    pub span: Inst,
+    pub counter: Option<CounterCheck>,
+}
+
+pub(in crate::native_artifact) fn guard_entry(ctx: &mut Context, a: Admission, fast: FuncRef) -> HistogramDispatch {
+    guard(ctx, a, fast, None, false)
 }
 
 pub(in crate::native_artifact) fn guard_counter_capacity(
     ctx: &mut Context,
     a: Admission,
     fast: FuncRef,
-) {
-    guard(ctx, a, fast, Some(CounterScan::Scalar), false);
+) -> HistogramDispatch {
+    guard(ctx, a, fast, Some(CounterScan::Scalar), false)
 }
 
 pub(in crate::native_artifact) fn guard_vector_counter_capacity(
     ctx: &mut Context,
     a: Admission,
     fast: FuncRef,
-) {
-    guard(ctx, a, fast, Some(CounterScan::Vector), false);
+) -> HistogramDispatch {
+    guard(ctx, a, fast, Some(CounterScan::Vector), false)
 }
 
 pub(in crate::native_artifact) fn guard_packed_counter_capacity(
@@ -635,13 +664,13 @@ pub(in crate::native_artifact) fn guard_packed_counter_capacity(
     a: Admission,
     fast: FuncRef,
     vector: bool,
-) {
+) -> HistogramDispatch {
     let scan = if vector {
         CounterScan::Vector
     } else {
         CounterScan::Scalar
     };
-    guard(ctx, a, fast, Some(scan), true);
+    guard(ctx, a, fast, Some(scan), true)
 }
 
 enum CounterScan {
@@ -655,7 +684,7 @@ fn guard(
     fast: FuncRef,
     counters: Option<CounterScan>,
     disjoint: bool,
-) {
+) -> HistogramDispatch {
     let f = &mut ctx.func;
     let original = f.layout.entry_block().expect("numeric entry");
     let entry = f.dfg.make_block();
@@ -717,7 +746,7 @@ fn guard(
         let separated = c.ins().band(separated, no_wrap);
         admitted = c.ins().band(admitted, separated);
     }
-    if let Some(counter_scan) = counters {
+    let (span, counter) = if let Some(counter_scan) = counters {
         // The span is end - cursor, not end - begin: begin is an input offset.
         // Bounds admission precedes all extra reads. Empty loops need no scan.
         let work = c.ins().isub(end, at);
@@ -729,8 +758,7 @@ fn guard(
         let scan = block(c.func);
         let step = block(c.func);
         let index = c.func.dfg.append_block_param(scan, types::I64);
-        c.ins()
-            .brif(admitted, check, &[], original, &inputs.map(Into::into));
+        let span = c.ins().brif(admitted, check, &[], original, &inputs.map(Into::into));
         c.goto_bottom(check);
         let pointer = c.ins().load(
             types::I64,
@@ -742,13 +770,12 @@ fn guard(
         let limit = c.ins().isub(maximum, work);
         let zero = c.ins().iconst(types::I64, 0);
         let empty = c.ins().icmp_imm(IntCC::Equal, work, 0);
-        if matches!(counter_scan, CounterScan::Vector) {
+        let (load, latch, visits, empty, capacity) = if matches!(counter_scan, CounterScan::Vector) {
             let maximum = c.func.dfg.append_block_param(scan, types::I32X4);
             let final_maximum = c.func.dfg.append_block_param(step, types::I32X4);
             let zero32 = c.ins().iconst(types::I32, 0);
             let zeroes = c.ins().splat(types::I32X4, zero32);
-            c.ins()
-                .brif(empty, ready, &[], scan, &[zero.into(), zeroes.into()]);
+            let empty = c.ins().brif(empty, ready, &[], scan, &[zero.into(), zeroes.into()]);
             c.goto_bottom(scan);
             let offset = c.ins().ishl_imm(index, 4);
             let address = c.ins().iadd(pointer, offset);
@@ -756,7 +783,7 @@ fn guard(
             let maximum = c.ins().umax(maximum, counts);
             let next = c.ins().iadd_imm(index, 1);
             let complete = c.ins().icmp_imm(IntCC::Equal, next, 64);
-            c.ins().brif(
+            let latch = c.ins().brif(
                 complete,
                 step,
                 &[maximum.into()],
@@ -771,32 +798,35 @@ fn guard(
             }
             let maximum = c.ins().uextend(types::I64, maximum);
             let safe = c.ins().icmp(IntCC::UnsignedLessThanOrEqual, maximum, limit);
-            c.ins()
-                .brif(safe, ready, &[], original, &inputs.map(Into::into));
+            let capacity = c.ins().brif(safe, ready, &[], original, &inputs.map(Into::into));
+            (counts, latch, 64, empty, capacity)
         } else {
-            c.ins().brif(empty, ready, &[], scan, &[zero.into()]);
+            let empty = c.ins().brif(empty, ready, &[], scan, &[zero.into()]);
             c.goto_bottom(scan);
             let offset = c.ins().ishl_imm(index, 2);
             let address = c.ins().iadd(pointer, offset);
             let count = c.ins().uload32(MemFlags::new(), address, 0);
             let safe = c.ins().icmp(IntCC::UnsignedLessThanOrEqual, count, limit);
             let next = c.ins().iadd_imm(index, 1);
-            c.ins()
-                .brif(safe, step, &[], original, &inputs.map(Into::into));
+            let capacity = c.ins().brif(safe, step, &[], original, &inputs.map(Into::into));
             c.goto_bottom(step);
             let complete = c.ins().icmp_imm(IntCC::Equal, next, 256);
-            c.ins().brif(complete, ready, &[], scan, &[next.into()]);
-        }
+            let latch = c.ins().brif(complete, ready, &[], scan, &[next.into()]);
+            (count, latch, 256, empty, capacity)
+        };
+        let read = c.func.dfg.value_def(load).inst().expect("issued histogram counter load");
+        (span, Some(CounterCheck { header: scan, latch, read, visits, empty, capacity }))
     } else {
-        c.ins()
-            .brif(admitted, ready, &[], original, &inputs.map(Into::into));
-    }
+        let span = c.ins().brif(admitted, ready, &[], original, &inputs.map(Into::into));
+        (span, None)
+    };
     c.goto_bottom(ready);
     let call = c.ins().call(fast, &inputs);
     let results = c.func.dfg.inst_results(call).to_vec();
     c.ins().return_(&results);
     ctx.compute_cfg();
     ctx.compute_domtree();
+    HistogramDispatch { call, span, counter }
 }
 
 #[cfg(all(test, feature = "jit", target_arch = "aarch64"))]

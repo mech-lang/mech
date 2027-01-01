@@ -1,4 +1,7 @@
 //! Native typed CFG using the shared scalar, aggregate and branch emitters.
+use super::checked_entry::{CheckedDefinition, Root, resources::ResourceModule};
+use super::checked_entry::production_marks::{Role as ProductionRole, RowJoinMarks};
+use super::checked_entry::production_reads::{ReadAnchor, ReadControl, ReadOperands, SourcePack};
 use super::profile_inputs::SelectedProfiles;
 use super::{
     arrays::{self, Arrays},
@@ -10,6 +13,8 @@ use super::{
     layout::Layout,
     owner_flow::OwnerFlow,
     packed, phase_storage, phases,
+    prepared_index::PreparedIndex,
+    prepared_matches::PreparedMatches,
     recipes::{self, Recipe},
     terminal_appends::TerminalAppends,
     vector_guard_facts, widening_reduction, word_collections, word_packs,
@@ -23,23 +28,23 @@ use crate::native_artifact::codegen::{
         word_access::SsaWords,
     },
     compilation_inputs::CompilationInputs,
+    compilation_policy::{FinalCleanupSchedule, PhaseBodySharing},
     control::plan::CodePlan,
     options::{CompilationControls, OptimizationOptions},
 };
-use crate::native_artifact::program::compact::object::ResourceModule;
 use crate::native_artifact::program::{codegen::cfg_cleanup, prepare::PreparedNativeProgram};
 use crate::native_artifact::{
     NativeCompileError,
     compiler::{backend, compiled_stack_bytes, guard, offset, primitive},
 };
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::{AbiParam, Block, InstBuilder, MemFlags, types};
+use cranelift_codegen::ir::{AbiParam, Block, InstBuilder, MemFlags, Value, ValueDef, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use cranelift_module::{FuncId, Linkage};
+use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{
     NativeControlLoop as Loop, NativeF64Math, NativeIterationAction as Action,
-    NativeIterationTerminator as Term, NativeMatchAction as Scalar,
-    NativeMatchTerminator as Branch, NativeScalarAggregateAction as Aggregate,
+    NativeIterationTerminator as Term, NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
+    NativeScalarAggregateAction as Aggregate,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -60,9 +65,7 @@ fn seal_auxiliary(
     while let Some(block) = next {
         // Resolving phis can split an edge and insert an already sealed block
         // into the very layout we are traversing.
-        if block != entry
-            && Some(block) != sealed_error
-            && !source.contains(&block)
+        if block != entry && Some(block) != sealed_error && !source.contains(&block)
             && !b.is_block_sealed(block)
         {
             b.seal_block(block);
@@ -75,9 +78,15 @@ pub(super) struct Shared<'a> {
     compiler_inputs: &'a CompilationInputs,
     selected_profiles: &'a SelectedProfiles,
     route_work: Option<&'a RouteWorkCollector>,
+    checked: bool,
+    bounded: Option<super::checked_entry::provenance::LoopSites>,
+    production: Option<RowJoinMarks>,
+    production_publication: Option<usize>,
     pub layout: Layout,
     pub actions: Vec<Recipe>,
     pub phases: Vec<phases::Phase>,
+    striped_index: Option<PreparedIndex>,
+    prepared_matches: Option<PreparedMatches>,
     pub kernels: Vec<word_collections::Kernel>,
     pub initial: BTreeMap<usize, Initial>,
     pub histogram: Option<cranelift_module::FuncId>,
@@ -91,7 +100,7 @@ pub(in crate::native_artifact) fn define<M: ResourceModule>(
     module: &mut M,
     prepared: &PreparedNativeProgram,
     observe: bool,
-    share_phase_bodies: bool,
+    phase_body_sharing: PhaseBodySharing,
     selected_profiles: &SelectedProfiles,
     route_work: Option<&RouteWorkCollector>,
 ) -> Result<serde_json::Value, NativeCompileError> {
@@ -99,12 +108,13 @@ pub(in crate::native_artifact) fn define<M: ResourceModule>(
         module,
         prepared,
         observe,
-        share_phase_bodies,
+        phase_body_sharing,
         None,
         false,
         prepared.compiler_inputs(),
         selected_profiles,
         route_work,
+        None,
     )
 }
 
@@ -112,16 +122,17 @@ pub(in crate::native_artifact::program) fn define_with_isa<M: ResourceModule>(
     module: &mut M,
     prepared: &PreparedNativeProgram,
     observe: bool,
-    share_phase_bodies: bool,
+    phase_body_sharing: PhaseBodySharing,
     isa: cranelift_codegen::isa::OwnedTargetIsa,
     threads: usize,
     direct_runtime_calls: super::object::DirectRuntimeCalls,
     direct_literals: bool,
     selected_profiles: &SelectedProfiles,
     route_work: Option<&RouteWorkCollector>,
+    checked: Option<&mut CheckedDefinition>,
 ) -> Result<serde_json::Value, NativeCompileError> {
     let compiler_inputs = prepared.compiler_inputs();
-    let pool = (threads != 0)
+    let mut pool = (threads != 0)
         .then(|| {
             super::compile_jobs::Pool::new(
                 isa,
@@ -133,16 +144,20 @@ pub(in crate::native_artifact::program) fn define_with_isa<M: ResourceModule>(
             )
         })
         .transpose()?;
+    if let Some(pool) = &mut pool {
+        pool.checked = checked.is_some();
+    }
     define_with_pool(
         module,
         prepared,
         observe,
-        share_phase_bodies,
+        phase_body_sharing,
         pool.as_ref(),
         direct_literals,
         compiler_inputs,
         selected_profiles,
         route_work,
+        checked,
     )
 }
 
@@ -150,12 +165,13 @@ fn define_with_pool<M: ResourceModule>(
     module: &mut M,
     prepared: &PreparedNativeProgram,
     observe: bool,
-    share_phase_bodies: bool,
+    phase_body_sharing: PhaseBodySharing,
     pool: Option<&super::compile_jobs::Pool>,
     direct_literals: bool,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
     route_work: Option<&RouteWorkCollector>,
+    mut checked: Option<&mut CheckedDefinition>,
 ) -> Result<serde_json::Value, NativeCompileError> {
     let plan = prepared.plan();
     let layout = Layout::derive(plan)?;
@@ -174,6 +190,13 @@ fn define_with_pool<M: ResourceModule>(
     let actions = (0..plan.blocks().len())
         .map(|site| recipes::derive(plan, &layout, site))
         .collect::<Result<Vec<_>, _>>()?;
+    let bounded = checked
+        .as_deref_mut()
+        .map(|c| c.prepare(prepared, &layout, &actions))
+        .transpose()?
+        .flatten();
+    let production = checked.as_deref().and_then(CheckedDefinition::production_marks);
+    let production_publication = checked.as_deref().and_then(CheckedDefinition::production_publication);
     let literals = if compiler_inputs
         .var_os("MECH_COMPOSE_READONLY_LOOKUPS")
         .is_some()
@@ -195,24 +218,39 @@ fn define_with_pool<M: ResourceModule>(
     let explain = compiler_inputs.var_os("MECH_NUMERIC_DECISIONS").is_some();
     let mut decisions = (source_work || explain).then(BTreeMap::new);
     if source_work && !prepared.metadata().parallel.regions.is_empty() {
-        return Err(backend(
-            "compact source-work attribution currently requires a serial program",
-        ));
+        return Err(backend("compact source-work attribution currently requires a serial program"));
     }
-    let phases = phases::define(
-        module,
-        compiler_inputs,
-        selected_profiles,
-        route_work,
-        prepared,
-        &layout,
-        &literals,
-        observe,
-        share_phase_bodies,
-        pool,
-        decisions.as_mut(),
-    )?;
-    let kernels = word_collections::define(module, prepared, &layout, observe)?;
+    let countdown = bounded.as_ref().is_some_and(|sites| sites.has_countdown());
+    if let Some(sites) = bounded.as_ref().filter(|sites| sites.is_production()) {
+        module.prepare_production_scopes();
+        module.bind_production_sites(sites);
+    }
+    let history_packets = checked.as_deref()
+        .map(CheckedDefinition::history_packets).unwrap_or_default();
+    let phases = if countdown {
+        Vec::new()
+    } else {
+        phases::define(
+            module,
+            compiler_inputs,
+            selected_profiles,
+            route_work,
+            prepared,
+            &layout,
+            &literals,
+            observe,
+            phase_body_sharing,
+            pool,
+            decisions.as_mut(),
+            bounded.as_ref().is_some_and(|sites| sites.is_production()),
+            &history_packets,
+        )?
+    };
+    let kernels = if bounded.as_ref().is_some_and(|sites| sites.is_collection()) {
+        Vec::new()
+    } else {
+        word_collections::define(module, prepared, &layout, observe)?
+    };
     let initial = constants::prepare(module, plan, &layout)?;
     let histogram = super::histogram::define(module, &actions)?;
     let classes = super::utf8_classes::Proof::derive(prepared, &layout);
@@ -256,13 +294,19 @@ fn define_with_pool<M: ResourceModule>(
             Ok((operation, function))
         })
         .collect::<Result<_, NativeCompileError>>()?;
-    let shared = Shared {
+    let mut shared = Shared {
+        bounded,
+        production,
+        production_publication,
+        checked: checked.is_some(),
         compiler_inputs,
         selected_profiles,
         route_work,
         layout,
         actions,
         phases,
+        striped_index: None,
+        prepared_matches: None,
         kernels,
         initial,
         histogram,
@@ -271,10 +315,58 @@ fn define_with_pool<M: ResourceModule>(
         classes,
         scalar_math,
     };
+    if !observe && cfg!(target_os = "macos") && module.isa().name() == "aarch64"
+        && compiler_inputs.var_os("MECH_COMPACT_STRIPED_INDEX_HISTORY").is_some()
+        && let Some(index) = checked.as_deref().and_then(CheckedDefinition::striped_index)
+    {
+        shared.striped_index = Some(PreparedIndex::define(module, &shared.layout, index)?);
+    }
+    let scan = checked.as_deref().and_then(CheckedDefinition::prepared_scan).cloned();
+    if !observe && let Some(scan) = scan
+        && shared.phases.iter().filter_map(|phase| phase.history_worker()).any(|worker| worker.port == scan.port && scan.layout.permits(worker.layout))
+        && scan.token_limit > 1 && scan.overrun < scan.layout.tile as u64
+        && let Some([primary, lazy]) = &scan.queries
+        && PreparedMatches::check_query(&shared.layout, primary, 4)
+        && PreparedMatches::check_query(&shared.layout, lazy, 4)
+    {
+        let mut emit_query = |query| {
+            let entry = super::parallel::Entry::query(plan, query);
+            define_entry(module, prepared, false, &shared, Some(&entry), &[], false, None)?;
+            match module.declarations().get_name(&entry.symbol) {
+                Some(cranelift_module::FuncOrDataId::Func(id)) => Ok(id),
+                _ => Err(backend("checked match query lacks a local emitted body")),
+            }
+        };
+        let [first, second] = [emit_query(primary)?, emit_query(lazy)?];
+        let sample = super::prepared_matches::sample_function(
+            module,
+            &scan.sample,
+            &shared.layout,
+            &shared.initial,
+        )?;
+        let queries = [first, second, sample];
+        let feedback = compiler_inputs.history_feedback();
+        shared.prepared_matches = Some(PreparedMatches::new(module, &shared.layout, scan, queries, feedback)?);
+    }
     let mut workers = Vec::new();
-    for region in &prepared.metadata().parallel.regions {
+    for region in prepared
+        .metadata()
+        .parallel
+        .regions
+        .iter()
+        .filter(|_| !countdown)
+    {
         let entry = super::parallel::Entry::derive(plan, region)?;
-        let report = define_entry(module, prepared, observe, &shared, Some(&entry), &[], false)?;
+        let report = define_entry(
+            module,
+            prepared,
+            observe,
+            &shared,
+            Some(&entry),
+            &[],
+            false,
+            None,
+        )?;
         workers.push(super::parallel::Worker::new(
             module, plan, region, entry, report,
         )?);
@@ -287,18 +379,15 @@ fn define_with_pool<M: ResourceModule>(
         None,
         &workers,
         direct_literals,
+        checked,
     )?;
     if !prepared.metadata().numeric_generators.declined.is_empty() {
-        report["managed_generator_declines"] =
-            serde_json::json!(&prepared.metadata().numeric_generators.declined);
+        report["managed_generator_declines"] = serde_json::json!(&prepared.metadata().numeric_generators.declined);
     }
     if let Some(mut rows) = decisions {
         phases::complete_phase_diagnostics(prepared, &mut rows);
         if explain {
-            report["matrix_map_candidates"] =
-                crate::native_artifact::program::prepare::numeric_phase::matrix_maps::diagnostics(
-                    plan,
-                );
+            report["matrix_map_candidates"] = crate::native_artifact::program::prepare::numeric_phase::matrix_maps::diagnostics(plan);
             phases::explain_lowering(&mut rows, &report);
         }
         if source_work {
@@ -316,8 +405,7 @@ fn define_with_pool<M: ResourceModule>(
                 }).collect::<Vec<_>>(),
             });
         }
-        report["compact_phase_admission"] =
-            serde_json::json!(rows.into_values().collect::<Vec<_>>());
+        report["compact_phase_admission"] = serde_json::json!(rows.into_values().collect::<Vec<_>>());
     }
     report["native_worker_entries"] =
         serde_json::json!(workers.iter().map(|w| &w.report).collect::<Vec<_>>());
@@ -447,6 +535,7 @@ fn define_entry<M: ResourceModule>(
     worker: Option<&super::parallel::Entry>,
     workers: &[super::parallel::Worker],
     direct_literals: bool,
+    checked: Option<&mut CheckedDefinition>,
 ) -> Result<serde_json::Value, NativeCompileError> {
     let compiler_inputs = shared.compiler_inputs;
     let plan = prepared.plan();
@@ -473,10 +562,21 @@ fn define_entry<M: ResourceModule>(
     eprintln!("compact-stage: typed layout");
     let layout = &shared.layout;
     eprintln!("compact-stage: flow proof");
-    let flow = if let Some(worker) = worker {
-        worker.flow(plan)?
+    let mut output_definition = None;
+    let diagnostic_flow;
+    let mut collection_forest = None;
+    let flow = if let Some(definition) = checked {
+        let (root, flow, forest) = definition.emission();
+        output_definition = Some(root);
+        collection_forest = forest;
+        flow
     } else {
-        Flow::derive(plan)?
+        diagnostic_flow = if let Some(worker) = worker {
+            worker.flow(plan)?
+        } else {
+            Flow::derive(plan)?
+        };
+        &diagnostic_flow
     };
     eprintln!("compact-stage: operation recipes");
     if !plan.observations().is_empty() || !plan.effects().is_empty() {
@@ -485,9 +585,21 @@ fn define_entry<M: ResourceModule>(
         ));
     }
     let actions = &shared.actions;
-    let memory = actions.iter().enumerate().any(|(site, recipe)| {
-        flow.reachable[site] && matches!(recipe, Recipe::Buffer { .. } | Recipe::Numeric { .. })
-    }) || !plan.collections().is_empty();
+    let is_query = worker.is_some_and(super::parallel::Entry::is_query);
+    let memory = actions
+        .iter()
+        .enumerate()
+        .any(|(site, a)| flow.reachable[site] && matches!(a, Recipe::Buffer { .. } | Recipe::Numeric { .. }))
+        || if is_query {
+            plan.blocks().iter().enumerate().any(|(site, block)| {
+                flow.reachable[site] && matches!(block.action(), Action::CollectionBegin { .. })
+            })
+        } else {
+            !plan.collections().is_empty()
+        };
+    if is_query && memory {
+        return Err(backend("checked match query requires a writable source action"));
+    }
     for (site, recipe) in actions.iter().enumerate() {
         if flow.reachable[site] {
             if let Recipe::Pending(op) = recipe {
@@ -501,7 +613,7 @@ fn define_entry<M: ResourceModule>(
         .phases
         .iter()
         .filter(|p| {
-            flow.reachable[p.header] && p.destinations().iter().all(|&site| flow.reachable[site])
+            !is_query && flow.reachable[p.header] && p.destinations().iter().all(|&site| flow.reachable[site])
         })
         .collect::<Vec<_>>();
     let packs = word_packs::derive(prepared)?
@@ -511,9 +623,37 @@ fn define_entry<M: ResourceModule>(
                 && flow.reachable[p.last as usize]
                 && flow.reachable[p.next as usize]
         })
+        .map(|mut pack| {
+            // A private cut has no access to the outer guard. Checked
+            // entries without window reuse also need a local witness for
+            // both length >= end and base <= length - end.
+            if is_query
+                || (shared.checked
+                    && shared
+                        .compiler_inputs
+                        .var_os("MECH_REUSE_ADMITTED_INPUT_WINDOWS")
+                        .is_none())
+            {
+                pack.source_window = false;
+            }
+            pack
+        })
         .collect::<Vec<_>>();
     let word_kernels = &shared.kernels;
+    let countdowns = collection_forest.map_or(&[][..], |forest| forest.countdowns());
+    let countdown_tails = countdowns
+        .iter()
+        .map(|proof| {
+            let Loop::Tail(tail) = &plan.iterations()[proof.iteration as usize] else {
+                unreachable!("checked countdown Tail")
+            };
+            (proof, tail)
+        })
+        .collect::<Vec<_>>();
     let owner_flow = OwnerFlow::derive(plan, &layout, &flow, &actions)?;
+    if let Some(forest) = collection_forest {
+        forest.validate_owners(&owner_flow)?;
+    }
     let reuse_pointwise_sources = worker.is_none()
         && !observe
         && compiler_inputs
@@ -527,19 +667,18 @@ fn define_entry<M: ResourceModule>(
             .is_ok_and(|value| value == "1"),
     );
     let transfers = owner_flow.transfers(&flow, &guards);
-    let matrix_reuses = if worker.is_none()
-        && memory
+    let matrix_reuses = if worker.is_none() && memory
         && !(cfg!(feature = "early-region-emission")
-            && compiler_inputs
-                .var_os("MECH_COMPACT_EARLY_SOURCE_REGION")
-                .is_some())
+            && compiler_inputs.var_os("MECH_COMPACT_EARLY_SOURCE_REGION").is_some())
     {
         super::numeric_matrices::matrix_reuses(prepared, &flow, layout, actions, &owner_flow)
     } else {
         vec![None; actions.len()]
     };
     let initial = &shared.initial;
-    let reductions = if memory {
+    let reductions = if memory && countdowns.is_empty()
+        && !shared.bounded.as_ref().is_some_and(|sites| sites.is_fixed())
+    {
         widening_reduction::derive(prepared, &layout, &flow, &actions, &initial)
     } else {
         BTreeMap::new()
@@ -560,12 +699,7 @@ fn define_entry<M: ResourceModule>(
                     .flat_map(|pack| pack.sites().chain([pack.next as usize])),
             )
             .chain(reductions.values().flat_map(|r| [r.header, r.exit]))
-            .chain(
-                matrix_reuses
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(site, reuse)| reuse.map(|_| site)),
-            )
+            .chain(matrix_reuses.iter().enumerate().filter_map(|(site, reuse)| reuse.map(|_| site)))
             .collect::<BTreeSet<_>>();
         owner_flow.borrow_read_copies(plan, layout, &flow, actions, &transfers, &boundaries)
     } else {
@@ -686,11 +820,11 @@ fn define_entry<M: ResourceModule>(
     } else {
         Vec::new()
     };
-    let reduction_function = (!reductions.is_empty())
-        .then(|| widening_reduction::declare(module))
-        .transpose()?;
+    let reduction_functions = widening_reduction::declare(module, &reductions)?;
     #[cfg(feature = "early-region-emission")]
-    let early = if let Ok(windows) = compiler_inputs.var("MECH_COMPACT_EARLY_SOURCE_REGION") {
+    let early = if countdowns.is_empty()
+        && let Ok(windows) = compiler_inputs.var("MECH_COMPACT_EARLY_SOURCE_REGION")
+    {
         if observe
             || worker.is_some()
             || !workers.is_empty()
@@ -751,8 +885,7 @@ fn define_entry<M: ResourceModule>(
     } else {
         BTreeMap::new()
     };
-    let emit_body = |module: &mut M,
-                     input_ownership: InputOwnership,
+    let mut emit_body = |module: &mut M, input_ownership: InputOwnership,
                      #[cfg(feature = "early-region-emission")] unit: Option<
         super::early_units::View<'_>,
     >|
@@ -786,42 +919,25 @@ fn define_entry<M: ResourceModule>(
             .copied()
             .filter(|p| owns_source(p.header) && p.destinations().iter().all(|&s| cfg_reachable[s]))
             .collect::<Vec<_>>();
-        let (mut product_views, view_decisions, right_grams) =
-            super::numeric_matrices::product_views(
-                prepared,
-                actions,
-                &layout,
-                &owner_flow,
-                &phases,
-                |site| owns_source(site) && cfg_reachable[site],
-            );
+        let (mut product_views, view_decisions, right_grams) = super::numeric_matrices::product_views(
+            prepared, actions, &layout, &owner_flow, &phases,
+            |site| owns_source(site) && cfg_reachable[site],
+        );
         // The single-entry transition captures canonical source views. Every
         // skipped source site, its continuation and all hidden builders belong
         // to this unit. Independent view and phase bodies retain their routes.
         let projections = if worker.is_none() && memory && !partitioned {
-            let phase_sites: BTreeSet<_> = phases
-                .iter()
+            let phase_sites: BTreeSet<_> = phases.iter()
                 .flat_map(|phase| std::iter::once(phase.header).chain(phase.destinations()))
                 .collect();
-            let site_available = |site| {
-                owns_source(site)
-                    && cfg_reachable[site]
-                    && !product_views.contains_key(&site)
-                    && !phase_sites.contains(&site)
-            };
+            let site_available = |site| owns_source(site) && cfg_reachable[site]
+                && !product_views.contains_key(&site) && !phase_sites.contains(&site);
             super::projection_transition::Transition::derive_all(
-                prepared,
-                &flow,
-                layout,
-                &owner_flow,
-                site_available,
-            )
-            .into_iter()
-            .filter(|p| cfg_reachable[p.exit] && p.sites.iter().all(|&site| site_available(site)))
-            .collect::<Vec<_>>()
-        } else {
-            Vec::new()
-        };
+                prepared, &flow, layout, &owner_flow, site_available,
+            ).into_iter().filter(|p| cfg_reachable[p.exit]
+                && p.sites.iter().all(|&site| site_available(site)))
+                .collect::<Vec<_>>()
+        } else { Vec::new() };
         let packs = packs
             .iter()
             .filter(|p| {
@@ -859,9 +975,13 @@ fn define_entry<M: ResourceModule>(
         let phase_geometry = phase_storage::Geometry::derive(packet_requirements)?;
         let mut inputs = BTreeMap::new();
         let mut input_words = 0;
+        let mut checked_ports = Vec::new();
         let mut ports = vec![];
         for &id in &flow.inputs {
             let ty = layout.ty(id);
+            if shared.checked && !is_helper {
+                checked_ports.push((id, input_words, ty.words));
+            }
             ports.push(serde_json::json!({"name":plan.inputs().iter().find(|p|p.value().get()==id).map(|p|p.name()),"value":id,"input_offset":input_words,"type":ty.summary()}));
             for index in 0..ty.words {
                 inputs.insert(layout.slot(id) + index, input_words + index);
@@ -876,31 +996,18 @@ fn define_entry<M: ResourceModule>(
             input_words = inputs.len();
             ports.clear();
         }
-        let shadow_entry = if worker.is_none()
-            && workers.is_empty()
-            && !partitioned
-            && !observe
-            && route_sites.is_empty()
-            && !route_locations
-            && shared.classes.is_empty()
-            && compiler_inputs
-                .var_os("MECH_COMPACT_PROFILE_PHASE_CALLS")
-                .is_none()
+        let shadow_entry = if worker.is_none() && workers.is_empty() && !partitioned && !observe
+            && route_sites.is_empty() && !route_locations && shared.classes.is_empty()
+            && compiler_inputs.var_os("MECH_COMPACT_PROFILE_PHASE_CALLS").is_none()
             && let [phase] = phases.as_slice()
         {
             phases::ShadowEntry::derive(phase, plan, &flow, actions, layout, &inputs, initial)
         } else {
             None
         };
-        let emitted_phases: Vec<_> = phases
-            .iter()
-            .copied()
-            .filter(|phase| {
-                shadow_entry
-                    .as_ref()
-                    .is_none_or(|entry| entry.header() != phase.header)
-            })
-            .collect();
+        let emitted_phases: Vec<_> = phases.iter().copied().filter(|phase| {
+            shadow_entry.as_ref().is_none_or(|entry| entry.header() != phase.header)
+        }).collect();
         let ordinary_symbol = worker.map(|w| w.symbol.as_str()).unwrap_or(if memory {
             "mech_compact_closed_v2"
         } else {
@@ -912,15 +1019,15 @@ fn define_entry<M: ResourceModule>(
             .map_or(ordinary_symbol, |u| u.split.symbol.as_str());
         #[cfg(not(feature = "early-region-emission"))]
         let symbol = ordinary_symbol;
-        let terminal_appends = (worker.is_none()
+        let try_appends = worker.is_none()
             && !is_helper
             && memory
             && !observe
             && route_sites.is_empty()
             && compiler_inputs
                 .var_os("MECH_TERMINAL_BYTE_APPENDS")
-                .is_some())
-        .then(|| {
+                .is_some();
+        let derive_appends = |projected| {
             TerminalAppends::derive(
                 plan,
                 layout,
@@ -929,135 +1036,70 @@ fn define_entry<M: ResourceModule>(
                 &owner_flow,
                 initial,
                 &buffer_results,
+                shared
+                    .bounded
+                    .as_ref()
+                    .is_some_and(|sites| sites.borrows_destination()),
+                projected,
             )
-        })
-        .flatten();
-        let storage_plan = (worker.is_none()
-            && workers.is_empty()
-            && !partitioned
-            && !is_helper
-            && terminal_appends.is_none()
-            && phases.is_empty()
-            && route_sites.is_empty()
-            && !route_locations
-            && (0..actions.len())
-                .all(|site| !flow.reachable[site] || (owns_source(site) && cfg_reachable[site])))
-        .then(|| {
-            super::numeric_matrices::storage::Plan::derive(
-                plan,
-                layout,
-                actions,
-                &flow.inputs,
-                &flow.outputs,
-                &product_views,
-            )
-        })
-        .flatten();
-        let storage_refusal = storage_plan
-            .as_ref()
-            .and_then(super::numeric_matrices::automatic::refusal);
+        };
+        let terminal_appends = try_appends.then(|| derive_appends(false)).flatten();
+        let projection = (try_appends && shared.checked && output_definition.is_some())
+            .then(|| derive_appends(true))
+            .flatten();
+        let storage_plan = (!shared.checked && worker.is_none() && workers.is_empty() && !partitioned
+            && !is_helper && terminal_appends.is_none() && phases.is_empty()
+            && route_sites.is_empty() && !route_locations
+            && (0..actions.len()).all(|site| !flow.reachable[site] || (owns_source(site) && cfg_reachable[site])))
+            .then(|| super::numeric_matrices::storage::Plan::derive(
+                plan, layout, actions, &flow.inputs, &flow.outputs, &product_views,
+            ))
+            .flatten();
+        let storage_refusal = storage_plan.as_ref().and_then(super::numeric_matrices::automatic::refusal);
         let automatic = storage_plan.as_ref().filter(|plan| {
             storage_refusal.is_none() && (!observe || plan.combined_vector.is_none())
         });
-        let shared_products = (worker.is_none()
-            && workers.is_empty()
-            && memory
-            && !partitioned
-            && !is_helper
-            && !observe
-            && phases.is_empty()
-            && terminal_appends.is_none()
-            && route_sites.is_empty()
-            && !route_locations
-            && automatic.is_none())
-        .then(|| {
-            super::numeric_matrices::shared_products::Plan::derive(prepared, layout, &flow, actions)
-        })
-        .flatten();
-        let shared_product_entry = shared_products
-            .as_ref()
-            .filter(|p| p.reuses_column_extent());
-        let inline_panel = shared_products
-            .as_ref()
-            .filter(|_| shared_product_entry.is_none())
+        let shared_products = (!shared.checked && worker.is_none() && workers.is_empty() && memory && !partitioned
+            && !is_helper && !observe && phases.is_empty() && terminal_appends.is_none()
+            && route_sites.is_empty() && !route_locations && automatic.is_none())
+            .then(|| super::numeric_matrices::shared_products::Plan::derive(prepared, layout, &flow, actions))
+            .flatten();
+        let shared_product_entry = shared_products.as_ref().filter(|p| p.reuses_column_extent());
+        let inline_panel = shared_products.as_ref().filter(|_| shared_product_entry.is_none())
             .and_then(|p| p.matrix_shape(compiler_inputs, prepared.plan()))
             .and_then(|shape| {
                 super::super::codegen::numeric_product_epilogues::shared_matvec::paired_bands(shape)
                     .map(|schedule| (shape, schedule))
             });
-        let (
-            fused_sums,
-            fused_scaling,
-            fused_outer_updates,
-            fused_columns,
-            selected_grams,
-            triangular_products,
-        ) = if worker.is_none()
-            && memory
-            && !partitioned
-            && !is_helper
-            && automatic.is_none()
-            && shared_products.is_none()
+        let (fused_sums, fused_scaling, fused_outer_updates, fused_columns, selected_grams, triangular_products) = if worker.is_none() && memory && !partitioned && !is_helper
+            && automatic.is_none() && shared_products.is_none()
         {
-            let phase_destinations = phases
-                .iter()
-                .flat_map(|phase| phase.destinations())
+            let phase_destinations = phases.iter().flat_map(|phase| phase.destinations())
                 .collect::<BTreeSet<_>>();
             let source_available = |site| {
-                owns_source(site)
-                    && cfg_reachable[site]
-                    && !phase_destinations.contains(&site)
+                owns_source(site) && cfg_reachable[site] && !phase_destinations.contains(&site)
                     && phases.iter().all(|phase| !phase.covers_source(plan, site))
-                    && projections.iter().all(|p| {
-                        !p.sites.contains(&site)
-                            && p.preceding
-                                .as_ref()
-                                .is_none_or(|map| !map.sites.contains(&site))
-                    })
+                    && projections.iter().all(|p| !p.sites.contains(&site)
+                        && p.preceding.as_ref().is_none_or(|map| !map.sites.contains(&site)))
             };
             let available = |site| source_available(site) && !product_views.contains_key(&site);
             let can_resume = |site| owns_source(site) && cfg_reachable[site];
             let sums = super::numeric_matrices::reductions::Reduction::derive_all(
-                prepared,
-                actions,
-                layout,
-                &owner_flow,
-                &matrix_reuses,
-                &product_views,
-                &available,
-                &can_resume,
+                prepared, actions, layout, &owner_flow, &matrix_reuses, &product_views,
+                &available, &can_resume,
             );
             let scaling = super::numeric_matrices::scaled_pointwise::ScaleAndCombine::derive_all(
-                prepared,
-                actions,
-                layout,
-                &owner_flow,
-                &matrix_reuses,
-                &available,
-                &can_resume,
+                prepared, actions, layout, &owner_flow, &matrix_reuses, &available, &can_resume,
             );
             let (outer_updates, columns) = if observe {
                 (Vec::new(), Vec::new())
             } else {
                 let columns = super::numeric_matrices::column_epilogues::ColumnEpilogue::derive_all(
-                    prepared,
-                    actions,
-                    layout,
-                    &owner_flow,
-                    compiler_inputs,
-                    &product_views,
-                    &source_available,
-                    &can_resume,
+                    prepared, actions, layout, &owner_flow, compiler_inputs, &product_views,
+                    &source_available, &can_resume,
                 );
                 let updates = super::numeric_matrices::outer_updates::OuterUpdates::derive_all(
-                    prepared,
-                    actions,
-                    layout,
-                    &owner_flow,
-                    compiler_inputs,
-                    &columns,
-                    &available,
-                    &can_resume,
+                    prepared, actions, layout, &owner_flow, compiler_inputs, &columns, &available, &can_resume,
                 );
                 (updates, columns)
             };
@@ -1065,126 +1107,65 @@ fn define_entry<M: ResourceModule>(
                 Vec::new()
             } else {
                 super::numeric_matrices::selected_gram::SelectedGram::derive_all(
-                    prepared,
-                    &flow,
-                    actions,
-                    layout,
-                    &owner_flow,
-                    &right_grams,
-                    &source_available,
-                    &can_resume,
+                    prepared, &flow, actions, layout, &owner_flow, &right_grams,
+                    &source_available, &can_resume,
                 )
             };
             let triangles = if observe {
                 Vec::new()
             } else {
                 super::numeric_matrices::triangular_product::TriangularProduct::derive_all(
-                    prepared,
-                    &flow,
-                    actions,
-                    layout,
-                    &owner_flow,
-                    compiler_inputs,
-                    &available,
-                    &can_resume,
+                    prepared, &flow, actions, layout, &owner_flow, compiler_inputs,
+                    &available, &can_resume,
                 )
             };
             (sums, scaling, outer_updates, columns, grams, triangles)
         } else {
-            (
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-            )
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new())
         };
-        let gram_divisions = if worker.is_none()
-            && memory
-            && !partitioned
-            && !is_helper
-            && !observe
-            && automatic.is_none()
-            && shared_products.is_none()
-            && phases.is_empty()
+        let gram_divisions = if worker.is_none() && memory && !partitioned && !is_helper
+            && !observe && automatic.is_none() && shared_products.is_none() && phases.is_empty()
         {
-            let available = |site| {
-                owns_source(site)
-                    && cfg_reachable[site]
-                    && projections.iter().all(|plan| {
-                        !plan.sites.contains(&site)
-                            && plan
-                                .preceding
-                                .as_ref()
-                                .is_none_or(|map| !map.sites.contains(&site))
-                    })
-            };
+            let available = |site| owns_source(site) && cfg_reachable[site]
+                && projections.iter().all(|plan| !plan.sites.contains(&site)
+                    && plan.preceding.as_ref().is_none_or(|map| !map.sites.contains(&site)));
             let can_resume = |site| owns_source(site) && cfg_reachable[site];
             super::numeric_matrices::gram_division::GramDivision::derive_all(
-                prepared,
-                actions,
-                layout,
-                &owner_flow,
-                &product_views,
-                &available,
-                &can_resume,
+                prepared, actions, layout, &owner_flow, &product_views, &available, &can_resume,
             )
         } else {
             Vec::new()
         };
-        let connected_updates =
-            super::numeric_matrices::connected_outer_products::ConnectedUpdate::derive_all(
-                prepared,
-                &flow,
-                layout,
-                &owner_flow,
-                compiler_inputs,
-                &fused_outer_updates,
-                &fused_columns,
-            );
+        let connected_updates = super::numeric_matrices::connected_outer_products::ConnectedUpdate::derive_all(
+            prepared, &flow, layout, &owner_flow, compiler_inputs, &fused_outer_updates, &fused_columns,
+        );
         let connected_terminal = if cfg!(all(target_arch = "aarch64", target_os = "macos"))
             && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
             && matches!(input_ownership, InputOwnership::Ordinary)
-            && memory
-            && worker.is_none()
-            && workers.is_empty()
-            && !partitioned
-            && !is_helper
-            && !observe
-            && route_sites.is_empty()
-            && !route_locations
-            && shared.classes.is_empty()
-            && !use_seed
-            && !compiler_inputs.has_diagnostic_environment()
-            && automatic.is_none()
-            && shared_product_entry.is_none()
-            && shadow_entry.is_none()
-            && terminal_appends.is_none()
-            && phases.is_empty()
+            && memory && worker.is_none() && workers.is_empty() && !partitioned && !is_helper && !observe
+            && route_sites.is_empty() && !route_locations && shared.classes.is_empty()
+            && !use_seed && !compiler_inputs.has_diagnostic_environment()
+            && automatic.is_none() && shared_product_entry.is_none() && shadow_entry.is_none()
+            && terminal_appends.is_none() && phases.is_empty()
             && let [connected] = connected_updates.as_slice()
         {
-            connected
-                .terminal_inputs(plan, &flow, layout, &inputs)
+            connected.terminal_inputs(plan, &flow, layout, &inputs)
                 .map(|input| (connected, input))
         } else {
             None
         };
-        let connected_kernel = connected_terminal
-            .as_ref()
-            .map(|(connected, _)| connected.define_kernel(module, symbol))
-            .transpose()?;
-        let reuse_owned_matrices = !partitioned
-            && !is_helper
-            && automatic.is_none()
+        let connected_kernel = connected_terminal.as_ref().map(|(connected, _)| {
+            connected.define_kernel(module, symbol)
+        }).transpose()?;
+        let reuse_owned_matrices = !partitioned && !is_helper && automatic.is_none()
             && matrix_reuses.iter().any(Option::is_some);
         let shared_source_allocation_mode = !selected_grams.is_empty()
             || !gram_divisions.is_empty()
             || !triangular_products.is_empty()
             || !connected_updates.is_empty()
-            || product_views
-                .values()
-                .any(|view| *view == super::numeric_matrices::ProductView::SameSourceRightGram);
+            || product_views.values().any(|view| {
+                *view == super::numeric_matrices::ProductView::SameSourceRightGram
+            });
         let checked_symbol = if matches!(input_ownership, InputOwnership::OwnedFallback) {
             OWNED_ENTRY_FALLBACK
         } else if automatic.is_some() {
@@ -1200,6 +1181,7 @@ fn define_entry<M: ResourceModule>(
         } else {
             symbol
         };
+        let production_entry = !is_query && shared.bounded.as_ref().is_some_and(|proof| proof.is_production());
         let mut signature = module.make_signature();
         signature.params = vec![AbiParam::new(types::I64); if memory { 3 } else { 2 }];
         signature.returns = vec![AbiParam::new(types::I64); 2];
@@ -1213,7 +1195,7 @@ fn define_entry<M: ResourceModule>(
             let checked = module
                 .declare_function(checked_symbol, Linkage::Local, &signature)
                 .map_err(backend)?;
-            let report = appends.define(module, symbol, &signature, checked)?;
+            let report = appends.define(module, symbol, &signature, checked, shared.checked, production_entry)?;
             Some((checked, report))
         } else {
             None
@@ -1227,8 +1209,11 @@ fn define_entry<M: ResourceModule>(
                 .is_some();
         let mut fb = FunctionBuilderContext::new();
         let traversal_stage = compiler_inputs.var_os("MECH_COMPACT_SHARE_CHECKED_TRAVERSALS");
-        let outline_allowed =
-            worker.is_none() && !observe && route_sites.is_empty() && !route_locations;
+        let outline_allowed = worker.is_none()
+            && !observe
+            && route_sites.is_empty()
+            && !route_locations
+            && countdowns.is_empty();
         let census_homes = outline_allowed
             .then(|| compiler_inputs.var_os("MECH_COMPACT_DIRECT_SCALAR_HOME_CENSUS"))
             .flatten();
@@ -1311,10 +1296,31 @@ fn define_entry<M: ResourceModule>(
         let mut traversals = BTreeMap::<_, Vec<_>>::new();
         let mut output_words = 0;
         let mut direct_shadow_returns = Vec::new();
-        let mut omitted_copy_owners = Vec::new();
         let mut result_reservation = None;
         let first_rectangle_sites;
         let inverse_sites;
+        let mut outline_packets = BTreeMap::new();
+        let mut checked_spans = Vec::new();
+        let mut checked_scalar_stores = Vec::new();
+        let mut checked_writables = Vec::new();
+        let mut inactive_branches = Vec::new();
+        let mut checked_reads = Vec::new();
+        let mut collection_reads = Vec::new();
+        let mut packed_reads = Vec::new();
+        let mut span_owner_moves = Vec::new();
+        let mut checked_retirements = Vec::new();
+        let striped_index = shared.striped_index.as_ref()
+            .filter(|_| worker.is_none() && !is_helper && !partitioned && production_entry);
+        let prepared_matches = shared.prepared_matches.as_ref()
+            .filter(|_| worker.is_none() && !is_helper && !partitioned && production_entry);
+        let mut prepared_accesses = Vec::new();
+        let mut dot_calls = Vec::new();
+        let mut owner_accesses = Vec::new();
+        let mut allocation_counts = Vec::new();
+        let mut direct_allocation_counts = Vec::new();
+        let mut publication_values = None;
+        let mut omitted_copy_owners = Vec::new();
+        let mut countdown_values = vec![(None, None); countdowns.len()];
         {
             let mut b = FunctionBuilder::new(&mut context.func, &mut fb);
             let entry = b.create_block();
@@ -1327,9 +1333,7 @@ fn define_entry<M: ResourceModule>(
             let mut borrowed_slots = BTreeSet::new();
             if let InputOwnership::Borrowed(replay) = input_ownership {
                 let [heap, input, output] = b.block_params(entry) else {
-                    return Err(backend(
-                        "borrowed input entry requires the compact heap ABI",
-                    ));
+                    return Err(backend("borrowed input entry requires the compact heap ABI"));
                 };
                 let [heap, input, output] = [*heap, *input, *output];
                 let mut owners = zero;
@@ -1337,9 +1341,7 @@ fn define_entry<M: ResourceModule>(
                     for &lane in &layout.ty(value).owners {
                         let slot = layout.slot(value) + lane;
                         let index = inputs[&slot];
-                        let owner =
-                            b.ins()
-                                .load(types::I64, MemFlags::new(), input, offset(index)?);
+                        let owner = b.ins().load(types::I64, MemFlags::new(), input, offset(index)?);
                         owners = b.ins().bor(owners, owner);
                         borrowed_slots.insert(slot);
                     }
@@ -1404,42 +1406,21 @@ fn define_entry<M: ResourceModule>(
                 None
             };
             let inverse = super::numeric_matrices::inverse::Pairs::derive(
-                module,
-                &mut b,
-                zero,
-                prepared,
-                &flow,
-                layout,
-                actions,
-                &owner_flow,
-                &phases,
-                &product_views,
-                worker.is_none() && !partitioned,
+                module, &mut b, zero, prepared, &flow, layout, actions, &owner_flow, &phases,
+                &product_views, worker.is_none() && !partitioned,
             )?;
             inverse_sites = inverse.sites().collect::<BTreeSet<_>>();
-            let source_allocations = (reuse_owned_matrices
-                || shared_source_allocation_mode
-                || !fused_outer_updates.is_empty()
-                || !fused_columns.is_empty())
-            .then(|| {
-                super::arrays::declare_import(
-                    module,
-                    "mech_compact_requires_source_allocations",
-                    1,
-                    1,
-                )
-            })
-            .transpose()?
-            .map(|id| module.declare_func_in_func(id, b.func));
-            let right_loan = source_allocations
-                .filter(|_| shared_source_allocation_mode)
-                .map(|mode| {
-                    // Heap mode remains fixed from the producer to the consumer.
-                    let heap = arrays.as_ref().expect("right-transpose heap").heap;
-                    let call = b.ins().call(mode, &[heap]);
-                    let bounded = b.inst_results(call)[0];
-                    b.ins().icmp_imm(IntCC::Equal, bounded, 0)
-                });
+            let source_allocations = (reuse_owned_matrices || shared_source_allocation_mode
+                || !fused_outer_updates.is_empty() || !fused_columns.is_empty()).then(|| {
+                super::arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)
+            }).transpose()?.map(|id| module.declare_func_in_func(id, b.func));
+            let right_loan = source_allocations.filter(|_| shared_source_allocation_mode).map(|mode| {
+                // Heap mode remains fixed from the producer to the consumer.
+                let heap = arrays.as_ref().expect("right-transpose heap").heap;
+                let call = b.ins().call(mode, &[heap]);
+                let bounded = b.inst_results(call)[0];
+                b.ins().icmp_imm(IntCC::Equal, bounded, 0)
+            });
             let histogram = shared
                 .histogram
                 .map(|id| module.declare_func_in_func(id, b.func));
@@ -1462,15 +1443,10 @@ fn define_entry<M: ResourceModule>(
             let reusable_owners = worker.is_none().then_some(&owner_flow);
             // A selected projection already owns its closed map computations.
             // Its ordinary source path handles a declined projection.
-            let owns_specialized_map = |site| {
-                projections.iter().any(|group| {
-                    group.sites.contains(&site)
-                        || group
-                            .preceding
-                            .as_ref()
-                            .is_some_and(|map| map.sites.contains(&site))
-                })
-            };
+            let owns_specialized_map = |site| projections.iter().any(|group| {
+                group.sites.contains(&site)
+                    || group.preceding.as_ref().is_some_and(|map| map.sites.contains(&site))
+            });
             #[cfg(feature = "early-region-emission")]
             let mut collections = if let Some(unit) = unit {
                 Collections::new_scoped(
@@ -1484,23 +1460,11 @@ fn define_entry<M: ResourceModule>(
                     owns_specialized_map,
                 )?
             } else {
-                Collections::new(
-                    &mut b,
-                    prepared,
-                    &layout,
-                    reusable_owners,
-                    zero,
-                    owns_specialized_map,
-                )?
+                Collections::new(&mut b, prepared, &layout, reusable_owners, zero, owns_specialized_map)?
             };
             #[cfg(not(feature = "early-region-emission"))]
             let mut collections = Collections::new(
-                &mut b,
-                prepared,
-                &layout,
-                reusable_owners,
-                zero,
-                owns_specialized_map,
+                &mut b, prepared, &layout, reusable_owners, zero, owns_specialized_map,
             )?;
             #[cfg(feature = "early-region-emission")]
             let region_packets = unit
@@ -1509,8 +1473,7 @@ fn define_entry<M: ResourceModule>(
                 .transpose()?;
             row_generators = collections.row_generator_summary(prepared);
             for (&site, view) in &mut product_views {
-                if let super::numeric_matrices::ProductView::SameSourceGram { diagonal_fill } = view
-                {
+                if let super::numeric_matrices::ProductView::SameSourceGram { diagonal_fill } = view {
                     *diagonal_fill = collections.gram_diagonal_fill(site);
                 }
             }
@@ -1518,8 +1481,7 @@ fn define_entry<M: ResourceModule>(
                 .iter()
                 .map(|proof| super::overwrite_reuse::State::declare(module, &mut b, proof, zero))
                 .collect::<Result<Vec<_>, _>>()?;
-            let shadow_replay: BTreeMap<_, _> = emitted_phases
-                .iter()
+            let shadow_replay: BTreeMap<_, _> = emitted_phases.iter()
                 .filter(|phase| phase.has_shadow())
                 .map(|phase| {
                     let variable = b.declare_var(types::I64);
@@ -1562,11 +1524,26 @@ fn define_entry<M: ResourceModule>(
                 if unit.is_some_and(|u| u.helper && u.split.zero_inputs.contains(&slot)) {
                     return Ok(Some(zero));
                 }
-                let value = if borrowed_slots.contains(&slot) {
-                    zero
-                } else if let Some(&at) = inputs.get(&slot) {
-                    b.ins()
-                        .load(types::I64, MemFlags::new(), input, offset(at)?)
+                let value = if borrowed_slots.contains(&slot) { zero } else if let Some(&at) = inputs.get(&slot) {
+                    if ((shared.production.is_some() || production_entry) && !is_helper)
+                        || is_query && at < 2 * super::layout::ARRAY_WORDS
+                    {
+                        // The adapter and the private query producer give
+                        // both borrowed rows fixed geometry and no owner.
+                        match at % 6 {
+                            super::layout::ARRAY_OWNER => return Ok(Some(zero)),
+                            super::layout::ARRAY_ROWS => return Ok(Some(b.ins().iconst(types::I64, 1))),
+                            _ => {}
+                        }
+                    }
+                    let value = b.ins().load(types::I64, MemFlags::new(), input, offset(at)?);
+                    if (shared.production.is_some() || production_entry) && !is_helper {
+                        let ValueDef::Result(inst, _) = b.func.dfg.value_def(value) else {
+                            unreachable!("compact packet load definition")
+                        };
+                        b.func.set_srcloc(inst, ProductionRole::LoanLoad.location(at));
+                    }
+                    value
                 } else if let Some(initial) = initial.get(&slot) {
                     match initial {
                         Initial::Bits(n) => b.ins().iconst(types::I64, *n as i64),
@@ -1605,6 +1582,7 @@ fn define_entry<M: ResourceModule>(
                     |_| MemFlags::new(),
                 )?
             };
+            let mut promote_homes = direct_homes.is_some();
             if census_homes.is_some() || direct_homes.is_some() {
                 #[cfg(feature = "early-region-emission")]
                 let eligibility_inputs = if unit.is_some() {
@@ -1633,12 +1611,24 @@ fn define_entry<M: ResourceModule>(
                         .map(str::parse::<usize>)
                         .collect::<Result<BTreeSet<_>, _>>()
                         .map_err(backend)?;
-                    if !selected.is_subset(&eligible) {
+                    if production_entry && !selected.is_subset(&eligible) {
+                        let admitted = selected.intersection(&eligible).copied().collect::<BTreeSet<_>>();
+                        // These positions were profiled on another source
+                        // geometry. Inspect the overlapping homes with the
+                        // ordinary SSA definitions still active.
+                        promote_homes = false;
+                        eprintln!(
+                            "compact-stage: checking {} of {} configured scalar homes as ordinary SSA",
+                            admitted.len(), selected.len(),
+                        );
+                        admitted
+                    } else if !selected.is_subset(&eligible) {
                         return Err(backend(
                             "direct scalar home request exceeds typed source eligibility",
                         ));
+                    } else {
+                        selected
                     }
-                    selected
                 } else {
                     eligible
                 };
@@ -1652,7 +1642,7 @@ fn define_entry<M: ResourceModule>(
                 } else {
                     selected
                 };
-                words.track_direct_homes(&selected, direct_homes.is_some());
+                words.track_direct_homes(&selected, promote_homes);
             }
             #[cfg(feature = "early-region-emission")]
             if let Some(unit) = unit.filter(|u| u.helper) {
@@ -1662,12 +1652,7 @@ fn define_entry<M: ResourceModule>(
                 && let (Some(shared), Some(arrays)) = (&shared_products, &arrays)
             {
                 shared.emit_inline(
-                    module,
-                    &mut b,
-                    &words,
-                    layout,
-                    arrays.heap,
-                    output,
+                    module, &mut b, &words, layout, arrays.heap, output,
                     inline_panel.map(|(shape, _)| shape),
                 )?;
             }
@@ -1719,9 +1704,7 @@ fn define_entry<M: ResourceModule>(
                 }
                 for transition in &projections {
                     required.extend([transition.entry, transition.exit]);
-                    if let Some(map) = &transition.preceding {
-                        required.insert(map.source.source.entry as usize);
-                    }
+                    if let Some(map) = &transition.preceding { required.insert(map.source.source.entry as usize); }
                 }
                 for sum in &fused_sums {
                     required.extend([sum.entry(), sum.exit()]);
@@ -1815,9 +1798,7 @@ fn define_entry<M: ResourceModule>(
             }
             for transition in &projections {
                 remaining[transition.exit] += 1;
-                if transition.preceding.is_some() {
-                    remaining[transition.entry] += 1;
-                }
+                if transition.preceding.is_some() { remaining[transition.entry] += 1; }
             }
             for sum in &fused_sums {
                 remaining[sum.exit()] += 1;
@@ -1856,23 +1837,16 @@ fn define_entry<M: ResourceModule>(
             for proof in &overwrite_reuse {
                 remaining[proof.exit] += 1;
             }
-            let first_rectangles = if !partitioned
-                && !is_helper
-                && worker.is_none()
-                && workers.is_empty()
-                && route_sites.is_empty()
-                && !route_locations
-                && phases.is_empty()
-                && !forward_empty_source
+            let first_rectangles = if !partitioned && !is_helper && worker.is_none()
+                && workers.is_empty() && route_sites.is_empty() && !route_locations
+                && phases.is_empty() && !forward_empty_source
             {
                 collections.first_rectangles(prepared, &flow, &owner_flow, &remaining)
             } else {
                 Vec::new()
             };
             if let Some(arrays) = arrays.as_ref()
-                && first_rectangles
-                    .iter()
-                    .any(|proof| proof.repeated_source_order_query)
+                && first_rectangles.iter().any(|proof| proof.repeated_source_order_query)
             {
                 collections.bind_rectangle_source_order(module, &mut b, arrays)?;
                 if outline_allowed && module.isa().name() == "aarch64" {
@@ -1885,10 +1859,7 @@ fn define_entry<M: ResourceModule>(
             for proof in &first_rectangles {
                 remaining[proof.exit] += 1;
             }
-            first_rectangle_sites = first_rectangles
-                .iter()
-                .map(|proof| proof.header)
-                .collect::<Vec<_>>();
+            first_rectangle_sites = first_rectangles.iter().map(|proof| proof.header).collect::<Vec<_>>();
             let mut last_layout = None;
             b.ins().jump(blocks[cfg_entry].unwrap(), &[]);
             if remaining[cfg_entry] == 0 {
@@ -1900,15 +1871,19 @@ fn define_entry<M: ResourceModule>(
             let mut emit_action = |b: &mut FunctionBuilder<'_>,
                                    site: usize,
                                    error: Block,
-                                   private: Option<&super::private_chains::Admitted<'_>>|
-             -> Result<(), NativeCompileError> {
-                if let Some(arrays) = &arrays {
-                    arrays.source(site);
-                }
+                                   private: Option<&super::private_chains::Admitted<'_>>,
+                                   owner_accesses: &mut Vec<_>,
+                                   checked_retirements: &mut Vec<_>|
+             -> Result<Option<([Value; 2], [cranelift_codegen::ir::Inst; 2])>, NativeCompileError> {
+                if let Some(arrays) = &arrays { arrays.source(site); }
                 let block = &plan.blocks()[site];
                 if flow.skip_action[site] {
-                    return Ok(());
+                    return Ok(None);
                 }
+                let mut span_owners = None;
+                let ownership = shared.bounded.as_ref()
+                    .filter(|proof| private.is_none() && proof.retires_at(site as u32))
+                    .map(|proof| (site as u32, proof.physical_scope(block.iteration())));
                 let mut previous = vec![];
                 if memory {
                     for &value in &flow.defs[site] {
@@ -1924,11 +1899,10 @@ fn define_entry<M: ResourceModule>(
                 }
                 let reuse_matrix = source_allocations
                     .filter(|_| reuse_owned_matrices && private.is_none())
-                    .zip(matrix_reuses[site].filter(|_| {
-                        !product_views.contains_key(&site) && !inverse_sites.contains(&site)
-                    }));
-                let result_storage =
-                    buffer_results[site].or(reuse_matrix.map(|(_, proof)| proof.storage()));
+                    .zip(matrix_reuses[site].filter(|_| !product_views.contains_key(&site) && !inverse_sites.contains(&site)));
+                let result_storage = buffer_results[site].or(
+                    reuse_matrix.map(|(_, proof)| proof.storage()),
+                );
                 let observed_source = if observe {
                     result_storage.map(|(source, destination, allowed)| {
                         (words.read(b, source), destination, allowed)
@@ -1986,7 +1960,9 @@ fn define_entry<M: ResourceModule>(
                         output,
                     } => {
                         let base = layout.slot(source.get());
-                        let index = words.read(b, layout.slot(index.get()));
+                        let guard_block = b.current_block().unwrap();
+                        let selector = words.read(b, layout.slot(index.get()));
+                        let index = selector;
                         let element = layout.ty(source.get()).element()?;
                         let stride = element
                             .packed_bytes
@@ -2010,9 +1986,15 @@ fn define_entry<M: ResourceModule>(
                             )
                         };
                         let bytes = b.ins().imul_imm(physical, stride as i64);
-                        let pointer = words.read(b, base);
-                        let pointer = b.ins().iadd(pointer, bytes);
-                        let values = packed::load(b, pointer, element)?;
+                        let data = words.read(b, base);
+                        let address = b.ins().iadd(data, bytes);
+                        let values = packed::load(b, address, element)?;
+                        if let Some(source) = shared.bounded.as_ref().and_then(|proof| proof.read(site)) {
+                            checked_reads.push(ReadAnchor::record(
+                                b, source, private, guard_block, &values, stride,
+                                ReadOperands { data, selector, length, rows, columns, physical },
+                            )?);
+                        }
                         arrays::write(&words, b, layout.slot(output.get()), &values);
                     }
                     Recipe::Buffer {
@@ -2045,30 +2027,59 @@ fn define_entry<M: ResourceModule>(
                         operation,
                         operands,
                         output,
-                    } => arrays.as_ref().expect("concrete allocation entry").emit(
-                        b,
-                        &words,
-                        &layout,
-                        plan.values()[operands[0].get() as usize]
-                            .definition()
-                            .body(),
-                        consuming[site],
-                        &retire_before_change[site],
-                        site,
-                        private,
-                        *operation,
-                        operands,
-                        *output,
-                        error,
-                    )?,
+                    } => {
+                        let location = if let Some(proof) = &shared.bounded {
+                            proof.operation(site)
+                        } else if shared.checked
+                            && *operation == mech_engine::native_artifact::NativeCollectionPrimitive::SequenceAppend
+                        {
+                            Some(super::checked_entry::resources::append_location(site)?)
+                        } else {
+                            None
+                        };
+                        if let Some(location) = location {
+                            b.set_srcloc(location);
+                        }
+                        arrays.as_ref().expect("concrete allocation entry").emit(
+                            b,
+                            &words,
+                            &layout,
+                            plan.values()[operands[0].get() as usize]
+                                .definition()
+                                .body(),
+                            consuming[site],
+                            &retire_before_change[site],
+                            site,
+                            private,
+                            shared.bounded.as_ref(),
+                            shared.production.is_some_and(|proof| proof.joins_at(site)),
+                            *operation,
+                            operands,
+                            *output,
+                            &mut checked_spans,
+                            &mut checked_reads,
+                            &mut checked_scalar_stores,
+                            &mut checked_writables,
+                            &mut direct_allocation_counts,
+                            ownership,
+                            checked_retirements,
+                            error,
+                        )?;
+                        if location.is_some() {
+                            b.set_srcloc(if route_locations {
+                                cranelift_codegen::ir::SourceLoc::new(site as u32)
+                            } else {
+                                Default::default()
+                            });
+                        }
+                    }
                     Recipe::Numeric {
                         operation,
                         operands,
                         output,
                     } => {
                         let arrays = arrays.as_ref().expect("concrete allocation entry");
-                        let paired =
-                            inverse.select(b, input, &words, arrays, site, private.is_none())?;
+                        let paired = inverse.select(b, input, &words, arrays, site, private.is_none())?;
                         super::numeric_matrices::emit(
                             operation,
                             arrays,
@@ -2084,11 +2095,7 @@ fn define_entry<M: ResourceModule>(
                             error,
                         )?;
                     }
-                    Recipe::F64Math {
-                        operation,
-                        operands,
-                        output,
-                    } => {
+                    Recipe::F64Math { operation, operands, output } => {
                         let args = operands
                             .iter()
                             .map(|value| {
@@ -2105,7 +2112,31 @@ fn define_entry<M: ResourceModule>(
                         return Err(backend("compact unresolved operation passed preflight"));
                     }
                     Recipe::None => {
+                        let push = if matches!(block.action(), Action::CollectionPush { .. }) {
+                            shared
+                                .bounded
+                                .as_ref()
+                                .filter(|p| p.is_collection())
+                                .and_then(|p| p.operation(site))
+                        } else {
+                            None
+                        };
+                        if let Some(location) = push {
+                            b.set_srcloc(location);
+                        }
                         let handled = if let Some(arrays) = &arrays {
+                            previous.extend(collections.begin_owner(b, block.action()));
+                            let checked_push = shared.bounded.as_ref()
+                                .filter(|_| matches!(block.action(), Action::CollectionPush { .. }))
+                                .and_then(|proof| {
+                                    let site = proof.direct_writable(site)?;
+                                    Some(super::collections::CheckedCollectionPush {
+                                        scope: proof.physical_scope(block.iteration()),
+                                        append: arrays::CheckedAppend { site, writables: &mut checked_writables, stores: &mut checked_scalar_stores },
+                                        owners: owner_accesses,
+                                        retirements: checked_retirements,
+                                    })
+                                });
                             collections.action(
                                 b,
                                 &words,
@@ -2114,10 +2145,21 @@ fn define_entry<M: ResourceModule>(
                                 plan,
                                 block.action(),
                                 error,
+                                checked_push,
+                                shared.bounded.as_ref().filter(|proof| proof.is_production()).map(|sites| {
+                                    super::collections::CheckedCollectionRead { site, sites, prepared, reads: &mut collection_reads }
+                                }),
                             )?
                         } else {
                             false
                         };
+                        if push.is_some() {
+                            b.set_srcloc(if route_locations {
+                                cranelift_codegen::ir::SourceLoc::new(site as u32)
+                            } else {
+                                Default::default()
+                            });
+                        }
                         if !handled {
                             match block.action() {
                                 Action::Scalar(Scalar::None) => {}
@@ -2200,6 +2242,7 @@ fn define_entry<M: ResourceModule>(
                         .call(observer, &[arrays.as_ref().unwrap().heap, event, selected]);
                 }
                 if let Some(arrays) = &arrays {
+                    let fresh_join = shared.production.is_some_and(|proof| proof.joins_at(site));
                     // Shared aggregate emission has completed every guard and read
                     // before overwriting destinations. Transfer only now, so source
                     // failures preserve the original held references and outputs.
@@ -2247,7 +2290,7 @@ fn define_entry<M: ResourceModule>(
                                 }
                                 let owner = words.read(b, slot);
                                 if let Some((source_slot, destination, source_owner)) =
-                                    buffer_source.filter(|&(_, destination, _)| destination == slot)
+                                    buffer_source.filter(|&(_, destination, _)| !fresh_join && destination == slot)
                                 {
                                     debug_assert_eq!(destination, slot);
                                     // All original buffer checks and result writes
@@ -2256,7 +2299,19 @@ fn define_entry<M: ResourceModule>(
                                     // backing needs no extra uniqueness condition.
                                     let same = b.ins().icmp(IntCC::Equal, source_owner, owner);
                                     let acquire = b.ins().select(same, zero, owner);
-                                    arrays.retain(b, acquire);
+                                    let observe_append = private.is_none() && !flow.complete[site]
+                                        && shared.bounded.as_ref().is_some_and(|proof| proof.moves_append_owner(site))
+                                        && owner_flow.retire_after(site).as_slice() == [source_slot];
+                                    if observe_append {
+                                        let [load, store, ..] = super::checked_entry::production_marks::span_owner(site as u32)
+                                            .ok_or_else(|| super::checked_entry::invalid("append owner site exceeds its marker range"))?;
+                                        let retain = arrays.retain_with_locations(b, acquire, Some([load, store]));
+                                        span_owners = Some(([source_owner, owner], retain));
+                                    } else if let Some((_, scope)) = ownership {
+                                        arrays.retain_checked(b, acquire, scope, owner_accesses)?;
+                                    } else {
+                                        arrays.retain(b, acquire);
+                                    }
                                     let remaining = b.ins().select(same, zero, source_owner);
                                     words.write(b, source_slot, remaining);
                                     if let Some(observer) = transfer_observer {
@@ -2270,20 +2325,38 @@ fn define_entry<M: ResourceModule>(
                                         b.ins().call(observer, &[arrays.heap, at, moved]);
                                     }
                                 } else {
-                                    arrays.retain(b, owner);
+                                    let allocation = shared.bounded.as_ref().and_then(|proof| proof.allocation(site));
+                                    if let Some(allocation) = allocation {
+                                        arrays.retain_allocation(b, owner, allocation);
+                                    } else if let Some((_, scope)) = ownership {
+                                        arrays.retain_checked(b, owner, scope, owner_accesses)?;
+                                    } else {
+                                        arrays.retain_marked(b, owner, fresh_join.then_some(ProductionRole::Adopt));
+                                    }
                                 }
                             }
                         }
                     }
                     for owner in previous {
+                        if let Some(origin) = ownership {
+                            arrays.release_checked(b, owner, error, origin, checked_retirements)?;
+                        } else {
+                            arrays.release(b, owner, error);
+                        }
+                    }
+                }
+                if let Some(arrays) = &arrays
+                    && let Some(owner) = collections.finish_owner(b, block.action())
+                {
+                    if let Some(origin) = ownership {
+                        arrays.release_checked(b, owner, error, origin, checked_retirements)?;
+                    } else {
                         arrays.release(b, owner, error);
                     }
                 }
-                if let Some(arrays) = &arrays {
-                    collections.after(b, arrays, block.action(), error);
-                }
-                Ok(())
+                Ok(span_owners)
             };
+            let mut prepared_state = prepared_matches.map(|matches| matches.state(&mut b));
             eprintln!("compact-stage: source CFG");
             for (site, block) in plan.blocks().iter().enumerate() {
                 if site % 4096 == 0 {
@@ -2303,8 +2376,27 @@ fn define_entry<M: ResourceModule>(
                     continue;
                 }
                 b.switch_to_block(native);
-                if let Some(arrays) = &arrays {
-                    arrays.source(site);
+                if let Some(arrays) = &arrays { arrays.source(site); }
+                if let Some((matches, state)) = prepared_matches.zip(prepared_state.as_mut()) {
+                    if site == matches.scan.initialize as usize {
+                        let heap = arrays.as_ref().ok_or_else(|| backend("prepared match scan lacks its invocation heap"))?.heap;
+                        matches.pin(module, &mut b, &words, heap, state)?;
+                    } else if site == matches.scan.header as usize {
+                        let heap = arrays.as_ref().ok_or_else(|| backend("prepared match scan lacks its invocation heap"))?.heap;
+                        matches.apply(module, &mut b, &words, heap, state)?;
+                    }
+                }
+                for ((proof, tail), (rank, seed)) in
+                    countdown_tails.iter().zip(&mut countdown_values)
+                {
+                    if site == tail.initialize() as usize {
+                        *seed =
+                            Some(words.read(&mut b, layout.slot(tail.seed().get()) + proof.lane));
+                    } else if site == tail.header() as usize {
+                        *rank = Some(
+                            words.read(&mut b, layout.slot(tail.carrier().get()) + proof.lane),
+                        );
+                    }
                 }
                 #[cfg(feature = "early-region-emission")]
                 if let Some(unit) = unit {
@@ -2391,6 +2483,27 @@ fn define_entry<M: ResourceModule>(
                     if shadow_return.is_some() {
                         direct_shadow_returns.push(site);
                     }
+                    let packets = phase_packets.as_ref().ok_or_else(|| {
+                        backend("compact numeric phase lacks shared call storage")
+                    })?;
+                    let mut outline = if production_entry && !is_helper {
+                        let (input, output) = phase.packet_words();
+                        packets.local_packets(input, output)
+                    } else {
+                        None
+                    };
+                    if let Some(packet) = &mut outline {
+                        packet.fixed_replay = phase.fixed_replay();
+                        packet.history_fill = phase.history_worker().map(|worker| worker.fill);
+                        packet.resumes_source = phase.resumes_source();
+                        let iteration = block.iteration().ok_or_else(|| {
+                            super::checked_entry::invalid("outlined phase lacks a source iteration")
+                        })?;
+                        let facts = plan.facts();
+                        packet.descendants.extend(plan.iterations().iter().enumerate().filter_map(|(id, child)| {
+                            facts.lexical_ancestor(Some(iteration), child.as_ref().parent()).then_some(id as u32)
+                        }));
+                    }
                     phase.emit(
                         module,
                         &mut b,
@@ -2398,21 +2511,38 @@ fn define_entry<M: ResourceModule>(
                         arrays.as_ref().ok_or_else(|| {
                             backend("compact numeric phase needs concrete storage")
                         })?,
-                        phase_packets.as_ref().ok_or_else(|| {
-                            backend("compact numeric phase lacks shared call storage")
-                        })?,
+                        packets,
                         &owner_flow,
                         &layout,
                         blocks[phase.exit].unwrap(),
                         &blocks,
                         error,
                         worker.is_none(),
+                        production_entry,
+                        outline.as_mut(),
+                        if production_entry && !is_helper {
+                            let source = u32::try_from(site).map_err(|_| {
+                                super::checked_entry::invalid("production phase source identity exceeds the plan")
+                            })?;
+                            let scope = shared.bounded.as_ref().and_then(|bound| bound.physical_scope(block.iteration()));
+                            Some(phases::PhaseEffects {
+                                site: (source, scope), owners: &mut owner_accesses, retirements: &mut checked_retirements,
+                            })
+                        } else {
+                            None
+                        },
                         seeded.get(&site),
                         vector_guards.as_mut(),
                         &collections,
                         shadow_replay.get(&site).copied(),
                         shadow_return.as_ref().map(|proof| (proof, output)),
                     )?;
+                    if let Some(outline) = outline {
+                        let header = u32::try_from(phase.header).map_err(|_| {
+                            super::checked_entry::invalid("production phase header exceeds source range")
+                        })?;
+                        outline_packets.insert(header, outline);
+                    }
                     if outline_traversals && let Some(key) = phase.checked_traversal_key() {
                         traversals
                             .entry(key)
@@ -2433,41 +2563,18 @@ fn define_entry<M: ResourceModule>(
                         }
                     }
                 }
-                if let Some(map) = projections
-                    .iter()
-                    .filter_map(|p| p.preceding.as_ref())
+                if let Some(map) = projections.iter().filter_map(|p| p.preceding.as_ref())
                     .find(|m| m.source.source.entry as usize == site)
                 {
                     let next = map.source.source.after as usize;
-                    map.emit(
-                        module,
-                        &mut b,
-                        &words,
-                        layout,
-                        arrays.as_ref().expect("concrete storage"),
-                        &collections,
-                        plan,
-                        blocks[next].expect("checked map continuation"),
-                        error,
-                    )?;
+                    map.emit(module, &mut b, &words, layout, arrays.as_ref().expect("concrete storage"),
+                        &collections, plan, blocks[next].expect("checked map continuation"), error)?;
                     remaining[next] -= 1;
-                    if remaining[next] == 0 {
-                        b.seal_block(blocks[next].unwrap());
-                    }
+                    if remaining[next] == 0 { b.seal_block(blocks[next].unwrap()); }
                 }
                 if let Some(transition) = projections.iter().find(|p| p.entry == site) {
-                    transition.emit(
-                        module,
-                        &mut b,
-                        input,
-                        &words,
-                        layout,
-                        arrays.as_ref().expect("concrete storage"),
-                        &collections,
-                        plan,
-                        blocks[transition.exit].expect("transition exit"),
-                        error,
-                    )?;
+                    transition.emit(module, &mut b, input, &words, layout, arrays.as_ref().expect("concrete storage"),
+                        &collections, plan, blocks[transition.exit].expect("transition exit"), error)?;
                     remaining[transition.exit] -= 1;
                     if remaining[transition.exit] == 0 {
                         b.seal_block(blocks[transition.exit].unwrap());
@@ -2476,13 +2583,8 @@ fn define_entry<M: ResourceModule>(
                 if let Some(sum) = fused_sums.iter().find(|sum| sum.entry() == site) {
                     let exit = sum.exit();
                     sum.emit(
-                        module,
-                        &mut b,
-                        &words,
-                        layout,
-                        arrays.as_ref().expect("sum owns result"),
-                        blocks[exit].expect("sum continuation"),
-                        error,
+                        module, &mut b, &words, layout, arrays.as_ref().expect("sum owns result"),
+                        blocks[exit].expect("sum continuation"), error,
                     )?;
                     remaining[exit] -= 1;
                     if remaining[exit] == 0 {
@@ -2491,55 +2593,34 @@ fn define_entry<M: ResourceModule>(
                 }
                 if let Some(scaling) = fused_scaling.iter().find(|scaling| scaling.entry == site) {
                     scaling.emit(
-                        &mut b,
-                        &words,
-                        layout,
-                        arrays.as_ref().expect("scaling retains current views"),
-                        source_allocations.expect("scaling has a last-use matrix"),
-                        right_loan,
-                        blocks[scaling.exit].expect("scaling continuation"),
-                        error,
+                        &mut b, &words, layout, arrays.as_ref().expect("scaling retains current views"),
+                        source_allocations.expect("scaling has a last-use matrix"), right_loan,
+                        blocks[scaling.exit].expect("scaling continuation"), error,
                     )?;
                     remaining[scaling.exit] -= 1;
                     if remaining[scaling.exit] == 0 {
                         b.seal_block(blocks[scaling.exit].unwrap());
                     }
                 }
-                if let Some(updates) = connected_updates
-                    .iter()
-                    .find(|updates| updates.entry() == site)
-                {
+                if let Some(updates) = connected_updates.iter().find(|updates| updates.entry() == site) {
                     let exit = updates.exit();
                     updates.emit(
-                        module,
-                        symbol,
-                        &mut b,
-                        &words,
-                        layout,
+                        module, symbol, &mut b, &words, layout,
                         arrays.as_ref().expect("connected updates own a result"),
                         right_loan.expect("connected updates preserve allocation modes"),
                         connected_kernel,
-                        blocks[exit].expect("connected update continuation"),
-                        error,
+                        blocks[exit].expect("connected update continuation"), error,
                     )?;
                     remaining[exit] -= 1;
                     if remaining[exit] == 0 {
                         b.seal_block(blocks[exit].unwrap());
                     }
                 }
-                if let Some(updates) = fused_outer_updates
-                    .iter()
-                    .find(|updates| updates.entry == site)
-                {
+                if let Some(updates) = fused_outer_updates.iter().find(|updates| updates.entry == site) {
                     updates.emit(
-                        &mut b,
-                        &words,
-                        layout,
-                        arrays.as_ref().expect("outer updates own a result"),
+                        &mut b, &words, layout, arrays.as_ref().expect("outer updates own a result"),
                         source_allocations.expect("outer updates preserve workspace reservations"),
-                        right_loan,
-                        blocks[updates.exit].expect("outer update continuation"),
-                        error,
+                        right_loan, blocks[updates.exit].expect("outer update continuation"), error,
                     )?;
                     remaining[updates.exit] -= 1;
                     if remaining[updates.exit] == 0 {
@@ -2549,34 +2630,21 @@ fn define_entry<M: ResourceModule>(
                 if let Some(column) = fused_columns.iter().find(|column| column.entry() == site) {
                     let exit = column.exit();
                     column.emit(
-                        &mut b,
-                        &words,
-                        layout,
-                        arrays.as_ref().expect("column epilogue owns a result"),
-                        source_allocations
-                            .expect("column epilogue preserves workspace reservations"),
-                        right_loan,
-                        blocks[exit].expect("column epilogue continuation"),
-                        error,
+                        &mut b, &words, layout, arrays.as_ref().expect("column epilogue owns a result"),
+                        source_allocations.expect("column epilogue preserves workspace reservations"),
+                        right_loan, blocks[exit].expect("column epilogue continuation"), error,
                     )?;
                     remaining[exit] -= 1;
                     if remaining[exit] == 0 {
                         b.seal_block(blocks[exit].unwrap());
                     }
                 }
-                if let Some(division) = gram_divisions
-                    .iter()
-                    .find(|division| division.entry() == site)
-                {
+                if let Some(division) = gram_divisions.iter().find(|division| division.entry() == site) {
                     let exit = division.exit();
                     division.emit(
-                        &mut b,
-                        &words,
-                        layout,
-                        arrays.as_ref().expect("Gram division owns a result"),
+                        &mut b, &words, layout, arrays.as_ref().expect("Gram division owns a result"),
                         right_loan.expect("Gram division preserves allocation modes"),
-                        blocks[exit].expect("Gram division continuation"),
-                        error,
+                        blocks[exit].expect("Gram division continuation"), error,
                     )?;
                     remaining[exit] -= 1;
                     if remaining[exit] == 0 {
@@ -2585,15 +2653,10 @@ fn define_entry<M: ResourceModule>(
                 }
                 if let Some(gram) = selected_grams.iter().find(|gram| gram.entry() == site) {
                     gram.emit(
-                        module,
-                        symbol,
-                        &mut b,
-                        &words,
-                        layout,
+                        module, symbol, &mut b, &words, layout,
                         arrays.as_ref().expect("selected Gram owns a result"),
                         right_loan.expect("selected Gram preserves source allocation modes"),
-                        blocks[gram.exit].expect("selected Gram continuation"),
-                        error,
+                        blocks[gram.exit].expect("selected Gram continuation"), error,
                     )?;
                     remaining[gram.exit] -= 1;
                     if remaining[gram.exit] == 0 {
@@ -2602,24 +2665,14 @@ fn define_entry<M: ResourceModule>(
                 }
                 if let Some(product) = triangular_products.iter().find(|p| p.entry() == site) {
                     let reservation = product.terminal_reservation(
-                        prepared,
-                        &flow,
-                        layout,
-                        &inputs,
-                        compiler_inputs,
+                        prepared, &flow, layout, &inputs, compiler_inputs,
                     );
                     let kernel_stack = product.emit(
-                        module,
-                        symbol,
-                        &mut b,
-                        &words,
-                        layout,
+                        module, symbol, &mut b, &words, layout,
                         arrays.as_ref().expect("triangular product owns a result"),
                         right_loan.expect("triangular product preserves source allocation modes"),
-                        input,
-                        reservation,
-                        blocks[product.exit].expect("triangular product continuation"),
-                        error,
+                        input, reservation,
+                        blocks[product.exit].expect("triangular product continuation"), error,
                     )?;
                     if let Some((request, fields)) = reservation {
                         let mut report = request.summary();
@@ -2633,24 +2686,39 @@ fn define_entry<M: ResourceModule>(
                     }
                 }
                 if let Some(reduction) = reductions.get(&site) {
-                    reduction.emit(
+                    let retirement_source = shared.bounded.as_ref().filter(|proof| proof.retires_at(site as u32))
+                        .map(|proof| (site as u32, proof.physical_scope(block.iteration())));
+                    let production_scope = shared.bounded.as_ref().filter(|proof| proof.is_production())
+                        .and_then(|proof| proof.production_scope_at(site));
+                    if production_entry && production_scope.is_none() {
+                        return Err(super::checked_entry::invalid("dot product lacks a production source scope"));
+                    }
+                    let binding = reduction.emit(
                         module,
                         &mut b,
-                        reduction_function.expect("declared reduction"),
+                        reduction_functions[&reduction.shift()],
                         &words,
                         arrays.as_ref().expect("reduction retains current views"),
                         &owner_flow,
                         transfer_observer,
                         blocks[reduction.exit].expect("reachable reduction exit"),
                         error,
-                    );
+                        retirement_source,
+                        production_scope,
+                        &mut checked_retirements,
+                    )?;
+                    dot_calls.extend(binding);
                     remaining[reduction.exit] -= 1;
                     if remaining[reduction.exit] == 0 {
                         b.seal_block(blocks[reduction.exit].unwrap());
                     }
                 }
                 if let Some(pack) = packs.iter().find(|pack| pack.first == site) {
-                    word_packs::emit(
+                    let certified = shared.bounded.as_ref()
+                        .map(|reads| SourcePack::from_pack(pack, |site| reads.read(site)))
+                        .transpose()?
+                        .flatten();
+                    let packed = word_packs::emit(
                         module,
                         &mut b,
                         &words,
@@ -2660,9 +2728,14 @@ fn define_entry<M: ResourceModule>(
                         observe,
                         shared.matrix_word.filter(|_| worker.is_none() && memory),
                         pack,
+                        certified,
+                        plan.values()[pack.source.get() as usize]
+                            .definition()
+                            .body(),
                         blocks[pack.next as usize].unwrap(),
                         error,
                     )?;
+                    packed_reads.extend(packed);
                     remaining[pack.next as usize] -= 1;
                     if remaining[pack.next as usize] == 0 {
                         b.seal_block(blocks[pack.next as usize].unwrap());
@@ -2670,7 +2743,9 @@ fn define_entry<M: ResourceModule>(
                 }
                 if let Some(chain) = chains.iter().find(|chain| chain.first() == site) {
                     let ordinary = b.create_block();
-                    let private = chain.admit(&mut b, &words, &layout, ordinary);
+                    let owner_effects = shared.bounded.as_ref().filter(|proof| proof.is_production())
+                        .map(|proof| (proof.physical_scope(block.iteration()), &mut owner_accesses));
+                    let private = chain.admit(&mut b, &words, &layout, ordinary, owner_effects)?;
                     if let Some(observer) = transfer_observer {
                         let at = b.ins().iconst(types::I64, (site as u64 | (1 << 50)) as i64);
                         let selected = b.ins().iconst(types::I64, 1);
@@ -2685,20 +2760,22 @@ fn define_entry<M: ResourceModule>(
                         if route_locations {
                             b.set_srcloc(cranelift_codegen::ir::SourceLoc::new(current as u32));
                         }
-                        emit_action(&mut b, current, failure, Some(&private))?;
+                        let span_owners = emit_action(&mut b, current, failure, Some(&private), &mut owner_accesses, &mut checked_retirements)?;
+                        debug_assert!(span_owners.is_none());
                         let arrays = arrays.as_ref().expect("private interval requires storage");
-                        arrays.retire(&mut b, &words, &owner_flow.retire_after(current), failure);
+                        let origin = shared.bounded.as_ref().filter(|proof| proof.retires_at(current as u32))
+                            .map(|proof| (current as u32, proof.physical_scope(plan.blocks()[current].iteration())));
+                        arrays.retire_checked(
+                            &mut b, &words, &owner_flow.retire_after(current), failure, origin, &mut checked_retirements,
+                        )?;
                         let next = chain
                             .sites()
                             .get(position + 1)
                             .copied()
                             .unwrap_or(chain.exit());
-                        arrays.retire(
-                            &mut b,
-                            &words,
-                            &owner_flow.retire_on_edge(current, next),
-                            failure,
-                        );
+                        arrays.retire_checked(
+                            &mut b, &words, &owner_flow.retire_on_edge(current, next), failure, origin, &mut checked_retirements,
+                        )?;
                         failures.push((failure, current));
                     }
                     b.ins().jump(blocks[chain.exit()].unwrap(), &[]);
@@ -2722,8 +2799,16 @@ fn define_entry<M: ResourceModule>(
                 if route_locations {
                     b.set_srcloc(cranelift_codegen::ir::SourceLoc::new(site as u32));
                 }
-                emit_action(&mut b, site, error, None)?;
+                let span_owners = emit_action(&mut b, site, error, None, &mut owner_accesses, &mut checked_retirements)?;
+                if let Some(index) = striped_index.filter(|index| index.proof.initialize as usize == site) {
+                    let heap = arrays.as_ref().ok_or_else(|| backend("striped index lacks its invocation heap"))?.heap;
+                    prepared_accesses.push(index.prepare(module, &mut b, &words, heap)?);
+                }
+                let mut production_header = shared.bounded.as_ref()
+                    .filter(|proof| proof.is_production())
+                    .and_then(|proof| proof.header(site));
                 if flow.complete[site] {
+                    let production = shared.production.is_some_and(|proof| proof.publishes_at(site));
                     let mut results = vec![];
                     for &value in &flow.outputs {
                         let base = layout.slot(value);
@@ -2731,17 +2816,53 @@ fn define_entry<M: ResourceModule>(
                             results.push(words.read(&mut b, base + field));
                         }
                     }
+                    let observe_publication = production_entry && !is_helper
+                        && shared.production_publication == Some(site);
+                    let mut retained_output = None;
+                    let mut retired_output = None;
                     if let Some(arrays) = &arrays {
                         for &value in &flow.outputs {
                             for &lane in &layout.ty(value).owners {
                                 let owner = words.read(&mut b, layout.slot(value) + lane);
-                                arrays.retain(&mut b, owner);
+                                if observe_publication {
+                                    if lane != super::layout::ARRAY_OWNER || retained_output.is_some() {
+                                        return Err(super::checked_entry::invalid("public row has an unexpected owner shape"));
+                                    }
+                                    retained_output = Some(arrays.retain_publication(&mut b, owner));
+                                } else {
+                                    arrays.retain_marked(&mut b, owner, production.then_some(ProductionRole::Retain));
+                                }
                             }
                         }
-                        arrays.retire(&mut b, &words, &owner_flow.retire_after(site), error);
+                        let slots = owner_flow.retire_after(site);
+                        let observe_retirement = observe_publication && slots.len() == 1;
+                        let retirement = arrays.retire_at_publication(
+                            &mut b, &words, &slots, error, production || observe_retirement,
+                        );
+                        if observe_retirement {
+                            retired_output = retirement;
+                        }
                     }
+                    let mut publication_stores = Vec::new();
                     for (at, &value) in results.iter().enumerate() {
-                        b.ins().store(MemFlags::new(), value, output, offset(at)?);
+                        let store = b.ins().store(MemFlags::new(), value, output, offset(at)?);
+                        if shared.production_publication == Some(site) {
+                            b.func.set_srcloc(store, ProductionRole::Publish.location(at));
+                        }
+                        if observe_publication {
+                            publication_stores.push(store);
+                        }
+                    }
+                    if observe_publication {
+                        let no_view = || super::checked_entry::invalid("production publication has no complete view");
+                        let words: [Value; 6] = results.as_slice().try_into().map_err(|_| no_view())?;
+                        let stores = publication_stores.try_into().map_err(|_| no_view())?;
+                        let retained = retained_output.ok_or_else(|| super::checked_entry::invalid(
+                            "public row has no current owner retention",
+                        ))?;
+                        if publication_values.replace((stores, words, retained, retired_output)).is_some() {
+                            return Err(super::checked_entry::invalid("production publication has more than one physical packet"));
+                        }
                     }
                     output_words = results.len();
                     if let Some(arrays) = &arrays {
@@ -2752,8 +2873,28 @@ fn define_entry<M: ResourceModule>(
                     b.ins().return_(&[zero, zero]);
                 } else {
                     let mut edges = BTreeMap::new();
+                    let retirement_source = shared.bounded.as_ref()
+                        .filter(|proof| proof.retires_at(site as u32))
+                        .map(|proof| (site as u32, proof.physical_scope(block.iteration())));
                     if let Some(arrays) = &arrays {
-                        arrays.retire(&mut b, &words, &owner_flow.retire_after(site), error);
+                        let retired = owner_flow.retire_after(site);
+                        if let Some((owners, retain)) = span_owners {
+                            let [slot] = retired.as_slice() else {
+                                return Err(super::checked_entry::invalid("append transfer lost its old owner slot"));
+                            };
+                            let site = site as u32;
+                            let [_, _, load, store, free] = super::checked_entry::production_marks::span_owner(site)
+                                .ok_or_else(|| super::checked_entry::invalid("append owner site exceeds its marker range"))?;
+                            let retire = arrays.retire_span_owner(&mut b, &words, *slot, error, [load, store, free]);
+                            span_owner_moves.push(super::checked_entry::production_spans::SpanOwners {
+                                site, words: owners, retain: retain.map(Some), retire: retire.map(Some),
+                            });
+                        } else {
+                            arrays.retire_checked(
+                                &mut b, &words, &retired, error, retirement_source,
+                                &mut checked_retirements,
+                            )?;
+                        }
                         for &next in &flow.successors[site] {
                             if !owner_flow.retire_on_edge(site, next).is_empty() {
                                 edges.entry(next).or_insert_with(|| b.create_block());
@@ -2766,10 +2907,7 @@ fn define_entry<M: ResourceModule>(
                                 .expect("proved reachable source successor")
                         })
                     };
-                    if let Some(proof) = first_rectangles
-                        .iter()
-                        .find(|proof| proof.initialize == site)
-                    {
+                    if let Some(proof) = first_rectangles.iter().find(|proof| proof.initialize == site) {
                         let arrays = arrays.as_ref().expect("a rectangular builder owns storage");
                         let complete = b.create_block();
                         let header_error = b.create_block();
@@ -2777,23 +2915,12 @@ fn define_entry<M: ResourceModule>(
                         b.set_cold_block(header_error);
                         arrays.source(proof.header);
                         collections.first_rectangle(
-                            module,
-                            &mut b,
-                            &words,
-                            layout,
-                            arrays,
-                            prepared,
-                            proof,
-                            complete,
-                            header_error,
+                            module, &mut b, &words, layout, arrays, prepared, proof, complete, header_error,
                         )?;
                         b.ins().jump(target(proof.header as u32), &[]);
                         b.switch_to_block(complete);
                         arrays.retire(
-                            &mut b,
-                            &words,
-                            &owner_flow.retire_on_edge(proof.header, proof.exit),
-                            header_error,
+                            &mut b, &words, &owner_flow.retire_on_edge(proof.header, proof.exit), header_error,
                         );
                         let exit = blocks[proof.exit].expect("proved rectangular continuation");
                         b.ins().jump(exit, &[]);
@@ -2811,11 +2938,16 @@ fn define_entry<M: ResourceModule>(
                         exit,
                     } = block.terminator()
                     {
+                        // The production ledger binds the individual reads
+                        // and writes of this cursor. Use that checked region
+                        // until the word kernel has a selected effect summary.
+                        let kernel = word_kernels.iter()
+                            .find(|kernel| kernel.proof.iteration == iteration)
+                            .filter(|_| !shared.bounded.as_ref().is_some_and(|sites| {
+                                sites.has_collection_read(iteration)
+                            }));
                         let reuse_pointwise_source = reuse_pointwise_sources
-                            && word_kernels
-                                .iter()
-                                .find(|kernel| kernel.proof.iteration == iteration)
-                                .is_some_and(|kernel| {
+                            && kernel.is_some_and(|kernel| {
                                     let owner = layout.slot(kernel.proof.source)
                                         + super::layout::ARRAY_OWNER;
                                     // The checked collection header is also a
@@ -2858,9 +2990,7 @@ fn define_entry<M: ResourceModule>(
                             && let Term::Scalar(Branch::Jump(next)) =
                                 plan.blocks()[reduction.select as usize].terminator()
                             && owns_source(next as usize)
-                            && region
-                                .sites
-                                .iter()
+                            && region.sites.iter()
                                 .chain(&reduction.finish_path)
                                 .chain(&reduction.continuation)
                                 .all(|&at| owns_source(at as usize))
@@ -2868,18 +2998,13 @@ fn define_entry<M: ResourceModule>(
                         {
                             let retire = owner_flow.retire_bypass(site, next as usize, &[]);
                             collections.ordered_fold(
-                                &mut b,
-                                &words,
-                                layout,
-                                arrays.as_ref().unwrap(),
-                                plan,
-                                region,
-                                &retire,
-                                after,
-                                error,
+                                &mut b, &words, layout, arrays.as_ref().unwrap(), plan,
+                                region, &retire, after, error,
                             )?;
                         }
-                        collections.header(
+                        let cursor = shared.bounded.as_ref().filter(|p| p.is_collection());
+                        let control = b.current_block();
+                        let materialized = collections.header(
                             module,
                             &mut b,
                             &words,
@@ -2889,15 +3014,32 @@ fn define_entry<M: ResourceModule>(
                             })?,
                             prepared,
                             &initial,
-                            &word_kernels,
+                            kernel,
                             reuse_pointwise_source,
                             first_rectangle_sites.contains(&site),
+                            cursor.is_some(),
+                            shared.bounded.as_ref().and_then(|proof| proof.allocation(site)),
+                            &mut allocation_counts,
                             iteration,
                             target(body),
                             target(exit),
                             error,
                         )?;
+                        if materialized {
+                            // The selected allocation replaces this builder's
+                            // loop. Its initialized byte count is verified separately.
+                            production_header = None;
+                        }
+                        if let Some(location) = cursor.and_then(|p| p.header(site)) {
+                            let term = b
+                                .func
+                                .layout
+                                .last_inst(control.expect("collection header"))
+                                .expect("collection header terminator");
+                            b.func.set_srcloc(term, location);
+                        }
                     } else {
+                        let actual = b.current_block();
                         emit_source_terminator(
                             &mut b,
                             &words,
@@ -2908,19 +3050,62 @@ fn define_entry<M: ResourceModule>(
                             error,
                             target,
                         );
+                        if let Some(proof) = &shared.bounded {
+                            if let Some((no, yes)) = proof.inactive_branch(site) {
+                                let term = b.func.layout.last_inst(actual.expect("source block"))
+                                    .ok_or_else(|| super::checked_entry::invalid("literal token branch has no terminator"))?;
+                                inactive_branches.push((term, target(no), target(yes)));
+                            }
+                            let location =
+                                proof.header(site).filter(|_| !proof.is_production()).or_else(|| match block.terminator() {
+                                    Term::Scalar(
+                                        mech_engine::native_artifact::NativeMatchTerminator::Jump(
+                                            to,
+                                        ),
+                                    ) if !edges.contains_key(&(to as usize)) => {
+                                        proof.latch(site, to as usize)
+                                    }
+                                    _ => None,
+                                });
+                            if let Some(location) = location {
+                                let terminator = b
+                                    .func
+                                    .layout
+                                    .last_inst(actual.expect("source block"))
+                                    .expect("source terminator");
+                                b.func.set_srcloc(terminator, location);
+                            }
+                        }
                     }
                     if let Some(arrays) = &arrays {
                         for (next, edge) in edges {
                             b.switch_to_block(edge);
-                            arrays.retire(
+                            arrays.retire_checked(
                                 &mut b,
                                 &words,
                                 &owner_flow.retire_on_edge(site, next),
                                 error,
-                            );
-                            b.ins().jump(blocks[source_routes[next]].unwrap(), &[]);
+                                retirement_source,
+                                &mut checked_retirements,
+                            )?;
+                            let jump = b.ins().jump(blocks[source_routes[next]].unwrap(), &[]);
+                            if let Some(location) = shared
+                                .bounded
+                                .as_ref()
+                                .and_then(|proof| proof.latch(site, next))
+                            {
+                                b.func.set_srcloc(jump, location);
+                            }
                         }
                     }
+                }
+                if let Some(location) = production_header {
+                    // Both the numeric dispatch and its ordinary continuation
+                    // belong to this visit. The source backedge reaches
+                    // `native` before either alternative can execute.
+                    let terminator = b.func.layout.last_inst(native)
+                        .ok_or_else(|| super::checked_entry::invalid("empty production loop entry"))?;
+                    b.func.set_srcloc(terminator, location);
                 }
                 b.switch_to_block(error);
                 let sealed_error = if outline_allowed {
@@ -3005,6 +3190,9 @@ fn define_entry<M: ResourceModule>(
             }
             eprintln!("compact-stage: finalize SSA");
             capacity_growth = arrays.and_then(|arrays| arrays.capacity_growth);
+            if let Some(state) = prepared_state {
+                prepared_accesses.extend(state.bindings);
+            }
             b.finalize();
             if census_homes.is_some() || direct_homes.is_some() {
                 let proof = words.prove_tracked_homes(&context.func);
@@ -3014,7 +3202,7 @@ fn define_entry<M: ResourceModule>(
                     let bytes = serde_json::to_vec(&proof).map_err(backend)?;
                     std::fs::write(path, bytes).map_err(backend)?;
                 }
-                if direct_homes.is_some() && admitted != proof.len() {
+                if promote_homes && admitted != proof.len() {
                     let rejected = proof
                         .iter()
                         .filter(|home| !home.admitted)
@@ -3072,8 +3260,16 @@ fn define_entry<M: ResourceModule>(
                 })
                 .collect())
         };
+        let marked_latches = shared.bounded.as_ref().filter(|proof| proof.is_production())
+            .map(|proof| super::checked_entry::resources::MarkedLatches::observe(&mut context, proof));
         if let Some(growth) = capacity_growth {
-            let (standalone, combined) = growth.replace(&mut context.func);
+            let (standalone, combined, acquisitions) = growth.replace(&mut context.func);
+            for span in &mut checked_spans {
+                span.share_writable(&acquisitions);
+            }
+            for writable in &mut checked_writables {
+                writable.share(&acquisitions);
+            }
             if standalone + combined != 0 {
                 context.flowgraph();
                 context
@@ -3091,14 +3287,177 @@ fn define_entry<M: ResourceModule>(
             context.set_disasm(true);
         }
         context.verify(module.isa()).map_err(backend)?;
-        // The builder is finished and no producer Value handles survive below.
-        // Drop retired SSA IDs before value-indexed cleanup/backend allocations.
+        // Drop retired SSA IDs before value-indexed cleanup unless the checked
+        // Tail verifier still holds the emitter's exact rank and seed values.
         eprintln!(
             "compact-stage: compact values before={}",
             context.func.dfg.num_values()
         );
-        context.func.dfg.compact_values();
+        // A source read can disappear only under its explicit, still-live
+        // packed replacement. Keep the scalar annotations for every other route.
+        let mut fused_reads = BTreeSet::new();
+        if !packed_reads.is_empty() {
+            let control = ReadControl::new(&context.func);
+            for pack in &packed_reads {
+                if pack.scalar_fallback {
+                    continue;
+                }
+                for member in &pack.source.members {
+                    let mut donor = checked_reads.iter().filter(|read| {
+                        read.is_replaced_by(&context.func, &control, *member)
+                    });
+                    let read = donor.next().ok_or_else(|| {
+                        super::checked_entry::invalid("packed read lost an eliminated scalar member")
+                    })?;
+                    if donor.next().is_some() || !fused_reads.insert(read.inst()) {
+                        return Err(super::checked_entry::invalid("packed read scalar member is ambiguous"));
+                    }
+                }
+            }
+        }
+        let packed_reads = packed_reads.into_iter().map(|pack| pack.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
+        let checked_reads = checked_reads.into_iter().filter(|read| !fused_reads.contains(&read.inst()))
+            .map(|read| read.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut checked_scalar_owners = Vec::new();
+        for owners in span_owner_moves {
+            if shared.bounded.as_ref().is_some_and(|proof| proof.span(owners.site as usize).is_some()) {
+                super::checked_entry::production_spans::SpanAnchor::bind_owners(&mut checked_spans, owners)?;
+            } else {
+                let owners = owners.before_compaction(&context.func)
+                    .ok_or_else(|| super::checked_entry::invalid("scalar append lost the two current owner words"))?;
+                checked_scalar_owners.push(owners);
+            }
+        }
+        let checked_spans = checked_spans.into_iter().map(|span| span.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
+        let checked_scalar_stores = checked_scalar_stores.into_iter()
+            .map(|store| store.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
+        let checked_writables = checked_writables.into_iter()
+            .map(|row| row.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
+        let owner_accesses = owner_accesses.into_iter().map(|owner| owner.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
+        let checked_retirements = checked_retirements.into_iter()
+            .map(|retirement| retirement.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
+        let dot_calls = dot_calls.into_iter().map(|call| call.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
+        let allocation_counts = allocation_counts.into_iter().chain(direct_allocation_counts).map(|(call, count)| {
+            super::checked_entry::production_values::Words::before_compaction(&context.func, [count])
+                .map(|count| (call, count))
+                .ok_or_else(|| super::checked_entry::invalid("initialized collection lost its count definition"))
+        }).collect::<Result<Vec<_>, _>>()?;
+        let publication_values = publication_values.map(|(stores, values, retained, retired)| {
+            use super::checked_entry::{invalid, production_values::Words};
+            let words = Words::before_compaction(&context.func, values)
+                .ok_or_else(|| invalid("public row lost a current word definition"))?;
+            let retired = retired.map(|(owner, instructions)| {
+                Words::before_compaction(&context.func, [owner])
+                    .map(|words| (words, instructions))
+                    .ok_or_else(|| invalid("public retirement lost its owner definition"))
+            }).transpose()?;
+            Ok::<_, NativeCompileError>((stores, words, retained, retired))
+        }).transpose()?;
+        let collection_reads = collection_reads.into_iter()
+            .map(|read| read.before_collection_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
+        let prepared_accesses = prepared_accesses.into_iter()
+            .map(|access| access.before_compaction(&context.func)).collect::<Result<Vec<_>, _>>()?;
+        if countdowns.is_empty() {
+            context.func.dfg.compact_values();
+        }
+        let prepared_accesses = prepared_accesses.into_iter()
+            .map(|access| access.observe(&mut context)).collect::<Result<Vec<_>, _>>()?;
+        let collection_reads = collection_reads.into_iter().map(|read| read.observe(&mut context))
+            .collect::<Result<Vec<_>, _>>()?;
+        let (checked_reads, packed_reads) = if checked_reads.is_empty() && packed_reads.is_empty() {
+            (Vec::new(), Vec::new())
+        } else {
+            let control = ReadControl::new(&context.func);
+            let scalar = checked_reads.into_iter().map(|read| read.observe(&mut context, &control))
+                .collect::<Result<Vec<_>, _>>()?;
+            let packed = packed_reads.into_iter().map(|read| read.observe(&mut context, &control))
+                .collect::<Result<Vec<_>, _>>()?;
+            (scalar, packed)
+        };
+        // Operand observation only records identities. All stores and
+        // owners in this batch see the same post-compaction CFG.
+        if !checked_scalar_stores.is_empty() || !checked_retirements.is_empty() || !checked_writables.is_empty() {
+            context.compute_cfg();
+        }
+        let mut checked_spans = checked_spans.into_iter().map(|span| span.observe(&mut context))
+            .collect::<Result<Vec<_>, _>>()?;
+        let checked_scalar_stores = checked_scalar_stores.into_iter()
+            .map(|store| store.observe(&mut context))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut checked_writables = checked_writables.into_iter()
+            .map(|row| row.observe_compacted(&mut context))
+            .collect::<Result<Vec<_>, _>>()?;
+        let owner_accesses = owner_accesses.into_iter().map(|owner| owner.observe(&mut context))
+            .collect::<Result<Vec<_>, _>>()?;
+        let dot_calls = dot_calls.into_iter().map(|call| call.observe(&mut context))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut checked_retirements = checked_retirements.into_iter()
+            .map(|retirement| retirement.observe(&mut context))
+            .collect::<Result<Vec<_>, _>>()?;
+        let checked_scalar_owners = checked_scalar_owners.into_iter().map(|owners| {
+            owners.observe(&mut context).ok_or_else(|| super::checked_entry::invalid("scalar append lost its compacted owners"))
+        }).collect::<Result<Vec<_>, _>>()?;
+        let allocation_counts = allocation_counts.into_iter().map(|(call, count)| {
+            let [count] = count.after_compaction(&context.func).ok_or_else(|| {
+                super::checked_entry::invalid("initialized collection lost its count during value compaction")
+            })?;
+            Ok::<_, NativeCompileError>((call, super::checked_entry::resources::AllocationCount::observe(&mut context, call, count)))
+        }).collect::<Result<BTreeMap<_, _>, _>>()?;
+        let publication = publication_values.map(|(stores, words, retained, retired)| {
+            use super::checked_entry::{invalid, production_values::Publication};
+            let words = words.after_compaction(&context.func)
+                .ok_or_else(|| invalid("public row lost a word during value compaction"))?;
+            let publication = Publication::observe(&mut context, stores, words)
+                .with_retention(&mut context, retained, words[super::layout::ARRAY_OWNER])?;
+            if let Some((retired, instructions)) = retired {
+                let [owner] = retired.after_compaction(&context.func)
+                    .ok_or_else(|| invalid("public retirement lost its owner during value compaction"))?;
+                publication.with_retirement(&mut context, instructions, owner)
+            } else {
+                Ok(publication)
+            }
+        }).transpose()?;
         eprintln!("compact-values: retained={}", context.func.dfg.num_values());
+        for (term, no, yes) in inactive_branches {
+            use cranelift_codegen::ir::InstructionData;
+            let f = &mut context.func;
+            let destination = |call: cranelift_codegen::ir::BlockCall| call.block(&f.dfg.value_lists);
+            let edge = match f.dfg.insts[term] {
+                InstructionData::Brif { blocks, .. } => blocks.into_iter()
+                    .find(|&edge| destination(edge) == no)
+                    .filter(|_| blocks.into_iter().any(|edge| destination(edge) == yes)),
+                InstructionData::Jump { destination: edge, .. } if destination(edge) == no => continue,
+                _ => None,
+            }.ok_or_else(|| super::checked_entry::invalid("lowered literal token branch changed its source edges"))?;
+            let args = edge.args(&f.dfg.value_lists).collect::<Vec<_>>();
+            f.dfg.replace(term).jump(no, &args);
+        }
+        if !checked_scalar_owners.is_empty() || checked_spans.iter().any(|span| span.owner_transfer().is_some()) {
+            context.flowgraph();
+            let guards: BTreeSet<_> = checked_scalar_owners.iter()
+                .chain(checked_spans.iter().filter_map(|span| span.owner_transfer()))
+                .flat_map(|owners| owners.null_owner_guards(&context)).collect();
+            for guard in guards {
+                use cranelift_codegen::ir::InstructionData;
+                let f = &mut context.func;
+                let InstructionData::Brif { arg, blocks, .. } = f.dfg.insts[guard] else { continue };
+                let Some(condition) = cfg_cleanup::exact_integer(f, arg) else { continue };
+                let branch = blocks[usize::from(condition == 0)];
+                let destination = branch.block(&f.dfg.value_lists);
+                let args = branch.args(&f.dfg.value_lists).collect::<Vec<_>>();
+                f.dfg.replace(guard).jump(destination, &args);
+            }
+            context.compute_flowgraph_and_cleanup(module.isa()).map_err(backend)?;
+        }
         eprintln!("compact-stage: CFG cleanup");
         let controls =
             CompilationControls::with_inputs(OptimizationOptions::default(), compiler_inputs)
@@ -3107,7 +3466,16 @@ fn define_entry<M: ResourceModule>(
         // sees aliases exposed by CFG/identity forwarding; packet loads stay opaque.
         let mut bit_counts =
             crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
-        let cleanup = cfg_cleanup::optimize(&controls, &mut context, module.isa())?;
+        let cleanup =
+            cfg_cleanup::optimize(&controls, &mut context, module.isa()).map_err(|error| {
+                if let Err(details) = context.verify(module.isa()) {
+                    backend(format_args!(
+                        "compact CFG cleanup failed verification: {details}"
+                    ))
+                } else {
+                    error
+                }
+            })?;
         let current_predicates = compiler_inputs
             .var_os("MECH_CURRENT_PREDICATES")
             .is_some()
@@ -3145,6 +3513,9 @@ fn define_entry<M: ResourceModule>(
                 context.verify(module.isa()).map_err(backend)?;
             }
         }
+        let byte_counts = checked_scalar_stores.iter()
+            .filter_map(|stores| stores.current_count(&context)).collect();
+        cfg_cleanup::fold_proved_byte_counts(&mut context, module.isa(), &byte_counts)?;
         let checked_traversals = if outline_traversals {
             let all = traversal_stage.as_deref() == Some(std::ffi::OsStr::new("all"));
             let shared = checked_traversals::share(
@@ -3162,12 +3533,36 @@ fn define_entry<M: ResourceModule>(
         } else {
             None
         };
+        let mut moved_effects = BTreeSet::new();
+        let mut continuation_records = Vec::new();
+        let capture_outlines = |context: &cranelift_codegen::Context| {
+            let reads = checked_reads.iter().filter_map(|read| read.capture_for_outline(context))
+                .collect::<Vec<_>>();
+            let retirements = checked_retirements.iter()
+                .filter_map(|retirement| retirement.capture_for_outline(context))
+                .collect::<Vec<_>>();
+            let writes = checked_traversals::ContinuationWrites {
+                copies: checked_spans.iter().filter_map(|span| span.capture_copy(context)).collect(),
+                writables: checked_spans.iter().filter_map(|span| span.capture_writable(context))
+                    .chain(checked_writables.iter().filter_map(|row| row.capture_outline(context))).collect(),
+                owners: checked_spans.iter().filter_map(|span| span.owner_transfer())
+                    .chain(&checked_scalar_owners).filter_map(|owners| owners.capture_outline(context)).collect(),
+                stores: checked_scalar_stores.iter().filter_map(|stores| stores.capture_outline(context)).collect(),
+                owner_accesses: owner_accesses.iter().filter_map(|owner| owner.capture_outline(context)).collect(),
+            };
+            (reads, retirements, writes)
+        };
+        let (reads, retirements, writes) = capture_outlines(&context);
         let checked_controllers = checked_traversals::share_controllers(
             compiler_inputs,
             module,
             &mut context.func,
             vec![controllers],
             checked_traversals::CaptureBindings::default(),
+            production_entry.then_some(checked_traversals::ContinuationEffects {
+                writes: &writes, reads: &reads, retirements: &retirements,
+                calls: &mut continuation_records, moved: &mut moved_effects,
+            }),
         )?;
         if checked_controllers.is_some() {
             context.flowgraph();
@@ -3180,6 +3575,7 @@ fn define_entry<M: ResourceModule>(
                 &context.func,
                 &windows,
                 plan.blocks().len(),
+                production_entry,
             )?)
         } else {
             None
@@ -3191,12 +3587,17 @@ fn define_entry<M: ResourceModule>(
             controller_families
         };
         let discovered_controllers = if let Some(families) = controller_families {
+            let (reads, retirements, writes) = capture_outlines(&context);
             let shared = checked_traversals::share_controllers(
                 compiler_inputs,
                 module,
                 &mut context.func,
                 families,
                 checked_traversals::CaptureBindings::capture(compiler_inputs),
+                production_entry.then_some(checked_traversals::ContinuationEffects {
+                    writes: &writes, reads: &reads, retirements: &retirements,
+                    calls: &mut continuation_records, moved: &mut moved_effects,
+                }),
             )?;
             if shared.is_some() {
                 context.flowgraph();
@@ -3206,17 +3607,18 @@ fn define_entry<M: ResourceModule>(
         } else {
             None
         };
+        let mut shared_retirements = std::collections::BTreeMap::new();
         if outline_allowed
             && compiler_inputs
                 .var_os("MECH_COMPACT_SHARE_OWNER_RETIREMENT")
                 .is_some_and(|scope| scope != "helpers")
         {
-            let shared = super::owner_retirement::share(module, &mut context.func)?;
-            if shared != 0 {
+            shared_retirements = super::owner_retirement::share(module, &mut context.func)?;
+            if !shared_retirements.is_empty() {
                 context.flowgraph();
                 context.verify(module.isa()).map_err(backend)?;
             }
-            eprintln!("compact owner retirements shared: {shared}");
+            eprintln!("compact owner retirements shared: {}", shared_retirements.len());
         }
         // Close repeated callers after their leaf callees have selected shared
         // targets. Each region re-proves its boundaries on the resulting graph.
@@ -3233,6 +3635,7 @@ fn define_entry<M: ResourceModule>(
                 &context.func,
                 &windows,
                 plan.blocks().len(),
+                production_entry,
             )?)
         } else {
             None
@@ -3244,11 +3647,20 @@ fn define_entry<M: ResourceModule>(
             continuation_families
         };
         let checked_continuations = if let Some(families) = continuation_families {
+            let (reads, retirements, writes) = capture_outlines(&context);
+            let record = production_entry.then_some(checked_traversals::ContinuationEffects {
+                    writes: &writes,
+                    reads: &reads,
+                    retirements: &retirements,
+                    calls: &mut continuation_records,
+                    moved: &mut moved_effects,
+            });
             let shared = checked_traversals::share_continuations(
                 compiler_inputs,
                 module,
                 &mut context.func,
                 families,
+                record,
             )?;
             if shared.is_some() {
                 context.flowgraph();
@@ -3258,6 +3670,20 @@ fn define_entry<M: ResourceModule>(
         } else {
             None
         };
+        let mut continuation_arguments = BTreeMap::new();
+        let mut continuation_bodies = BTreeMap::new();
+        for record in continuation_records {
+            context.observe_pruning(record.at);
+            let marker = context.func.srcloc(record.at).bits();
+            let arguments = record.arguments.into_iter().enumerate()
+                .map(|(lane, word)| context.observe_operand(record.at, lane, word))
+                .collect();
+            if continuation_arguments.insert(record.at, (record.callee, marker, arguments)).is_some()
+                || continuation_bodies.insert((record.callee, marker), record.facts).is_some()
+            {
+                return Err(super::checked_entry::invalid("selected continuation context is ambiguous"));
+            }
+        }
         if outline_allowed
             && compiler_inputs
                 .var_os("MECH_COMPACT_ROOT_SELECTS")
@@ -3379,12 +3805,15 @@ fn define_entry<M: ResourceModule>(
             )?;
             eprintln!("compact parallel join arguments coalesced: {removed}");
         }
+        let mut folded_adoptions = BTreeMap::new();
         if outline_allowed
             && compiler_inputs
                 .var_os("MECH_COMPACT_FOLD_FRESH_OWNER_COUNTS")
                 .is_some()
         {
-            let (backings, loads) = super::owner_counts::fold(module, &mut context);
+            let (backings, loads) = super::owner_counts::fold(
+                module, &mut context, production_entry.then_some(&mut folded_adoptions),
+            );
             context.verify(module.isa()).map_err(backend)?;
             eprintln!("compact fresh owner counts: {backings} backings, {loads} loads folded");
         }
@@ -3464,13 +3893,8 @@ fn define_entry<M: ResourceModule>(
             )?;
             eprintln!("compact root coalesced identical arguments: {removed}");
         }
-        use cfg_cleanup::FinalCleanupSchedule;
         let schedule = if outline_allowed {
-            FinalCleanupSchedule::from_legacy(
-                compiler_inputs
-                    .var_os("MECH_COMPACT_FINISH_CFG_CLEANUP")
-                    .as_deref(),
-            )
+            compiler_inputs.final_cleanup()
         } else {
             FinalCleanupSchedule::Disabled
         };
@@ -3512,6 +3936,13 @@ fn define_entry<M: ResourceModule>(
             if let Some(path) = compiler_inputs.var_os("MECH_COMPACT_FINISH_CFG_REPORT") {
                 let report = serde_json::to_vec_pretty(&cleanup).map_err(backend)?;
                 std::fs::write(path, report).map_err(backend)?;
+            }
+        }
+        if production_entry && outline_allowed && module.isa().name() == "aarch64" {
+            let masks = cfg_cleanup::prefix_masks::fold(&mut context.func);
+            if masks != 0 {
+                context.verify(module.isa()).map_err(backend)?;
+                eprintln!("compact root complemented prefix masks: {masks}");
             }
         }
         let stack_pairs = compiler_inputs
@@ -3589,24 +4020,15 @@ fn define_entry<M: ResourceModule>(
             let known_region_call = unit.filter(|u| !u.helper).map(|u| u.split.function);
             #[cfg(not(feature = "early-region-emission"))]
             let known_region_call: Option<FuncId> = None;
-            let only_certified_calls = context
-                .func
-                .layout
-                .blocks()
-                .flat_map(|block| context.func.layout.block_insts(block))
+            let only_certified_calls = context.func.layout.blocks().flat_map(|block| context.func.layout.block_insts(block))
                 .filter(|&inst| context.func.dfg.insts[inst].opcode().is_call())
                 .all(|inst| {
-                    let cranelift_codegen::ir::InstructionData::Call { func_ref, .. } =
-                        context.func.dfg.insts[inst]
-                    else {
+                    let cranelift_codegen::ir::InstructionData::Call { func_ref, .. } = context.func.dfg.insts[inst] else {
                         return false;
                     };
                     super::inlining::module_callee(&context.func, func_ref).is_some_and(|callee| {
                         known_region_call == Some(callee)
-                            || shared
-                                .scalar_math
-                                .values()
-                                .any(|&selected| callee == selected)
+                            || shared.scalar_math.values().any(|&selected| callee == selected)
                     })
                 });
             if !only_certified_calls {
@@ -3676,12 +4098,8 @@ fn define_entry<M: ResourceModule>(
             module
                 .declare_function(
                     checked_symbol,
-                    if worker.is_some()
-                        || is_helper
-                        || terminal_appends.is_some()
-                        || automatic.is_some()
-                        || shared_product_entry.is_some()
-                        || shadow_entry.is_some()
+                    if worker.is_some() || is_helper || terminal_appends.is_some() || automatic.is_some()
+                        || shared_product_entry.is_some() || shadow_entry.is_some()
                         || connected_terminal.is_some()
                         || matches!(input_ownership, InputOwnership::OwnedFallback)
                     {
@@ -3702,14 +4120,81 @@ fn define_entry<M: ResourceModule>(
             )
             .map_err(backend)?;
         }
-        module
-            .define_function(function, &mut context)
-            .map_err(backend)?;
-        if worker.is_some() {
-            module.published_activation(function, super::super::footprint::Activation::Worker)?;
+        let selected_countdowns = countdowns.iter().zip(countdown_values)
+            .map(|(proof, (rank, seed))| {
+                use super::checked_entry::selected_countdown::{CountdownValues, Seed};
+                let (Some(rank), Some(seed)) = (rank, seed) else {
+                    return Err(backend("checked countdown emission lost its rank or seed"));
+                };
+                let seed = if collection_forest.is_some_and(|f| f.is_scan_composition()) {
+                    let crate::native_artifact::program::compact_invocation::collection_work::Atom::Literal(value) = proof.seed
+                        else { unreachable!("certified scan seed") };
+                    Seed::Literal(value)
+                } else {
+                    Seed::Word(seed)
+                };
+                Ok(CountdownValues { iteration: proof.iteration, rank, seed })
+            }).collect::<Result<Vec<_>, _>>()?;
+        let frame_relays = release_stubs.as_ref()
+            .filter(|_| production_entry).and_then(|stubs| stubs.checked_relays(module.declarations()));
+        let mut allocation_counts = allocation_counts;
+        if let Some(relays) = &frame_relays {
+            relays.observe_counts(&mut context, &mut allocation_counts)
+                .ok_or_else(|| super::checked_entry::invalid("selected allocation relay changed its current count"))?;
+            for span in &mut checked_spans {
+                span.observe_writable_relay(&mut context, relays)
+                    .ok_or_else(|| super::checked_entry::invalid("writable relay changed its current view"))?;
+            }
+            for row in &mut checked_writables {
+                row.observe_frame_relay(&mut context, relays)
+                    .ok_or_else(|| super::checked_entry::invalid("writable relay changed its current view"))?;
+            }
         }
-        let compiled = context
-            .compiled_code()
+        if !checked_retirements.is_empty() {
+            for retirement in &mut checked_retirements {
+                retirement.bind_shared(&shared_retirements)?;
+            }
+            context.flowgraph();
+            let candidates = checked_retirements.iter().filter_map(|retirement| {
+                retirement.null_guard_owner(&context).map(|(_, owner)| owner)
+            }).collect();
+            let empty = cfg_cleanup::zero_words(&context, &candidates);
+            let mut changed = false;
+            for retirement in &checked_retirements {
+                changed |= retirement.prune_null_guard(&mut context, &empty);
+            }
+            if changed {
+                context.flowgraph();
+                context.eliminate_unreachable_code(module.isa()).map_err(backend)?;
+            }
+        }
+        let query_packet = is_query.then(|| super::checked_entry::resources::PhasePacket::capture_parameters(&mut context, [0, 1])).flatten();
+        let defined = super::function_unit::ReadyFunction::new(function, context)
+            .with_phase_packet(query_packet)
+            .with_marked_latches(marked_latches)
+            .with_frame_relays(frame_relays)
+            .with_spans(checked_spans)
+            .with_retirements(checked_retirements)
+            .with_dot_calls(dot_calls)
+            .with_owner_accesses(owner_accesses)
+            .with_scalar_owners(checked_scalar_owners)
+            .with_scalar_stores(checked_scalar_stores)
+            .with_writables(checked_writables)
+            .with_continuations(continuation_arguments, moved_effects)
+            .with_prepared_matches(prepared_accesses)
+            .with_reads(checked_reads)
+            .with_phase_accesses(collection_reads)
+            .with_packed_reads(packed_reads)
+            .with_allocation_counts(allocation_counts)
+            .with_publication(publication)
+            .with_folded_adoptions(folded_adoptions)
+            .define_with_countdowns(module, selected_countdowns)?;
+        let function = defined.function();
+        if let Some(entry) = worker {
+            module.published_activation(function, entry.activation())?;
+        }
+        let compiled = defined
+            .code()
             .ok_or_else(|| backend("compact function lacks native code"))?;
         if let Some(folder) = compiler_inputs.var_os("MECH_COMPACT_ROUTE_DUMP") {
             let folder = std::path::PathBuf::from(folder);
@@ -3738,38 +4223,45 @@ fn define_entry<M: ResourceModule>(
         let code_bytes = compiled.code_info().total_size;
         let stack_bytes = compiled_stack_bytes(&compiled.buffer)?;
         eprintln!("compact-stage: machine code complete");
-        let shadow_report = shadow_entry
-            .as_ref()
-            .map(|entry| entry.define(module, symbol, &signature, function))
-            .transpose()?;
-        let connected_report = connected_terminal
-            .as_ref()
-            .zip(connected_kernel)
+        let shadow_report = shadow_entry.as_ref().map(|entry| {
+            entry.define(module, symbol, &signature, function)
+        }).transpose()?;
+        let connected_report = connected_terminal.as_ref().zip(connected_kernel)
             .map(|((connected, input), kernel)| {
                 connected.define_terminal(module, input, [kernel, function], symbol, &signature)
-            })
-            .transpose()?;
-        let terminal_report = if let Some((_, report)) = early_entry {
+            }).transpose()?;
+        let terminal = if let Some((_, report)) = early_entry {
             Some(report)
         } else {
             terminal_appends
-                .map(|appends| appends.define(module, symbol, &signature, function))
+                .map(|appends| appends.define(module, symbol, &signature, function, shared.checked, production_entry))
                 .transpose()?
         };
-        let automatic_report = automatic
-            .map(|plan| {
-                super::numeric_matrices::automatic::define(
-                    module,
-                    compiler_inputs,
-                    plan,
-                    layout,
-                    observe,
-                    symbol,
-                    function,
-                    prepared.plan(),
-                )
-            })
-            .transpose()?;
+        let (final_function, terminal_report, terminal) = terminal.map_or(
+            (function, None, None), |(id, report, selected)| (id, Some(report), selected),
+        );
+        if let Some(root) = output_definition.as_deref_mut().filter(|_| !is_helper) {
+            *root = Some(Root {
+                function: final_function,
+                heap_abi: memory,
+                ports: checked_ports,
+                input_words,
+                output_words,
+                terminal,
+                projection,
+                history_worker: phases.iter().find_map(|phase| phase.history_worker()),
+                striped_index: striped_index.map(|index| index.kernels),
+                prepared_matches: prepared_matches.map(|matches| super::checked_entry::PreparedMatchWorker {
+                    query_bodies: matches.queries,
+                    table: matches.table,
+                }),
+                outline_packets,
+                continuation_bodies,
+            });
+        }
+        let automatic_report = automatic.map(|plan| super::numeric_matrices::automatic::define(
+            module, compiler_inputs, plan, layout, observe, symbol, function, prepared.plan(),
+        )).transpose()?;
         if shared_products.is_some() {
             super::numeric_matrices::shared_products::define_terminal_pair_lifetime(module)?;
         }
@@ -3777,47 +4269,25 @@ fn define_entry<M: ResourceModule>(
             && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
             && phases.iter().any(|phase| phase.supports_terminal_group())
         {
-            let capability = module
-                .declare_data(
-                    "mech_compact_terminal_f64_group_lifetime_v1",
-                    Linkage::Export,
-                    false,
-                    false,
-                )
-                .map_err(backend)?;
+            let capability = module.declare_data(
+                "mech_compact_terminal_f64_group_lifetime_v1", Linkage::Export, false, false,
+            ).map_err(backend)?;
             let mut version = cranelift_module::DataDescription::new();
             version.define(vec![1].into_boxed_slice());
             module.define_data(capability, &version).map_err(backend)?;
         }
-        let shared_product_report = shared_product_entry
-            .map(|plan| plan.define(module, layout, &inputs, symbol, &signature, function))
-            .transpose()?;
+        let shared_product_report = shared_product_entry.map(|plan| plan.define(
+            module, layout, &inputs, symbol, &signature, function,
+        )).transpose()?;
         // A separate shared-product entry already proved four independent
         // column ports. Narrow that packet while retaining inline-only plans.
-        let borrowed_f64_entry = shared_product_entry
-            .map(|plan| {
-                plan.define_borrowed_f64(
-                    module,
-                    layout,
-                    &flow,
-                    &inputs,
-                    &signature,
-                    function,
-                    compiler_inputs,
-                    prepared.plan(),
-                )
-            })
-            .transpose()?
-            .flatten();
+        let borrowed_f64_entry = shared_product_entry.map(|plan| plan.define_borrowed_f64(
+            module, layout, &flow, &inputs, &signature, function, compiler_inputs, prepared.plan(),
+        )).transpose()?.flatten();
         Ok({
             let mut report = serde_json::json!({"private_indexed_chains":chains.iter().map(|chain|chain.summary()).collect::<Vec<_>>(),"phase_call_storage":phase_geometry.map(|g|g.summary()),"symbol":symbol,"buffer_result_sites":buffer_results.iter().enumerate().filter_map(|(site, value)|value.map(|(source, destination, allowed)|serde_json::json!({"site":site,"source_owner_slot":source,"result_owner_slot":destination,"consume":consuming[site],"can_finish_source":allowed}))).collect::<Vec<_>>(),"omitted_copy_owner_lanes":omitted_copy_owners,"prechange_retirement_sites":retire_before_change.iter().enumerate().filter_map(|(site, slots)|(!slots.is_empty()).then_some(serde_json::json!({"site":site,"slots":slots}))).collect::<Vec<_>>(),"source_error_origins":"cold-return constants","owner_transfer_lanes":transfers.iter().map(Vec::len).sum::<usize>(),"owner_transfer_sites":transfers.iter().enumerate().filter_map(|(site, lanes)|(!lanes.is_empty()).then_some(serde_json::json!({"site":site,"lanes":lanes}))).collect::<Vec<_>>(),"phase_observer":observe,"word_pack_sites":packs.iter().map(|p|serde_json::json!({"first":p.first,"last":p.last,"width":p.width,"next":p.next})).collect::<Vec<_>>(),"word_collections":word_kernels.iter().map(|k|&k.summary).collect::<Vec<_>>(),"numeric_phases":phases.iter().map(|p|p.summary(&owner_flow)).collect::<Vec<_>>(),"concrete_heap_context":memory,"inputs":ports,"input_words":input_words,"output_words":output_words,"output_types":flow.outputs.iter().map(|&v|layout.ty(v).summary()).collect::<Vec<_>>(),"code_bytes":code_bytes,"stack_bytes":stack_bytes,"source_blocks":plan.blocks().len(),"reachable_blocks":cfg_reachable.iter().filter(|&&v|v).count(),"all_path_initialization_proved":true,"calls":calls,"guarded_consuming_sites":consuming.iter().enumerate().filter_map(|(site, &yes)| yes.then_some(site)).collect::<Vec<_>>(),"cleanup":cleanup,"origins":plan.blocks().iter().map(|b|b.origin()).collect::<Vec<_>>(),"typed_ir_version":crate::native_artifact::program::image::identity::NATIVE_PROGRAM_TYPED_IR_VERSION,"contract":"Diagnostic typed closed computation; ordinary exact resource/admission/recovery contract omitted. Not NoLimits or qualified ordinary entry."});
             if let Some(entry) = shadow_report {
-                direct_shadow_returns.push(
-                    shadow_entry
-                        .as_ref()
-                        .expect("emitted shadow entry")
-                        .header(),
-                );
+                direct_shadow_returns.push(shadow_entry.as_ref().expect("emitted shadow entry").header());
                 report["shadow_entry"] = serde_json::json!({
                     "ordinary_entry": entry,
                     "checked_replay": {"symbol": checked_symbol, "code_bytes": code_bytes, "stack_bytes": stack_bytes},
@@ -3832,19 +4302,11 @@ fn define_entry<M: ResourceModule>(
             if !direct_shadow_returns.is_empty() {
                 report["direct_shadow_returns"] = serde_json::json!(direct_shadow_returns);
             }
-            if worker.is_none()
-                && workers.is_empty()
-                && !is_helper
-                && phases.is_empty()
+            if worker.is_none() && workers.is_empty() && !is_helper && phases.is_empty()
                 && product_views.is_empty()
-                && (0..actions.len())
-                    .all(|site| !flow.reachable[site] || (owns_source(site) && cfg_reachable[site]))
+                && (0..actions.len()).all(|site| !flow.reachable[site] || (owns_source(site) && cfg_reachable[site]))
                 && let Some(graph) = super::numeric_matrices::workspace_allocation_graph(
-                    plan,
-                    &layout,
-                    actions,
-                    &flow.inputs,
-                    &flow.outputs,
+                    plan, &layout, actions, &flow.inputs, &flow.outputs,
                 )
             {
                 report["workspace_allocation_graph"] = graph;
@@ -3865,16 +4327,14 @@ fn define_entry<M: ResourceModule>(
                 if let Some((shape, (packs, height))) = inline_panel {
                     let info = &mut report["shared_matrix_vector_products"];
                     info["guarded_matrix_shape"] = serde_json::json!(shape);
-                    info["shared_product_band"] =
-                        serde_json::json!({"rows":height,"columns":packs*2});
+                    info["shared_product_band"] = serde_json::json!({"rows":height,"columns":packs*2});
                 }
             }
             if let Some(mut automatic) = automatic_report {
                 automatic["dynamic_fallback"] = serde_json::json!({"symbol":checked_symbol,"code_bytes":code_bytes,"stack_bytes":stack_bytes});
                 report["automatic_matrix_storage"] = automatic;
             } else if let Some(reason) = storage_refusal {
-                report["automatic_matrix_storage"] =
-                    serde_json::json!({"selected":false,"reason":reason});
+                report["automatic_matrix_storage"] = serde_json::json!({"selected":false,"reason":reason});
             }
             if let Some(checked_traversals) = checked_traversals {
                 report["checked_traversals"] = checked_traversals;
@@ -3893,21 +4353,15 @@ fn define_entry<M: ResourceModule>(
             }
             if reuse_owned_matrices {
                 let mut candidates = BTreeMap::<_, Vec<_>>::new();
-                for (site, proof) in matrix_reuses
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(site, proof)| proof.map(|proof| (site, proof)))
-                {
+                for (site, proof) in matrix_reuses.iter().enumerate().filter_map(|(site, proof)| {
+                    proof.map(|proof| (site, proof))
+                }) {
                     if product_views.contains_key(&site) || inverse_sites.contains(&site) {
                         continue;
                     }
                     let key = match &actions[site] {
-                        Recipe::Numeric { operation, .. } if operation.is_transpose() => {
-                            "transpose_matrix_reuse"
-                        }
-                        Recipe::Numeric { operation, .. } if operation.is_division() => {
-                            "pointwise_division_reuse"
-                        }
+                        Recipe::Numeric { operation, .. } if operation.is_transpose() => "transpose_matrix_reuse",
+                        Recipe::Numeric { operation, .. } if operation.is_division() => "pointwise_division_reuse",
                         _ => "pointwise_matrix_reuse",
                     };
                     candidates.entry(key).or_default().push(serde_json::json!({
@@ -3962,66 +4416,42 @@ fn define_entry<M: ResourceModule>(
                 report["closed_row_generators"] = serde_json::json!(row_generators);
             }
             report["transpose_product_views"] = serde_json::json!(view_decisions);
-            let gram_diagonals = product_views
-                .iter()
-                .filter_map(|(&site, view)| {
-                    let super::numeric_matrices::ProductView::SameSourceGram {
-                        diagonal_fill: Some(fill),
-                    } = view
-                    else {
-                        return None;
-                    };
-                    Some(serde_json::json!({"site":site,"fill_bits":format!("{fill:016x}")}))
-                })
-                .collect::<Vec<_>>();
+            let gram_diagonals = product_views.iter().filter_map(|(&site, view)| {
+                let super::numeric_matrices::ProductView::SameSourceGram { diagonal_fill: Some(fill) } = view else {
+                    return None;
+                };
+                Some(serde_json::json!({"site":site,"fill_bits":format!("{fill:016x}")}))
+            }).collect::<Vec<_>>();
             if !gram_diagonals.is_empty() {
                 report["dead_gram_diagonals"] = serde_json::json!(gram_diagonals);
             }
             if !fused_sums.is_empty() {
                 report["fused_ordered_sums"] = serde_json::json!(
-                    fused_sums
-                        .iter()
-                        .map(|sum| sum.summary())
-                        .collect::<Vec<_>>()
+                    fused_sums.iter().map(|sum| sum.summary()).collect::<Vec<_>>()
                 );
             }
             if !fused_scaling.is_empty() {
                 report["fused_matrix_scaling"] = serde_json::json!(
-                    fused_scaling
-                        .iter()
-                        .map(|scaling| scaling.summary())
-                        .collect::<Vec<_>>()
+                    fused_scaling.iter().map(|scaling| scaling.summary()).collect::<Vec<_>>()
                 );
             }
             if !connected_updates.is_empty() {
                 report["connected_outer_products"] = serde_json::json!(
-                    connected_updates
-                        .iter()
-                        .map(|updates| updates.summary())
-                        .collect::<Vec<_>>()
+                    connected_updates.iter().map(|updates| updates.summary()).collect::<Vec<_>>()
                 );
             }
             if !fused_outer_updates.is_empty() {
                 report["fused_outer_updates"] = serde_json::json!(
-                    fused_outer_updates
-                        .iter()
-                        .map(|updates| updates.summary())
-                        .collect::<Vec<_>>()
+                    fused_outer_updates.iter().map(|updates| updates.summary()).collect::<Vec<_>>()
                 );
             }
             if !fused_columns.is_empty() {
                 report["fused_column_epilogues"] = serde_json::json!(
-                    fused_columns
-                        .iter()
-                        .map(|column| column.summary())
-                        .collect::<Vec<_>>()
+                    fused_columns.iter().map(|column| column.summary()).collect::<Vec<_>>()
                 );
             }
             let phase_result = if let [phase] = phases.as_slice()
-                && worker.is_none()
-                && !partitioned
-                && !is_helper
-                && checked_symbol == symbol
+                && worker.is_none() && !partitioned && !is_helper && checked_symbol == symbol
             {
                 phase.result_reservation()
             } else {
@@ -4032,31 +4462,21 @@ fn define_entry<M: ResourceModule>(
             }
             if !triangular_products.is_empty() {
                 report["triangular_products"] = serde_json::json!(
-                    triangular_products
-                        .iter()
-                        .map(|product| product.summary())
-                        .collect::<Vec<_>>()
+                    triangular_products.iter().map(|product| product.summary()).collect::<Vec<_>>()
                 );
             }
             if !gram_divisions.is_empty() {
                 report["gram_divisions"] = serde_json::json!(
-                    gram_divisions
-                        .iter()
-                        .map(|division| division.summary())
-                        .collect::<Vec<_>>()
+                    gram_divisions.iter().map(|division| division.summary()).collect::<Vec<_>>()
                 );
             }
             if !selected_grams.is_empty() {
                 report["selected_gram_epilogues"] = serde_json::json!(
-                    selected_grams
-                        .iter()
-                        .map(|gram| gram.summary())
-                        .collect::<Vec<_>>()
+                    selected_grams.iter().map(|gram| gram.summary()).collect::<Vec<_>>()
                 );
             }
             if !projections.is_empty() {
-                report["projection_transitions"] =
-                    serde_json::json!(projections.iter().map(|p| p.summary()).collect::<Vec<_>>());
+                report["projection_transitions"] = serde_json::json!(projections.iter().map(|p|p.summary()).collect::<Vec<_>>());
             }
             report["bit_counts"] = serde_json::json!(bit_counts);
             report["native_string_classes"] = serde_json::json!(
@@ -4098,22 +4518,15 @@ fn define_entry<M: ResourceModule>(
                 helper: false,
             }),
         )?;
-        if let Some(function) = reduction_function {
-            widening_reduction::define(module, function)?;
-        }
+        widening_reduction::define(module, &reduction_functions)?;
         let mut summary = split.summary();
         summary["helper"] = helper;
         root["early_source_region"] = summary;
         return Ok(root);
     }
     let split_owners = cfg!(all(target_arch = "aarch64", target_os = "macos"))
-        && memory
-        && worker.is_none()
-        && workers.is_empty()
-        && !observe
-        && route_sites.is_empty()
-        && !route_locations
-        && !use_seed
+        && memory && worker.is_none() && workers.is_empty() && !observe
+        && route_sites.is_empty() && !route_locations && !use_seed
         && shared.classes.is_empty()
         && !compiler_inputs.has_diagnostic_environment()
         && matches!(phases.as_slice(), [phase] if phase.uses_reflected_updates());
@@ -4121,16 +4534,14 @@ fn define_entry<M: ResourceModule>(
         // The reflected phase stays shared. Its first source write can create
         // a unique bank on either route. Only initial owner work is versioned.
         emit_body(
-            module,
-            InputOwnership::OwnedFallback,
+            module, InputOwnership::OwnedFallback,
             #[cfg(feature = "early-region-emission")]
             None,
         )?;
         let mut signature = module.make_signature();
         signature.params = vec![AbiParam::new(types::I64); 3];
         signature.returns = vec![AbiParam::new(types::I64); 2];
-        let owned = module
-            .declare_function(OWNED_ENTRY_FALLBACK, Linkage::Local, &signature)
+        let owned = module.declare_function(OWNED_ENTRY_FALLBACK, Linkage::Local, &signature)
             .map_err(backend)?;
         InputOwnership::Borrowed(owned)
     } else {
@@ -4145,9 +4556,7 @@ fn define_entry<M: ResourceModule>(
     if split_owners {
         report["initial_owner_fallback"] = serde_json::json!(OWNED_ENTRY_FALLBACK);
     }
-    if let Some(function) = reduction_function {
-        widening_reduction::define(module, function)?;
-    }
+    widening_reduction::define(module, &reduction_functions)?;
     if let Some(proofs) = seed_proofs {
         report["seeded_histogram_proofs"] = serde_json::json!(proofs);
         report["seeded_histograms"] = serde_json::json!(

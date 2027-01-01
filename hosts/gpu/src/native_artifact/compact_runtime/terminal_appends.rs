@@ -27,7 +27,9 @@ pub unsafe extern "C" fn mech_compact_finish_byte_appends(
     let capacity = source[2] as usize;
     debug_assert!(source[5] == 0 && (1..=8).contains(&packed_len) && span_len < 16);
     debug_assert!(length + packed_len + span_len <= capacity);
-    let slot = heap.owner_storage().filter(|_| heap.first_owner.is_null());
+    let slot = heap
+        .owner_storage()
+        .filter(|_| heap.first_owner.is_null() && !heap.is_bounded());
     let (dest, owner) = if let Some(owner) = slot {
         let Ok(layout) = super::Layout::from_size_align(capacity, 1) else {
             return 1;
@@ -73,10 +75,7 @@ pub unsafe extern "C" fn mech_compact_finish_byte_appends(
         let tail = dest.add(length);
         // The first and last words cover the exact extent. Overlapping
         // writes store the same bytes where they meet.
-        if packed_len == 5 {
-            tail.cast::<u32>().write_unaligned((packed as u32).to_le());
-            tail.add(4).write((packed >> 32) as u8);
-        } else if packed_len >= 4 {
+        if packed_len >= 4 {
             let last = packed_len - 4;
             tail.cast::<u32>().write_unaligned((packed as u32).to_le());
             tail.add(last)
@@ -105,13 +104,27 @@ pub unsafe extern "C" fn mech_compact_finish_byte_appends(
     0
 }
 
+/// Copy exact, disjoint initialized ranges using overlapping end words
+/// for a short span and the platform routine for longer copies.
+#[cfg(feature = "canonical-native-program-runtime")]
+#[inline(always)]
+pub(in crate::native_artifact) fn copy_bytes(dst: &mut [u8], src: &[u8]) {
+    assert_eq!(dst.len(), src.len());
+    if src.len() < 16 {
+        // SAFETY: equal-length disjoint slices cover each selected word.
+        unsafe { copy_short_bytes(src.as_ptr(), dst.as_mut_ptr(), src.len()) };
+    } else {
+        dst.copy_from_slice(src);
+    }
+}
+
 /// Copy up to 15 bytes between disjoint ranges, touching only the exact extent.
 ///
 /// # Safety
 /// When `len` is nonzero the input must contain `len` initialized bytes, and
 /// the destination must permit writing them. For zero length neither pointer
 /// is accessed.
-#[inline]
+#[inline(always)]
 unsafe fn copy_short_bytes(src: *const u8, dst: *mut u8, len: usize) {
     debug_assert!(len < 16);
     // SAFETY: each selected word fits, and the two words cover the full range.

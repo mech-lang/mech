@@ -19,6 +19,50 @@ fn parse_config_document(
 include!("config_profile.rs");
 
 #[test]
+fn retained_evaluation_leaves_schema_to_its_caller() {
+    use mech_runtime::{ConfigValue, evaluate_config_document, resolver::SourceDocument};
+
+    let options = ConfigProfileOptions::default();
+    let source = SourceDocument::parse_resolved(
+        "compiler.mcfg",
+        Revision(0),
+        "worker-count := 1 + 1\nconfig := {workers: worker-count verification: :combined inherit: _}\n",
+        ParseConfig::default(),
+    )
+    .unwrap();
+    let value = evaluate_config_document("compiler.mcfg", &source, options.clone()).unwrap();
+    assert_eq!(
+        value,
+        ConfigValue::Map(
+            [
+                ("workers".into(), ConfigValue::Integer(2)),
+                (
+                    "verification".into(),
+                    ConfigValue::String("combined".into())
+                ),
+                ("inherit".into(), ConfigValue::Null),
+            ]
+            .into(),
+        )
+    );
+
+    let effect = SourceDocument::parse_resolved(
+        "effects.mcfg",
+        Revision(0),
+        "@manual := docs://manual{:read(intro)}\nconfig := {:}\n",
+        ParseConfig::default(),
+    )
+    .unwrap();
+    let error = evaluate_config_document("effects.mcfg", &effect, options).unwrap_err();
+    assert_eq!(error.kind_name(), "ConfigProfileViolation");
+    assert!(
+        error
+            .display_message()
+            .contains("context declarations are not allowed")
+    );
+}
+
+#[test]
 fn comprehensions_remain_rejected_as_config_values_and_formula_operands() {
     for expression in [
         "{item | item <- [1 2]}",

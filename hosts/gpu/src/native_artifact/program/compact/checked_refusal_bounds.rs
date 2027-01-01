@@ -2,8 +2,8 @@
 use super::{Prepared, RegionKind, matching_relocations, prepare_bodies, region_literals};
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
-use crate::native_artifact::program::compact::object::ResourceModule;
 use cranelift_codegen::{dominator_tree::DominatorTree, ir::Function};
+use super::ResourceModule;
 
 fn eligible(body: &Prepared) -> bool {
     body.traversals.len() > 1
@@ -90,6 +90,7 @@ pub(super) fn retry<M: ResourceModule>(
             RegionKind::Refusal,
             false,
             false,
+            None,
         )?;
         // Reserve room for materializing the bound and storing the packet word
         // at each caller. The complete Object is measured after replacement.

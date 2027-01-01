@@ -6,7 +6,7 @@ use mech_engine::native_artifact::{
     NativeScalarAggregateAction as Aggregate, NativeStructuralObservation as Observation,
 };
 
-pub(super) struct Flow<'a, 'p> {
+pub(in crate::native_artifact) struct Flow<'a, 'p> {
     pub plan: &'p Plan,
     pub facts: &'a NativeProgramFacts<'p>,
     pub frames: &'a NativeBufferFrames,
@@ -25,7 +25,7 @@ impl Flow<'_, '_> {
     pub fn reaches(&self, target: usize, avoid: Option<(usize, usize)>, tag: Option<u64>) -> bool {
         self.reaches_with(target, avoid, tag, None)
     }
-    pub(super) fn reaches_with(
+    pub(in crate::native_artifact) fn reaches_with(
         &self,
         target: usize,
         avoid: Option<(usize, usize)>,

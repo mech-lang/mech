@@ -1,12 +1,12 @@
 //! Share the checked entry's repeated argument setup for checked heap calls.
+use super::checked_entry::resources::ResourceModule;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
-use crate::native_artifact::program::compact::object::ResourceModule;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{
     binemit::Reloc,
     cursor::{Cursor, FuncCursor},
     ir::{
-        AbiParam, FuncRef, Function, InstBuilder, InstructionData, Opcode, StackSlot,
+        AbiParam, FuncRef, Function, Inst, InstBuilder, InstructionData, Opcode, StackSlot,
         StackSlotData, StackSlotKind, Value, ValueDef, types,
     },
     isa::CallConv,
@@ -31,8 +31,18 @@ struct Stub {
 
 pub(super) struct ReleaseStubs {
     heap_slot: StackSlot,
+    heap_store: Inst,
     stubs: Vec<Stub>,
 }
+
+#[path = "frame_relays.rs"]
+mod frame_relays;
+pub(super) use frame_relays::{
+    ALLOCATION_INSTRUCTIONS as FRAME_ALLOCATION_INSTRUCTIONS,
+    RELEASE_INSTRUCTIONS as FRAME_RELEASE_INSTRUCTIONS,
+    WRITABLE_INSTRUCTIONS as FRAME_WRITABLE_INSTRUCTIONS,
+    BoundAllocation, BoundRelease, BoundWritable, FrameRelays,
+};
 
 impl ReleaseStubs {
     pub(super) fn prepare<M: Module>(
@@ -232,7 +242,7 @@ impl ReleaseStubs {
         } else {
             cursor.at_first_inst(entry)
         };
-        cursor.ins().stack_store(heap, heap_slot, 0);
+        let heap_store = cursor.ins().stack_store(heap, heap_slot, 0);
         let mut imports = BTreeMap::<(FuncId, Option<(u64, bool)>), FuncRef>::new();
         let mut stubs = Vec::new();
         for (key, (name, mut signature, operands)) in targets {
@@ -287,7 +297,7 @@ impl ReleaseStubs {
             };
             root.dfg.replace(inst).call(imports[&key], &operands);
         }
-        Ok(Some(Self { heap_slot, stubs }))
+        Ok(Some(Self { heap_slot, heap_store, stubs }))
     }
 
     pub(super) fn define<M: ResourceModule>(
@@ -333,6 +343,18 @@ impl ReleaseStubs {
             code.extend(load_heap.to_le_bytes());
             let branch_offset = code.len() as u32;
             code.extend(0x1400_0000_u32.to_le_bytes());
+            let instructions = if stub.allocation_geometry.is_some() {
+                FRAME_ALLOCATION_INSTRUCTIONS
+            } else if stub.operands == 1 {
+                FRAME_RELEASE_INSTRUCTIONS
+            } else if stub.operands == 6 {
+                FRAME_WRITABLE_INSTRUCTIONS
+            } else {
+                u64::from(stub.operands) + 2
+            };
+            if code.len() as u64 != instructions * 4 {
+                return Err(backend("frame setup changed its native instruction count"));
+            }
             module
                 .define_function_bytes(
                     stub.function,
@@ -346,7 +368,7 @@ impl ReleaseStubs {
                     }],
                 )
                 .map_err(backend)?;
-            // A tail branch retains the caller’s stack pointer.
+            // The tail branch keeps the caller’s stack pointer.
             module.published_frame(stub.function, Ok(0));
         }
         Ok(())

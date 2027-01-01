@@ -7,18 +7,37 @@ use std::{
 
 const INLINE: usize = 24;
 const INLINE_MASK: u32 = (1 << INLINE) - 1;
+#[cfg(feature = "canonical-native-program-runtime")]
+pub(super) const BOUNDED_OWNERS: usize = 1 + INLINE;
 
 #[derive(Default)]
 pub(super) struct OwnerRegistry {
     inline: [*mut Owner; INLINE],
     live: u32,
+    // Set only by checked byte-output invocations. Numeric temporaries cannot
+    // become caller-owned Vecs in this mode.
+    #[cfg(feature = "canonical-native-program-runtime")]
+    pub(super) private_numeric_scratch: bool,
     overflow: Vec<*mut Owner>,
     free: Vec<usize>,
     pub(super) scratch: SmallScratch,
     pub(super) fixed_transforms: Option<Box<FixedTransforms>>,
+    #[cfg(feature = "canonical-native-program-runtime")]
+    pub(super) bounded: Option<super::bounded::Bounded>,
 }
 
 impl OwnerRegistry {
+    pub(super) fn is_bounded(&self) -> bool {
+        #[cfg(feature = "canonical-native-program-runtime")]
+        {
+            self.bounded.is_some()
+        }
+        #[cfg(not(feature = "canonical-native-program-runtime"))]
+        {
+            false
+        }
+    }
+
     pub(super) fn get(&self, slot: usize) -> Option<*mut Owner> {
         let index = slot - 1;
         if index < INLINE {
@@ -242,11 +261,7 @@ impl SecondaryOwners {
     };
     pub(super) const INLINE_MASK: usize = (1 << Self::INLINE_SLOTS) - 1;
 
-    #[cfg(any(
-        test,
-        feature = "canonical-native-runtime",
-        feature = "compact-native-paired-outputs"
-    ))]
+    #[cfg(any(test, feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
     pub(super) fn is_none(&self) -> bool {
         self.0.is_none()
     }
@@ -276,18 +291,12 @@ impl SecondaryOwners {
         Some(unsafe { base.as_ptr().add(offset) })
     }
 
-    #[cfg(any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-paired-outputs"
-    ))]
+    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
     pub(super) fn set_inline(&mut self, owner: NonNull<Owner>) {
         self.set_inline_slots(owner, 1);
     }
 
-    #[cfg(any(
-        feature = "canonical-native-runtime",
-        feature = "compact-native-paired-outputs"
-    ))]
+    #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
     pub(super) fn set_inline_slots(&mut self, owner: NonNull<Owner>, occupied: usize) {
         const {
             assert!(align_of::<Owner>() > Self::INLINE_MASK);

@@ -32,18 +32,22 @@ pub(super) fn emit(
 
 /// Settle the first visit before constructing the second. Each callback
 /// carries only the updated best, complete item and reverse cursor forward.
+/// Return the final loop header for production visit accounting. When
+/// the odd remainder runs once, the pair owns the last backedge.
 pub(super) fn emit_sequential(
     b: &mut FunctionBuilder<'_>,
     entry: Block,
     scalar: Block,
     finish: Block,
+    single_remainder: bool,
     mut visit: impl FnMut(&mut FunctionBuilder<'_>, Value, Value, Value, Value) -> (Value, Value, Value),
-) {
-    group(b, entry, scalar, finish, |b, args| {
+) -> Block {
+    let paired = group(b, entry, scalar, finish, |b, args| {
         let (minimum, item, previous) = visit(b, args[0], args[3], args[1], args[2]);
         let next = b.ins().iadd_imm(args[0], 1);
         visit(b, next, previous, minimum, item)
     });
+    if single_remainder { paired } else { scalar }
 }
 
 fn group(
@@ -52,7 +56,7 @@ fn group(
     scalar: Block,
     finish: Block,
     reduce: impl FnOnce(&mut FunctionBuilder<'_>, &[Value]) -> (Value, Value, Value),
-) {
+) -> Block {
     let group = b.create_block();
     let tail = b.create_block();
     for ty in [types::I64, types::I32, types::I64, types::I64, types::I64] {
@@ -84,4 +88,5 @@ fn group(
     let odd = b.ins().icmp_imm(IntCC::NotEqual, left, 0);
     b.ins()
         .brif(odd, scalar, &args, finish, &[minimum.into(), choice.into()]);
+    group
 }

@@ -767,6 +767,7 @@ mod tests {
             header,
             None,
             true,
+            |_| {},
         );
         let settings =
             cranelift_codegen::settings::Flags::new(cranelift_codegen::settings::builder());

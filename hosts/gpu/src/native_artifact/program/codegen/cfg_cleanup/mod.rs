@@ -25,7 +25,7 @@ pub(in crate::native_artifact) mod grouped_histogram;
 pub(in crate::native_artifact) mod identity_routes;
 mod route_sequence;
 pub(in crate::native_artifact) use route_sequence::{
-    IdentityRouteOptions, RouteCleanup, RouteSequence,
+    ForwardedRoute, IdentityRouteOptions, RouteCleanup, RouteSequence,
 };
 pub(in crate::native_artifact) mod immutable_word_reads;
 pub(in crate::native_artifact) mod independent_private_read;
@@ -37,6 +37,7 @@ pub(in crate::native_artifact) mod linear_blocks;
 mod local_phis;
 pub(in crate::native_artifact) mod narrow_bits;
 pub(in crate::native_artifact) mod packed_halfword_reads;
+pub(in crate::native_artifact) mod prefix_masks;
 mod preheaders;
 pub(in crate::native_artifact) mod reduction_bound;
 pub(in crate::native_artifact) mod reduction_rotation;
@@ -48,12 +49,14 @@ mod selected_increments;
 mod selected_ranges;
 mod selected_values;
 pub(in crate::native_artifact) mod shared_clamp;
+pub(in crate::native_artifact) mod sliding_products;
 mod tagged_store_tail;
 mod threaded_edges;
 mod unsigned_intervals;
 mod window_bounds;
 mod word_ranges;
 use crate::native_artifact::NativeCompileError;
+use crate::native_artifact::codegen::compilation_policy::CleanupVerification;
 use crate::native_artifact::codegen::control::CfgCleanup;
 use crate::native_artifact::codegen::options::{CompilationControls, OptimizationPass};
 use crate::native_artifact::compiler::backend;
@@ -65,14 +68,17 @@ use cranelift_codegen::isa::TargetIsa;
 pub(in crate::native_artifact::program) use dead_values::eliminate as eliminate_dead_values;
 pub(in crate::native_artifact::program) use known_widths::admit_loop_masks;
 pub(in crate::native_artifact::program) use local_phis::controller_passthrough;
-pub(in crate::native_artifact::program) use local_phis::incoming as incoming_block_arguments;
+pub(in crate::native_artifact::program) use local_phis::{
+    incoming as incoming_block_arguments, uniform_argument as uniform_block_argument,
+};
+pub(in crate::native_artifact::program) use selected_values::unsigned_minimum;
 
 pub(in crate::native_artifact::program) fn carry_branch_outcomes(
     context: &mut Context,
     isa: &dyn TargetIsa,
     fold_inverted_uses: bool,
 ) -> Result<usize, NativeCompileError> {
-    context.func.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     context.compute_cfg();
     context.compute_domtree();
     let joins = branch_outcomes::carry(
@@ -82,6 +88,9 @@ pub(in crate::native_artifact::program) fn carry_branch_outcomes(
         fold_inverted_uses,
     );
     if joins != 0 {
+        if fold_inverted_uses {
+            context.resolve_all_aliases();
+        }
         context.verify(isa).map_err(backend)?;
     }
     Ok(joins)
@@ -90,15 +99,17 @@ pub(in crate::native_artifact::program) fn carry_branch_outcomes(
 pub(in crate::native_artifact::program) fn specialize_tagged_store_tails(
     context: &mut Context,
     isa: &dyn TargetIsa,
+    mut observe: impl FnMut(cranelift_codegen::ir::Inst, [cranelift_codegen::ir::Inst; 2]),
 ) -> Result<usize, NativeCompileError> {
-    context.func.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     context.compute_cfg();
     let mut changed = 0;
     // Each specialization copies a bounded tail. Cap growth per function.
     for _ in 0..MAX_ROUNDS {
-        if !tagged_store_tail::specialize(&mut context.func, &context.cfg) {
+        let Some((source, copies)) = tagged_store_tail::specialize(&mut context.func, &context.cfg) else {
             break;
-        }
+        };
+        observe(source, copies);
         context.flowgraph();
         context.eliminate_unreachable_code(isa).map_err(backend)?;
         changed += 1;
@@ -114,7 +125,7 @@ const MAX_CONSTANT_DEPTH: usize = 16;
 const MAX_CONSTANT_STEPS: usize = 64;
 
 mod boolean_conditions;
-pub(super) use boolean_conditions::masked_integer_comparison;
+pub(in crate::native_artifact::program) use boolean_conditions::{masked_integer_comparison, widened_integer_comparison};
 
 fn counts(function: &Function) -> (usize, usize) {
     (
@@ -160,6 +171,16 @@ pub(super) fn constant_integer(
     depth: usize,
     steps: &mut usize,
 ) -> Option<u64> {
+    constant_integer_with(function, value, depth, steps, &|_| None)
+}
+
+fn constant_integer_with(
+    function: &Function,
+    value: Value,
+    depth: usize,
+    steps: &mut usize,
+    bound: &impl Fn(Value) -> Option<u64>,
+) -> Option<u64> {
     if depth == 0 || *steps == 0 {
         return None;
     }
@@ -170,10 +191,13 @@ pub(super) fn constant_integer(
         return None;
     }
     let mask = integer_mask(ty.bits())?;
+    if let Some(known) = bound(value) {
+        return Some(known & mask);
+    }
     let ValueDef::Result(inst, 0) = function.dfg.value_def(value) else {
         return None;
     };
-    let mut get = |argument| constant_integer(function, argument, depth - 1, steps);
+    let mut get = |argument| constant_integer_with(function, argument, depth - 1, steps, bound);
     let result = match function.dfg.insts[inst] {
         InstructionData::UnaryImm {
             opcode: Opcode::Iconst,
@@ -233,17 +257,35 @@ pub(super) fn constant_integer(
             opcode: Opcode::Select,
             args,
         } => {
-            let selected = if get(args[0])? == 0 { args[2] } else { args[1] };
-            get(selected)?
+            match get(args[0]) {
+                Some(condition) => get(if condition == 0 { args[2] } else { args[1] })?,
+                None => {
+                    let [yes, no] = [get(args[1])?, get(args[2])?];
+                    (yes == no).then_some(yes)?
+                }
+            }
         }
         _ => return None,
     };
     Some(result & mask)
 }
 
-fn constant_condition(function: &Function, value: Value) -> Option<bool> {
+pub(in crate::native_artifact::program) fn exact_integer(function: &Function, value: Value) -> Option<u64> {
     let mut steps = MAX_CONSTANT_STEPS;
-    constant_integer(function, value, MAX_CONSTANT_DEPTH, &mut steps).map(|value| value != 0)
+    constant_integer(function, value, MAX_CONSTANT_DEPTH, &mut steps)
+}
+
+pub(in crate::native_artifact::program) fn exact_integer_with(
+    function: &Function,
+    value: Value,
+    bound: impl Fn(Value) -> Option<u64>,
+) -> Option<u64> {
+    let mut steps = MAX_CONSTANT_STEPS;
+    constant_integer_with(function, value, MAX_CONSTANT_DEPTH, &mut steps, &bound)
+}
+
+fn constant_condition(function: &Function, value: Value) -> Option<bool> {
+    exact_integer(function, value).map(|value| value != 0)
 }
 fn fold(function: &mut Function) -> usize {
     let mut facts = word_ranges::Facts::new(function);
@@ -351,32 +393,17 @@ pub(in crate::native_artifact) fn optimize(
     context: &mut Context,
     isa: &dyn TargetIsa,
 ) -> Result<CfgCleanup, NativeCompileError> {
+    optimize_with_forwarded_routes(controls, context, isa).map(|(report, _)| report)
+}
+
+pub(in crate::native_artifact) fn optimize_with_forwarded_routes(
+    controls: &CompilationControls,
+    context: &mut Context,
+    isa: &dyn TargetIsa,
+) -> Result<(CfgCleanup, Vec<ForwardedRoute>), NativeCompileError> {
     let mut report = optimize_ordered(controls, context, isa, true)?;
-    finish_imported_passes(controls, context, isa, &mut report)?;
-    Ok(report)
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(in crate::native_artifact) enum FinalCleanupSchedule {
-    Disabled,
-    Ordered,
-    Routes,
-    BatchedRoutes,
-    LeanRoutes,
-    Full,
-}
-
-impl FinalCleanupSchedule {
-    pub fn from_legacy(value: Option<&std::ffi::OsStr>) -> Self {
-        match value {
-            None => Self::Disabled,
-            Some(mode) if mode == "ordered" => Self::Ordered,
-            Some(mode) if mode == "routes" => Self::Routes,
-            Some(mode) if mode == "batched-routes" => Self::BatchedRoutes,
-            Some(mode) if mode == "lean-routes" => Self::LeanRoutes,
-            Some(_) => Self::Full,
-        }
-    }
+    let routes = finish_imported_passes(controls, context, isa, &mut report)?;
+    Ok((report, routes))
 }
 
 // Optional compact final cleanup can repeat the ordered CFG/phi/liveness
@@ -418,10 +445,8 @@ pub(in crate::native_artifact) fn optimize_final_batched_routes(
     if !report.enabled {
         return Ok(report);
     }
-    let combine_verification = controls
-        .inputs()
-        .var_os("MECH_COMPACT_VERIFY_CLEANUP_ONCE")
-        .is_some();
+    let combine_verification =
+        controls.inputs().cleanup_verification() == CleanupVerification::Combined;
     let mut routes = RouteSequence::new(
         controls,
         context,
@@ -631,13 +656,13 @@ pub(in crate::native_artifact) fn refine_current_predicates(
     {
         return Ok(current_predicates::Report::default());
     }
-    context.func.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     context.compute_cfg();
     context.compute_domtree();
     let report = current_predicates::fold(&mut context.func, &context.cfg, &context.domtree);
     if report.removed_branches != 0 {
         optimize_ordered(controls, context, isa, true)?;
-        context.func.dfg.resolve_all_aliases();
+        context.resolve_all_aliases();
         context.verify(isa).map_err(backend)?;
     }
     Ok(report)
@@ -650,7 +675,7 @@ pub(in crate::native_artifact) fn reuse_dominating_window_facts(
     if !controls.enabled(OptimizationPass::CfgCleanup) {
         return Ok(0);
     }
-    context.func.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     context.compute_cfg();
     context.compute_domtree();
     let replaced = current_predicates::relations::fold(
@@ -715,11 +740,11 @@ pub(in crate::native_artifact) fn coalesce_equal_join_arguments(
     if !controls.enabled(OptimizationPass::CfgCleanup) {
         return Ok(0);
     }
-    context.func.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     context.compute_cfg();
     let removed = local_phis::equal_arguments::simplify(&mut context.func, &context.cfg);
     if removed != 0 {
-        context.func.dfg.resolve_all_aliases();
+        context.resolve_all_aliases();
         let branches = fold(&mut context.func);
         if branches != 0 {
             context
@@ -746,11 +771,11 @@ pub(in crate::native_artifact::program) fn coalesce_parallel_join_arguments(
     if !controls.enabled(OptimizationPass::CfgCleanup) {
         return Ok(0);
     }
-    context.func.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     context.compute_cfg();
     let removed = local_phis::coalesce_parallel(&mut context.func, &context.cfg);
     if removed != 0 {
-        context.func.dfg.resolve_all_aliases();
+        context.resolve_all_aliases();
         context.verify(isa).map_err(backend)?;
     }
     Ok(removed)
@@ -764,7 +789,7 @@ pub(in crate::native_artifact::program) fn coalesce_identical_join_arguments(
     if !controls.enabled(OptimizationPass::CfgCleanup) {
         return Ok(0);
     }
-    context.func.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     context.flowgraph();
     let removed = local_phis::identical_arguments::coalesce(
         &mut context.func,
@@ -772,7 +797,7 @@ pub(in crate::native_artifact::program) fn coalesce_identical_join_arguments(
         &context.domtree,
     );
     if removed != 0 {
-        context.func.dfg.resolve_all_aliases();
+        context.resolve_all_aliases();
         context.verify(isa).map_err(backend)?;
     }
     Ok(removed)
@@ -787,7 +812,7 @@ pub(in crate::native_artifact::program) fn coalesce_literal_join_arguments(
     if !controls.enabled(OptimizationPass::CfgCleanup) {
         return Ok((0, 0));
     }
-    context.func.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     context.flowgraph();
     let literals = local_phis::literal_arguments::coalesce(&mut context.func, &context.domtree);
     if literals == 0 {
@@ -804,17 +829,51 @@ pub(in crate::native_artifact::program) fn coalesce_literal_join_arguments(
     };
     let before = parameters(&context.func);
     context.remove_constant_phis(isa).map_err(backend)?;
-    context.func.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     let removed = before - parameters(&context.func);
     if fold_branches && fold(&mut context.func) != 0 {
         context.flowgraph();
         context.eliminate_unreachable_code(isa).map_err(backend)?;
         context.flowgraph();
         context.remove_constant_phis(isa).map_err(backend)?;
-        context.func.dfg.resolve_all_aliases();
+        context.resolve_all_aliases();
     }
     context.verify(isa).map_err(backend)?;
     Ok((literals, removed))
+}
+
+pub(in crate::native_artifact::program) fn byte_count_bounds(
+    context: &Context,
+    counts: &std::collections::BTreeSet<Value>,
+) -> std::collections::BTreeMap<Value, u8> {
+    if counts.is_empty() {
+        return Default::default();
+    }
+    known_widths::byte_counts(&context.func, &context.cfg, counts)
+}
+
+pub(in crate::native_artifact::program) fn zero_words(
+    context: &Context,
+    words: &std::collections::BTreeSet<Value>,
+) -> std::collections::BTreeSet<Value> {
+    byte_count_bounds(context, words).into_iter()
+        .filter_map(|(word, maximum)| (maximum == 0 && words.contains(&word)).then_some(word))
+        .collect()
+}
+
+pub(in crate::native_artifact::program) fn fold_proved_byte_counts(
+    context: &mut Context,
+    isa: &dyn TargetIsa,
+    counts: &std::collections::BTreeSet<Value>,
+) -> Result<(), NativeCompileError> {
+    if counts.is_empty() {
+        return Ok(());
+    }
+    context.flowgraph();
+    if known_widths::fold_byte_counts(&mut context.func, &context.cfg, &context.domtree, counts) != 0 {
+        context.compute_flowgraph_and_cleanup(isa).map_err(backend)?;
+    }
+    Ok(())
 }
 
 pub(in crate::native_artifact::program) fn positive_word(
@@ -845,7 +904,7 @@ fn fold_scalar_span_guards(
     if !controls.enabled(OptimizationPass::CfgCleanup) {
         return Ok(0);
     }
-    context.func.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     context.compute_cfg();
     context.compute_domtree();
     let replaced = current_predicates::scalar_spans::fold(
@@ -878,7 +937,7 @@ pub(in crate::native_artifact) fn fold_proved_widths(
     let removed = known_widths::fold(&mut context.func, &context.cfg, &context.domtree);
     if removed != 0 {
         optimize_ordered(controls, context, isa, true)?;
-        context.func.dfg.resolve_all_aliases();
+        context.resolve_all_aliases();
         context.verify(isa).map_err(backend)?;
     }
     Ok(removed)
@@ -905,7 +964,7 @@ pub(in crate::native_artifact) fn fold_selected_value_ranges(
     let removed = ranges + widths;
     if removed != 0 {
         optimize_ordered(controls, context, isa, true)?;
-        context.func.dfg.resolve_all_aliases();
+        context.resolve_all_aliases();
         context.verify(isa).map_err(backend)?;
     }
     Ok(removed)
@@ -917,7 +976,8 @@ pub(in crate::native_artifact) fn compose_readonly_lookups<M: cranelift_module::
     module: &mut M,
     tables: &mut composed_reads::DenseTables,
     capture: &composed_reads::Capture<'_>,
-) -> Result<Option<composed_reads::Admission>, NativeCompileError> {
+    record: impl FnOnce(&mut Context, composed_reads::DenseSelection) -> Result<(), NativeCompileError>,
+) -> Result<Option<(composed_reads::Admission, Vec<ForwardedRoute>)>, NativeCompileError> {
     if !controls.enabled(OptimizationPass::CfgCleanup) {
         return Ok(None);
     }
@@ -932,11 +992,13 @@ pub(in crate::native_artifact) fn compose_readonly_lookups<M: cranelift_module::
         &context.domtree,
         capture,
     )?;
-    if selected.is_some() {
-        optimize(controls, context, module.isa())?;
-        context.verify(module.isa()).map_err(backend)?;
+    let Some((admission, loads)) = selected else { return Ok(None) };
+    if let Some(loads) = loads {
+        record(context, loads)?;
     }
-    Ok(selected)
+    let (_, routes) = optimize_with_forwarded_routes(controls, context, module.isa())?;
+    context.verify(module.isa()).map_err(backend)?;
+    Ok(Some((admission, routes)))
 }
 
 pub(in crate::native_artifact) fn fold_ordered_capture_spans(
@@ -949,7 +1011,7 @@ pub(in crate::native_artifact) fn fold_ordered_capture_spans(
     {
         return Ok(0);
     }
-    context.func.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     context.compute_cfg();
     context.compute_domtree();
     let selected =
@@ -970,7 +1032,7 @@ pub(in crate::native_artifact) fn reuse_adjacent_addresses(
     {
         return Ok(0);
     }
-    context.func.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     context.compute_cfg();
     context.compute_domtree();
     let changed = adjacent_addresses::fold(&mut context.func, &context.cfg, &context.domtree);
@@ -990,13 +1052,13 @@ pub(in crate::native_artifact) fn combine_window_bounds(
     {
         return Ok(0);
     }
-    context.func.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     context.compute_cfg();
     context.compute_domtree();
     let removed = window_bounds::combine(&mut context.func, &context.cfg, &context.domtree);
     if removed != 0 {
         optimize_ordered(controls, context, isa, true)?;
-        context.func.dfg.resolve_all_aliases();
+        context.resolve_all_aliases();
         context.verify(isa).map_err(backend)?;
     }
     Ok(removed)
@@ -1019,9 +1081,9 @@ pub(in crate::native_artifact) fn finish_imported_passes(
     context: &mut Context,
     isa: &dyn TargetIsa,
     report: &mut CfgCleanup,
-) -> Result<(), NativeCompileError> {
+) -> Result<Vec<ForwardedRoute>, NativeCompileError> {
     if !report.enabled {
-        return Ok(());
+        return Ok(Vec::new());
     }
     if controls.enabled(OptimizationPass::ScopedBitwiseConstants) {
         let changed = fold_bitwise_constants(controls, &mut context.func);
@@ -1031,10 +1093,10 @@ pub(in crate::native_artifact) fn finish_imported_passes(
         }
     }
     let mut routes = RouteSequence::new(controls, context, isa, RouteCleanup::Ordered);
-    report.loop_edges += routes.thread_loops()?.threaded_edges;
-    report.identity_edges += routes
-        .forward_identity(IdentityRouteOptions::default())?
-        .threaded_edges;
+    let threaded = routes.thread_loops()?;
+    let forwarded = routes.forward_identity(IdentityRouteOptions::default())?;
+    report.loop_edges += threaded.threaded_edges;
+    report.identity_edges += forwarded.threaded_edges;
     report.current_predicate_branches +=
         refine_current_predicates(controls, context, isa)?.removed_branches;
     report.known_width_branches_removed += fold_proved_widths(controls, context, isa)?;
@@ -1056,12 +1118,12 @@ pub(in crate::native_artifact) fn finish_imported_passes(
         report.selected_increment_guards_removed += removed;
         if removed != 0 {
             optimize_ordered(controls, context, isa, true)?;
-            context.func.dfg.resolve_all_aliases();
+            context.resolve_all_aliases();
             context.verify(isa).map_err(backend)?;
         }
     }
     (report.after_blocks, report.after_instructions) = counts(&context.func);
-    Ok(())
+    Ok(threaded.rewrites.into_iter().chain(forwarded.rewrites).collect())
 }
 
 pub(in crate::native_artifact) fn rematerialize_boolean_homes(
@@ -1074,13 +1136,13 @@ pub(in crate::native_artifact) fn rematerialize_boolean_homes(
     {
         return Ok(selected_homes::Report::default());
     }
-    context.func.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     context.compute_cfg();
     context.compute_domtree();
     let report = selected_homes::optimize(&mut context.func, &context.cfg, &context.domtree);
     if report.constant_operands != 0 || report.merge_parameters != 0 {
         optimize_ordered(controls, context, isa, true)?;
-        context.func.dfg.resolve_all_aliases();
+        context.resolve_all_aliases();
         context.verify(isa).map_err(backend)?;
     }
     Ok(report)
@@ -1125,7 +1187,7 @@ pub(in crate::native_artifact) fn share_repeated_bounds(
     if !controls.enabled(OptimizationPass::CfgCleanup) {
         return Ok(0);
     }
-    context.func.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     context.compute_cfg();
     context.compute_domtree();
     let changed = repeated_bounds::fold(&mut context.func, &context.domtree);

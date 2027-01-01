@@ -1,9 +1,9 @@
 //! Relate a packed tally to a current byte histogram through the checked source CFG.
 use super::super::profile_inputs::SelectedProfiles;
+use super::ResourceModule;
 use super::{Output, Phase, function::Histogram};
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use crate::native_artifact::program::codegen::cfg_cleanup::bounded_byte_histogram::Admission;
-use crate::native_artifact::program::compact::object::ResourceModule;
 use crate::native_artifact::program::compact::{
     flow::Flow,
     layout::{ARRAY_OWNER, ARRAY_WORDS, Layout, LayoutKind},
@@ -19,7 +19,7 @@ use crate::native_artifact::{
     NativeCompileError,
     compiler::{backend, compiled_stack_bytes},
 };
-use cranelift_module::{FuncId, Linkage};
+use cranelift_module::{FuncId, Linkage, Module};
 use mech_core::ValueData;
 use mech_engine::native_artifact::{
     NativeAggregateWord, NativeCollectionPrimitive, NativeControlLoop, NativeIterationAction,
@@ -654,9 +654,9 @@ pub(in crate::native_artifact::program::compact) fn define_seeded_histograms<M: 
         let id = module
             .declare_function(&name, Linkage::Local, &context.func.signature)
             .map_err(backend)?;
-        let (target, _) = define_body(compiler_inputs, module, id, &name, &mut context, None)?;
-        let compiled = context
-            .compiled_code()
+        let (definition, _) = define_body(compiler_inputs, module, id, &name, context, None)?;
+        let compiled = definition
+            .code()
             .ok_or_else(|| backend("seeded tally lacks code"))?;
         if let Some(path) = inspection {
             let vcode = compiled
@@ -667,24 +667,21 @@ pub(in crate::native_artifact::program::compact) fn define_seeded_histograms<M: 
         }
         let entry_name = format!("{name}_entry");
         let mut entry = module.make_context();
-        entry.func.signature = context.func.signature.clone();
-        let attempt = module.declare_func_in_func(target, &mut entry.func);
+        entry.func.signature = module
+            .declarations()
+            .get_function_decl(definition.function())
+            .signature
+            .clone();
+        let attempt = module.declare_func_in_func(definition.function(), &mut entry.func);
         let fallback = module.declare_func_in_func(phase.function, &mut entry.func);
         body.emit_entry(&mut entry.func, attempt, fallback);
         entry.verify(module.isa()).map_err(backend)?;
         let entry_id = module
             .declare_function(&entry_name, Linkage::Local, &entry.func.signature)
             .map_err(backend)?;
-        let (target, _) = define_body(
-            compiler_inputs,
-            module,
-            entry_id,
-            &entry_name,
-            &mut entry,
-            None,
-        )?;
+        let (entry, _) = define_body(compiler_inputs, module, entry_id, &entry_name, entry, None)?;
         let adapter = entry
-            .compiled_code()
+            .code()
             .ok_or_else(|| backend("seeded tally entry lacks code"))?;
         let summary = serde_json::json!({
             "symbol": name, "proof": seed, "bin_count": seed.count,
@@ -696,7 +693,7 @@ pub(in crate::native_artifact::program::compact) fn define_seeded_histograms<M: 
         routes.insert(
             phase.header,
             Route {
-                target,
+                target: entry.function(),
                 seed,
                 summary,
             },

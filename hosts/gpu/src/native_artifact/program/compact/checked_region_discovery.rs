@@ -12,10 +12,11 @@ pub(super) fn families(
     function: &Function,
     windows: &str,
     source_sites: usize,
+    scoped_production: bool,
 ) -> Result<Vec<Vec<Candidate>>, NativeCompileError> {
     windows
         .split(';')
-        .map(|list| candidates(function, list, source_sites))
+        .map(|list| candidates(function, list, source_sites, scoped_production))
         .collect()
 }
 
@@ -23,39 +24,48 @@ fn candidates(
     function: &Function,
     windows: &str,
     source_sites: usize,
+    scoped_production: bool,
 ) -> Result<Vec<Candidate>, NativeCompileError> {
-    windows
-        .split(',')
-        .filter(|window| !window.is_empty())
-        .map(|window| {
-            let fields = window
-                .split(':')
-                .map(str::parse::<u32>)
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(backend)?;
-            let [entry, continuation, origin_base] = fields.as_slice() else {
-                return Err(backend("expected layout entry:continuation:source base"));
-            };
-            if entry == continuation
-                || [entry, continuation]
-                    .iter()
-                    .any(|&&id| id as usize >= function.dfg.num_blocks())
-                || *origin_base as usize >= source_sites
-            {
-                return Err(backend(
-                    "layout controller boundary is outside the current function",
-                ));
+    let mut candidates = Vec::new();
+    let mut unavailable = 0;
+    for window in windows.split(',').filter(|window| !window.is_empty()) {
+        let fields = window
+            .split(':')
+            .map(str::parse::<u32>)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(backend)?;
+        let [entry, continuation, origin_base] = fields.as_slice() else {
+            return Err(backend("expected layout entry:continuation:source base"));
+        };
+        if entry == continuation
+            || [entry, continuation]
+                .iter()
+                .any(|&&id| id as usize >= function.dfg.num_blocks())
+            || *origin_base as usize >= source_sites
+        {
+            if scoped_production {
+                unavailable += 1;
+                continue;
             }
-            Ok(Candidate {
-                resume: None,
-                start: Block::from_u32(*entry),
-                exit: Block::from_u32(*continuation),
-                header: source_sites + *entry as usize,
-                origin_base: Some(*origin_base),
-                span: 0,
-            })
-        })
-        .collect()
+            return Err(backend(
+                "layout controller boundary is outside the current function",
+            ));
+        }
+        candidates.push(Candidate {
+            resume: None,
+            start: Block::from_u32(*entry),
+            exit: Block::from_u32(*continuation),
+            header: source_sites + *entry as usize,
+            origin_base: Some(*origin_base),
+            span: 0,
+        });
+    }
+    if unavailable != 0 {
+        eprintln!(
+            "compact-stage: {unavailable} configured controller boundaries have no current source geometry"
+        );
+    }
+    Ok(candidates)
 }
 
 pub(super) fn phase_candidates(
@@ -165,4 +175,30 @@ pub(super) fn report(function: &Function, path: &Path) -> io::Result<()> {
         writeln!(out)?;
     }
     out.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn production_controller_hints_require_current_geometry() {
+        let mut function = Function::new();
+        function.dfg.make_block();
+        function.dfg.make_block();
+        let windows = "0:1:8,0:99:8,1:0:99";
+        assert!(families(&function, windows, 10, false).is_err());
+        let families = families(&function, windows, 10, true).unwrap();
+        let [family] = families.as_slice() else {
+            unreachable!()
+        };
+        let [kept] = family.as_slice() else {
+            unreachable!()
+        };
+        assert_eq!(
+            (kept.start.as_u32(), kept.exit.as_u32(), kept.origin_base),
+            (0, 1, Some(8))
+        );
+        assert!(super::families(&function, "0:1", 10, true).is_err());
+    }
 }

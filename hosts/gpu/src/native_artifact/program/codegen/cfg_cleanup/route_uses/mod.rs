@@ -3,6 +3,7 @@
 mod reach;
 
 use cranelift_codegen::dominator_tree::DominatorTree;
+use cranelift_codegen::flowgraph::ControlFlowGraph;
 use cranelift_codegen::ir::{Block, Function, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -73,6 +74,33 @@ pub(super) struct LiveOuts<'a> {
 }
 
 impl LiveOuts<'_> {
+    fn reachable_from_target(&mut self, owner: Block) -> &[bool] {
+        self.reach.entry(owner).or_insert_with(|| {
+            self.uses
+                .reach
+                .reachable(self.target.as_u32() as usize, owner.as_u32() as usize)
+        })
+    }
+
+    pub fn existing_inputs_available(
+        &mut self,
+        cfg: &ControlFlowGraph,
+        dom: &DominatorTree,
+        owner: Block,
+    ) -> bool {
+        // A repair adds this value to every old edge into the target. A
+        // predecessor reached from the target without redefining the value
+        // must take it from the target's transport phi. If the target did
+        // not already dominate that predecessor, the predecessor would
+        // require a separate merge of the old and newly forwarded values.
+        let target = self.target;
+        cfg.pred_iter(target).all(|pred| {
+            pred.block == owner
+                || dom.block_dominates(target, pred.block)
+                || !self.reachable_from_target(owner)[pred.block.as_u32() as usize]
+        })
+    }
+
     pub fn required(&mut self, dom: &DominatorTree, value: Value, owner: Block) -> Option<bool> {
         if owner == self.target {
             return Some(false);
@@ -94,12 +122,7 @@ impl LiveOuts<'_> {
                 // dominance by joining an entry-to-target path avoiding it.
                 continue;
             }
-            let reachable = self.reach.entry(owner).or_insert_with(|| {
-                self.uses
-                    .reach
-                    .reachable(self.target.as_u32() as usize, owner.as_u32() as usize)
-            });
-            if reachable[block.as_u32() as usize] {
+            if self.reachable_from_target(owner)[block.as_u32() as usize] {
                 return None;
             }
         }

@@ -8,6 +8,7 @@ use std::sync::Arc;
 // pointer, initialized length, capacity, rows, columns, concrete owner
 pub(in crate::native_artifact) const ARRAY_WORDS: usize = 6;
 pub(in crate::native_artifact) const ARRAY_OWNER: usize = 5;
+pub(super) const ARRAY_ROWS: usize = 3;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::native_artifact) enum LayoutKind {

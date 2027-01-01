@@ -7,6 +7,9 @@ use crate::native_artifact::codegen::control::plan::CodePlan;
 use crate::native_artifact::codegen::options::{CompilationControls, OptimizationPass};
 use crate::native_artifact::compiler::{backend, offset, primitive};
 use crate::native_artifact::program::compact::PrivatePhase;
+use crate::native_artifact::program::compact::checked_entry::{
+    provenance::LoopSites, resources::{LoopAnchor, PhaseAccessAnchor},
+};
 use crate::native_artifact::program::prepare::{
     numeric_maps::dots::CellValue,
     numeric_phase::complete_columns::CompleteColumns,
@@ -14,7 +17,7 @@ use crate::native_artifact::program::prepare::{
     tail::{OVERHEAD, Region},
 };
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, types};
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, ValueDef, types};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::{
     NativeBufferFrameLane, NativeIterationAction as Action, NativeMatchAction as Scalar,
@@ -34,6 +37,10 @@ pub(in crate::native_artifact) struct Report {
     pub header: usize,
     #[serde(skip)]
     pub machine_header: Block,
+    #[serde(skip)]
+    pub loop_anchors: Vec<LoopAnchor>,
+    #[serde(skip)]
+    pub(in crate::native_artifact::program) production_accesses: Vec<PhaseAccessAnchor>,
     #[serde(skip)]
     pub reduction_completions: Vec<Block>,
     pub parent: Option<u32>,
@@ -191,7 +198,7 @@ fn terminal_fallbacks(
     })
 }
 
-pub(in crate::native_artifact) fn emit(
+pub(in crate::native_artifact::program) fn emit(
     controls: &CompilationControls,
     b: &mut FunctionBuilder<'_>,
     code: CodePlan<'_>,
@@ -203,6 +210,8 @@ pub(in crate::native_artifact) fn emit(
     done: Block,
     error: Block,
     countdown: bool,
+    track_production_scopes: bool,
+    production: Option<&LoopSites>,
 ) -> Result<Report, NativeCompileError> {
     let proof = region
         .numeric
@@ -666,6 +675,16 @@ pub(in crate::native_artifact) fn emit(
             blocks[&site]
         }
     };
+    let source_latches: BTreeMap<_, _> = if track_production_scopes {
+        program.plan().iterations().iter().enumerate().filter_map(|(source, scope)| {
+            let mech_engine::native_artifact::NativeControlLoop::Tail(scope) = scope else { return None };
+            blocks.contains_key(&scope.header()).then_some(())?;
+            blocks.contains_key(&scope.latch())
+                .then_some((scope.latch() as usize, (source as u32, scope.header())))
+        }).collect()
+    } else {
+        BTreeMap::new()
+    };
     let (read_packs, boolean_successors, cell_windows) = {
         let facts = program.metadata().plan.facts();
         (
@@ -951,6 +970,8 @@ pub(in crate::native_artifact) fn emit(
     let mut report = Report {
         header: site,
         machine_header: target(region.tail.header()),
+        loop_anchors: Vec::new(),
+        production_accesses: Vec::new(),
         reduction_completions: Vec::new(),
         parent: region.tail.parent(),
         source_sites: proof.sites.clone(),
@@ -1239,7 +1260,7 @@ pub(in crate::native_artifact) fn emit(
                     report.hoisted_pack_addresses.push(address.report());
                     address.emit(b, &words)
                 });
-            let complete = super::numeric_read_packs::emit(
+            let (complete, load) = super::numeric_read_packs::emit(
                 b,
                 controls.options(),
                 &words,
@@ -1250,6 +1271,27 @@ pub(in crate::native_artifact) fn emit(
                 address,
                 target(pack.next),
             );
+            if let Some(sites) = production {
+                let mut scope = None;
+                let mut members = 0;
+                for member in pack.sites().filter(|&site| matches!(proof.action(site), Some(Operation::Read { .. }))) {
+                    let (_, current) = PhaseAccessAnchor::certified_source(
+                        sites, member, code.blocks()[member].action(), 1, false,
+                    )?.ok_or_else(|| backend(format!("packed numeric read {member} lacks a certified source byte")))?;
+                    if scope.is_some_and(|previous| previous != current) {
+                        return Err(backend("packed numeric reads cross certified source scopes"));
+                    }
+                    scope = Some(current);
+                    members += 1;
+                }
+                if members != usize::from(pack.width) {
+                    return Err(backend("packed numeric effect changed its source byte count"));
+                }
+                let site = u32::try_from(pack.first).map_err(backend)?;
+                report.production_accesses.push(PhaseAccessAnchor::grouped(
+                    b.func, site, scope.flatten(), 0, load,
+                )?);
+            }
             if pack.source_window {
                 report.source_guarded_read_packs.push(pack.first);
             }
@@ -1890,7 +1932,16 @@ pub(in crate::native_artifact) fn emit(
                 };
                 // The admitted header proves spare cells for this complete
                 // traversal. Advance logical length only after initialization.
-                b.ins().store(MemFlags::new(), value, address, 0);
+                let store = b.ins().store(MemFlags::new(), value, address, 0);
+                // Bind the scalar path immediately after the capacity check.
+                // The optional grouped writer has its own selected stores.
+                if let Some(sites) = production
+                    && let Some(access) = PhaseAccessAnchor::record(
+                        sites, site, code.blocks()[site].action(), store, width, address, Some(value), None,
+                    )?
+                {
+                    report.production_accesses.push(access);
+                }
                 let length = b.ins().iadd_imm(length, 1);
                 words.write(b, view + 1, length);
                 words.write(b, view + 3, length);
@@ -2075,25 +2126,20 @@ pub(in crate::native_artifact) fn emit(
                 };
                 let vector_entry = vectors
                     .is_some_and(|contract| contract.arrays().any(|candidate| candidate == *array));
-                let (address, ty) = if vector_entry {
+                let (physical, division) = if vector_entry {
                     // The opaque contract is constructed only by the caller
                     // that guards this exact current view. It holds throughout
                     // child reductions; append guards require one row and the
                     // existing capacity path refreshes every backing pointer.
-                    super::numeric_words::element_address(b, ordinal, width, |b| {
-                        words.read(b, view)
-                    })?
+                    (ordinal, None)
                 } else {
-                    super::numeric_words::linear_address(
-                        b,
-                        ordinal,
-                        rows,
-                        columns,
-                        width,
-                        template.inputs()[0].body(),
-                        |b| words.read(b, view),
-                    )?
+                    super::numeric_words::linear_ordinal_with_division(
+                        b, ordinal, rows, columns, template.inputs()[0].body(),
+                    )
                 };
+                let (address, ty) = super::numeric_words::element_address(b, physical, width, |b| {
+                    words.read(b, view)
+                })?;
                 match operation {
                     Operation::Read { output, .. } => {
                         // The original current-view bounds check and address
@@ -2130,6 +2176,12 @@ pub(in crate::native_artifact) fn emit(
                                 // The original current logical bounds or its
                                 // existing window proof precedes this load.
                                 report.bounded_byte_reads.push(read);
+                            }
+                            if let Some(sites) = production
+                                && let ValueDef::Result(load, 0) = b.func.dfg.value_def(value)
+                                && let Some(access) = PhaseAccessAnchor::record(sites, site, code.blocks()[site].action(), load, width, address, None, division)?
+                            {
+                                report.production_accesses.push(access);
                             }
                             report.typed_loads.push((site, width));
                             value
@@ -2174,6 +2226,11 @@ pub(in crate::native_artifact) fn emit(
                             incoming
                         };
                         let store = b.ins().store(MemFlags::new(), narrowed, address, 0);
+                        if let Some(sites) = production
+                            && let Some(access) = PhaseAccessAnchor::record(sites, site, code.blocks()[site].action(), store, width, address, Some(narrowed), division)?
+                        {
+                            report.production_accesses.push(access);
+                        }
                         if collect_fixed_writes && !proof.arrays[*array].appends {
                             report.fixed_view_writes.push(
                                 super::cfg_cleanup::future_store::Write {
@@ -2287,6 +2344,7 @@ pub(in crate::native_artifact) fn emit(
                     .filter(|check| traversal.check(site, *check))
                     .map(|check| (site, check)),
             );
+            let mut selected = Ok(());
             if let Some(completed) = window.gate(
                 controls.inputs(),
                 b,
@@ -2299,9 +2357,17 @@ pub(in crate::native_artifact) fn emit(
                 false,
                 carry_item,
                 countdown,
+                |function, first, tail_loop| {
+                    if let Some(sites) = production {
+                        selected = record_ordered_reduction(
+                            function, sites, window.header, first, tail_loop, &mut report,
+                        );
+                    }
+                },
             ) {
                 report.reduction_completions.push(completed);
             }
+            selected?;
         } else {
             terminators::emit_source_terminator(
                 b,
@@ -2322,6 +2388,11 @@ pub(in crate::native_artifact) fn emit(
                 fail,
                 target,
             );
+            if let Some(&(source, header)) = source_latches.get(&site) {
+                let latch = b.current_block().and_then(|block| b.func.layout.last_inst(block))
+                    .ok_or_else(|| backend("outlined source latch has no selected control edge"))?;
+                report.loop_anchors.push(LoopAnchor { source, header: target(header), latch, segment: false, fixed_visits: None });
+            }
         }
         b.switch_to_block(fail);
         let status = b.block_params(fail)[0];
@@ -2529,4 +2600,72 @@ pub(in crate::native_artifact) fn direct_bank_plan(
                 && super::numeric_phase_maps::fixed_grid(plan, map).is_some())
             || private()
     })
+}
+
+
+/// Preserve the checked ordered reduction's emitted loop and memory identities.
+/// The scalar continuation and its vector prefixes all spend the same
+/// certified reduction visits. The ordinary fallback retains its own
+/// original latches and memory effects.
+fn record_ordered_reduction(
+    f: &cranelift_codegen::ir::Function,
+    sites: &LoopSites,
+    header: usize,
+    first: usize,
+    tail_loop: Block,
+    report: &mut Report,
+) -> Result<(), NativeCompileError> {
+    let source = sites.production_scope_at(header)
+        .ok_or_else(|| backend("ordered reduction lacks its certified source loop"))?;
+    let parent = sites.production_parent(source)
+        .ok_or_else(|| backend("ordered reduction lacks its source activation"))?;
+    let site = u32::try_from(header).map_err(backend)?;
+    let issued = |inst: cranelift_codegen::ir::Inst| inst.as_u32() as usize >= first;
+    let blocks = f.layout.blocks().filter(|&block| {
+        f.layout.last_inst(block).is_some_and(issued)
+    }).enumerate().map(|(ordinal, block)| (block, ordinal)).collect::<BTreeMap<_, _>>();
+    let has_tail_loop = blocks.contains_key(&tail_loop)
+        && f.block_successors(tail_loop).any(|target| target == tail_loop);
+    let mut lane = 0;
+    for block in f.layout.blocks().filter(|block| blocks.contains_key(block)) {
+        if let Some(latch) = f.layout.last_inst(block) {
+            for header in f.block_successors(block).filter(|header| {
+                blocks.get(header).is_some_and(|&position| position <= blocks[&block])
+                    && reduction_reaches(f, &blocks, *header, block)
+            }) {
+                report.loop_anchors.push(LoopAnchor {
+                    source, header, latch, segment: header != tail_loop && has_tail_loop, fixed_visits: None,
+                });
+            }
+        }
+        for read in f.layout.block_insts(block).filter(|&inst| {
+            issued(inst) && f.dfg.insts[inst].opcode().can_load()
+        }) {
+            let access = PhaseAccessAnchor::grouped(f, site, Some(source), lane, read)?;
+            report.production_accesses.push(access.with_group_parent(parent));
+            lane += 1;
+        }
+    }
+    Ok(())
+}
+
+/// Backward layout order also occurs at acyclic joins in the freshly emitted
+/// reduction. Record only edges with an actual return path in this region.
+fn reduction_reaches(
+    f: &cranelift_codegen::ir::Function,
+    blocks: &BTreeMap<Block, usize>,
+    from: Block,
+    to: Block,
+) -> bool {
+    let mut pending = vec![from];
+    let mut seen = BTreeSet::new();
+    while let Some(block) = pending.pop() {
+        if block == to {
+            return true;
+        }
+        if seen.insert(block) {
+            pending.extend(f.block_successors(block).filter(|next| blocks.contains_key(next)));
+        }
+    }
+    false
 }

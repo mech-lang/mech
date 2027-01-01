@@ -83,20 +83,17 @@ pub fn parse_config_document(
     compile_config_document(source_name, &document, options)
 }
 
-/// Compile retained canonical configuration through the existing restricted IR,
-/// analyzer, evaluator and field lowering. No source parse or general evaluator
-/// is introduced at this boundary.
+/// Evaluate retained configuration syntax through the restricted config profile.
 #[cfg(feature = "source")]
-pub fn compile_config_document(
+pub fn evaluate_config_document(
     source_name: impl Into<String>,
     source: &crate::resolver::SourceDocument,
     options: ConfigProfileOptions,
-) -> MResult<MechConfigDocument> {
-    let source_name = source_name.into();
+) -> MResult<ConfigValue> {
     if !source.is_strictly_clean() {
         return Err(mech_core::MechError::new(
             InvalidConfigSyntax {
-                source_name,
+                source_name: source_name.into(),
                 source: source.clone(),
             },
             None,
@@ -104,6 +101,17 @@ pub fn compile_config_document(
     }
     let ir = canonical::compile(&source.document(), &options)?;
     ConfigAnalyzer::new().analyze(&ir)?;
-    let value = ConfigEvaluator::new(options).evaluate(&ir)?;
+    ConfigEvaluator::new(options).evaluate(&ir)
+}
+
+/// Evaluate the retained configuration and apply the runtime schema.
+#[cfg(feature = "source")]
+pub fn compile_config_document(
+    source_name: impl Into<String>,
+    source: &crate::resolver::SourceDocument,
+    options: ConfigProfileOptions,
+) -> MResult<MechConfigDocument> {
+    let source_name = source_name.into();
+    let value = evaluate_config_document(source_name.as_str(), source, options)?;
     ConfigLowerer::new().lower(source_name, value)
 }

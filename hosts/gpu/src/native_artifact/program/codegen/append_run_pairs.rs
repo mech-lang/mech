@@ -13,11 +13,55 @@ const BYTE_LITERAL_COUNT: i64 = 1_i64 << u8::BITS;
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Options {
+    pub output_capacity_words: Option<[usize; 2]>,
     pub allow_biased_costs: bool,
     pub rebase_costs: bool,
     pub check_literal_bytes: bool,
     pub limit_literal_span: bool,
     pub group_four: bool,
+    pub fuse_scalar_byte_guard: bool,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(in crate::native_artifact) struct PacketSpans {
+    pub output: [usize; 2],
+    pub cache: [usize; 2],
+    pub literals: usize,
+    pub literal_bytes: i64,
+}
+
+impl PacketSpans {
+    pub(in crate::native_artifact) fn guard(
+        self,
+        b: &mut FuncCursor<'_>,
+        bases: [Value; 3],
+        output_capacity: Value,
+        cache_length: Value,
+    ) -> Value {
+        let unused = b.ins().iconst(types::I64, 0);
+        separate(b, bases, [output_capacity, cache_length, unused], Some(self.literal_bytes))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct ScalarBytes {
+    pub header: Value,
+    pub literal_guard: Compare,
+    pub mask: i64,
+    limit: Word,
+    required: i64,
+}
+
+impl ScalarBytes {
+    pub(super) fn admit(
+        self,
+        b: &mut FuncCursor<'_>,
+        descriptors: &BTreeMap<Value, Value>,
+    ) -> Value {
+        let available = bound(b, self.limit, descriptors);
+        b.ins()
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, available, self.required)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -28,9 +72,11 @@ pub(super) struct Pair {
     literal_bias: i64,
     lookup_bias_bytes: Option<i64>,
     check_literal_bytes: bool,
+    pub(super) scalar_bytes: Option<ScalarBytes>,
     literal_prefix_bytes: Option<i64>,
     group_four: bool,
     output: Value,
+    pub(super) packet_spans: Option<PacketSpans>,
     selector_bits: u32,
     item_shift: u32,
     item_tag: u64,
@@ -343,6 +389,42 @@ impl Pair {
         } else {
             None
         };
+        let entry_word = |value| {
+            let inst = f.dfg.value_def(value).inst()?;
+            let Data::Load { opcode: Opcode::Load, arg, offset, .. } = f.dfg.insts[inst] else {
+                return None;
+            };
+            let offset = usize::try_from(i32::from(offset)).ok()?;
+            (arg == packet && f.layout.inst_block(inst) == Some(entry) && offset % 8 == 0)
+                .then_some(offset / 8)
+        };
+        // A caller guard covers the entire output allocation and cache
+        // view. The byte-index check below restricts every cost read to
+        // the same literal prefix. Refusals keep the per-run proof.
+        let packet_spans = (|| {
+            let output_words = options.output_capacity_words?;
+            if entry_word(output)? != output_words[0] {
+                return None;
+            }
+            let Word::Value(cache_length) = window.limit else { return None };
+            Some(PacketSpans {
+                output: output_words,
+                cache: [entry_word(cache)?, entry_word(cache_length)?],
+                literals: entry_word(literals)?,
+                literal_bytes: literal_prefix_bytes?,
+            })
+        })();
+        let scalar_bytes = if options.fuse_scalar_byte_guard && check_literal_bytes {
+            literal_bias.checked_add(BYTE_LITERAL_COUNT).map(|required| ScalarBytes {
+                header,
+                literal_guard,
+                mask: byte_selector_mask(selector_bits),
+                limit: literal_limit,
+                required,
+            })
+        } else {
+            None
+        };
         Ok(Self {
             cache,
             literals,
@@ -350,9 +432,11 @@ impl Pair {
             literal_bias,
             lookup_bias_bytes,
             check_literal_bytes,
+            scalar_bytes,
             literal_prefix_bytes,
             group_four: options.group_four && check_literal_bytes,
             output,
+            packet_spans,
             selector_bits,
             item_shift,
             item_tag: u64::from(item_tag),
@@ -372,16 +456,13 @@ impl Pair {
         scalar: Block,
         scalar_args: &[BlockArg],
         stores: &mut Vec<Inst>,
-    ) {
+    ) -> Vec<(Block, Inst)> {
         let [count, cache_cursor, length] =
             [window.count, window.cursor, window.length].map(|i| seed[i]);
         let cache = mapped(descriptors, self.cache);
         let literals = mapped(descriptors, self.literals);
         let output = mapped(descriptors, self.output);
-        let literal_limit = match self.literal_limit {
-            Word::Value(value) => mapped(descriptors, value),
-            Word::Imm(limit) => b.ins().iconst(types::I64, limit),
-        };
+        let literal_limit = bound(b, self.literal_limit, descriptors);
         let start = block(b.func);
         for _ in 0..4 {
             b.func.dfg.append_block_param(start, types::I64);
@@ -390,31 +471,17 @@ impl Pair {
         let check_literals = block(b.func);
         let append = block(b.func);
 
-        // The existing window proves nonwrapping length + count and a
-        // readable cache prefix. Check the byte geometry independently so
-        // the first append cannot change either visit's input reads.
-        let end = b.ins().iadd(length, count);
-        let (out_end, out_valid) = span(b, output, end, 8);
-        let (cache_end, cache_valid) = span(b, cache, cache_cursor, 4);
-        let (lit_end, lit_valid) = if let Some(bytes) = self.literal_prefix_bytes {
-            // The byte check admits only indices below 256. The entry gate
-            // admits the biased prefix before any lookup can be reached.
-            let end = b.ins().iadd_imm(literals, bytes);
-            let ordered = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, literals, end);
-            (end, ordered)
-        } else {
-            span(b, literals, literal_limit, 4)
-        };
-        let cache_clear = disjoint(b, output, out_end, cache, cache_end);
-        let lit_clear = disjoint(b, output, out_end, literals, lit_end);
-        let enough = b
-            .ins()
-            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, count, 8);
-        let valid = b.ins().band(out_valid, cache_valid);
-        let valid = b.ins().band(valid, lit_valid);
-        let separated = b.ins().band(cache_clear, lit_clear);
-        let valid = b.ins().band(valid, separated);
-        let valid = b.ins().band(valid, enough);
+        // The local check is the fallback when packet provenance cannot
+        // establish fixed buffers and an append capacity.
+        let mut valid = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, count, 8);
+        if self.packet_spans.is_none() {
+            let end = b.ins().iadd(length, count);
+            let separated = separate(
+                b, [output, cache, literals], [end, cache_cursor, literal_limit],
+                self.literal_prefix_bytes,
+            );
+            valid = b.ins().band(valid, separated);
+        }
         let (lookup_base, lookup_limit, index_bias, valid) =
             if let Some(bytes) = self.lookup_bias_bytes {
                 // A header extracts at most 31 bits, so adding a positive
@@ -441,43 +508,24 @@ impl Pair {
         } else {
             valid
         };
-        let mut first = Vec::from([count, cache_cursor, length, previous].map(BlockArg::Value));
+        // Try groups from largest to smallest. No fallback can revisit a
+        // wider loop, even when the first selector rejects the entire group.
+        let first = [count, cache_cursor, length, previous].map(BlockArg::Value);
         let four = self.group_four.then(|| {
             let entry = block(b.func);
             for _ in 0..4 {
                 b.func.dfg.append_block_param(entry, types::I64);
             }
-            let stop = b.func.dfg.append_block_param(start, types::I64);
-            // Finish eight ordinary pairs before promotion. The position is
-            // exactly reachable by the two-visit loop and leaves four words.
-            let enough = b
-                .ins()
-                .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, count, 20);
-            let prefix_end = b.ins().iadd_imm(count, -16);
-            let one = b.ins().iconst(types::I64, 1);
-            first.push(b.ins().select(enough, prefix_end, one).into());
-            (entry, stop)
+            entry
         });
-        b.ins().brif(valid, start, &first, scalar, scalar_args);
+        b.ins().brif(valid, four.unwrap_or(start), &first, scalar, scalar_args);
 
         b.goto_bottom(start);
         let [count, cache_cursor, length, previous] =
-            b.func.dfg.block_params(start)[..4].try_into().unwrap();
+            b.func.dfg.block_params(start).try_into().unwrap();
         let resume = [count, cache_cursor, length, previous].map(BlockArg::Value);
-        if let Some((entry, stop)) = four {
-            let leave = block(b.func);
-            let more = b.ins().icmp(IntCC::UnsignedGreaterThan, count, stop);
-            b.ins().brif(more, load, &[], leave, &[]);
-            b.goto_bottom(leave);
-            let prefix_finished = b.ins().icmp_imm(IntCC::NotEqual, stop, 1);
-            b.ins()
-                .brif(prefix_finished, entry, &resume, scalar, &resume);
-        } else {
-            let enough = b
-                .ins()
-                .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, count, 2);
-            b.ins().brif(enough, load, &[], scalar, &resume);
-        }
+        let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, count, 2);
+        b.ins().brif(enough, load, &[], scalar, &resume);
 
         b.goto_bottom(load);
         let next_cache = b.ins().iadd_imm(cache_cursor, -2);
@@ -491,7 +539,7 @@ impl Pair {
         let mask = if self.check_literal_bytes {
             // Entry admits the entire byte-indexed cost span. Reject
             // selector bits and wider literal indices in the same check.
-            i64::from(u32::MAX) ^ ((BYTE_LITERAL_COUNT - 1) << self.selector_bits)
+            byte_selector_mask(self.selector_bits)
         } else {
             (1_i64 << self.selector_bits) - 1
         };
@@ -538,15 +586,12 @@ impl Pair {
         stores.push(b.ins().store(self.output_flags, second_word, address, 8));
         let next_count = b.ins().iadd_imm(count, -2);
         let next_length = b.ins().iadd_imm(length, 2);
-        let mut args =
-            Vec::from([next_count, next_cache, next_length, second_word].map(BlockArg::Value));
-        if let Some((_, stop)) = four {
-            args.push(stop.into());
-        }
-        b.ins().jump(start, &args);
+        let args = [next_count, next_cache, next_length, second_word].map(BlockArg::Value);
+        let mut loops = Vec::new();
+        let pair_latch = b.ins().jump(start, &args);
 
-        if let Some((entry, _)) = four {
-            self.emit_four_loop(
+        if let Some(entry) = four {
+            let latch = self.emit_four_loop(
                 b,
                 entry,
                 start,
@@ -557,7 +602,10 @@ impl Pair {
                 flags,
                 stores,
             );
+            loops.push((entry, latch));
         }
+        loops.push((start, pair_latch));
+        loops
     }
 
     fn emit_four_loop(
@@ -571,16 +619,14 @@ impl Pair {
         mask: i64,
         flags: MemFlags,
         stores: &mut Vec<Inst>,
-    ) {
+    ) -> Inst {
         let load = block(b.func);
         let append = block(b.func);
         b.goto_bottom(entry);
         let [count, cache_cursor, length, previous] =
             b.func.dfg.block_params(entry).try_into().unwrap();
-        // A failed group returns to the existing pair loop at the same cursor.
-        // Its cutoff of one keeps that loop active for the rest of this run.
-        let tail = b.ins().iconst(types::I64, 1);
-        let resume = [count, cache_cursor, length, previous, tail].map(BlockArg::Value);
+        // Resume at the first uncommitted word, including a short tail.
+        let resume = [count, cache_cursor, length, previous].map(BlockArg::Value);
         let enough = b
             .ins()
             .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, count, 4);
@@ -631,7 +677,7 @@ impl Pair {
         b.ins().jump(
             entry,
             &[left, source, length, words[3]].map(BlockArg::Value),
-        );
+        )
     }
 
     fn pack(self, b: &mut FuncCursor<'_>, item: Value, cost: Value) -> Value {
@@ -639,6 +685,41 @@ impl Pair {
         let item = b.ins().ishl_imm(item, i64::from(self.item_shift + 32));
         let item = b.ins().bor_imm(item, (self.item_tag << 32) as i64);
         b.ins().bor(item, cost)
+    }
+}
+
+fn byte_selector_mask(selector_bits: u32) -> i64 {
+    i64::from(u32::MAX) ^ ((BYTE_LITERAL_COUNT - 1) << selector_bits)
+}
+
+fn separate(
+    b: &mut FuncCursor<'_>,
+    bases: [Value; 3],
+    lengths: [Value; 3],
+    literal_prefix_bytes: Option<i64>,
+) -> Value {
+    let [output, cache, literals] = bases;
+    let (out_end, out_valid) = span(b, output, lengths[0], 8);
+    let (cache_end, cache_valid) = span(b, cache, lengths[1], 4);
+    let (lit_end, lit_valid) = if let Some(bytes) = literal_prefix_bytes {
+        let end = b.ins().iadd_imm(literals, bytes);
+        let ordered = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, literals, end);
+        (end, ordered)
+    } else {
+        span(b, literals, lengths[2], 4)
+    };
+    let cache_clear = disjoint(b, output, out_end, cache, cache_end);
+    let lit_clear = disjoint(b, output, out_end, literals, lit_end);
+    let valid = b.ins().band(out_valid, cache_valid);
+    let valid = b.ins().band(valid, lit_valid);
+    let separated = b.ins().band(cache_clear, lit_clear);
+    b.ins().band(valid, separated)
+}
+
+fn bound(b: &mut FuncCursor<'_>, word: Word, descriptors: &BTreeMap<Value, Value>) -> Value {
+    match word {
+        Word::Value(value) => mapped(descriptors, value),
+        Word::Imm(limit) => b.ins().iconst(types::I64, limit),
     }
 }
 

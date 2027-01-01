@@ -168,9 +168,20 @@ pub(super) fn pad_checked_root_tail(
     profile: &Path,
     alignment: u32,
     code: &mut Box<[u8]>,
+    scoped_production: bool,
 ) -> io::Result<()> {
     let tail: ObjectTail =
         serde_json::from_slice(selected_profiles.resolve_selected(profile).bytes()?)?;
+    if tail.padding(tail.code_bytes).is_none() {
+        return Err(io::Error::other("invalid saved object tail geometry"));
+    }
+    if scoped_production && tail.code_bytes != code.len() {
+        eprintln!(
+            "compact-stage: root tail profile recorded {} code bytes for a {}-byte root; no matching extent",
+            tail.code_bytes, code.len(),
+        );
+        return Ok(());
+    }
     let alignment = alignment as usize;
     let padding = tail
         .padding(code.len())
@@ -341,7 +352,7 @@ mod tests {
             "object tail padding requires a block layout"
         );
         assert!(apply(&raw, &selected, &mut context, "other").is_err());
-        let error = pad_checked_root_tail(&selected, Path::new("root"), 4, &mut code).unwrap_err();
+        let error = pad_checked_root_tail(&selected, Path::new("root"), 4, &mut code, false).unwrap_err();
         assert_eq!(
             error.to_string(),
             "object tail profile does not match the checked root"

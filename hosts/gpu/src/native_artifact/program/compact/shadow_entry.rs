@@ -567,9 +567,7 @@ impl<'a> ShadowEntry<'a> {
         }
         let inlined = if let Some(body) = phase.inline_body.as_deref() {
             let bodies = BTreeMap::from([(phase.function, body)]);
-            context
-                .inline(super::super::inlining::OnceCalled(&bodies))
-                .map_err(backend)?
+            context.inline(super::super::inlining::OnceCalled { bodies: &bodies, production: None }).map_err(backend)?
         } else {
             false
         };

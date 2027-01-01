@@ -397,7 +397,7 @@ mod tests {
                 &mut module,
                 &prepared,
                 false,
-                false,
+                crate::native_artifact::codegen::compilation_policy::PhaseBodySharing::Disabled,
                 &super::super::profile_inputs::SelectedProfiles::new(),
                 None,
             )

@@ -281,7 +281,7 @@ fn forward_order_result(context: &mut Context, join: Block, comparison: Inst) ->
     f.layout.remove_inst(comparison);
     f.dfg.remove_block_param(left);
     f.dfg.remove_block_param(right);
-    f.dfg.resolve_all_aliases();
+    context.resolve_all_aliases();
     Some(())
 }
 

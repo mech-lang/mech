@@ -15,6 +15,7 @@ use cranelift_codegen::ir::{
 pub(in crate::native_artifact) struct Changes {
     pub rebased: bool,
     pub narrowed_loads: usize,
+    pub narrowed_reads: Vec<Inst>,
     pub narrow_items: usize,
     pub cold_defaults: usize,
     pub identical_routes: usize,
@@ -138,6 +139,7 @@ pub(in crate::native_artifact) fn optimize(
             .replace(load)
             .uload32(MemFlags::new(), address, 0);
         changes.narrowed_loads += 1;
+        changes.narrowed_reads.push(load);
     }
     for (inst, source, amount, tag) in items {
         cursor.goto_inst(inst);

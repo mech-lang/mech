@@ -28,9 +28,7 @@ impl OutputGroup {
 
     #[inline(always)]
     fn reserve(
-        heap: &mut Heap<'_>,
-        lengths: [usize; 3],
-        inputs: Option<[usize; 3]>,
+        heap: &mut Heap<'_>, lengths: [usize; 3], inputs: Option<[usize; 3]>,
     ) -> Result<[u64; 6], u64> {
         if heap.workspace().is_some()
             || !heap.first_owner.is_null()
@@ -55,16 +53,11 @@ impl OutputGroup {
         let layout =
             Layout::from_size_align(allocated_bytes, align_of::<Self>()).map_err(|_| INVALID)?;
         #[cfg(feature = "compact-native-inline-group")]
-        let inline =
-            inputs.and_then(|inputs| Self::inline_block(heap, inputs, bytes, allocated_bytes));
+        let inline = inputs.and_then(|inputs| Self::inline_block(heap, inputs, bytes, allocated_bytes));
         #[cfg(not(feature = "compact-native-inline-group"))]
-        let inline: Option<NonNull<Self>> = {
-            let _ = inputs;
-            None
-        };
+        let inline: Option<NonNull<Self>> = { let _ = inputs; None };
         // SAFETY: the checked layout covers the header and each disjoint extent.
-        let block = inline
-            .or_else(|| NonNull::new(unsafe { alloc(layout) }.cast::<Self>()))
+        let block = inline.or_else(|| NonNull::new(unsafe { alloc(layout) }.cast::<Self>()))
             .ok_or(ALLOCATION)?;
         let data = offsets.map(|offset| unsafe { block.cast::<u8>().as_ptr().add(offset) });
         let owners = std::array::from_fn(|slot| Owner {
@@ -243,10 +236,7 @@ mod tests {
 #[cfg(feature = "compact-native-inline-group")]
 impl OutputGroup {
     fn inline_block(
-        heap: &Heap<'_>,
-        inputs: [usize; 3],
-        bytes: [usize; 3],
-        size: usize,
+        heap: &Heap<'_>, inputs: [usize; 3], bytes: [usize; 3], size: usize,
     ) -> Option<NonNull<Self>> {
         if size > super::f64_output_pair::INLINE_STORAGE_BYTES {
             return None;
@@ -255,8 +245,7 @@ impl OutputGroup {
         let start = storage.addr().get();
         let end = start.checked_add(size_of::<super::OwnerStorage>())?;
         let disjoint = inputs.into_iter().zip(bytes).all(|(data, extent)| {
-            data.checked_add(extent)
-                .is_some_and(|limit| limit <= start || end <= data)
+            data.checked_add(extent).is_some_and(|limit| limit <= start || end <= data)
         });
         if !disjoint {
             return None;
@@ -264,9 +253,7 @@ impl OutputGroup {
         // SAFETY: reserve checked that all owner slots are vacant. The live
         // loan covers this aligned, uninitialized span and all of its header.
         Some(unsafe {
-            NonNull::new_unchecked(
-                ptr::addr_of_mut!((*storage.as_ptr()).inline_pair).cast::<Self>(),
-            )
+            NonNull::new_unchecked(ptr::addr_of_mut!((*storage.as_ptr()).inline_pair).cast::<Self>())
         })
     }
 }
@@ -279,23 +266,14 @@ impl OutputGroup {
 /// F64 span. The caller initializes the output spans before publication.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mech_compact_allocate_inline_f64_output_group(
-    heap: *mut Heap<'_>,
-    left: usize,
-    center: usize,
-    right: usize,
-    left_input: usize,
-    center_input: usize,
-    right_input: usize,
+    heap: *mut Heap<'_>, left: usize, center: usize, right: usize,
+    left_input: usize, center_input: usize, right_input: usize,
 ) -> *mut Owner {
     let Some(heap) = (unsafe { heap.as_mut() }) else {
         return ptr::null_mut();
     };
-    OutputGroup::reserve(
-        heap,
-        [left, center, right],
-        Some([left_input, center_input, right_input]),
-    )
-    .map_or(ptr::null_mut(), |words| words[1] as *mut Owner)
+    OutputGroup::reserve(heap, [left, center, right], Some([left_input, center_input, right_input]))
+        .map_or(ptr::null_mut(), |words| words[1] as *mut Owner)
 }
 
 #[cfg(all(test, feature = "compact-native-inline-group"))]
@@ -310,23 +288,10 @@ mod inline_tests {
         let mut storage = OwnerStorage::default();
         let payload = ptr::addr_of_mut!(storage.inline_pair).cast::<Owner>();
         let mut heap = Heap::with_owner_storage(&mut storage);
-        for order in [
-            [0, 1, 2],
-            [0, 2, 1],
-            [1, 0, 2],
-            [1, 2, 0],
-            [2, 0, 1],
-            [2, 1, 0],
-        ] {
+        for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
             let first = unsafe {
                 mech_compact_allocate_inline_f64_output_group(
-                    &mut heap,
-                    7,
-                    7,
-                    7,
-                    pointers[0],
-                    pointers[1],
-                    pointers[2],
+                    &mut heap, 7, 7, 7, pointers[0], pointers[1], pointers[2],
                 )
             };
             assert_eq!(first, payload);
@@ -341,17 +306,11 @@ mod inline_tests {
             assert_eq!(heap.counters.live_payload_bytes, 168);
             let mut live = [true; 3];
             for (n, i) in order.into_iter().enumerate() {
-                assert_eq!(
-                    unsafe { mech_compact_release_owner(&mut heap, owners[i]) },
-                    0
-                );
+                assert_eq!(unsafe { mech_compact_release_owner(&mut heap, owners[i]) }, 0);
                 live[i] = false;
                 assert_eq!(heap.counters.live_payload_bytes, ((2 - n) * 56) as u64);
                 if n != 2 {
-                    assert_eq!(
-                        OutputGroup::reserve(&mut heap, [7; 3], Some(pointers)),
-                        Err(INVALID)
-                    );
+                    assert_eq!(OutputGroup::reserve(&mut heap, [7; 3], Some(pointers)), Err(INVALID));
                 }
                 for (i, &owner) in owners.iter().enumerate().filter(|(i, _)| live[*i]) {
                     let data = unsafe { std::slice::from_raw_parts((*owner).data, 7 * 8) };
@@ -400,19 +359,12 @@ pub(super) fn discard_complete_group(heap: &mut Heap<'_>) -> bool {
     // SAFETY: only a complete group allocation installs both inline slots.
     // Their base is the second record of the group whose first slot we hold.
     let record = unsafe { group.as_ref() };
-    let bytes = record
-        .owners
-        .iter()
-        .enumerate()
-        .try_fold(0usize, |total, (slot, owner)| {
-            if owner.alignment_and_mapping != TAGS[slot]
-                || owner.slot != slot
-                || owner.references != 1
-            {
-                return None;
-            }
-            total.checked_add(owner.capacity.checked_mul(owner.stride)?)
-        });
+    let bytes = record.owners.iter().enumerate().try_fold(0usize, |total, (slot, owner)| {
+        if owner.alignment_and_mapping != TAGS[slot] || owner.slot != slot || owner.references != 1 {
+            return None;
+        }
+        total.checked_add(owner.capacity.checked_mul(owner.stride)?)
+    });
     if bytes.map(|n| n as u64) != Some(heap.counters.live_payload_bytes) {
         return false;
     }
@@ -471,10 +423,7 @@ mod terminal_group_tests {
         for slot in [1, 3, 5] {
             unsafe { (*(words[slot] as *mut Owner)).references = 1 };
         }
-        assert_eq!(
-            unsafe { mech_compact_release_owner(&mut heap, words[3] as *mut Owner) },
-            0
-        );
+        assert_eq!(unsafe { mech_compact_release_owner(&mut heap, words[3] as *mut Owner) }, 0);
         assert!(!discard_complete_group(&mut heap));
         assert_eq!(heap.counters.live_payload_bytes, 96);
         heap.discard_invocation();
