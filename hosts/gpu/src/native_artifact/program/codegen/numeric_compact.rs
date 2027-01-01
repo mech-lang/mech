@@ -1754,6 +1754,14 @@ pub(in crate::native_artifact) fn emit(
                             None,
                             bailout,
                             None,
+                            |b, selected, partial, width, bytes| {
+                                if let Some(storage) = native.storage {
+                                    let calls = storage.masked_publication(
+                                        b, site, selected, partial, width, bytes,
+                                    );
+                                    report.store_observers.extend(calls.into_iter().flatten());
+                                }
+                            },
                         )?;
                     }
                     b.ins().jump(target(replacement.source.after), &[]);

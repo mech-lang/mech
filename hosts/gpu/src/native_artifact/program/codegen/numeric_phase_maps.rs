@@ -1542,6 +1542,7 @@ pub(super) fn emit(
     banks: Option<&BankViews>,
     miss: Block,
     slots: Option<&super::numeric_phase_reductions::SourceSlots<'_>>,
+    published_mask: impl FnOnce(&mut FunctionBuilder<'_>, Value, Value, u8, u32),
 ) -> Result<MapEmission, NativeCompileError> {
     let source = &replacement.source;
     let mut loop_bounds = Vec::new();
@@ -1780,6 +1781,9 @@ pub(super) fn emit(
         publish_complete(b, scratch, base, width, bytes, &mut loop_bounds)?;
         b.ins().jump(published, &[]);
         b.switch_to_block(published);
+        // Observe only the committed path. Reuse the actual selection and
+        // publication predicate rather than deriving either from the mask again.
+        published_mask(b, selection.count(), current, width, bytes);
     } else {
         publish_complete(b, scratch, base, width, bytes, &mut loop_bounds)?;
     }

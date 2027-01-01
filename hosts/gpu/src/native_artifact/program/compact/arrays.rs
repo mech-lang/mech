@@ -415,6 +415,28 @@ impl Arrays {
         })
     }
 
+    /// Record successful scratch publication at the map site, even when
+    /// the enclosing compact phase owns the destination bank.
+    pub(in crate::native_artifact::program) fn masked_publication(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        site: usize,
+        selected: Value,
+        partial: Value,
+        cell_bytes: u8,
+        full_bytes: u32,
+    ) -> [Option<Inst>; 2] {
+        let source = Some(u32::try_from(site).expect("canonical source site"));
+        [
+            self.work_at(b, source, work_events::CELLS, |_| selected),
+            self.work_at(b, source, work_events::COPY, |b| {
+                let selected_bytes = b.ins().imul_imm(selected, i64::from(cell_bytes));
+                let all_bytes = b.ins().iconst(types::I64, i64::from(full_bytes));
+                b.ins().select(partial, selected_bytes, all_bytes)
+            }),
+        ]
+    }
+
     fn work_at(
         &self,
         b: &mut FunctionBuilder<'_>,
