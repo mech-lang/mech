@@ -15,7 +15,10 @@ mod stats;
 #[cfg(feature = "pure_text")]
 #[path = "set_conversion_graphemes.rs"]
 mod graphemes;
-#[cfg(feature = "pure_text")]
+#[cfg(all(
+    feature = "pure_text",
+    any(feature = "semantic-compiler", feature = "native-artifact")
+))]
 pub(crate) use graphemes::supports_grapheme_set_target;
 
 #[path = "set_conversion_closed.rs"]
