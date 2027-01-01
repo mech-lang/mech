@@ -4,7 +4,7 @@ use crate::native_artifact::iteration_abi::NativeIterationVisit;
 use crate::native_artifact::program::prepare::borrowed as program_borrowed_layout;
 use mech_engine::native_artifact::{
     NativeBorrowedStringAction as View, NativeControlLoop, NativeIterationAction as Action,
-    NativeMatchAction as Scalar, NativeProgramArtifactPlan, NativeProgramFacts, NativeTailLoop,
+    NativeMatchAction as Scalar, NativeProgramFacts, NativeTailLoop,
 };
 
 pub(in crate::native_artifact) const OVERHEAD: u64 = 512;
@@ -704,19 +704,28 @@ impl Layout {
     }
 }
 
+pub(in crate::native_artifact) struct SourceLayouts {
+    pub numeric_maps: super::numeric_maps::Layout,
+    pub numeric_binary: super::numeric_binary::Layout,
+    pub selected: super::selected_join::Layout,
+}
+
 /// Independently reconstruct all raw-view offsets, carrier/factory proofs,
 /// boundaries and finite body prices from the validated plan. Deserialized
 /// closed-tail metadata never grants new numeric access authority.
 pub(in crate::native_artifact) fn validate_image(
-    plan: &NativeProgramArtifactPlan,
+    facts: &NativeProgramFacts<'_>,
+    utf8_reads: &super::utf8_reads::Layout,
+    serialized_borrowed: &super::borrowed::Layout,
+    serialized_prefix: &Option<super::prefix::Region>,
     frames: &mech_engine::native_artifact::NativeBufferFrames,
     owners: &mech_engine::native_artifact::NativeMapOwnerWords,
     serialized_aggregates: &mech_engine::native_artifact::NativeScalarAggregates,
     calls: &[Option<mech_engine::native_artifact::NativePreparedLibraryCall>],
     serialized: &Layout,
     fixed_keys: &super::fixed_key_loops::Layout,
-) -> Result<(), String> {
-    let facts = plan.facts();
+) -> Result<SourceLayouts, String> {
+    let plan = facts.plan();
     let aggregates = facts.scalar_aggregates();
     // The numeric result proof and the emitted shared aggregate actions use
     // these same global lanes. A rederived region cannot validate a different
@@ -742,15 +751,14 @@ pub(in crate::native_artifact) fn validate_image(
     // A composed fold prices its original collection header as well as its
     // parent sites. Reconstruct the same optional native-header fees used by
     // normal preparation before deriving any complete source summaries.
-    let numeric_maps = super::numeric_maps::Layout::derive(plan)?;
-    let numeric_binary = super::numeric_binary::Layout::derive(plan)?;
-    let utf8_reads = super::utf8_reads::Layout::derive(plan)?;
-    super::price_tail_visits(
-        &facts, &numeric_binary, &utf8_reads, &numeric_maps,
+    let numeric_maps = super::numeric_maps::Layout::derive_with_facts(facts)?;
+    let numeric_binary = super::numeric_binary::Layout::derive_with_facts(facts)?;
+    let prefix = super::price_tail_visits(
+        facts, &numeric_binary, utf8_reads, &numeric_maps,
         &borrowed, owners, &mut visits, None,
     )?;
     let proved = Layout::derive(
-        &facts,
+        facts,
         &numeric_maps,
         &borrowed,
         &visits,
@@ -761,13 +769,13 @@ pub(in crate::native_artifact) fn validate_image(
         fixed_keys,
         false,
     )?;
-    if serde_json::to_vec(&proved).map_err(|e| e.to_string())?
-        != serde_json::to_vec(serialized).map_err(|e| e.to_string())?
+    if serde_json::to_vec(&(proved, borrowed, prefix)).map_err(|e| e.to_string())?
+        != serde_json::to_vec(&(serialized, serialized_borrowed, serialized_prefix)).map_err(|e| e.to_string())?
     {
         return Err(
             "closed-tail proof differs from independently validated source dataflow and prices"
                 .into(),
         );
     }
-    Ok(())
+    Ok(SourceLayouts { numeric_maps, numeric_binary, selected })
 }

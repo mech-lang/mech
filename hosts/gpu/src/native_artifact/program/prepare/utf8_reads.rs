@@ -104,6 +104,7 @@ pub(in crate::native_artifact) struct Layout {
     pub headers: Vec<Option<usize>>,
 }
 impl Layout {
+    #[cfg(test)]
     pub fn derive(plan: &Plan) -> Result<Self, &'static str> {
         Self::derive_with_facts(&plan.facts())
     }

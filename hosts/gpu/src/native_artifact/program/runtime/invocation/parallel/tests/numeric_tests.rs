@@ -426,5 +426,6 @@ fn worker_layout_once_per_preparation_and_independent_load() {
         let result = unsafe { NativeProgramDescriptor::decode_build_owned_image(&bytes, &catalog) };
         assert!(matches!(result, Err(e) if e.contains("worker import recipe")));
         assert_eq!([source.0, independent.0, object_bound.0], [1; 3]);
+        assert_eq!([source.1, independent.1, object_bound.1], [1; 3]);
     }
 }

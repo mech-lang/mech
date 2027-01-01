@@ -264,6 +264,20 @@ fn ordered_body(
     (order.len() == edges.len() && order.first() == Some(&first)).then_some(order)
 }
 impl Layout {
+    /// Compare all wire fields. Fill only the two source-only caches missing
+    /// from the image, without repeating recognition on deserialized operands.
+    pub fn matches_image(&self, mut image: Self) -> bool {
+        for (source, row) in self.regions.iter().zip(&mut image.regions) {
+            if let (Some(a), Some(b)) = (&source.rectangle, &mut row.rectangle) {
+                b.finite_site = a.finite_site;
+            }
+            if let (Some(a), Some(b)) = (&source.transpose, &mut row.transpose) {
+                b.copy_completion_from(a);
+            }
+        }
+        *self == image
+    }
+
     /// Only source inventories are consumed here. Completed phase copies
     /// already carry their extended continuation in the original wire fields.
     pub fn rebind_completions(&mut self, facts: &Facts<'_>) -> Result<(), &'static str> {
@@ -297,6 +311,7 @@ impl Layout {
                 .is_some_and(|reduction| reduction.finish as usize == site)
         })
     }
+    #[cfg(test)]
     pub fn derive(plan: &Plan) -> Result<Self, &'static str> {
         Self::derive_with_facts(&plan.facts())
     }

@@ -489,18 +489,24 @@ fn decode_inner<
         &matrix_map_keys,
     )
     .map_err(str::to_owned)?;
-    if !OBJECT_BOUND {
-        native::program::prepare::tail::validate_image(
-            &plan,
+    let borrowed_strings = w.borrowed_strings.into();
+    let prefix = w.prefix.map(Into::into);
+    let source = if OBJECT_BOUND {
+        None
+    } else {
+        Some(native::program::prepare::tail::validate_image(
+            &facts,
+            &utf8_reads,
+            &borrowed_strings,
+            &prefix,
             &buffer_frames,
             computed_map_owner_words.as_ref().unwrap(),
             &w.scalar_aggregates,
             &calls,
             &closed_tails,
             &fixed_key_loops,
-        )?;
-    }
-    let borrowed_strings: native::program::prepare::borrowed::Layout = w.borrowed_strings.into();
+        )?)
+    };
     let map_owner_words = if frozen_layouts {
         w.map_owner_words.take()
     } else {
@@ -547,22 +553,24 @@ fn decode_inner<
     if (image.version >= 7) != w.numeric_maps.is_some() {
         return Err("native descriptor version differs from numeric map inventory".into());
     }
-    if let Some(layout) = &mut w.numeric_maps {
-        layout.rebind_completions(&facts).map_err(str::to_owned)?;
-    }
-    let numeric_maps = match w.numeric_maps {
-        Some(layout) if OBJECT_BOUND => layout,
-        image => {
-            let derived = native::program::prepare::numeric_maps::Layout::derive_with_facts(&facts)
-                .map_err(str::to_owned)?;
-            if image.is_some_and(|image| image != derived) {
-                return Err("numeric map proof differs from independent source derivation".into());
-            }
-            derived
+    let bound_inventory = OBJECT_BOUND && w.numeric_maps.is_some();
+    let (numeric_maps, numeric_binary, source_joins) = if let Some(source) = source {
+        if w.numeric_maps.is_some_and(|image| !source.numeric_maps.matches_image(image)) {
+            return Err("numeric map proof differs from independent source derivation".into());
         }
+        (source.numeric_maps, source.numeric_binary, Some(source.selected))
+    } else {
+        let maps = if let Some(mut layout) = w.numeric_maps {
+            layout.rebind_completions(&facts).map_err(str::to_owned)?;
+            layout
+        } else {
+            native::program::prepare::numeric_maps::Layout::derive_with_facts(&facts)
+                .map_err(str::to_owned)?
+        };
+        let binary = native::program::prepare::numeric_binary::Layout::derive_with_facts(&facts)
+            .map_err(str::to_owned)?;
+        (maps, binary, None)
     };
-    let numeric_binary =
-        native::program::prepare::numeric_binary::Layout::derive_with_facts(&facts).map_err(str::to_owned)?;
     // Keep the zero-completion base prices intact for funding validation below.
     // Final charges (including completion) overlay a separate eagerly built box.
     let base_visits = native::iteration_abi::control_visits(
@@ -631,7 +639,7 @@ fn decode_inner<
     // on the verified Object path. No serialized generator grants authority.
     // Object metadata cannot vouch for a generator's source closure.
     let source_maps;
-    let generator_maps = if OBJECT_BOUND && plan.collections().iter().any(|c| {
+    let generator_maps = if bound_inventory && plan.collections().iter().any(|c| {
         matches!(c.kind(), mech_engine::ComprehensionKind::MatrixHorizontalBlocks { .. })
     }) {
         source_maps = native::program::prepare::numeric_maps::Layout::derive_with_facts(&facts)
@@ -792,11 +800,7 @@ fn decode_inner<
         }
         derived
     };
-    if !frozen_layouts {
-        let selected_joins = native::program::prepare::selected_join::Layout::derive(
-            &plan,
-            &plan.string_map_regions(),
-        )?;
+    if let Some(selected_joins) = source_joins {
         if selected_joins.maps != w.selected_joins.maps {
             return Err("selected-join map proof differs from its complete source uses".into());
         }
@@ -995,7 +999,7 @@ fn decode_inner<
             closed_tails,
             selected_joins: w.selected_joins.into(),
             line_matrices: w.line_matrices.into(),
-            prefix: w.prefix.map(Into::into),
+            prefix,
         },
         footprint: native::program::NativeCodeFootprint {
             stack_bytes: w.stack,

@@ -1941,3 +1941,19 @@ fn present_filter_keeps_checked_work_at_the_positive_branch_target() {
         "the checked subtraction must remain observable"
     );
 }
+
+#[test]
+fn independently_priced_tail_refuses_changed_borrowed_layout() {
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in artifacts("input<u64> + 1u64\n") {
+        let object = emit_program_object(&artifact, &catalog).unwrap();
+        let image = object.descriptor().encode_build_owned_image().unwrap();
+        let mut changed: serde_json::Value = serde_json::from_slice(&image).unwrap();
+        let words = &mut changed["descriptor"]["borrowed_strings"]["words"];
+        *words = (words.as_u64().unwrap() + 1).into();
+        let bytes = serde_json::to_vec(&changed).unwrap();
+        // SAFETY: verify the rejected construction without invoking the entry.
+        let result = unsafe { NativeProgramDescriptor::decode_build_owned_image(&bytes, &catalog) };
+        assert!(matches!(result, Err(e) if e.contains("closed-tail proof")));
+    }
+}

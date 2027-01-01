@@ -49,6 +49,10 @@ pub(super) fn finite_result(
 }
 
 impl Transpose {
+    pub(super) fn copy_completion_from(&mut self, source: &Self) {
+        self.checked.clone_from(&source.checked);
+    }
+
     /// A standalone transpose stops at its raw result. Only a complete phase
     /// can take responsibility for the following fallible source operation.
     fn checked_completion(&self, facts: &Facts<'_>) -> Option<Checked> {
