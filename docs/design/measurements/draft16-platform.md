@@ -36,14 +36,15 @@ and [component map](#recovered-checked-execution). Keep #1030 in draft.
 
 1. **Checked native execution and compression** · [#1073](https://github.com/mech-lang/mech/issues/1073) · In progress.
    [Verify shared physical admission and row ownership](#row-ownership-checked-initialization-and-callback-selection) on the combined build.
+   [Stored-block library clients](#checked-map-keys-and-independent-library-clients) passed separately.
    Verify exported calls, refusal on budget exhaustion, repeated
    charges and history reuse with both compressors. The seven divergent
    compact branches have a [source comparison](#scope-of-the-compact-compiler-comparison).
 2. **Native backend and CI** · [#1055](https://github.com/mech-lang/mech/issues/1055) · Nine failures recovered.
    [Both hosted jobs passed](#hosted-inventory-and-first-layer-ci) at
-   `c9f24a94fc`. Resolve native composition failures, including map
-   ownership through checked row conversion. Restore PR CI, verify
-   the 20 map regressions and repeat on the repaired candidate.
+   `c9f24a94fc`. [Map ownership and the 20 regressions](#checked-map-keys-and-independent-library-clients)
+   passed at `5c24b7fe17`. Resolve the other native composition
+   failures, restore PR CI and repeat on the repaired candidate.
 3. **Core type system** · [#1034](https://github.com/mech-lang/mech/issues/1034) · 282 of 283 groups complete.
    Close C-0603. Verify conversions, type evidence, ownership and
    provider access together before use across the public clients.
@@ -231,6 +232,59 @@ runs used the pinned input. Full benchmark inputs and timing remain open.
   passed locally with four and eight additional `math/exp` factories
   respectively and one additional specializer each. Require a fresh
   workflow on the repaired layer before promotion.
+
+### Checked map keys and independent library clients
+
+December 31 development checks on Apple M3. The fixed marker is unchanged.
+
+- **Map ownership** · `5c24b7fe17`, tree
+  `8cf2213d0b362c01126bbd2e2efba6ae8c253a69`, follows the selected
+  conversion from the one-row key matrix to the open matrix shape.
+  The conversion checks the original loan and factory at its own
+  visit. Late materialization can spend only the remaining allowance.
+  A substituted conversion was rejected before charging. Output denial
+  preserved the old schema and a retry matched the canonical bytes.
+  All 1,627 engine tests passed. The focused 22 include the 20 reported
+  map regressions. Native checks passed 40 ordinary cases, six explicitly
+  selected cases and nine automatic-product cases.
+- **Retained input** · The six cases use
+  [related-post-gen.mec at fe16a02fef](https://github.com/mech-lang/benchmarks/blob/fe16a02fef0965f3bbf52096fa8c538a29c4a893/suite/applications/related-post-gen.mec).
+  Independent original and decoded plan inspection found three
+  constructions from two lexical sites. The adaptive route and its
+  two fallback expansions have separate owners. The tests now pin
+  all three in order. Full workload execution remains open.
+- **Native inventory** · The complete 1,023-case selection on the
+  earlier `c9f24a94fc` binary recorded 820 passes, 201 failures,
+  1 abort and 1 ignored. That total includes failures retested on
+  later builds. Keep it attached to its own binary. Rerun on one fixed
+  candidate after the remaining numeric and collection repairs.
+- **Library boundary** · An isolated development tree
+  `5ccac7ff5dc3d852a21008eaa9a619793256d655` exported MechDeflate's
+  existing stored-block routine with the default compact policy and
+  unchanged compile limits. C++ and Rust produced identical streams
+  at eight sizes from 0 through 131,073 bytes. Independent zlib
+  inflation recovered every input. C measured work, stack and live
+  memory boundaries at one below, exact and one above. Stack was 384
+  bytes for this entry. Two backing refusals preserved the previous
+  bytes and site 7. Releasing the result allowed a same-context retry.
+  C and C++ linked the archive. Direct Rust static linkage crashed in
+  `mi_free`. Rust passed with the runtime isolated in a dylib exporting
+  the same six C functions. Static Rust linkage and both production
+  compressors remain open.
+- **PR CI** · [Run 53076948599](https://github.com/mech-lang/mech/actions/runs/53076948599)
+  tested `c16b7164aa` through merge checkout `37bdfd0948`.
+  Static distribution and architecture checks failed. The local
+  successor `13d46332a9` fixes two module paths, pins 169 archived
+  drivers and checks the 163 generated include references in 155
+  frozen copies. Mutations of the contents, paths and supplied
+  children fail. The combined tree also needed the new numeric host
+  generator digest from `d6759e2b9b`. All 23 retirement tests and
+  the source scan passed at `cea6da85c6`.
+- **Current objective** · Recover the exact selected address of the
+  four-byte read at site 630 in the Level 12 release build. Repeat
+  both production exports and their independent consumers. Keep
+  [#1030](https://github.com/mech-lang/mech/pull/1030) in draft.
+  No layer has landed on `integration/v0.4`.
 
 ### Machine frames and compiler decisions
 
