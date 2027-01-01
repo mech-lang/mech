@@ -182,6 +182,22 @@ fn mul(left: u64, right: u64) -> Result<u64, Error> {
     left.checked_mul(right)
         .ok_or_else(|| invalid("native collection size/work overflow"))
 }
+// Logical collection events cost the same when the whole loop can be
+// admitted at once. Only packed builders may aggregate the relocation term.
+const ELEMENT_WORK: u64 = 32;
+fn retirement_work(slots: u64) -> Result<u64, Error> {
+    add(mul(slots, 16)?, 64)
+}
+fn transport_work(bytes: u64) -> Result<u64, Error> {
+    add(mul(bytes, 16)?, 128)
+}
+fn growth_work(pushes: u64, extra: u64, moved: u64) -> Result<u64, Error> {
+    add(add(mul(extra, 16)?, mul(moved, 4)?)?, mul(pushes, 128)?)
+}
+fn finish_work(scalar_bytes: u64, capacity: u64) -> Result<(u64, u64), Error> {
+    let envelope = add(scalar_bytes, add(mul(capacity, 4)?, 4096)?)?;
+    Ok((envelope, add(mul(envelope, 16)?, 256)?))
+}
 pub(in crate::native_artifact::program::runtime) fn check(
     origin: Origin,
     dimension: Dimension,
@@ -741,7 +757,7 @@ impl State {
                 };
                 // Even discarded wildcard visits consume this builder's
                 // cumulative compute allowance, not just global native work.
-                self.account(ctx, definition.collection(), 0, 32)?;
+                self.account(ctx, definition.collection(), 0, ELEMENT_WORK)?;
                 self.retire_locals(ctx, *iteration)?;
                 let source = self.sources[*iteration as usize]
                     .as_ref()
@@ -792,7 +808,7 @@ impl State {
                     ctx,
                     definition.collection(),
                     cloned,
-                    add(mul(bytes, 16)?, 128)?,
+                    transport_work(bytes)?,
                 )?;
                 let result = match (plan.values()[output.get() as usize].scalar_kind(), element) {
                     (Some(kind), data::Element::Scalar(actual, word)) if kind == actual => {
@@ -960,7 +976,7 @@ impl State {
                     ctx,
                     *collection,
                     payload,
-                    add(add(mul(payload, 16)?, 128)?, alias_work)?,
+                    add(transport_work(payload)?, alias_work)?,
                 )?;
                 let untracked_yield = self.untracked_yield_bytes(ctx, owned.as_ref())?;
                 let origin = plan.collections()[*collection as usize].origin();
@@ -1056,10 +1072,7 @@ impl State {
                 super::composition_tests::observe::trace_collection(format_args!(
                     "capacity={capacity} extra={extra} relocated={moved}"
                 ));
-                charge(
-                    &mut ctx.work(),
-                    add(add(mul(extra, 16)?, mul(moved, 4)?)?, 128)?,
-                )?;
+                charge(&mut ctx.work(), growth_work(1, extra, moved)?)?;
                 // The pending draft and replacement carrier coexist with the
                 // original builder until every fallible allocation succeeds.
                 let memory = ctx.library().memory_budget();
@@ -1171,14 +1184,14 @@ impl State {
             builder.values.capacity(),
             output.definition().dimension_parameters().len(),
         )?;
-        let envelope = add(
+        let (envelope, finish) = finish_work(
             descriptor.metadata().scalar_bytes,
-            add(mul(builder.reservation.capacity_bytes(), 4)?, 4096)?,
+            builder.reservation.capacity_bytes(),
         )?;
         // Unsigned finalization retains its allocation. Boxed scalar banks
         // fund a possible shrink-copy; drafts still fund the second payload.
         // The envelope covers both banks while the builder claim stays live.
-        self.account(ctx, id, cloned, add(mul(envelope, 16)?, 256)?)?;
+        self.account(ctx, id, cloned, finish)?;
         check(
             definition.origin(),
             Dimension::TemporaryBytes,

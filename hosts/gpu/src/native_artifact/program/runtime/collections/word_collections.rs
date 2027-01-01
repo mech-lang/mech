@@ -102,26 +102,16 @@ impl State {
             let growth_scratch =
                 (if capacity == 4 { 0 } else { capacity / 2 } as u64).checked_mul(width)?;
             let moved = ((capacity - 4) as u64).checked_mul(width)?;
-            let allocation = count
-                .checked_mul(128)?
-                .checked_add(bytes.checked_mul(16)?)?
-                .checked_add(moved.checked_mul(4)?)?;
-            let element = 32u64.checked_add(64)?.checked_add(
-                u64::from(region.input_width)
-                    .checked_mul(16)?
-                    .checked_add(128)?,
-            )?;
-            let push = width.checked_mul(16)?.checked_add(128)?;
+            let allocation = super::growth_work(count, bytes, moved).ok()?;
+            let element = super::ELEMENT_WORK
+                .checked_add(super::retirement_work(0).ok()?)?
+                .checked_add(super::transport_work(u64::from(region.input_width)).ok()?)?;
+            let push = super::transport_work(width).ok()?;
             let compute = count.checked_mul(element.checked_add(push)?)?;
             let source_work = count.checked_mul(region.visit_work.checked_add(frozen_work)?)?;
             let total = compute.checked_add(source_work)?.checked_add(allocation)?;
             let clones = count.checked_mul(u64::from(region.input_width).checked_add(width)?)?;
-            let envelope = descriptor
-                .metadata()
-                .scalar_bytes
-                .checked_add(bytes.checked_mul(4)?)?
-                .checked_add(4096)?;
-            let finish = envelope.checked_mul(16)?.checked_add(256)?;
+            let (envelope, finish) = super::finish_work(descriptor.metadata().scalar_bytes, bytes).ok()?;
             let final_compute = builder.compute.checked_add(compute)?.checked_add(finish)?;
             let final_clones = builder.cloned_bytes.checked_add(clones)?;
             let peak = old_live

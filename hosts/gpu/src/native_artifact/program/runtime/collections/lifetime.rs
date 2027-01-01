@@ -3,7 +3,7 @@
 //! independent copies. Ancestor captures and this generator's old element stay
 //! live until replacement, including during the next allocation's admission.
 use crate::native_artifact::program::prepare::retirement::RetirementKind;
-use crate::native_artifact::program::runtime::collections::{State, add, mul};
+use crate::native_artifact::program::runtime::collections::{State, retirement_work};
 use crate::native_artifact::program::runtime::invocation::CollectionExecution;
 use crate::native_artifact::program::runtime::{NativeProgramExecutionError as Error, invalid};
 use mech_engine::native_artifact::NativeControlLoop;
@@ -55,7 +55,7 @@ impl State {
             ctx,
             definition.collection(),
             0,
-            add(mul(slots.len() as u64, 16)?, 64)?,
+            retirement_work(slots.len() as u64)?,
         )?;
         for &slot in slots {
             ctx.arena_retire_current(slot as u32)?;

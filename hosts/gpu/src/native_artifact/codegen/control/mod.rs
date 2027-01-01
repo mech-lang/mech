@@ -1406,6 +1406,13 @@ impl<'plan> CfgDefinition<'plan> {
                     crate::native_artifact::codegen::options::OptimizationPass::NumericCollections,
                 )
                 && let Some(region) = prepared.metadata().numeric_maps.at_header(index)
+                // A total packed loop is selected at its initializer. A decline
+                // (or loop ablation) must reach the priced ordinary visits,
+                // without opening a second map loan at the same header.
+                && (region.reduction.is_some() || region.transpose.is_some()
+                    || prepared.metadata().word_collections
+                        .binary_search_by_key(&region.collection, |word| word.collection)
+                        .is_err())
             {
                 crate::native_artifact::program::codegen::numeric_map::emit_entry(
                     b,

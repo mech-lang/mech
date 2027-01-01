@@ -152,7 +152,8 @@ fn unsigned_word_collection_widths_extents_and_work_match_ordinary_execution() {
                     .unwrap();
             assert_eq!(native.descriptor().metadata().word_collections.len(), 1);
             let memory = mode.memory_budget();
-            for length in [0, 1, 3, 4, 5, 16, 17] {
+            let quantum = 64 / (maximum.count_ones() as usize / 8);
+            for length in [0, 1, 3, 4, 5, 16, 17, quantum - 1, quantum, quantum + 1] {
                 let cells: Vec<_> = (0..length)
                     .map(|i| [0, 1, maximum / 2, maximum][i % 4])
                     .collect();
@@ -168,6 +169,7 @@ fn unsigned_word_collection_widths_extents_and_work_match_ordinary_execution() {
                     ],
                     &memory,
                 );
+                let aliases = args.clone();
                 let before = contents(&args);
                 let mut work = None;
                 for jit in [&ordinary, &native] {
@@ -200,6 +202,26 @@ fn unsigned_word_collection_widths_extents_and_work_match_ordinary_execution() {
                                 .unwrap(),
                             Data::Matrix(cells.iter().map(|v| cell(v.saturating_sub(1))).collect())
                         );
+                        // Measure replacement with a live previous owner. Keep
+                        // non-work limits open, then retry the identical call.
+                        let run = if restored { observe::run_restored } else { observe::run };
+                        let required = run(jit, &args, &mut output, mode.execution(), &memory)
+                            .0.unwrap().work;
+                        let previous = output.clone();
+                        let held = (memory.used_bytes(), memory.retained_nodes());
+                        let mut limits = mode.execution();
+                        limits.execution.max_work = required - 1;
+                        let error = run(jit, &args, &mut output, limits, &memory).0.unwrap_err();
+                        assert!(format!("{error:?}").contains("Work"), "{error:?}");
+                        super::read_packs::unchanged_publication(&output, &previous);
+                        assert_eq!((memory.used_bytes(), memory.retained_nodes()), held);
+                        let mut exact = mode.execution();
+                        exact.execution.max_work = required;
+                        let retry = run(jit, &args, &mut output, exact, &memory).0.unwrap();
+                        assert_eq!(retry.work, required);
+                        assert_eq!(output.last().unwrap().as_ref().unwrap().canonical_data_draft().unwrap(),
+                            Data::Matrix(cells.iter().map(|v| cell(v.saturating_sub(1))).collect()));
+                        assert_eq!(contents(&aliases), before);
                         assert_eq!(contents(&args), before);
                     }
                 }

@@ -61,7 +61,7 @@ fn vector_word_clamps_preserve_widths_tails_and_current_captures() {
             ));
             let memory = mode.memory_budget();
             let quantum = 64 / width;
-            for length in [0, 1, quantum - 1, quantum, quantum + 1, quantum * 2 + 3] {
+            for length in [0, 1, 3, 4, 5, 16, 17, quantum - 1, quantum, quantum + 1, quantum * 2 + 3] {
                 let cells = (0..length)
                     .map(|i| [0, 1, maximum / 2, maximum / 2 + 1, maximum][i % 5])
                     .collect::<Vec<_>>();
@@ -284,6 +284,10 @@ fn word_collection_debits_follow_the_selected_path() {
                             "words {name}/{count}/{path}/{restored} attempts={attempts} finishes={finishes} work={} {events:?}",
                             report.work
                         );
+                        assert_eq!(attempts, u64::from(path == "selected"));
+                        assert!(!counts.helpers.keys().any(|&(_, op)| {
+                            op == GlobalHelper::NumericMapPrepare.raw()
+                        }));
                         assert_eq!(finishes, u64::from(path == "selected" && count != 0));
                         assert_eq!(
                             out.last()
