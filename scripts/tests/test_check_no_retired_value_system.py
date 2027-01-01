@@ -122,6 +122,30 @@ class RetiredValueSystemAbsenceTests(unittest.TestCase):
         surface.write_text(json.dumps(inventory), encoding="utf-8")
         return root, path
 
+    def test_frozen_driver_binds_its_path_contents_and_generated_sibling(self):
+        root = self.fixture()
+        pin = next(
+            row for row in CHECKER.retired_surface(root)["generated_include_sources"]
+            if row.get("generated_siblings") == ["layout.rs"]
+        )
+        driver = root / pin["path"]
+        driver.parent.mkdir(parents=True)
+        data = (CHECKER.ROOT / pin["path"]).read_bytes()
+        driver.write_bytes(data)
+        self.assertEqual(CHECKER.failures(root), [])
+
+        copy = driver.with_name("copy.rs")
+        copy.write_bytes(data)
+        self.assertTrue(any("copy.rs" in f and "missing" in f for f in CHECKER.failures(root)))
+        copy.unlink()
+        driver.write_bytes(data + b"\n// changed\n")
+        self.assertTrue(any("target is missing" in f for f in CHECKER.failures(root)))
+        driver.write_bytes(data.replace(b'"layout.rs"', b'"other.rs"'))
+        self.assertTrue(any("missing: other.rs" in f for f in CHECKER.failures(root)))
+        driver.write_bytes(data)
+        driver.with_name("layout.rs").write_text("pub struct LegacyValue;")
+        self.assertTrue(any("LegacyValue" in f for f in CHECKER.failures(root)))
+
     def test_reviewed_adapter_binds_statement_to_its_generator(self):
         root = self.fixture()
         inputs = CHECKER.retired_surface(root)["generated_adapter_inputs"]
