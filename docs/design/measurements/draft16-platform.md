@@ -40,9 +40,10 @@ and [component map](#recovered-checked-execution). Keep #1030 in draft.
    charges and history reuse with both compressors. The seven divergent
    compact branches have a [source comparison](#scope-of-the-compact-compiler-comparison).
 2. **Native backend and CI** · [#1055](https://github.com/mech-lang/mech/issues/1055) · Nine failures recovered.
-   Run both extended k-nucleotide cases and repeat all 76 cases on a
-   fixed build. Finish the [CI](#ci-and-hosted-execution-rechecks), packaging and formatting checks. Keep
-   all 20 map fixes passing.
+   [Both hosted jobs passed](#hosted-inventory-and-first-layer-ci) at
+   `c9f24a94fc`. Resolve native composition failures, including map
+   ownership through checked row conversion. Restore PR CI, verify
+   the 20 map regressions and repeat on the repaired candidate.
 3. **Core type system** · [#1034](https://github.com/mech-lang/mech/issues/1034) · 282 of 283 groups complete.
    Close C-0603. Verify conversions, type evidence, ownership and
    provider access together before use across the public clients.
@@ -195,8 +196,41 @@ Qualification is in progress. The earlier fixed marker still applies.
   at `2b2e9af78f` passed 150 checked plan comparisons, the generated
   CLI input test and 19 local contract selections. Kernel execution
   and performance still need qualification. [PR CI](https://github.com/mech-lang/mech/actions/runs/53072132627)
-  is separate from the combined checks. Both linked k-nucleotide jobs
-  remain open. The permanent target is `b195551e26`. Keep #1030 in draft.
+  is separate from the combined checks. The permanent target is
+  `b195551e26`. Keep #1030 in draft.
+
+### Hosted inventory and first-layer CI
+
+December 31. Both clean checkouts used `c9f24a94fc`, tree
+`8a133503efb10f07926b6fd9ec6f85acb437617e`, on Apple M3 with
+`nightly-2026-03-03`. The respective 76 and 74 test names matched
+the earlier inventories exactly. Each explicitly selected test ran
+once. Both reports contained original and decoded results. These
+runs used the pinned input. Full benchmark inputs and timing remain open.
+
+| Build | Ordinary | Explicitly selected | Test binary SHA-256 |
+| --- | --- | --- | --- |
+| Policy | 74 passed, 2 ignored | Same-binary k-nucleotide passed in 1,182.99 s | `1df5f35c59b01bf1ee7525907e351e6c882f89211aa081abeac28b04e2352581` |
+| Host | 73 passed, 1 ignored | Linked processes passed in 327.25 s | `3b45712313fe4d88efc8d612823057ae994a362dcadcb77195d7bc04c7264f7e` |
+
+- **Composition** · The separate 1,023-case native inventory remains
+  open. The first 351 selections yielded 326 passes, 24 failures and
+  one abort in a test observer that indexed an absent key loan. The
+  source plan places a checked matrix conversion between `map/keys`
+  and a private pack. Other cases fail at duplicate input bindings,
+  constant selectors, finite input admission and cell-prefix selection.
+  Keep these results separate from the focused native passes.
+- **First layer** · [Draft #1077](https://github.com/mech-lang/mech/pull/1077)
+  targets `b195551e26`. [Run 53072132627](https://github.com/mech-lang/mech/actions/runs/53072132627)
+  checked out `ff6eb25c20`, with the same tree as head `2b2e9af78f`.
+  It recorded 35 successful jobs, nine failures including two aggregate
+  gates, and one skipped job. The seven direct failures cover checkout
+  time, Windows paths, source lint inventory, distribution contracts,
+  offline registry resolution, runtime snapshot storage and Linux
+  imports of Apple-only helpers. The revised standard and full contracts
+  passed locally with four and eight additional `math/exp` factories
+  respectively and one additional specializer each. Require a fresh
+  workflow on the repaired layer before promotion.
 
 ### Machine frames and compiler decisions
 
