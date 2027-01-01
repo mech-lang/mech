@@ -212,7 +212,7 @@ fn assert_native_plan(product: &ProgramCompilationProduct, read_context: &str) {
 
 #[test]
 fn canonical_args_parse_and_send_plan_without_observing_or_parsing_placeholder_text() {
-    let source = "+> number\n+> @args := cli/args\n+> @out := cli/stdout\nn := number/parse-u64(@args/1)\n@out/text <- number/format(n, 0)\n";
+    let source = "+> number\n+> @args := cli/args\n+> @out := cli/stdout\nparsed := number/parse-u64(@args/1)\nn := parsed? | _ => 0 | x => x.\n@out/text <- number/format(n, 0)\n";
     for argument in ["42", "not-a-decimal"] {
         let observations = Arc::new(Observations::default());
         let backend = CountingCliBackend {
@@ -230,7 +230,7 @@ fn canonical_args_parse_and_send_plan_without_observing_or_parsing_placeholder_t
 
 #[test]
 fn canonical_stdin_parse_and_send_plan_without_consuming_stdin() {
-    let source = "+> number\n+> @in := cli/stdin\n+> @out := cli/stdout\nn := number/parse-u64(@in/text)\n@out/text <- number/format(n, 0)\n";
+    let source = "+> number\n+> @in := cli/stdin\n+> @out := cli/stdout\nparsed := number/parse-u64(@in/text)\nn := parsed? | _ => 0 | x => x.\n@out/text <- number/format(n, 0)\n";
     let observations = Arc::new(Observations::default());
     let result = compile(&mut compiler(
         source,

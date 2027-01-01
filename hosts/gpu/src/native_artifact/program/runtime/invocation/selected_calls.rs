@@ -11,6 +11,10 @@ impl Invocation<'_, '_, '_> {
         let metadata = self.descriptor.metadata();
         match metadata.call_routes[site] {
             LibraryCallRoute::Canonical => Ok(None),
+            LibraryCallRoute::StringComparison => {
+                Ok(self.string_comparison(site, words)?.map(Some))
+            }
+            LibraryCallRoute::JoinedTextWord => Ok(self.joined_text_word(site, words)?.map(Some)),
             LibraryCallRoute::NumericComposite => {
                 Ok(self.numeric_composite_call(site, words)?.then_some(None))
             }

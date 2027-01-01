@@ -140,11 +140,18 @@ impl SyntaxSnapshot {
     }
 
     pub fn is_strictly_clean(&self) -> bool {
-        self.diagnostics.is_empty()
-            && !self.stats.diagnostics_truncated
-            && !self
-                .root
-                .flags
-                .intersects(NodeFlags::CONTAINS_ERROR | NodeFlags::CONTAINS_MISSING)
+        is_strictly_clean_tree(&self.root, &self.diagnostics, self.stats)
     }
+}
+
+fn is_strictly_clean_tree(
+    root: &GreenNode,
+    diagnostics: &DiagnosticStore,
+    stats: ParseStats,
+) -> bool {
+    diagnostics.is_empty()
+        && !stats.diagnostics_truncated
+        && !root
+            .flags
+            .intersects(NodeFlags::CONTAINS_ERROR | NodeFlags::CONTAINS_MISSING)
 }

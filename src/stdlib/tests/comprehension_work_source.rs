@@ -208,7 +208,7 @@ fn string_set_bodies_compose_with_existing_membership_and_empty_output() {
         },
     );
     live(
-        "+> number\n{number/format(number/parse-u64(s), 0u64) | s <- xs<[string]:1,2>}\n",
+        "+> number\n{number/format(x, 0u64) | s <- xs<[string]:1,2>, x<u64> <- [number/parse-u64(s)]}\n",
         &[
             strings(&["19", "019"]),
             strings(&["0", "18446744073709551615"]),
@@ -232,7 +232,7 @@ fn string_set_bodies_compose_with_existing_membership_and_empty_output() {
         },
     );
     live(
-        "+> number\n{number/format(x, 0u64) | x <- [number/parse-u64(s) | s <- xs<[string]:1,2>]}\n",
+        "+> number\n{number/format(x, 0u64) | x<u64> <- [number/parse-u64(s) | s <- xs<[string]:1,2>]}\n",
         &[
             strings(&["19", "019"]),
             strings(&["0", "18446744073709551615"]),
@@ -484,7 +484,7 @@ fn a_same_name_or_mutated_delegate_does_not_gain_an_implementation_accounting_cl
         // A newly admitted String Set must not inherit the old arbitrary
         // Snapshot-output work=0 path for an unclassified intermediate call.
         (
-            "+> number\n{number/format(number/parse-u64(s), 0u64) | s <- xs<[string]:1,2>}\n",
+            "+> number\n{number/format(x, 0u64) | s <- xs<[string]:1,2>, x<u64> <- [number/parse-u64(s)]}\n",
             "number",
             "parse-u64",
             unclassified_bind,
@@ -496,7 +496,7 @@ fn a_same_name_or_mutated_delegate_does_not_gain_an_implementation_accounting_cl
             unclassified_bind,
         ),
         (
-            "+> number\n{number/format(x, 0u64) | x <- [number/parse-u64(s) | s <- xs<[string]:1,2>]}\n",
+            "+> number\n{number/format(x, 0u64) | x<u64> <- [number/parse-u64(s) | s <- xs<[string]:1,2>]}\n",
             "number",
             "parse-u64",
             unclassified_bind,

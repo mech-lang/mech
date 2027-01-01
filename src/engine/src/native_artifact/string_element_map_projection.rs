@@ -204,12 +204,18 @@ fn candidate(
 }
 
 pub(crate) fn lower(plan: &mut Plan) -> Result<(), &'static str> {
-    let actions = super::fusion_semantics::semantic_actions(plan)?.into_owned();
-    let counts = super::fusion_semantics::semantic_use_counts(plan)?;
-    for id in 0..plan.collections.len() {
-        let Some(projection) = candidate(plan, id, &counts, &actions) else {
-            continue;
-        };
+    // The sole-reader proofs give each edit its own map selection site.
+    // Apply the edits after discovery so ordinary actions can stay borrowed.
+    let projections = {
+        let actions = super::fusion_semantics::semantic_actions(plan)?;
+        let counts = super::fusion_semantics::semantic_use_counts(plan)?;
+        (0..plan.collections.len())
+            .filter_map(|id| {
+                candidate(plan, id, &counts, &actions).map(|projection| (id, projection))
+            })
+            .collect::<Vec<_>>()
+    };
+    for (id, projection) in projections {
         let site = projection.selection_site as usize;
         let previous = plan.blocks[site].action.clone();
         plan.blocks[site].action = Action::ProjectStringMapEntry {

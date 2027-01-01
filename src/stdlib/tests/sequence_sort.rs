@@ -199,7 +199,7 @@ fn compile(source: &str) -> (ProgramArtifact, usize) {
 }
 
 #[test]
-fn ordinary_sort_has_one_exact_maintained_factory_and_module_export() {
+fn table_and_sequence_sorts_have_separate_exports_and_native_factories() {
     let catalog = mech_stdlib::source_catalog();
     let operation = OperationId::from_name(NAME);
     let export = catalog.module_export("sequence", "sort-indices").unwrap();
@@ -217,8 +217,37 @@ fn ordinary_sort_has_one_exact_maintained_factory_and_module_export() {
             ExecutionTarget::DirectRuntime,
         )
         .collect::<Vec<_>>();
-    assert_eq!(entries.len(), 1);
-    let entry = entries[0];
+    assert_eq!(entries.len(), 2);
+    let table_operation = OperationId::from_name("table/sort-indices");
+    assert_eq!(
+        catalog
+            .module_export("table", "sort-indices")
+            .unwrap()
+            .operation,
+        table_operation
+    );
+    let table = catalog
+        .runtime_entries_for_binding(
+            mech_core::RuntimeBindingSelector::Operation(table_operation),
+            ExecutionTarget::DirectRuntime,
+        )
+        .next()
+        .unwrap();
+    assert_eq!(table.name, "table/sort-indices");
+    assert!(
+        entries
+            .iter()
+            .any(|entry| entry.name == "SequenceValueSortIndices")
+    );
+    assert_eq!(
+        table.signature(),
+        RuntimeFunctionSignature::binary(
+            FunctionValueRepresentation::AnyValue,
+            FunctionValueRepresentation::AnyValue,
+            FunctionValueRepresentation::AnyValue
+        )
+    );
+    let entry = entries.iter().find(|entry| entry.name == NAME).unwrap();
     assert_eq!(entry.name, NAME);
     assert_eq!(entry.id, RuntimeFunctionId::from_name(NAME));
     assert_eq!(
@@ -774,4 +803,120 @@ fn managed_live_mismatch_precedes_payload_work_and_preserves_output_version() {
         .unwrap();
     function.instance().solve_result().unwrap();
     assert_indices(&result.snapshot().unwrap(), &[1, 2]);
+}
+
+#[test]
+fn stable_table_order_uses_every_named_key_in_its_own_kind() {
+    let rows = r#"+> sequence
++> table
+r := | count<u64> name<string> id<u64> | 4 "a" 10 | 4 "a" 2 | 9 "z" 5 | 4 "b" 1 | 4 "a" 2 |
+"#;
+    for (sort, expected) in [
+        ("r_sort-indices([])", &[1, 2, 3, 4, 5][..]),
+        (
+            r#"r_sort-indices([(.count, :desc), (.name, :asc), (.id, :asc)])"#,
+            &[3, 2, 5, 1, 4][..],
+        ),
+        (r#"r_sort-indices([(.id, :desc)])"#, &[1, 3, 2, 5, 4][..]),
+        (
+            "as-key(k<id>) => (o<id>) := o := k.\nfield<id> := as-key(.id)\nr_sort-indices([(field, :desc)])",
+            &[1, 3, 2, 5, 4][..],
+        ),
+        (
+            "criteria := [(.count, :desc), (.name, :asc), (.id, :asc)]\nr_sort-indices(criteria)",
+            &[3, 2, 5, 1, 4][..],
+        ),
+        (
+            r#"table/sort-indices(by: [(.count, :desc)], table: r)"#,
+            &[3, 1, 2, 4, 5][..],
+        ),
+    ] {
+        let (artifact, out) = compile(&format!("{rows}{sort}\n"));
+        let encoded = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
+        for artifact in [&artifact, &decoded] {
+            let mut instance = activate(
+                ReactiveInstanceId::new(900, 0),
+                artifact,
+                &mech_stdlib::source_catalog(),
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            instance.turn(&[]).unwrap();
+            assert_indices(&instance.copied_output(out).unwrap(), expected);
+        }
+    }
+}
+
+#[test]
+fn table_ranking_follows_live_row_counts_including_zero() {
+    use mech_core::ResidentValueRef;
+    use mech_engine::resident::CapturedSignalInput;
+    let source = "+> text\n+> sequence
++> table\nlabels := text/lines(input<string>)\nr := | label<string> | labels |\nr_sort-indices([(.label, :asc)])\n";
+    let (artifact, output) = compile(source);
+    let mut instance = activate(
+        ReactiveInstanceId::new(901, 0),
+        &artifact,
+        &mech_stdlib::source_catalog(),
+        &ActivationFacts::default(),
+    )
+    .unwrap();
+    let slot = instance.plan.inputs[0].slot;
+    for (input, expected) in [
+        ("b\nb\na", &[3, 1, 2][..]),
+        ("", &[]),
+        ("c", &[1]),
+        ("a\nc\nb", &[1, 3, 2]),
+    ] {
+        instance
+            .turn(&[CapturedSignalInput {
+                slot,
+                value: ResidentValueRef::String(&[input.to_owned()]),
+            }])
+            .unwrap();
+        assert_indices(&instance.copied_output(output).unwrap(), expected);
+    }
+}
+
+#[test]
+fn sequence_receiver_sorts_values_with_an_explicit_direction_and_stable_ties() {
+    let prefix = "+> sequence\n+> table\nvalues := [10u64 2u64 10u64 3u64]\n";
+    for (call, expected) in [
+        ("values_sort-indices(:asc)", &[2, 4, 1, 3][..]),
+        ("values_sort-indices(direction: :desc)", &[1, 3, 4, 2]),
+        ("sequence/sort-indices(values, :desc)", &[1, 3, 4, 2]),
+        ("values_sort-indices(:desc)", &[1, 3, 4, 2]),
+    ] {
+        let (artifact, output) = compile(&format!("{prefix}{call}\n"));
+        let mut instance = activate(
+            ReactiveInstanceId::new(902, 0),
+            &artifact,
+            &mech_stdlib::source_catalog(),
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        assert_indices(&instance.copied_output(output).unwrap(), expected);
+    }
+    for call in [
+        "values_sort-indices()",
+        "values_sort-indices(:sideways)",
+        "sequence/sort-indices(values)",
+        "values_sort-indices(\"desc\")",
+    ] {
+        let source = format!("{prefix}{call}\n");
+        let parsed = parse_canonical_document(
+            TextSnapshot::new(DocumentId(902), Revision(1), source.as_str()).unwrap(),
+            ParseConfig::default(),
+        );
+        assert!(parsed.is_strictly_clean());
+        let doc = DocumentSyntax::cast(parsed.syntax()).unwrap();
+        assert!(
+            CanonicalSourceFrontend
+                .compile_document_with_catalog(&doc, mech_stdlib::source_catalog())
+                .is_err(),
+            "{call}"
+        );
+    }
 }

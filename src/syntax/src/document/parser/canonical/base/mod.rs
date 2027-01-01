@@ -4,7 +4,7 @@ pub(crate) mod continuation;
 pub(super) mod recognition;
 mod sealed;
 mod spec;
-pub(super) use spec::{Spec, specification};
+pub(super) use spec::{CharacterClass, Spec, specification};
 mod exact_tag;
 pub(crate) use exact_tag::ExactTag;
 

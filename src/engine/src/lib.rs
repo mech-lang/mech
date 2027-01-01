@@ -124,8 +124,8 @@ pub mod __mech_native {
     #[cfg(feature = "integer_bits")]
     pub use crate::intrinsics::bits::{
         install_bits_add, install_bits_and, install_bits_clz, install_bits_ctz, install_bits_mul,
-        install_bits_not, install_bits_or, install_bits_shl, install_bits_shr, install_bits_sub,
-        install_bits_xor,
+        install_bits_not, install_bits_or, install_bits_popcnt, install_bits_shl, install_bits_shr,
+        install_bits_sub, install_bits_xor,
     };
     #[cfg(feature = "invariant_define")]
     pub use crate::intrinsics::catalog::install_integrity_constraint_marker;
@@ -163,7 +163,7 @@ pub mod __mech_native {
     };
     #[cfg(feature = "pure_text")]
     pub use crate::intrinsics::pure_text::{
-        install_number_format_matrix, install_number_format_scalar, install_parse_u64,
+        install_byte_length, install_number_format_matrix, install_number_format_scalar, install_parse_u64,
         install_sequence_length,
     };
     #[cfg(feature = "sequence_buffers")]
@@ -172,11 +172,17 @@ pub mod __mech_native {
         install_sequence_clear, install_sequence_reserve, install_sequence_with_capacity,
     };
     #[cfg(feature = "sequence_sort")]
-    pub use crate::intrinsics::sequence_sort::install_sequence_sort_indices;
+    pub use crate::intrinsics::sequence_sort::{
+        install_sequence_sort_indices, install_sequence_value_sort_indices,
+        install_table_sort_indices,
+    };
     #[cfg(feature = "table")]
     pub use crate::intrinsics::table_ops::__mech_native::*;
     #[cfg(feature = "pure_text")]
-    pub use crate::intrinsics::text_ops::{install_text_join, install_text_lines};
+    pub use crate::intrinsics::text_ops::{
+        install_number_format_radix, install_text_join, install_text_lines, install_text_replace,
+        install_text_split, install_text_split_once,
+    };
     #[cfg(feature = "matrix_vertcat")]
     pub use crate::intrinsics::vertcat::__mech_native::*;
 }

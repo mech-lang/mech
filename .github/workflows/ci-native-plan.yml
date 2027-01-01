@@ -523,9 +523,11 @@ jobs:
       - name: Verify public canonical CLI process selection is exact
         timeout-minutes: 3
         run: |
+          filters=$(python3 scripts/check_canonical_cli_ci.py public-filters)
+          read -r -a cases <<< "$filters"
           python3 scripts/run-native-plan-stage.py --stage canonical-cli-public-selection --timeout-secs 60 \
             --test-executable-file target/native-plan-logs/canonical-cli-public-executable -- \
-            --list --ignored
+            --list --ignored --exact "${cases[@]}"
           python3 scripts/check_canonical_cli_ci.py public-selection
       - name: Qualify all public canonical CLI secured process cases
         timeout-minutes: 145
@@ -535,9 +537,11 @@ jobs:
           # Inner public bounds: K 120+2*1800+4*120, unused 1800+2*120,
           # closed 1800+120 = 8160s. Reserve 300s before wrapper expiry;
           # Actions leaves 240s more for owned-tree cleanup and diagnostics.
+          filters=$(python3 scripts/check_canonical_cli_ci.py public-filters)
+          read -r -a cases <<< "$filters"
           python3 scripts/run-native-plan-stage.py --stage canonical-cli-public-qualification --timeout-secs 8460 \
             --test-executable-file target/native-plan-logs/canonical-cli-public-executable -- \
-            --ignored --test-threads=1 --nocapture
+            --ignored --exact --test-threads=1 --nocapture "${cases[@]}"
       - name: Verify public canonical CLI completion and immutable pins
         if: always()
         timeout-minutes: 2

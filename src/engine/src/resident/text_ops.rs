@@ -1,4 +1,4 @@
-//! Budgeted resident implementations of ordinary text/lines and text/join.
+//! Budgeted resident text construction and transformation.
 use super::budget::{self, PreparedKernel, ResidentBudgetMeter};
 use crate::intrinsics::text_ops::{self as primitives, Operation};
 use mech_core::{
@@ -20,12 +20,21 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
 }
 
 #[derive(Clone, Debug)]
-struct TextPlan {
-    input_schema: SchemaId,
-    input_key: SchemaKey,
+struct MatrixTextPlan {
+    schema: SchemaId,
+    key: SchemaKey,
     kind: ResidentValueKind,
     dimensions: (usize, usize),
     fixed: bool,
+}
+
+enum JoinSource {
+    Matrix(MatrixTextPlan),
+    Lines(ScalarTextPlan),
+}
+
+struct JoinPlan {
+    source: JoinSource,
     separator: ScalarTextPlan,
     output_kind: ResidentValueKind,
 }
@@ -141,7 +150,7 @@ fn validate(
                 shape: ShapeRule::Declared,
             })
         || output.change_detection
-            != if operation == Operation::Lines {
+            != if operation.outputs_row() || operation == Operation::SplitOnce {
                 ChangeDetectionPolicy::KernelReported
             } else {
                 ChangeDetectionPolicy::ExactScalar
@@ -154,7 +163,21 @@ fn validate(
 pub(super) fn bind_lines(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    validate(request, Operation::Lines)?;
+    bind_text_row(request, Operation::Lines, execute_lines)
+}
+
+pub(super) fn bind_split(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_text_row(request, Operation::Split, execute_split)
+}
+
+fn bind_text_row(
+    request: &ResidentKernelBindRequest<'_>,
+    operation: Operation,
+    execute: mech_core::ResidentKernelExecutor,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    validate(request, operation)?;
     let source = &request.inputs[0];
     let source = ScalarTextPlan::bind(request, source)?;
     let output = request
@@ -168,7 +191,7 @@ pub(super) fn bind_lines(
     {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
-    Ok(BoundResidentKernel::new(execute_lines, Box::new([]))
+    Ok(BoundResidentKernel::new(execute, Box::new([]))
         .with_retained_state(Arc::new(source))
         .with_snapshot_schemas(request.schemas.clone())
         .with_snapshot_output(ResidentSnapshotOutput {
@@ -191,28 +214,35 @@ pub(super) fn bind_join(
         .schemas
         .get(source.schema_id)
         .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
-    let shape = dimensions(schema.body(), &source.shape_instance)
-        .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
     let separator = ScalarTextPlan::bind(request, separator)?;
     let target = ScalarTextPlan::bind(request, &request.output)?;
-    if !primitives::is_string_matrix(schema.body())
-        || !matches!(
-            source.kind,
-            ResidentValueKind::String | ResidentValueKind::Snapshot
-        )
-        || (source.kind == ResidentValueKind::Snapshot && source.shape != ResidentShape::SCALAR)
-        || (source.kind == ResidentValueKind::String
-            && (source.shape.rows as usize, source.shape.columns as usize) != shape)
-    {
-        return Err(ResidentKernelBindError::UnsupportedLayout);
-    }
-    Ok(BoundResidentKernel::new(execute_join, Box::new([]))
-        .with_retained_state(Arc::new(TextPlan {
-            input_schema: source.schema_id,
-            input_key: source.schema_key,
+    let source = if schema.body() == &SchemaBody::String {
+        JoinSource::Lines(ScalarTextPlan::bind(request, source)?)
+    } else {
+        let shape = dimensions(schema.body(), &source.shape_instance)
+            .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
+        if !primitives::is_string_matrix(schema.body())
+            || !matches!(
+                source.kind,
+                ResidentValueKind::String | ResidentValueKind::Snapshot
+            )
+            || (source.kind == ResidentValueKind::Snapshot && source.shape != ResidentShape::SCALAR)
+            || (source.kind == ResidentValueKind::String
+                && (source.shape.rows as usize, source.shape.columns as usize) != shape)
+        {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
+        JoinSource::Matrix(MatrixTextPlan {
+            schema: source.schema_id,
+            key: source.schema_key,
             kind: source.kind,
             dimensions: shape,
             fixed: source.activation_fixed_shape || schema.dimension_parameters().is_empty(),
+        })
+    };
+    Ok(BoundResidentKernel::new(execute_join, Box::new([]))
+        .with_retained_state(Arc::new(JoinPlan {
+            source,
             separator,
             output_kind: target.kind,
         }))
@@ -227,7 +257,7 @@ pub(super) fn bind_join(
         .with_work_accounting(ResidentKernelWorkAccounting::RuntimeMetered))
 }
 
-fn copy_text(source: &str) -> Result<String, ResidentKernelError> {
+pub(super) fn copy_text(source: &str) -> Result<String, ResidentKernelError> {
     let mut result = String::new();
     result
         .try_reserve_exact(source.len())
@@ -264,16 +294,42 @@ pub(in crate::resident) fn line_shape_from_count(
     mech_core::shape_for_resolved_extents(schema, &[1, budget::checked_u64(count)?])
         .map_err(|_| ResidentKernelError::InvalidShape)
 }
+fn bound_text<'a>(
+    kernel: &BoundResidentKernel,
+    inputs: &'a dyn ResidentKernelInputs,
+) -> Result<&'a str, ResidentKernelError> {
+    kernel.retained_state::<ScalarTextPlan>()
+        .ok_or(ResidentKernelError::InvalidInput)?
+        .text(inputs.get(0).ok_or(ResidentKernelError::InvalidInput)?)
+}
+
 fn execute_lines(
     kernel: &BoundResidentKernel,
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
+    let text = bound_text(kernel, inputs)?;
+    execute_text_row(kernel, output, text, || primitives::line_count(text), text.lines())
+}
+
+fn execute_split(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    let text = bound_text(kernel, inputs)?;
+    let words = text.split_whitespace();
+    execute_text_row(kernel, output, text, || words.clone().count(), words.clone())
+}
+
+fn execute_text_row<'a>(
+    kernel: &BoundResidentKernel,
+    output: ResidentValueMut<'_>,
+    text: &str,
+    count: impl FnOnce() -> usize,
+    parts: impl Iterator<Item = &'a str>,
+) -> Result<bool, ResidentKernelError> {
     let _work_scope = budget::ControlWorkScopeGuard::enter();
-    let text = kernel
-        .retained_state::<ScalarTextPlan>()
-        .ok_or(ResidentKernelError::InvalidInput)?
-        .text(inputs.get(0).ok_or(ResidentKernelError::InvalidInput)?)?;
     let ResidentValueMut::Snapshot([target]) = output else {
         return Err(ResidentKernelError::InvalidOutput);
     };
@@ -304,7 +360,8 @@ fn execute_lines(
     )
     .admit()?
     .into_plan();
-    let (count, shape) = line_shape(kernel, text)?;
+    let count = count();
+    let shape = line_shape_from_count(schema, count)?;
     let prospective = prospective_string_value_footprint(
         shape.parameter_values().len(),
         true,
@@ -351,8 +408,8 @@ fn execute_lines(
     lines
         .try_reserve_exact(count)
         .map_err(|_| ResidentKernelError::InvalidShape)?;
-    for line in text.lines() {
-        lines.push(copy_text(line)?.into_boxed_str());
+    for part in parts {
+        lines.push(copy_text(part)?.into_boxed_str());
     }
     // Same canonical String sequence, built directly from its already-paid
     // UTF-8 owners instead of a large generic draft array and repacking pass.
@@ -389,13 +446,11 @@ impl Texts<'_> {
         }
     }
 }
-fn texts<'a>(
+fn matrix_texts<'a>(
     kernel: &BoundResidentKernel,
+    plan: &MatrixTextPlan,
     input: ResidentValueRef<'a>,
 ) -> Result<Texts<'a>, ResidentKernelError> {
-    let plan = kernel
-        .retained_state::<TextPlan>()
-        .ok_or(ResidentKernelError::InvalidInput)?;
     if input.kind() != plan.kind {
         return Err(ResidentKernelError::InvalidInput);
     }
@@ -406,11 +461,11 @@ fn texts<'a>(
             Ok(Texts::Dense(values, plan.dimensions.0, plan.dimensions.1))
         }
         ResidentValueRef::Snapshot([Some(value)])
-            if value.schema() == plan.input_schema && value.schema_key() == plan.input_key =>
+            if value.schema() == plan.schema && value.schema_key() == plan.key =>
         {
             let schema = kernel
                 .snapshot_schemas()
-                .and_then(|schemas| schemas.get(plan.input_schema))
+                .and_then(|schemas| schemas.get(plan.schema))
                 .ok_or(ResidentKernelError::InvalidInput)?;
             let actual = dimensions(schema.body(), value.shape())
                 .ok_or(ResidentKernelError::InvalidShape)?;
@@ -430,6 +485,58 @@ fn texts<'a>(
         _ => Err(ResidentKernelError::InvalidInput),
     }
 }
+/// The Unicode fallback preserves grapheme clusters that can form across a
+/// removed line ending. A single line can still borrow its original bytes.
+pub(super) fn joined_unicode_text(
+    text: &str,
+) -> Result<std::borrow::Cow<'_, str>, ResidentKernelError> {
+    let ((), joined) = joined_unicode_text_with(text, admit_join_scratch)?;
+    Ok(joined)
+}
+
+pub(super) fn admit_join_scratch(bytes: usize) -> Result<(), ResidentKernelError> {
+    let bytes = budget::checked_u64(bytes)?;
+    let work = bytes
+        .checked_mul(8)
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    PreparedKernel::new(
+        (),
+        budget::resident_cost! {
+            compute_work: work, temporary_bytes: bytes, cloned_bytes: bytes,
+            ..budget::KernelCostEstimate::default()
+        },
+    )
+    .admit()?
+    .into_plan();
+    Ok(())
+}
+
+/// Reserve before copying and keep the caller's reservation with the buffer.
+pub(super) fn joined_unicode_text_with<R: Default, E: From<ResidentKernelError>>(
+    text: &str,
+    reserve: impl FnOnce(usize) -> Result<R, E>,
+) -> Result<(R, std::borrow::Cow<'_, str>), E> {
+    use std::borrow::Cow;
+    let mut lines = text.lines();
+    let Some(first) = lines.next() else {
+        return Ok((R::default(), Cow::Borrowed("")));
+    };
+    let Some(second) = lines.next() else {
+        return Ok((R::default(), Cow::Borrowed(first)));
+    };
+    let reservation = reserve(text.len())?;
+    let mut joined = String::new();
+    joined
+        .try_reserve_exact(text.len())
+        .map_err(|_| ResidentKernelError::InvalidShape)?;
+    joined.push_str(first);
+    joined.push_str(second);
+    for line in lines {
+        joined.push_str(line);
+    }
+    Ok((reservation, Cow::Owned(joined)))
+}
+
 /// Common append mechanics for ordinary TextJoin and a proved native sink.
 /// The caller MUST admit/reserve complete capacity before either push. Ordinary
 /// TextJoin already computes/reserves its whole payload; the selected native
@@ -446,24 +553,259 @@ fn execute_join(
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
     let _work_scope = budget::ControlWorkScopeGuard::enter();
-    let strings = texts(
-        kernel,
-        inputs.get(0).ok_or(ResidentKernelError::InvalidInput)?,
-    )?;
     let plan = kernel
-        .retained_state::<TextPlan>()
+        .retained_state::<JoinPlan>()
         .ok_or(ResidentKernelError::InvalidInput)?;
+    let source = inputs.get(0).ok_or(ResidentKernelError::InvalidInput)?;
     let separator = plan
         .separator
         .text(inputs.get(1).ok_or(ResidentKernelError::InvalidInput)?)?;
+    match &plan.source {
+        JoinSource::Matrix(matrix) => {
+            let strings = matrix_texts(kernel, matrix, source)?;
+            let scan = strings
+                .len()
+                .checked_mul(4)
+                .ok_or(ResidentKernelError::InvalidShape)?;
+            join_strings(
+                kernel,
+                output,
+                plan.output_kind,
+                (0..strings.len()).map(|i| strings.get(i)),
+                separator,
+                scan,
+            )
+        }
+        JoinSource::Lines(raw) => {
+            let text = raw.text(source)?;
+            // Admit both delimiter scans before walking the original String.
+            let scan = text
+                .len()
+                .checked_mul(8)
+                .and_then(|n| n.checked_add(16))
+                .ok_or(ResidentKernelError::InvalidShape)?;
+            join_strings(
+                kernel,
+                output,
+                plan.output_kind,
+                text.lines(),
+                separator,
+                scan,
+            )
+        }
+    }
+}
+
+pub(super) fn bind_split_once(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    validate(request, Operation::SplitOnce)?;
+    let [source, separator] = request.inputs else { unreachable!() };
+    let output = request.schemas.get(request.output.schema_id)
+        .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
+    if !primitives::is_optional_string_pair(output.body())
+        || request.output.kind != ResidentValueKind::Snapshot
+        || request.output.shape != ResidentShape::SCALAR
+        || !request.output.shape_instance.parameter_values().is_empty()
+    {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
+    let spans = [ScalarTextPlan::bind(request, source)?, ScalarTextPlan::bind(request, separator)?];
+    Ok(BoundResidentKernel::new(execute_split_once, Box::new([]))
+        .with_retained_state(Arc::new(spans))
+        .with_snapshot_schemas(request.schemas.clone())
+        .with_snapshot_output(transformation_output(request))
+        .with_work_accounting(ResidentKernelWorkAccounting::RuntimeMetered))
+}
+
+fn execute_split_once(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    let _work_scope = budget::ControlWorkScopeGuard::enter();
+    let spans = kernel.retained_state::<[ScalarTextPlan; 2]>()
+        .ok_or(ResidentKernelError::InvalidInput)?;
+    let [source, separator] = spans;
+    let source = source.text(inputs.get(0).ok_or(ResidentKernelError::InvalidInput)?)?;
+    let separator = separator.text(inputs.get(1).ok_or(ResidentKernelError::InvalidInput)?)?;
+    let scan = source.len().checked_add(separator.len())
+        .and_then(|bytes| bytes.checked_mul(8))
+        .and_then(|work| work.checked_add(32))
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    PreparedKernel::new((), budget::resident_cost! {
+        compute_work: scan, ..budget::KernelCostEstimate::default()
+    }).admit()?.into_plan();
+    let parts = source.split_once(separator);
+    let bytes = parts.map_or(0, |(left, right)| left.len() + right.len());
+    let footprint = primitives::split_once_footprint(budget::checked_u64(bytes)?)
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    let finalization = footprint.encoded_bytes.checked_mul(16)
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    let workspace = footprint.retained_bytes.checked_mul(3)
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    PreparedKernel::new((), budget::resident_cost! {
+        compute_work: finalization,
+        comparison_work: footprint.encoded_bytes,
+        output_elements: 1,
+        output_bytes: footprint.retained_bytes,
+        temporary_bytes: workspace,
+        cloned_bytes: workspace,
+        retained_nodes: footprint.node_count * 2,
+        ..budget::KernelCostEstimate::default()
+    }).admit()?.into_plan();
+    let payload = if let Some((left, right)) = parts {
+        let mut fields = Vec::new();
+        fields.try_reserve_exact(2).map_err(|_| ResidentKernelError::InvalidShape)?;
+        for field in [left, right] {
+            let mut text = String::new();
+            text.try_reserve_exact(field.len()).map_err(|_| ResidentKernelError::InvalidShape)?;
+            text.push_str(field);
+            fields.push(ValueDataDraft::String(text));
+        }
+        Some(Box::new(ValueDataDraft::Tuple(fields.into_boxed_slice())))
+    } else {
+        None
+    };
+    super::numeric::write_snapshot_data_with_work_budget(
+        kernel, output,
+        ValueDataDraft::Option(mech_core::snapshot::OptionDraft {
+            present: payload.is_some(),
+            value: payload,
+        }),
+        Some(finalization),
+    )
+}
+
+struct ReplacePlan {
+    inputs: [ScalarTextPlan; 3],
+    output_kind: ResidentValueKind,
+}
+
+pub(super) fn bind_replace(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    validate(request, Operation::Replace)?;
+    let [text, from, to] = request.inputs else { unreachable!() };
+    let plan = ReplacePlan {
+        inputs: [
+            ScalarTextPlan::bind(request, text)?,
+            ScalarTextPlan::bind(request, from)?,
+            ScalarTextPlan::bind(request, to)?,
+        ],
+        output_kind: ScalarTextPlan::bind(request, &request.output)?.kind,
+    };
+    Ok(BoundResidentKernel::new(execute_replace, Box::new([]))
+        .with_retained_state(Arc::new(plan))
+        .with_snapshot_schemas(request.schemas.clone())
+        .with_snapshot_output(transformation_output(request))
+        .with_work_accounting(ResidentKernelWorkAccounting::RuntimeMetered))
+}
+
+fn transformation_output(request: &ResidentKernelBindRequest<'_>) -> ResidentSnapshotOutput {
+    ResidentSnapshotOutput {
+        schema: request.output.schema_id,
+        schema_key: request.output.schema_key,
+        shape: request.output.shape_instance.clone(),
+        exact_cardinality: Some(1),
+        maximum_cardinality: Some(1),
+    }
+}
+
+fn execute_replace(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    let _work_scope = budget::ControlWorkScopeGuard::enter();
+    let plan = kernel.retained_state::<ReplacePlan>().ok_or(ResidentKernelError::InvalidInput)?;
+    let text = |index: usize| {
+        plan.inputs[index].text(inputs.get(index).ok_or(ResidentKernelError::InvalidInput)?)
+    };
+    let (input, from, to) = (text(0)?, text(1)?, text(2)?);
+    // The substring searcher can preprocess its needle before the first scan.
+    let scan = input.len().checked_add(from.len()).and_then(|bytes| bytes.checked_mul(8))
+        .and_then(|work| work.checked_add(32)).ok_or(ResidentKernelError::InvalidShape)?;
+    PreparedKernel::new((), budget::resident_cost! {
+        compute_work: scan, ..budget::KernelCostEstimate::default()
+    }).admit()?.into_plan();
+    join_strings(kernel, output, plan.output_kind, input.split(from), to, scan)
+}
+
+struct RadixPlan {
+    inputs: [(SchemaId, SchemaKey); 2],
+    output_kind: ResidentValueKind,
+}
+
+pub(super) fn bind_format_radix(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    validate(request, Operation::FormatRadix)?;
+    let mut inputs = request.inputs.iter().map(|input| {
+        let schema = request.schemas.get(input.schema_id).ok_or(ResidentKernelBindError::UnsupportedLayout)?;
+        if schema.body() != &SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64)
+            || input.kind != ResidentValueKind::Snapshot || input.shape != ResidentShape::SCALAR
+            || !input.shape_instance.parameter_values().is_empty()
+        {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
+        Ok((input.schema_id, input.schema_key))
+    });
+    let plan = RadixPlan {
+        inputs: [inputs.next().expect("value input")?, inputs.next().expect("radix input")?],
+        output_kind: ScalarTextPlan::bind(request, &request.output)?.kind,
+    };
+    Ok(BoundResidentKernel::new(execute_format_radix, Box::new([]))
+        .with_retained_state(Arc::new(plan))
+        .with_snapshot_schemas(request.schemas.clone())
+        .with_snapshot_output(transformation_output(request))
+        .with_work_accounting(ResidentKernelWorkAccounting::RuntimeMetered))
+}
+
+fn execute_format_radix(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    let _work_scope = budget::ControlWorkScopeGuard::enter();
+    let plan = kernel.retained_state::<RadixPlan>().ok_or(ResidentKernelError::InvalidInput)?;
+    let word = |index: usize| {
+        let Some(ResidentValueRef::Snapshot([Some(value)])) = inputs.get(index) else {
+            return Err(ResidentKernelError::InvalidInput);
+        };
+        if (value.schema(), value.schema_key()) != plan.inputs[index] {
+            return Err(ResidentKernelError::InvalidInput);
+        }
+        match value.data() {
+            ValueData::U64(word) => Ok(*word),
+            _ => Err(ResidentKernelError::InvalidInput),
+        }
+    };
+    let (value, radix) = (word(0)?, word(1)?);
+    PreparedKernel::new((), budget::resident_cost! {
+        compute_work: 512, ..budget::KernelCostEstimate::default()
+    }).admit()?.into_plan();
+    let mut buffer = [0; 64];
+    let digits = primitives::radix_digits(value, radix, &mut buffer).ok_or(ResidentKernelError::InvalidInput)?;
+    join_strings(kernel, output, plan.output_kind, core::iter::once(digits), "", 1)
+}
+
+fn join_strings<'a>(
+    kernel: &BoundResidentKernel,
+    output: ResidentValueMut<'_>,
+    output_kind: ResidentValueKind,
+    strings: impl Iterator<Item = &'a str> + Clone,
+    separator: &str,
+    scan: usize,
+) -> Result<bool, ResidentKernelError> {
     let metadata = kernel
         .snapshot_output()
         .ok_or(ResidentKernelError::InvalidOutput)?;
     let previous = match &output {
-        ResidentValueMut::String([target]) if plan.output_kind == ResidentValueKind::String => {
+        ResidentValueMut::String([target]) if output_kind == ResidentValueKind::String => {
             Some(target.as_str())
         }
-        ResidentValueMut::Snapshot([target]) if plan.output_kind == ResidentValueKind::Snapshot => {
+        ResidentValueMut::Snapshot([target]) if output_kind == ResidentValueKind::Snapshot => {
             match target.as_ref() {
                 Some(value)
                     if value.schema() == metadata.schema
@@ -480,28 +822,22 @@ fn execute_join(
         }
         _ => return Err(ResidentKernelError::InvalidOutput),
     };
-    let scan = strings
-        .len()
-        .checked_mul(4)
-        .ok_or(ResidentKernelError::InvalidShape)?;
     PreparedKernel::new(
         (),
         budget::resident_cost! {compute_work: scan, ..budget::KernelCostEstimate::default()},
     )
     .admit()?
     .into_plan();
-    let payload = (0..strings.len())
-        .try_fold(0usize, |bytes, index| {
-            bytes
-                .checked_add(strings.get(index).len())
-                .ok_or(ResidentKernelError::InvalidShape)
-        })?
-        .checked_add(
-            separator
-                .len()
-                .checked_mul(strings.len().saturating_sub(1))
-                .ok_or(ResidentKernelError::InvalidShape)?,
-        )
+    let (count, bytes) = strings
+        .clone()
+        .try_fold((0usize, 0usize), |(count, bytes), text| {
+            Some((count.checked_add(1)?, bytes.checked_add(text.len())?))
+        })
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    let payload = separator
+        .len()
+        .checked_mul(count.saturating_sub(1))
+        .and_then(|separators| bytes.checked_add(separators))
         .ok_or(ResidentKernelError::InvalidShape)?;
     // String equality first compares lengths. Unequal lengths are decided
     // without traversing either payload; equal lengths may compare every byte.
@@ -512,7 +848,7 @@ fn execute_join(
             1
         }
     });
-    let canonical = plan.output_kind == ResidentValueKind::Snapshot;
+    let canonical = output_kind == ResidentValueKind::Snapshot;
     let finalization = if canonical {
         payload
             .checked_mul(8)
@@ -582,8 +918,8 @@ fn execute_join(
     joined
         .try_reserve_exact(payload)
         .map_err(|_| ResidentKernelError::InvalidShape)?;
-    for index in 0..strings.len() {
-        append_joined(&mut joined, separator, index != 0, strings.get(index));
+    for (index, text) in strings.enumerate() {
+        append_joined(&mut joined, separator, index != 0, text);
     }
     let changed = previous != Some(joined.as_str());
     match output {

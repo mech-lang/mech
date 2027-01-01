@@ -32,7 +32,8 @@ struct DeclaredFsmParameter {
 #[derive(Clone)]
 struct DeclaredFsmState {
     ordinal: u32,
-    fields: Box<[SchemaBody]>,
+    fields: Box<[SchemaDraft]>,
+    payload: Option<SchemaDraft>,
 }
 
 #[derive(Clone)]
@@ -333,6 +334,7 @@ impl SemanticBuilder {
             })?;
             let mut states = BTreeMap::new();
             let mut variants = Vec::new();
+            let mut state_dimensions = Vec::new();
             for (ordinal, state) in specification.states().into_iter().enumerate() {
                 let state_name = state.name().ok_or_else(|| {
                     internal(
@@ -351,24 +353,29 @@ impl SemanticBuilder {
                                 message: format!("FSM state {state_name} requires typed payloads"),
                                 anchor: SourceSemanticAnchor::for_node(variable.syntax()),
                             })?;
-                        let schema = self.annotation_schema_draft(&annotation)?;
-                        if !schema.dimension_parameters.is_empty() {
-                            return Err(SourceSemanticError {
-                                code: "source-semantics/fsm-state-requires-closed-kind",
-                                message: format!(
-                                    "FSM state {state_name} requires closed payload kinds"
-                                ),
-                                anchor: SourceSemanticAnchor::for_node(variable.syntax()),
-                            });
-                        }
-                        Ok(schema.body)
+                        self.annotation_schema_draft(&annotation)
                     })
                     .collect::<Result<Vec<_>, SourceSemanticError>>()?;
+                let anchor = SourceSemanticAnchor::for_node(state.syntax());
                 let payload = match fields.as_slice() {
                     [] => None,
                     [field] => Some(field.clone()),
-                    _ => Some(SchemaBody::Tuple(fields.clone().into_boxed_slice())),
+                    fields => {
+                        let mut dimensions = Vec::new();
+                        let items = fields
+                            .iter()
+                            .map(|field| embed_schema_draft(field, &mut dimensions, anchor))
+                            .collect::<Result<Box<[_]>, _>>()?;
+                        Some(SchemaDraft {
+                            body: SchemaBody::Tuple(items),
+                            dimension_parameters: dimensions.into_boxed_slice(),
+                        })
+                    }
                 };
+                let variant_payload = payload
+                    .as_ref()
+                    .map(|payload| embed_schema_draft(payload, &mut state_dimensions, anchor))
+                    .transpose()?;
                 let ordinal = u32::try_from(ordinal).map_err(|_| SourceSemanticError {
                     code: "source-semantics/fsm-state-identity-exhausted",
                     message: format!("FSM {name} has too many states"),
@@ -380,6 +387,7 @@ impl SemanticBuilder {
                         DeclaredFsmState {
                             ordinal,
                             fields: fields.into_boxed_slice(),
+                            payload,
                         },
                     )
                     .is_some()
@@ -392,7 +400,7 @@ impl SemanticBuilder {
                 }
                 variants.push(mech_core::EnumVariantSchema {
                     name: state_name,
-                    payload,
+                    payload: variant_payload,
                 });
             }
             let state_schema = SchemaDraft {
@@ -400,7 +408,7 @@ impl SemanticBuilder {
                     key,
                     variants: variants.into_boxed_slice(),
                 },
-                dimension_parameters: Box::new([]),
+                dimension_parameters: state_dimensions.into_boxed_slice(),
             };
             self.declaration_schemas.push(PendingNominalDeclaration {
                 document_id: SourceSemanticAnchor::for_node(specification.syntax())
@@ -870,18 +878,12 @@ impl SemanticBuilder {
             })?;
         let payload = match (state.fields.as_ref(), items.as_slice()) {
             ([], []) => None,
-            ([field], [item]) => {
-                let expected = SchemaDraft {
-                    body: field.clone(),
-                    dimension_parameters: Box::new([]),
-                };
-                Some(self.lower_declared_fsm_value(
-                    item,
-                    &expected,
-                    "source-semantics/incompatible-fsm-state-payload",
-                    "FSM state payload does not satisfy its declared kind",
-                )?)
-            }
+            ([field], [item]) => Some(self.lower_declared_fsm_value(
+                item,
+                field,
+                "source-semantics/incompatible-fsm-state-payload",
+                "FSM state payload does not satisfy its declared kind",
+            )?),
             (fields, items) if fields.len() > 1 => {
                 if fields.len() != items.len() {
                     return Err(SourceSemanticError {
@@ -900,19 +902,16 @@ impl SemanticBuilder {
                     .map(|(item, field)| {
                         self.lower_declared_fsm_value(
                             item,
-                            &SchemaDraft {
-                                body: field.clone(),
-                                dimension_parameters: Box::new([]),
-                            },
+                            field,
                             "source-semantics/incompatible-fsm-state-payload",
                             "FSM state payload does not satisfy its declared kind",
                         )
                     })
                     .collect::<Result<Vec<_>, _>>()?;
-                let expected = SchemaDraft {
-                    body: SchemaBody::Tuple(fields.to_vec().into_boxed_slice()),
-                    dimension_parameters: Box::new([]),
-                };
+                let expected = state
+                    .payload
+                    .clone()
+                    .expect("multi-field FSM state owns a tuple schema");
                 Some(self.emit_with_schema_draft(
                     "core/composite-pack",
                     values,
@@ -934,14 +933,23 @@ impl SemanticBuilder {
                 });
             }
         };
-        if let Some(PendingValue::Constant(payload)) = payload {
-            return Ok(self.constant_draft(
-                machine.state_schema.clone(),
-                ValueDataDraft::Enum(EnumDraft {
+        if let Some(PendingValue::Constant(payload)) = payload
+            && machine.state_schema.dimension_parameters.is_empty()
+        {
+            let wrap_dynamic = matches!(state.fields.as_ref(), [field] if
+                matches!(field.body, SchemaBody::Dynamic))
+                && !matches!(self.constants[payload].schema.body, SchemaBody::Dynamic);
+            let embedded = self.constants.len();
+            self.constants.push(PendingConstant {
+                schema: machine.state_schema.clone().into(),
+                data: ValueDataDraft::Enum(EnumDraft {
                     ordinal: state.ordinal,
-                    payload: Some(Box::new(self.constants[payload].data.clone())),
+                    payload: None,
                 }),
-            ));
+                dynamic_payload: None,
+                embedded_constant: Some((payload, wrap_dynamic)),
+            });
+            return Ok(PendingValue::Constant(embedded));
         }
         if payload.is_none() {
             return Ok(self.constant_draft(
@@ -1107,17 +1115,7 @@ impl SemanticBuilder {
         let payloads = items
             .iter()
             .zip(&state.fields)
-            .map(|(item, field)| {
-                self.collection_pattern(
-                    item,
-                    &SchemaDraft {
-                        body: field.clone(),
-                        dimension_parameters: Box::new([]),
-                    },
-                    binding_start,
-                    names,
-                )
-            })
+            .map(|(item, field)| self.collection_pattern(item, field, binding_start, names))
             .collect::<Result<Vec<_>, _>>()?;
         let payload = match payloads.as_slice() {
             [] => None,
@@ -1220,11 +1218,19 @@ impl SemanticBuilder {
                         result
                     },
                 )?;
-                if schema != machine.output {
+                // A projection from a state payload may still carry dimension
+                // declarations that are absent from its result kind.
+                if schema != machine.output
+                    && !schema.finalize_ref().is_ok_and(|actual| {
+                        machine.output.finalize_ref().is_ok_and(|expected| actual == expected)
+                    })
+                {
                     return Err(SourceSemanticError {
                         code: "source-semantics/incompatible-fsm-output",
-                        message: "FSM transition does not produce its declared output kind"
-                            .to_owned(),
+                        message: format!(
+                            "FSM transition returns {:?}, expected {:?}",
+                            schema, machine.output
+                        ),
                         anchor: SourceSemanticAnchor::for_node(&arm.syntax),
                     });
                 }
@@ -1266,7 +1272,7 @@ impl SemanticBuilder {
                         for (field_ordinal, (binder, field)) in
                             binders.into_iter().zip(&state.fields).enumerate()
                         {
-                            if !matches!(field, SchemaBody::UnsignedInteger(IntegerWidth::W64))
+                            if !matches!(field.body, SchemaBody::UnsignedInteger(IntegerWidth::W64))
                                 || binder.is_empty()
                                 || !binder
                                     .chars()

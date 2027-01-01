@@ -19,6 +19,7 @@ recursive_ast_node!(KindScalarSyntax, KindScalar);
 recursive_ast_node!(KindSetSyntax, KindSet);
 recursive_ast_node!(TableKindSyntax, TableKind);
 recursive_ast_node!(KindTupleSyntax, KindTuple);
+recursive_ast_node!(KindFunctionSyntax, KindFunction);
 recursive_ast_node!(KindWithOptionSyntax, KindWithOption);
 
 #[derive(Clone, Debug)]
@@ -33,6 +34,7 @@ pub enum KindValueSyntax {
     Record(KindRecordSyntax),
     Matrix(KindMatrixSyntax),
     Tuple(KindTupleSyntax),
+    Function(KindFunctionSyntax),
     Scalar(KindScalarSyntax),
 }
 
@@ -50,6 +52,7 @@ impl AstNode for KindValueSyntax {
                 | SyntaxKind::KindRecord
                 | SyntaxKind::KindMatrix
                 | SyntaxKind::KindTuple
+                | SyntaxKind::KindFunction
                 | SyntaxKind::KindScalar
         )
     }
@@ -66,6 +69,7 @@ impl AstNode for KindValueSyntax {
             SyntaxKind::KindRecord => KindRecordSyntax::cast(syntax).map(Self::Record),
             SyntaxKind::KindMatrix => KindMatrixSyntax::cast(syntax).map(Self::Matrix),
             SyntaxKind::KindTuple => KindTupleSyntax::cast(syntax).map(Self::Tuple),
+            SyntaxKind::KindFunction => KindFunctionSyntax::cast(syntax).map(Self::Function),
             SyntaxKind::KindScalar => KindScalarSyntax::cast(syntax).map(Self::Scalar),
             _ => None,
         }
@@ -83,6 +87,7 @@ impl AstNode for KindValueSyntax {
             Self::Record(value) => value.syntax(),
             Self::Matrix(value) => value.syntax(),
             Self::Tuple(value) => value.syntax(),
+            Self::Function(value) => value.syntax(),
             Self::Scalar(value) => value.syntax(),
         }
     }
@@ -190,6 +195,16 @@ impl KindTupleSyntax {
     }
     pub fn closing_parenthesis(&self) -> Option<SyntaxToken> {
         direct_token(&self.0, SyntaxKind::RightParen, 0)
+    }
+}
+
+impl KindFunctionSyntax {
+    pub fn parameters(&self) -> Vec<KindSyntax> {
+        children(&self.0)
+    }
+
+    pub fn result(&self) -> Option<KindWithOptionSyntax> {
+        child(&self.0)
     }
 }
 

@@ -934,9 +934,8 @@ pub(crate) fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()
     insert::install_source(builder)?;
     for operation in [Operation::Histogram, Operation::Keys, Operation::Values] {
         let name = operation.name();
-        let id = builder.insert_canonical_specializer_with_contracts(
+        let id = builder.insert_maintained_specializer_with_contracts(
             name,
-            mech_core::maintained_source_type_declaration(name)?,
             vec![operation.contract().clone()],
             std::sync::Arc::new(SourceOperation(operation)),
         )?;

@@ -8,6 +8,8 @@ use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_sequence::{Callable, Constant, Program, SequenceKind};
 use std::collections::BTreeMap;
 
+mod ordered_rows;
+
 /// Checked unsigned arithmetic agrees with Mech's ordinary math operations.
 /// Matrix range proofs may omit the checks only for the proven invocation.
 pub(super) fn integer_arithmetic(
@@ -246,6 +248,21 @@ fn scalar_graph_integer_simd(
     floats[function.output].expect("matrix coefficient has f64 output")
 }
 
+fn numeric_unroll(simd: bool) -> Result<usize, String> {
+    let unroll = if simd {
+        std::env::var("MECH_NUMERIC_UNROLL")
+            .unwrap_or_else(|_| "2".into())
+            .parse()
+            .map_err(|_| "invalid numeric unroll")?
+    } else {
+        1
+    };
+    if ![1, 2, 4, 8].contains(&unroll) {
+        return Err("numeric unroll must be 1,2,4,8".into());
+    }
+    Ok(unroll)
+}
+
 pub(super) fn emit<M: Module>(
     module: &mut M,
     graph: &Program,
@@ -255,11 +272,11 @@ pub(super) fn emit<M: Module>(
     callee: Option<FuncId>,
 ) -> Result<FuncId, String> {
     let rows = std::env::var("MECH_NUMERIC_ROWS")
-        .unwrap_or_else(|_| "1".into())
+        .unwrap_or_else(|_| "4".into())
         .parse()
         .map_err(|_| "invalid numeric rows")?;
-    if ![1, 2, 4].contains(&rows) {
-        return Err("numeric rows must be 1,2,4".into());
+    if ![1, 2, 4, 8, 12, 16].contains(&rows) {
+        return Err("numeric rows must be 1,2,4,8,12,16".into());
     }
     emit_with_rows(module, graph, node_index, name, simd, callee, rows, false)
 }
@@ -267,7 +284,12 @@ pub(super) fn emit<M: Module>(
 /// Emit conservative unsigned intervals over the coefficient DAG, once per
 /// kernel invocation. This is native eligibility code, not runtime evaluation
 /// of the coefficient graph. Failed proofs select checked arithmetic.
-fn integer_ranges(b: &mut FunctionBuilder, function: &Callable, maxima: [Value; 2]) -> Value {
+fn integer_ranges(
+    b: &mut FunctionBuilder,
+    function: &Callable,
+    maxima: [Value; 2],
+    exact: Option<usize>,
+) -> Value {
     let zero = b.ins().iconst(types::I64, 0);
     let one = b.ins().iconst(types::I64, 1);
     let mut valid = b.ins().iconst(types::I8, 1);
@@ -321,66 +343,194 @@ fn integer_ranges(b: &mut FunctionBuilder, function: &Callable, maxima: [Value; 
             _ => unreachable!("unsigned interval operation"),
         };
         valid = b.ins().band(valid, ok);
+        if exact == Some(ranges.len()) {
+            // Values in [0, 2^52] have first differences in [-2^52, 2^52]
+            // and second differences in [-2^53, 2^53]. All are exact f64.
+            let fits = b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThanOrEqual, high, 1 << 52);
+            valid = b.ins().band(valid, fits);
+        }
         ranges.push(Some((low, high)));
     }
     valid
 }
 
-/// Select maximal varying polynomial multiplication cones (degree <= 2).
-/// Divisions, casts and floating arithmetic terminate polynomial eligibility.
+/// Model integer expressions of degree at most two in the column. Each
+/// parity bit is one of the four possible pairs of low bits of the two
+/// indices. Integer division normally breaks the polynomial, except when
+/// we prove the numerator is always even and the divisor is exactly two.
+/// A quotient loses its parity fact, so another division needs a new proof.
+#[derive(Clone, Copy)]
+struct Polynomial {
+    degree: usize,
+    parity: Option<u8>,
+    expensive: bool,
+}
 fn induction_nodes(function: &Callable, varying: usize) -> Vec<usize> {
     let graph = &function.program;
-    let base = graph.constants.len();
-    let mut degrees: Vec<Option<usize>> = graph
+    let mut polys: Vec<Option<Polynomial>> = graph
         .constants
         .iter()
-        .map(|c| match c {
-            Constant::Integer(_) => Some(0),
-            Constant::Parameter(i, SequenceKind::Integer) => Some(usize::from(*i == varying)),
-            _ => None,
+        .map(|c| {
+            let (degree, parity) = match c {
+                Constant::Integer(n) => (0, if n & 1 == 0 { 0 } else { 15 }),
+                Constant::Parameter(i, SequenceKind::Integer) => (
+                    usize::from(*i == varying),
+                    if *i == 0 { 0b1010 } else { 0b1100 },
+                ),
+                _ => return None,
+            };
+            Some(Polynomial {
+                degree,
+                parity: Some(parity),
+                expensive: false,
+            })
         })
         .collect();
     for node in &graph.nodes {
-        let degree = if matches!(node.op, 20 | 22 | 23) {
-            degrees[node.args[0]]
-                .zip(degrees[node.args[1]])
-                .and_then(|(a, c)| {
-                    let degree = if node.op == 20 { a + c } else { a.max(c) };
-                    (degree <= 2).then_some(degree)
+        let poly = if matches!(node.op, 20..=23) {
+            let (l, r) = (node.args[0], node.args[1]);
+            polys[l].zip(polys[r]).and_then(|(a, c)| {
+                let parity = a.parity.zip(c.parity);
+                let (degree, parity) = match node.op {
+                    20 => (a.degree + c.degree, parity.map(|(x, y)| x & y)),
+                    21 if a.parity == Some(0)
+                        && matches!(graph.constants.get(r), Some(Constant::Integer(2))) =>
+                    {
+                        (a.degree, None)
+                    }
+                    22 | 23 => (a.degree.max(c.degree), parity.map(|(x, y)| x ^ y)),
+                    _ => return None,
+                };
+                (degree <= 2).then_some(Polynomial {
+                    degree,
+                    parity,
+                    expensive: a.expensive || c.expensive || matches!(node.op, 20 | 21),
                 })
+            })
         } else {
             None
         };
-        degrees.push(degree);
+        polys.push(poly);
     }
     fn visit(
         id: usize,
-        base: usize,
         graph: &Program,
-        degrees: &[Option<usize>],
+        polys: &[Option<Polynomial>],
         selected: &mut std::collections::BTreeSet<usize>,
     ) {
-        if id < base {
+        if id < graph.constants.len() {
             return;
         }
-        let node = &graph.nodes[id - base];
-        if node.op == 20 && degrees[id].is_some_and(|d| d > 0) {
+        if polys[id].is_some_and(|p| p.expensive && p.degree > 0) {
             selected.insert(id);
         } else {
-            for &input in &node.args {
-                visit(input, base, graph, degrees, selected);
+            for &input in &graph.nodes[id - graph.constants.len()].args {
+                visit(input, graph, polys, selected);
             }
         }
     }
     let mut selected = std::collections::BTreeSet::new();
-    visit(function.output, base, graph, &degrees, &mut selected);
+    visit(function.output, graph, &polys, &mut selected);
     selected.into_iter().collect()
 }
 
-/// Expand a selected cone in the ring of u64 values. Its coefficients depend
-/// only on the fixed row. Auxiliary differences may wrap; the range guard
-/// proves that every observable source operation remains checked and valid.
-fn polynomial_coefficients(
+#[derive(Clone, Copy)]
+struct QuadraticDifferences {
+    second: i64,
+    pair_shift: Option<i64>,
+}
+
+/// Prove total degree at most two, in addition to the column degree and
+/// exact divisions proved by induction_nodes. Only then can six evaluations
+/// determine all second differences. The runtime still guards the complete
+/// rectangle with integer_ranges before using these facts.
+fn quadratic_differences(
+    function: &Callable,
+    id: usize,
+    varying: usize,
+) -> Option<QuadraticDifferences> {
+    if !induction_nodes(function, varying).contains(&id) {
+        return None;
+    }
+    let graph = &function.program;
+    // (column, row) = (0,0), (1,0), (2,0), (0,1), (1,1), (0,2).
+    let mut known: Vec<Option<(usize, [u64; 6])>> = graph
+        .constants
+        .iter()
+        .map(|c| match c {
+            Constant::Integer(value) => Some((0, [*value; 6])),
+            Constant::Parameter(index, SequenceKind::Integer) if *index < 2 => Some((
+                1,
+                if *index == varying {
+                    [0, 1, 2, 0, 1, 0]
+                } else {
+                    [0, 0, 0, 1, 1, 2]
+                },
+            )),
+            _ => None,
+        })
+        .collect();
+    for node in graph
+        .nodes
+        .iter()
+        .take(id.checked_sub(graph.constants.len())? + 1)
+    {
+        let fact = (|| {
+            let (a_degree, a) = *known.get(*node.args.first()?)?.as_ref()?;
+            let (b_degree, b) = *known.get(*node.args.get(1)?)?.as_ref()?;
+            let degree = match node.op {
+                20 => a_degree + b_degree,
+                22 | 23 => a_degree.max(b_degree),
+                21 if matches!(
+                    graph.constants.get(node.args[1]),
+                    Some(Constant::Integer(2))
+                ) =>
+                {
+                    a_degree
+                }
+                _ => return None,
+            };
+            if degree > 2 {
+                return None;
+            }
+            let mut samples = [0; 6];
+            for k in 0..6 {
+                samples[k] = match node.op {
+                    20 => a[k].checked_mul(b[k])?,
+                    21 => a[k].checked_div(b[k])?,
+                    22 => a[k].checked_add(b[k])?,
+                    23 => a[k].checked_sub(b[k])?,
+                    _ => unreachable!(),
+                };
+            }
+            Some((degree, samples))
+        })();
+        known.push(fact);
+    }
+    let (_, values) = *known.get(id)?.as_ref()?;
+    let [a, b, c, d, e, f] = values.map(i128::from);
+    let second = c - 2 * b + a;
+    if second.unsigned_abs() > 1 << 53 {
+        return None;
+    }
+    // For total degree <= 2, P(j+2,r) - P(j,r+2) is affine. Both
+    // slopes vanish exactly when the pure second differences equal the
+    // mixed difference. Its constant value is then P(2,0) - P(0,2).
+    let pair_shift =
+        (f - 2 * d + a == second && e - d - b + a == second && (c - f).unsigned_abs() <= 1 << 52)
+            .then_some((c - f) as i64);
+    Some(QuadraticDifferences {
+        second: second as i64,
+        pair_shift,
+    })
+}
+
+/// Evaluate f(0), f(1), f(2) to seed finite differences. For fewer than
+/// three columns only the required prefix of the samples is used. Division
+/// by the nonzero literal 2 is the only admitted division.
+fn polynomial_samples(
     b: &mut FunctionBuilder,
     graph: &Program,
     id: usize,
@@ -391,36 +541,20 @@ fn polynomial_coefficients(
     if let Some(value) = cache.get(&id) {
         return *value;
     }
-    let zero = b.ins().iconst(types::I64, 0);
-    let one = b.ins().iconst(types::I64, 1);
     let result = if id < graph.constants.len() {
         match graph.constants[id] {
-            Constant::Integer(n) => [b.ins().iconst(types::I64, n as i64), zero, zero],
-            Constant::Parameter(i, SequenceKind::Integer) if i == varying => [zero, one, zero],
-            Constant::Parameter(_, SequenceKind::Integer) => [row, zero, zero],
+            Constant::Integer(n) => [b.ins().iconst(types::I64, n as i64); 3],
+            Constant::Parameter(i, SequenceKind::Integer) if i == varying => {
+                std::array::from_fn(|k| b.ins().iconst(types::I64, k as i64))
+            }
+            Constant::Parameter(_, SequenceKind::Integer) => [row; 3],
             _ => unreachable!("polynomial constant"),
         }
     } else {
         let node = &graph.nodes[id - graph.constants.len()];
-        let a = polynomial_coefficients(b, graph, node.args[0], varying, row, cache);
-        let c = polynomial_coefficients(b, graph, node.args[1], varying, row, cache);
-        let mut out = [zero; 3];
-        for power in 0..3 {
-            out[power] = match node.op {
-                22 => b.ins().iadd(a[power], c[power]),
-                23 => b.ins().isub(a[power], c[power]),
-                20 => {
-                    let mut value = zero;
-                    for i in 0..=power {
-                        let product = b.ins().imul(a[i], c[power - i]);
-                        value = b.ins().iadd(value, product);
-                    }
-                    value
-                }
-                _ => unreachable!("polynomial arithmetic"),
-            };
-        }
-        out
+        let a = polynomial_samples(b, graph, node.args[0], varying, row, cache);
+        let c = polynomial_samples(b, graph, node.args[1], varying, row, cache);
+        std::array::from_fn(|k| integer_arithmetic(b, node.op, a[k], c[k], None))
     };
     cache.insert(id, result);
     result
@@ -464,7 +598,7 @@ fn emit_with_rows<M: Module>(
                 b.ins().brif(both, nonempty, &[], success, &[]);
                 b.switch_to_block(nonempty);
                 let maxima = [b.ins().iadd_imm(dims[0], -1), b.ins().iadd_imm(dims[1], -1)];
-                let valid = integer_ranges(&mut b, function, maxima);
+                let valid = integer_ranges(&mut b, function, maxima, None);
                 let row = b.create_block();
                 let row_body = b.create_block();
                 let column = b.create_block();
@@ -528,6 +662,41 @@ fn emit_with_rows<M: Module>(
             } else {
                 Vec::new()
             };
+            // The entire coefficient must have an ordered row implementation.
+            // Matching an integer polynomial inside an arbitrary formula would
+            // discard the enclosing floating-point operations.
+            if simd
+                && rows >= 2
+                && ptr == types::I64
+                && let [id] = induction.as_slice()
+                && let Some(weight) = ordered_rows::Weight::from_graph(function, *id, divide)
+            {
+                let scalar = emit_with_rows(
+                    module,
+                    graph,
+                    node_index,
+                    &format!("{name}_scalar"),
+                    false,
+                    None,
+                    1,
+                    true,
+                )?;
+                return ordered_rows::emit(
+                    module,
+                    name,
+                    function,
+                    *id,
+                    varying,
+                    weight,
+                    rows,
+                    scalar,
+                    if std::env::var_os("MECH_NUMERIC_UNROLL").is_some() {
+                        numeric_unroll(simd)?
+                    } else {
+                        1
+                    },
+                );
+            }
             let slow = if integer && !checked {
                 Some(emit_with_rows(
                     module,
@@ -577,22 +746,13 @@ fn emit_with_rows<M: Module>(
             b.append_block_params_for_function_params(entry);
             b.append_block_param(row, ptr);
             let lanes = if simd { 2 } else { 1 };
-            // Independent SIMD accumulators expose ILP without changing workload.
-            let unroll: usize = if simd {
-                std::env::var("MECH_NUMERIC_UNROLL")
-                    .unwrap_or_else(|_| "2".into())
-                    .parse()
-                    .map_err(|_| "invalid numeric unroll")?
-            } else {
-                1
-            };
-            if ![1, 2, 4, 8].contains(&unroll) {
-                return Err("numeric unroll must be 1,2,4,8".into());
-            }
+            // SIMD can evaluate terms together. The reduction still consumes
+            // them in increasing column order, including the unrolled terms.
+            let unroll = numeric_unroll(simd)?;
             let ty = if simd { types::F64X2 } else { types::F64 };
             b.append_block_param(loop_, ptr);
-            for _ in 0..unroll * rows {
-                b.append_block_param(loop_, ty);
+            for _ in 0..rows {
+                b.append_block_param(loop_, types::F64);
             }
             for _ in 0..rows * induction.len() * 2 {
                 b.append_block_param(loop_, types::I64);
@@ -646,7 +806,7 @@ fn emit_with_rows<M: Module>(
                 if node.op == 36 {
                     maxima.swap(0, 1);
                 }
-                let proof = integer_ranges(&mut b, function, [maxima[0], maxima[1]]);
+                let proof = integer_ranges(&mut b, function, [maxima[0], maxima[1]], None);
                 let fast = b.create_block();
                 let slow_block = b.create_block();
                 b.ins().brif(proof, fast, &[], slow_block, &[]);
@@ -719,25 +879,17 @@ fn emit_with_rows<M: Module>(
                 row_inputs.push(input);
                 row_invariants.push(invariants);
             }
-            let vector_zero = if simd { b.ins().splat(ty, zero) } else { zero };
             let mut init = vec![z.into()];
-            init.extend(
-                (0..unroll * rows).map(|_| cranelift_codegen::ir::BlockArg::from(vector_zero)),
-            );
+            init.extend((0..rows).map(|_| cranelift_codegen::ir::BlockArg::from(zero)));
             let mut seconds = Vec::new();
             for &row in &row_scalars {
                 let mut cache = BTreeMap::new();
                 for &id in &induction {
-                    let [constant, linear, quadratic] = polynomial_coefficients(
-                        &mut b,
-                        &function.program,
-                        id,
-                        varying,
-                        row,
-                        &mut cache,
-                    );
-                    let first = b.ins().iadd(linear, quadratic);
-                    let second = b.ins().ishl_imm(quadratic, 1);
+                    let [constant, f1, f2] =
+                        polynomial_samples(&mut b, &function.program, id, varying, row, &mut cache);
+                    let first = b.ins().isub(f1, constant);
+                    let next = b.ins().isub(f2, f1);
+                    let second = b.ins().isub(next, first);
                     init.push(constant.into());
                     init.push(first.into());
                     seconds.push(second);
@@ -754,6 +906,7 @@ fn emit_with_rows<M: Module>(
             b.ins().brif(fits, body, &[], reduce, &[]);
             b.switch_to_block(body);
             let mut next = vec![end.into()];
+            let mut sums = args[1..=rows].to_vec();
             for k in 0..unroll {
                 let jk = b.ins().iadd_imm(j, (k * lanes) as i64);
                 let jf = b.ins().fcvt_from_uint(types::F64, jk);
@@ -789,7 +942,7 @@ fn emit_with_rows<M: Module>(
                             let offset = (k * lanes + lane) as i64;
                             for (index, &id) in induction.iter().enumerate() {
                                 let state = row_index * induction.len() + index;
-                                let start = 1 + unroll * rows + state * 2;
+                                let start = 1 + rows + state * 2;
                                 let linear = b.ins().imul_imm(args[start + 1], offset);
                                 let quadratic =
                                     b.ins().imul_imm(seconds[state], offset * (offset - 1) / 2);
@@ -841,14 +994,21 @@ fn emit_with_rows<M: Module>(
                     } else {
                         b.ins().fmul(input, coefficient)
                     };
-                    let index = 1 + k * rows + row_index;
-                    let sum = b.ins().fadd(args[index], term);
-                    next.push(sum.into());
+                    let sum = sums[row_index];
+                    sums[row_index] = if simd {
+                        let first = b.ins().extractlane(term, 0);
+                        let second = b.ins().extractlane(term, 1);
+                        let sum = b.ins().fadd(sum, first);
+                        b.ins().fadd(sum, second)
+                    } else {
+                        b.ins().fadd(sum, term)
+                    };
                 }
             }
+            next.extend(sums.into_iter().map(cranelift_codegen::ir::BlockArg::from));
             let step = (lanes * unroll) as i64;
             for (state, &second) in seconds.iter().enumerate() {
-                let start = 1 + unroll * rows + state * 2;
+                let start = 1 + rows + state * 2;
                 let linear = b.ins().imul_imm(args[start + 1], step);
                 let quadratic = b.ins().imul_imm(second, step * (step - 1) / 2);
                 let delta = b.ins().iadd(linear, quadratic);
@@ -860,19 +1020,7 @@ fn emit_with_rows<M: Module>(
             }
             b.ins().jump(loop_, &next);
             b.switch_to_block(reduce);
-            let mut sums = Vec::new();
-            for row_index in 0..rows {
-                let mut sum = args[1 + row_index];
-                for k in 1..unroll {
-                    sum = b.ins().fadd(sum, args[1 + k * rows + row_index]);
-                }
-                if simd {
-                    let a = b.ins().extractlane(sum, 0);
-                    let c = b.ins().extractlane(sum, 1);
-                    sum = b.ins().fadd(a, c);
-                }
-                sums.push(sum);
-            }
+            let sums = &args[1..=rows];
             let mut tail_args = vec![j.into()];
             tail_args.extend(
                 sums.iter()

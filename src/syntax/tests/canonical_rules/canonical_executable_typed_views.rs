@@ -631,6 +631,37 @@ fn scalar_kind_exposes_actual_resource_recovery_expression() {
 }
 
 #[test]
+fn ascii_angle_closes_scalar_interval_at_its_own_nesting_depth() {
+    for (text, lower, upper) in [
+        ("<u64:0..=9999>", "0", "9999"),
+        ("<<i64:-3..2>>", "-3", "2"),
+        ("<u8:1..(3 > 2)>", "1", "(3 > 2)"),
+        ("<u8:1..9?>", "1", "9"),
+        ("⟨u8:1..9⟩", "1", "9"),
+    ] {
+        let parsed = parse_canonical_executable_rule_for_test(
+            source(text),
+            rules::KIND_ANNOTATION,
+            ParseConfig::default(),
+        )
+        .unwrap();
+        assert_eq!(parsed.outcome, CanonicalRuleOutcome::Matched, "{text}");
+        assert!(
+            parsed.diagnostics.is_empty(),
+            "{text}: {:?}",
+            parsed.diagnostics
+        );
+        assert_eq!(parsed.consumed.end.0 as usize, text.len(), "{text}");
+        let kind = find_kind(&parsed.syntax(), SyntaxKind::KindScalar).unwrap();
+        let constraint = KindScalarSyntax::cast(kind).unwrap().constraint().unwrap();
+        let bounds = constraint.bounds();
+        assert_eq!(bounds.len(), 2);
+        assert_eq!(bounds[0].syntax().text().unwrap(), lower);
+        assert_eq!(bounds[1].syntax().text().unwrap(), upper);
+    }
+}
+
+#[test]
 fn array_pattern_rest_exposes_the_physical_bar() {
     let parsed = parse_canonical_executable_rule_for_test(
         source("[x | y]"),

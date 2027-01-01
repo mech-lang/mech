@@ -87,8 +87,20 @@ fn source(op: &str) -> ProgramArtifact {
 #[test]
 fn checked_unsigned_words_match_rust_boundaries_and_preserve_failed_publication() {
     use mech_engine::native_artifact::NativeScalarValue as Word;
-    let values = [0, 1, 2, u64::MAX / 2, 1u64 << 63, u64::MAX - 1, u64::MAX];
-    for op in ["+", "-"] {
+    let values = [
+        0,
+        1,
+        2,
+        3,
+        63,
+        64,
+        1 << 32,
+        u64::MAX / 2,
+        1u64 << 63,
+        u64::MAX - 1,
+        u64::MAX,
+    ];
+    for op in ["+", "-", "^"] {
         let original = source(op);
         let encoded = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
         let decoded = mech_engine::decode_program_artifact_bytecode_v1(&encoded).unwrap();
@@ -116,10 +128,12 @@ fn checked_unsigned_words_match_rust_boundaries_and_preserve_failed_publication(
             let mut outputs = vec![Word::U64(0xbeef); jit.descriptor().outputs().len()];
             for left in values {
                 for right in values {
-                    let expected = if op == "+" {
-                        left.checked_add(right)
-                    } else {
-                        left.checked_sub(right)
+                    let expected = match op {
+                        "+" => left.checked_add(right),
+                        "-" => left.checked_sub(right),
+                        "^" if left <= 1 && right != 0 => Some(left),
+                        "^" => u32::try_from(right).ok().and_then(|n| left.checked_pow(n)),
+                        _ => unreachable!(),
                     };
                     let before = outputs.clone();
                     let result = jit.evaluate_into(
@@ -165,11 +179,12 @@ fn checked_unsigned_words_match_rust_boundaries_and_preserve_failed_publication(
                 None,
             )
             .unwrap();
-            assert!(
-                outputs
-                    .iter()
-                    .all(|word| *word == Word::U64(if op == "+" { 10 } else { 4 }))
-            );
+            assert!(outputs.iter().all(|word| *word
+                == Word::U64(match op {
+                    "+" => 10,
+                    "-" => 4,
+                    _ => 343,
+                })));
         }
     }
 }

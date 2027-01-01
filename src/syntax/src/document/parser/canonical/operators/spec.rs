@@ -15,7 +15,7 @@ pub(in super::super) enum Spec {
     SpacedSubtract,
     Transpose,
 }
-pub(in super::super) fn specification(rule: RuleId) -> Spec {
+pub(in super::super) const fn specification(rule: RuleId) -> Spec {
     match rule {
         rules::ADD_SUB_OPERATOR => Spec::Aggregate {
             kind: SyntaxKind::AddSubOperator,
@@ -365,6 +365,6 @@ pub(in super::super) fn specification(rule: RuleId) -> Spec {
             guard: OperatorGuard::None,
             spacing: Some(rules::WS1E),
         },
-        _ => unreachable!("supported canonical operator"),
+        _ => panic!("expected a supported canonical operator"),
     }
 }

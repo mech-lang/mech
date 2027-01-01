@@ -165,11 +165,6 @@ impl NativePreparedLibraryCall {
         })
     }
 
-    /// Work to create, validate, import and retire one native scalar argument.
-    pub fn scalar_argument_setup_work(scalar_bytes: u64) -> Option<u64> {
-        scalar_bytes.checked_mul(8)?.checked_add(128)
-    }
-
     /// Whether this immutable selection has a proved single-visit word route.
     pub fn supports_scalar_f64_power_words(&self) -> bool {
         self.scalar_power.is_some()

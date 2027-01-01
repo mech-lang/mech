@@ -18,19 +18,22 @@ use definitions::DefinitionSet;
 mod scope_graph;
 
 pub(crate) trait ControlType: Eq {
-    fn is_bool(&self) -> bool;
+    fn scalar_kind(&self) -> Option<NativeScalarKind>;
+    fn is_bool(&self) -> bool {
+        self.scalar_kind() == Some(NativeScalarKind::Bool)
+    }
     fn definition(&self) -> Option<&mech_core::Schema> {
         None
     }
 }
 impl ControlType for super::NativeScalarType {
-    fn is_bool(&self) -> bool {
-        self.kind() == NativeScalarKind::Bool
+    fn scalar_kind(&self) -> Option<NativeScalarKind> {
+        Some(self.kind())
     }
 }
 impl ControlType for super::NativeProgramType {
-    fn is_bool(&self) -> bool {
-        self.scalar_kind() == Some(NativeScalarKind::Bool)
+    fn scalar_kind(&self) -> Option<NativeScalarKind> {
+        super::NativeProgramType::scalar_kind(self)
     }
     fn definition(&self) -> Option<&mech_core::Schema> {
         Some(self.definition())
@@ -46,6 +49,9 @@ pub(crate) trait ControlPlan {
     fn iteration_count(&self) -> usize;
     fn iteration(&self, index: usize) -> Loop<'_>;
     fn collections(&self) -> &[super::NativeProgramCollection];
+    fn block_row_source(&self, _collection: u32) -> Option<Value> {
+        None
+    }
     #[cfg(all(feature = "map_ops", feature = "convert"))]
     fn scalar_constant(&self, _value: Value) -> Option<NativeScalarValue> {
         None
@@ -162,6 +168,9 @@ impl ControlPlan for super::NativeProgramArtifactPlan {
     common_plan_view!(super::NativeProgramArtifactPlan, super::NativeProgramType);
     fn collections(&self) -> &[super::NativeProgramCollection] {
         self.collections()
+    }
+    fn block_row_source(&self, collection: u32) -> Option<Value> {
+        self.block_row_source(collection)
     }
     #[cfg(all(feature = "map_ops", feature = "convert"))]
     fn scalar_constant(&self, value: Value) -> Option<NativeScalarValue> {
@@ -437,6 +446,7 @@ fn structural_body<'a>(
     let mut body = schema.body();
     for step in path {
         body = match (step, body) {
+            (Step::OptionPayload {}, SchemaBody::Option(inner)) => inner,
             (Step::EnumPayload { ordinal }, SchemaBody::Enum { variants, .. }) => variants
                 .get(*ordinal as usize)
                 .and_then(|v| v.payload.as_ref())
@@ -702,6 +712,23 @@ pub(crate) fn validate_detailed(plan: &impl ControlPlan) -> Result<(), Validatio
                             && body == &SchemaBody::UnsignedInteger(IntegerWidth::W64)
                             && target.body() == body
                     }
+                    Observation::OptionPresent => {
+                        target.dimension_parameters().is_empty()
+                            && matches!(body, SchemaBody::Option(_))
+                            && target.body() == &SchemaBody::Bool
+                    }
+                    Observation::SequenceLength { length } => {
+                        (!matches!(body, SchemaBody::Set { .. }) || *length == 1)
+                            && target.dimension_parameters().is_empty()
+                            && super::structural_values::sequence_pattern_element(body).is_some()
+                            && target.body() == &SchemaBody::Bool
+                    }
+                    Observation::SequenceElement { ordinal } => {
+                        (!matches!(body, SchemaBody::Set { .. }) || *ordinal == 0)
+                            && target.dimension_parameters().is_empty()
+                            && super::structural_values::sequence_pattern_element(body)
+                                == Some(target.body())
+                    }
                     Observation::EnumOrdinal { ordinal } => {
                         target.dimension_parameters().is_empty()
                             && matches!(body, SchemaBody::Enum { variants, .. } if (*ordinal as usize) < variants.len())
@@ -730,6 +757,23 @@ pub(crate) fn validate_detailed(plan: &impl ControlPlan) -> Result<(), Validatio
                 if expected as usize != id {
                     return Err(BAD.into());
                 }
+                if let Action::CollectionBegin { collection: index } = block.action() {
+                    use crate::{ComprehensionKind, MatrixBlockRows};
+                    let uses_lexical_rows = matches!(collection.kind(),
+                        ComprehensionKind::MatrixHorizontalBlocks {
+                            rows: MatrixBlockRows::InputMatrixElements { .. },
+                        });
+                    if uses_lexical_rows {
+                        let source = plan.block_row_source(*index).ok_or(BAD)?;
+                        if !matches!(ty(source)?.definition().map(|schema| schema.body()),
+                            Some(mech_core::SchemaBody::Matrix { dimensions, .. }) if dimensions.len() == 2)
+                        {
+                            return Err(BAD.into());
+                        }
+                    } else if collection.block_row_source.is_some() {
+                        return Err(BAD.into());
+                    }
+                }
             }
             Action::CollectionElement { iteration } => {
                 if *iteration as usize >= plan.iteration_count()
@@ -744,6 +788,19 @@ pub(crate) fn validate_detailed(plan: &impl ControlPlan) -> Result<(), Validatio
                 output,
             } => {
                 plan.library(block.origin(), template, operands, *output)?;
+            }
+            Action::RecursiveScalar { function, operands, output } => {
+                if function.arguments().len() != operands.len() {
+                    return Err(BAD.into());
+                }
+                for (&argument, &operand) in function.arguments().iter().zip(operands.iter()) {
+                    if ty(operand)?.scalar_kind() != Some(function.kinds()[argument.get() as usize]) {
+                        return Err(BAD.into());
+                    }
+                }
+                if ty(*output)?.scalar_kind() != Some(function.kinds()[function.result().get() as usize]) {
+                    return Err(BAD.into());
+                }
             }
             Action::TextJoinFinish { collection } => {
                 let data = plan.collections().get(*collection as usize).ok_or(BAD)?;
@@ -1012,7 +1069,8 @@ fn check_scope(
             }
             Action::LibraryCall {
                 operands, output, ..
-            } => {
+            }
+            | Action::RecursiveScalar { operands, output, .. } => {
                 for &value in operands {
                     read(value, &known)?;
                 }
@@ -1194,6 +1252,9 @@ fn check_scope(
             }
             Action::CollectionBegin { collection } => {
                 let data = &plan.collections()[*collection as usize];
+                if let Some(source) = plan.block_row_source(*collection) {
+                    read(source, &known)?;
+                }
                 match data.result() {
                     super::NativeCollectionResult::TextJoin(sink) => {
                         read(sink.separator(), &known)?

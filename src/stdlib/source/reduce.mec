@@ -1,0 +1,49 @@
+Unsigned integer reductions
+===============================================================================
+section: Standard library
+kicker: reduce
+===============================================================================
+
+%% Reduce every entry of an unsigned integer sequence or matrix to one
+value. Each operation folds the input from its identity, so an empty
+input also has a defined result.
+
+1. Reducing a collection
+-------------------------------------------------------------------------------
+
+```mech:disabled
++> reduce/*
+
+values<[u64]> := [3 1 4]
+lo := minimum(values)
+hi := maximum(values)
+total := product(values)
+```
+
+| Operation | Result for `[3 1 4]` | Empty input |
+|:----------|-------------------:|------------:|
+| `minimum` | 1 | 18,446,744,073,709,551,615 |
+| `maximum` | 4 | 0 |
+| `product` | 12 | 1 |
+
+2. Implementation
+-------------------------------------------------------------------------------
+
+(2.1) Combine two values
+
+  larger(a<u64>, b<u64>) => <u64> := (a > b)? | true => a | * => b.
+  smaller(a<u64>, b<u64>) => <u64> := (a < b)? | true => a | * => b.
+  multiply(a<u64>, b<u64>) => <u64> := a * b.
+
+(2.2) Fold from the identity
+
+Each initial value leaves the first entry unchanged. For `minimum`, the
+identity is the largest value a `u64` can hold.
+
+  maximum(values<[u64]>) => <u64> := values_fold(0,larger).
+  minimum(values<[u64]>) => <u64> := values_fold(18_446_744_073_709_551_615u64,smaller).
+  product(values<[u64]>) => <u64> := values_fold(1,multiply).
+
+  <+ maximum
+  <+ minimum
+  <+ product

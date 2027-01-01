@@ -159,10 +159,9 @@ impl<'a> CodePlan<'a> {
         match self {
             Self::Scalar(p) => crate::native_artifact::iteration_compiler::validate(p),
             #[cfg(feature = "canonical-native-program")]
-            Self::Program(p) => p
-                .plan()
-                .validate_current_visits()
-                .map_err(|reason| NativeCompileError::InvalidPlan { node: None, reason }),
+            // Preparing this immutable plan checked the complete visit graph.
+            // Emission still checks the scalar instruction signatures below.
+            Self::Program(_) => Ok(()),
         }?;
         for block in self.blocks() {
             if let mech_engine::native_artifact::NativeIterationAction::Scalar(

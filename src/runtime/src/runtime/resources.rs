@@ -139,7 +139,6 @@ impl MechRuntime {
 
         self.validate_resource_transaction_scope(context, "write_resource_with_context")?;
 
-        request.value = request.value.clone();
         self.authorize_resource_with_context(context, &request.operation, &key)?;
         let staged_resource = if request.intent == RuntimeResourceWriteIntent::Assign {
             Some((

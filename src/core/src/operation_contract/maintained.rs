@@ -138,7 +138,7 @@ pub fn maintained_operation_contract(
         )
     };
     match name {
-        "bits/not" | "bits/leading-zeros" | "bits/trailing-zeros"
+        "bits/not" | "bits/leading-zeros" | "bits/trailing-zeros" | "bits/count-ones"
             if input_count == 1 && !matrix_output =>
         {
             Some(elementwise_operation_contract(
@@ -167,7 +167,8 @@ pub fn maintained_operation_contract(
         "sequence/append-le-bytes" if input_count == 3 => Some(full(ShapeRule::Declared)),
         "sequence/append-sublist" if input_count == 4 => Some(full(ShapeRule::Declared)),
         "sequence/clear" if input_count == 1 => Some(full(ShapeRule::Declared)),
-        "sequence/sort-indices" if input_count == 4 => Some(full(ShapeRule::Declared)),
+        "sequence/sort-indices" if matches!(input_count, 2 | 4) => Some(full(ShapeRule::Declared)),
+        "table/sort-indices" if input_count == 2 => Some(full(ShapeRule::Declared)),
         "map/contains-key" if input_count == 2 => Some(declaration(
             fixed(),
             OutputConstruction::FullWrite {
@@ -180,15 +181,31 @@ pub fn maintained_operation_contract(
         "map/histogram" | "map/keys" | "map/values" if input_count == 1 => {
             Some(full(ShapeRule::Declared))
         }
-        "text/lines" if input_count == 1 => Some(full(ShapeRule::Declared)),
-        "text/join" if input_count == 2 => Some(declaration(
+        "text/lines" | "text/split" if input_count == 1 => Some(full(ShapeRule::Declared)),
+        "text/split-once" if input_count == 2 => Some(full(ShapeRule::Declared)),
+        "text/join" | "number/format-radix" if input_count == 2 => Some(declaration(
             fixed(),
             OutputConstruction::FullWrite {
                 shape: ShapeRule::Declared,
             },
             ChangeDetectionPolicy::ExactScalar,
         )),
-        "number/parse-u64" | "sequence/length" if input_count == 1 => Some(declaration(
+        "text/replace" if input_count == 3 => Some(declaration(
+            fixed(),
+            OutputConstruction::FullWrite {
+                shape: ShapeRule::Declared,
+            },
+            ChangeDetectionPolicy::ExactScalar,
+        )),
+        "number/parse-u64" if input_count == 1 => Some(full(ShapeRule::Declared)),
+        "sequence/length" | "text/byte-length" | "text/joined-length" if input_count == 1 => Some(declaration(
+            fixed(),
+            OutputConstruction::FullWrite {
+                shape: ShapeRule::Declared,
+            },
+            ChangeDetectionPolicy::ExactScalar,
+        )),
+        "text/joined-first-position" if input_count == 2 => Some(declaration(
             fixed(),
             OutputConstruction::FullWrite {
                 shape: ShapeRule::Declared,
@@ -268,6 +285,11 @@ pub fn maintained_operation_contract(
             ChangeDetectionPolicy::ExactScalar,
         )),
         "set/insert" | "set/remove" if input_count == 2 => Some(full(ShapeRule::Declared)),
+        "stats/sum" if input_count == 1 && !matrix_output => Some(declaration(
+            fixed(),
+            OutputConstruction::FullWrite { shape: ShapeRule::Declared },
+            ChangeDetectionPolicy::ExactScalar,
+        )),
         "stats/sum/column" | "stats/sum/row" if input_count == 1 => Some(full(ShapeRule::Declared)),
         "combinatorics/n-choose-k" if input_count == 2 => Some(declaration(
             fixed(),
@@ -356,7 +378,7 @@ pub fn maintained_operation_contract(
             ))
         }
         "option/some" => Some(full(ShapeRule::Declared)),
-        "convert/set" if input_count == 1 => Some(full(ShapeRule::Declared)),
+        "convert/set" | "convert/map" | "convert/joined-graphemes" if input_count == 1 => Some(full(ShapeRule::Declared)),
         "convert/kind" | "core/assign" => Some(full(ShapeRule::SameAsInput { input: 0 })),
         "matrix/matmul" | "matrix/dot" => Some(declaration(
             fixed(),
@@ -374,6 +396,13 @@ pub fn maintained_operation_contract(
             },
         )),
         "matrix/solve" => Some(full(ShapeRule::SameAsInput { input: 1 })),
+        "access/selector-range-inclusive" | "access/selector-range-exclusive"
+            if input_count == 4 && matrix_output => Some(full(ShapeRule::Declared)),
+        "access/selector-range-inclusive-increment" | "access/selector-range-exclusive-increment"
+            if input_count == 5 && matrix_output => Some(full(ShapeRule::Declared)),
+        "access/coordinate-indices" if input_count == 2 && matrix_output => {
+            Some(full(ShapeRule::SameAsInput { input: 1 }))
+        }
         "access/range" => Some(full(ShapeRule::Declared)),
         "access/column" | "access/swizzle" | "access/scalar" | "access/rows" | "access/columns"
         | "access/rectangle" => Some(full(if input_count == 1 {

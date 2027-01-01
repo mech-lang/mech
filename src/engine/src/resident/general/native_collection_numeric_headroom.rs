@@ -32,6 +32,7 @@ pub(super) fn supports(template: &NativeProgramLibraryTemplate) -> bool {
     let arity = match template.primitive() {
         Primitive::MatrixTranspose
         | Primitive::MatrixSqrt
+        | Primitive::Sum
         | Primitive::SumColumns
         | Primitive::SumRows => 1,
         Primitive::MatrixMatmul
@@ -110,6 +111,7 @@ pub(super) fn current(
     // validated by the maintained binder and kernel, never by this estimate.
     let output_elements = match template.primitive() {
         Primitive::MatrixTranspose | Primitive::MatrixSqrt => first[0].checked_mul(first[1])?,
+        Primitive::Sum => 1,
         Primitive::SumColumns => first[0],
         Primitive::SumRows => first[1],
         Primitive::MatrixMatmul => first[0].checked_mul(last[1])?,

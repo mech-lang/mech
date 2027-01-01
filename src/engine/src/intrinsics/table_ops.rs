@@ -133,6 +133,9 @@ fn sequence_draft_at(
         SequenceView::Index(values) => copied!(values, Index),
         SequenceView::Unit(count) => (u64::try_from(index).ok().is_some_and(|index| index < count))
             .then_some(ValueDataDraft::Atom),
+        SequenceView::OptionalU64(values) => values.get(index).map(|&word| {
+            ValueDataDraft::Option(mech_core::snapshot::OptionDraft::from_optional_u64(word))
+        }),
         SequenceView::Values(values) => values
             .get(index)
             .map(|value| {
@@ -204,6 +207,14 @@ pub(crate) fn sequence_language_eq_at(
             u64::try_from(lhs_row).is_ok_and(|row| row < lhs)
                 && u64::try_from(rhs_row).is_ok_and(|row| row < rhs)
         }
+        (SequenceView::OptionalU64(lhs), SequenceView::OptionalU64(rhs)) => exact!(lhs, rhs),
+        (SequenceView::OptionalU64(_), SequenceView::Values(_))
+        | (SequenceView::Values(_), SequenceView::OptionalU64(_)) => lhs
+            .value_at(lhs_row)
+            .zip(rhs.value_at(rhs_row))
+            .is_some_and(|(lhs, rhs)| {
+                mech_core::snapshot::schema_data_language_eq(schema, &lhs, &rhs)
+            }),
         (SequenceView::Values(lhs), SequenceView::Values(rhs)) => lhs
             .get(lhs_row)
             .zip(rhs.get(rhs_row))

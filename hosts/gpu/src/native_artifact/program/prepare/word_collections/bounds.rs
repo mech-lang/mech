@@ -130,7 +130,7 @@ impl State {
                 U64WrappingMul => args[0].wrapping_mul(args[1]),
                 U64BitOr | U64BitXor | U64BitNot | U64ShlWrap | U64ShrWrap | U64WrappingAdd
                 | U64WrappingSub => Range(0, u64::MAX),
-                U64Clz | U64Ctz => Range(0, 64),
+                U64Clz | U64Ctz | U64Popcnt => Range(0, 64),
                 _ => return None,
             }
         };

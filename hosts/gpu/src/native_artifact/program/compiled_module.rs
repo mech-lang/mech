@@ -6,7 +6,8 @@ use std::ffi::c_void;
 
 type Entry = unsafe extern "C" fn(*mut c_void) -> u64;
 const MAGIC: [u8; 16] = *b"MECHMODULEPIN\0\0\0";
-const VERSION: u64 = 1;
+// Version 3 contains only the canonical entry. Reject objects from earlier layouts.
+const VERSION: u64 = 3;
 
 /// Read-only compiler-emitted module record. There is no public constructor or
 /// wire decoder. Its relocations name data and code in one checked Object.

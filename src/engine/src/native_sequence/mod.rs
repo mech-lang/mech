@@ -7,6 +7,12 @@ pub mod control;
 pub mod grid;
 mod matrix;
 mod ports;
+/// Process operations, including optimizer-created streaming variants.
+/// These require the legacy process host and are forbidden in pure callables.
+pub fn is_process_io(op: u64) -> bool {
+    matches!(op, 1 | 8 | 9 | 10 | 12 | 32 | 41 | 45 | 52 | 56 | 57)
+}
+
 pub use ports::{
     NativeResourceIntent, NativeResourceRequirement, PARSE_U64_OP, RESOURCE_READ_OP,
     RESOURCE_SEND_OP,
@@ -14,8 +20,9 @@ pub use ports::{
 
 use mech_syntax::document::{
     AnyCallArgumentSyntax, AstNode, CanonicalOperator, DocumentId, FunctionCallSyntax,
-    IntegerLiteralSyntax, NumberSyntax, OperatorSyntax, ParseConfig, Revision, StringLiteralSyntax,
-    SyntaxKind, SyntaxNode, TextSnapshot, VariableDefineSyntax, parse_canonical_document,
+    IntegerLiteralSyntax, NumberSyntax, OperatorSyntax, ParseConfig, Revision, SliceStemSyntax,
+    SliceSyntax, StringLiteralSyntax, SubscriptItemSyntax, SubscriptValueSyntax, SyntaxKind,
+    SyntaxNode, TextSnapshot, VariableDefineSyntax, parse_canonical_document,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -479,6 +486,78 @@ pub fn compile_parsed(
     ) -> Result<usize, String> {
         if let Some(id) = literals.get(&(node.range().start.0, node.range().end.0)) {
             return Ok(*id);
+        }
+        if let Some(slice) = SliceSyntax::cast(node.clone()) {
+            // A permutation is an opaque, typed result of sort-indices. It
+            // already uses the backend's index convention. Never reinterpret
+            // a scalar or a plain integer vector as an internal permutation.
+            let signature = catalog
+                .iter()
+                .find(|s| s.name == "sequence/select")
+                .ok_or("native gather requires sequence/select")?;
+            let mut value = match slice.stem().ok_or("missing selection base")? {
+                SliceStemSyntax::Identifier(base) => {
+                    let name = text(base.syntax())?;
+                    *vars
+                        .get(&name)
+                        .or_else(|| vars.get(&captures::global_key(&name)))
+                        .ok_or_else(|| format!("undefined variable {name}"))?
+                }
+                SliceStemSyntax::Value(base) => lower(
+                    base.syntax().clone(),
+                    p,
+                    vars,
+                    literals,
+                    functions,
+                    catalog,
+                    bindings,
+                    active,
+                )?,
+                SliceStemSyntax::Context(_) => {
+                    return Err("cannot gather directly from a port".into());
+                }
+            };
+            let items = slice.subscripts().ok_or("missing selectors")?.items();
+            if items.is_empty() {
+                return Err("missing selectors".into());
+            }
+            for item in items {
+                let SubscriptItemSyntax::Bracket(bracket) = item else {
+                    return Err("expected a permutation in brackets".into());
+                };
+                let indices = bracket.values();
+                let [SubscriptValueSyntax::Formula(formula)] = indices.as_slice() else {
+                    return Err("expected a single permutation".into());
+                };
+                let index = lower(
+                    formula
+                        .formula()
+                        .ok_or("missing selection index")?
+                        .syntax()
+                        .clone(),
+                    p,
+                    vars,
+                    literals,
+                    functions,
+                    catalog,
+                    bindings,
+                    active,
+                )?;
+                let kind = p.kinds[value];
+                if !matches!(signature.inputs, [values, indices] if values.contains(&kind) && indices.contains(&p.kinds[index]))
+                    || p.kinds[index] != SequenceKind::Indices
+                {
+                    return Err("native gather requires a vector and a sort permutation".into());
+                }
+                p.nodes.push(Node {
+                    op: signature.op,
+                    args: vec![value, index],
+                    kernel: None,
+                });
+                value = p.kinds.len();
+                p.kinds.push(kind);
+            }
+            return Ok(value);
         }
         if node.kind() == SyntaxKind::FunctionCall {
             let call = FunctionCallSyntax::cast(node).ok_or("invalid call")?;
@@ -1003,7 +1082,7 @@ pub fn compile_parsed(
             if graph.nodes.iter().any(|n| {
                 matches!(
                     n.op,
-                    1 | 8 | 32 | 45 | 52 | RESOURCE_READ_OP | RESOURCE_SEND_OP
+                    1 | 8 | 32 | 45 | 52 | 56 | RESOURCE_READ_OP | RESOURCE_SEND_OP
                 )
             }) {
                 return Err("native callable must be pure and cannot perform IO".into());
@@ -1153,7 +1232,10 @@ impl Program {
             }
         }
         for i in 2..self.nodes.len() {
-            if self.nodes[i].op != 3 || self.nodes[i - 1].op != 2 || self.nodes[i - 2].op != 1 {
+            if self.nodes[i].op != 3
+                || !matches!(self.nodes[i - 1].op, 2 | 55)
+                || self.nodes[i - 2].op != 1
+            {
                 continue;
             }
             let record_id = base + i - 1;
@@ -1165,13 +1247,21 @@ impl Program {
             {
                 continue;
             }
-            let args = vec![
-                self.nodes[i - 1].args[1],
-                self.nodes[i].args[1],
-                self.nodes[i].args[2],
-                self.nodes[i - 1].args[2],
+            let extract = &self.nodes[i - 1];
+            let encode = &self.nodes[i];
+            let mut args = vec![
+                extract.args[1],
+                encode.args[1],
+                encode.args[2],
+                extract.args[2],
             ];
-            self.nodes[i].op = 12;
+            let fused = if extract.op == 55 {
+                args.push(extract.args[3]);
+                57
+            } else {
+                12
+            };
+            self.nodes[i].op = fused;
             self.nodes[i].args = args;
             for index in [i - 2, i - 1] {
                 self.nodes[index].op = 11;
@@ -1187,7 +1277,7 @@ impl Program {
     /// Kernels can still launch background work; consumers resolve it as needed.
     /// Hoisting across statements requires a separate proof of totality.
     pub fn scheduled(self) -> Result<Self, String> {
-        if self.nodes.iter().any(|node| matches!(node.op, 9..=12)) {
+        if self.nodes.iter().any(|node| matches!(node.op, 9..=12 | 57)) {
             return Err("schedule must precede host IO fusion".into());
         }
         let constants: Vec<_> = self

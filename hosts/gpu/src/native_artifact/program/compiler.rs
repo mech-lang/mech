@@ -22,7 +22,7 @@ use mech_engine::ProgramArtifact;
 // Keep generated function placement independent of unrelated host link-size
 // changes on AArch64. 128-byte alignment covers both 64- and 128-byte cache
 // lines; other architectures retain Cranelift's normal alignment policy.
-const PROGRAM_CODEGEN_FLAGS: &[(&str, &str)] = &[
+pub(super) const PROGRAM_CODEGEN_FLAGS: &[(&str, &str)] = &[
     ("opt_level", "speed"),
     ("is_pic", "true"),
     ("preserve_frame_pointers", "true"),
@@ -36,6 +36,15 @@ const PROGRAM_CODEGEN_FLAGS: &[(&str, &str)] = &[
         },
     ),
 ];
+
+/// Compilation policy for callers choosing between a single invocation and
+/// repeated execution. Both strategies admit and execute the same managed plan.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum NativeJitStrategy {
+    #[default]
+    Throughput,
+    LowLatency,
+}
 
 pub struct JitProgramArtifact {
     _module: cranelift_jit::JITModule,
@@ -77,13 +86,35 @@ impl JitProgramArtifact {
         catalog: &FunctionCatalog,
         limits: NativeCompileLimits,
     ) -> Result<Self, NativeCompileError> {
-        Self::compile_with_options(
+        Self::compile_with_strategy(artifact, catalog, limits, NativeJitStrategy::Throughput)
+    }
+
+    /// Compile a fresh native module for the chosen execution horizon. The
+    /// low-latency policy keeps checked source operations and runtime admission;
+    /// it spends less compile time optimizing the resulting machine code.
+    pub fn compile_with_strategy(
+        artifact: &ProgramArtifact,
+        catalog: &FunctionCatalog,
+        limits: NativeCompileLimits,
+        strategy: NativeJitStrategy,
+    ) -> Result<Self, NativeCompileError> {
+        use crate::native_artifact::codegen::options::{OptimizationOptions, OptimizationPass};
+        let options = match strategy {
+            NativeJitStrategy::Throughput => OptimizationOptions::default(),
+            NativeJitStrategy::LowLatency => {
+                OptimizationOptions::without(OptimizationPass::CfgCleanup)
+            }
+        };
+        Self::compile_with_policy(
             artifact,
             catalog,
             limits,
-            &crate::native_artifact::codegen::options::OptimizationOptions::default(),
+            &options,
+            &CompilationInputs::legacy(),
+            strategy,
         )
     }
+    #[cfg(test)]
     fn compile_with_options(
         artifact: &ProgramArtifact,
         catalog: &FunctionCatalog,
@@ -98,12 +129,30 @@ impl JitProgramArtifact {
             &CompilationInputs::legacy(),
         )
     }
+    #[cfg(test)]
     pub(in crate::native_artifact) fn compile_with_inputs(
         artifact: &ProgramArtifact,
         catalog: &FunctionCatalog,
         limits: NativeCompileLimits,
         options: &crate::native_artifact::codegen::options::OptimizationOptions,
         inputs: &CompilationInputs,
+    ) -> Result<Self, NativeCompileError> {
+        Self::compile_with_policy(
+            artifact,
+            catalog,
+            limits,
+            options,
+            inputs,
+            NativeJitStrategy::Throughput,
+        )
+    }
+    fn compile_with_policy(
+        artifact: &ProgramArtifact,
+        catalog: &FunctionCatalog,
+        limits: NativeCompileLimits,
+        options: &crate::native_artifact::codegen::options::OptimizationOptions,
+        inputs: &CompilationInputs,
+        strategy: NativeJitStrategy,
     ) -> Result<Self, NativeCompileError> {
         host_supported()?;
         let options = options.with_inputs(inputs)?;
@@ -113,7 +162,11 @@ impl JitProgramArtifact {
             limits.max_definition_table_bytes,
             inputs,
         )?;
-        let mut module = codegen_backend::jit_with_inputs(PROGRAM_CODEGEN_FLAGS, inputs)?;
+        let mut flags = PROGRAM_CODEGEN_FLAGS.to_vec();
+        if strategy == NativeJitStrategy::LowLatency {
+            flags.extend([("opt_level", "none"), ("regalloc_algorithm", "single_pass")]);
+        }
+        let mut module = codegen_backend::jit_with_inputs(&flags, inputs)?;
         preflight(lowered.plan(), &module, limits)?;
         let prepared = lowered.prepare()?;
         let (function, measured, _codegen) = crate::native_artifact::codegen::control::define_cfg(
@@ -297,7 +350,7 @@ impl NativeProgramObject {
         metadata["image_binding_symbol"] = serde_json::json!(self.image_binding.symbol());
         metadata["native_metadata_symbol"] = serde_json::json!(self.native_metadata_symbol);
         metadata["compiled_module_symbol"] = serde_json::json!(self.compiled_module_symbol);
-        metadata["compiled_module_version"] = serde_json::json!(1);
+        metadata["compiled_module_version"] = serde_json::json!(3);
         metadata["native_metadata_bytes"] = serde_json::json!(self.native_metadata.len());
         metadata["native_metadata_binding_symbol"] =
             serde_json::json!(self.native_metadata_binding.symbol());
@@ -361,7 +414,7 @@ impl NativeProgramObject {
             Some(serde_json::json!({"iteration":iteration,"header":tail.header(),"parent":tail.parent(),"scalar_carrier_words":prepared.scalar_aggregates.slot(tail.carrier()),"native_initializer":prepared.scalar_aggregates.action(tail.initialize() as usize).is_some(),"proof_eligible":result.is_ok(),"selected":prepared.closed_tails.regions.iter().any(|region| region.iteration as usize == iteration && region.captures.is_some()),"rejection":result.err()}))
         }).collect::<Vec<_>>());
         let tree_discovery =
-            crate::native_artifact::program::prepare::numeric_tree::Discovery::new(&prepared.plan);
+            crate::native_artifact::program::prepare::numeric_tree::Discovery::new(&prepared.plan.facts());
         metadata["numeric_tree_candidates"] = serde_json::json!(prepared.plan.iterations().iter().enumerate().filter_map(|(iteration, control)| {
             let mech_engine::native_artifact::NativeControlLoop::Tail(tail) = control else { return None };
             let result = tree_discovery.as_ref().map_err(|error| *error).and_then(|discovery| discovery.discover(tail))
@@ -511,7 +564,7 @@ fn finish_program_object(
         module.define_data(id, &data).map_err(backend)?;
         native_ids.push(id);
     }
-    let compiled_module_symbol = format!("{}_compiled_module_v1", identity.symbol());
+    let compiled_module_symbol = format!("{}_compiled_module_v3", identity.symbol());
     super::compiled_module::define(
         &mut module,
         &compiled_module_symbol,
@@ -537,7 +590,7 @@ fn finish_program_object(
     })
 }
 
-fn preflight<M: Module>(
+pub(super) fn preflight<M: Module>(
     plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
     module: &M,
     limits: NativeCompileLimits,

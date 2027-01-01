@@ -14,6 +14,7 @@ pub(crate) struct RunCliArgs {
     pub debug: bool,
     pub trace: bool,
     pub rounds_per_step: Option<usize>,
+    pub quiet: bool,
     pub runtime_info: bool,
     pub max_live_turns: Option<usize>,
     pub backend_override: Option<String>,
@@ -44,6 +45,8 @@ impl RunCliArgs {
             rounds_per_step: run_matches
                 .and_then(|matches| matches.get_one::<usize>("rounds-per-step").copied())
                 .or(root.rounds_per_step),
+            quiet: root_matches.get_flag("quiet")
+                || run_matches.is_some_and(|m| m.get_flag("quiet")),
             runtime_info: run_matches
                 .map(|matches| matches.get_flag("runtime-info"))
                 .unwrap_or(false),
@@ -67,6 +70,7 @@ pub(crate) struct PreparedRunOptions {
     pub debug: bool,
     pub trace: bool,
     pub rounds_per_step: Option<usize>,
+    pub quiet: bool,
     pub runtime_info: bool,
     pub max_live_turns: Option<usize>,
     pub backend_override: Option<String>,
@@ -96,6 +100,7 @@ pub(crate) fn prepare_run_options(
         debug: args.debug,
         trace: args.trace,
         rounds_per_step: args.rounds_per_step,
+        quiet: args.quiet,
         runtime_info: args.runtime_info,
         max_live_turns: args.max_live_turns,
         backend_override: args.backend_override,

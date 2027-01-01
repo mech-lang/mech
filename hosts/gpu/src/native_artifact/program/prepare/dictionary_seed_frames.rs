@@ -5,7 +5,7 @@ use mech_engine::native_artifact::{
     NativeCollectionPrimitive as Primitive, NativeIterationAction as Action,
     NativeIterationTerminator as Terminator, NativeIterationValueScope as Scope,
     NativeMapOwnerWords, NativeMatchTerminator as ScalarTerminator, NativeMatchValue as Value,
-    NativeProgramArtifactPlan as Plan, NativeProgramReadRole as Read,
+    NativeProgramFacts as Facts, NativeProgramReadRole as Read,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -28,15 +28,15 @@ impl Layout {
     pub fn initializer(&self, site: usize) -> Option<&Region> {
         self.regions.iter().find(|r| r.initialize as usize == site)
     }
-    pub fn derive(plan: &Plan, owners: &NativeMapOwnerWords) -> Result<Self, &'static str> {
+    pub fn derive(facts: &Facts<'_>, owners: &NativeMapOwnerWords) -> Result<Self, &'static str> {
+        let plan = facts.plan();
         if owners.regions().is_empty()
             || plan.blocks().len() > 16_384
             || plan.values().len() > 65_536
         {
             return Ok(Self::default());
         }
-        plan.validate_current_visits()?;
-        let facts = plan.facts();
+        facts.validate_current_visits()?;
         let mut result = Self::default();
         for (owner, region) in owners.regions().iter().enumerate() {
             let tail = region.tail();
@@ -147,6 +147,7 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mech_engine::native_artifact::NativeProgramArtifactPlan as Plan;
     use crate::native_artifact::program::prepare::matrix_map_keys::tests::artifact;
     fn source() -> String {
         let declarations = super::super::matrix_map_keys::tests::source(
@@ -178,14 +179,14 @@ mod tests {
         )
         .unwrap();
         let original = lower(&a);
-        let proof = Layout::derive(&original, &owners(&original)).unwrap();
+        let proof = Layout::derive(&original.facts(), &owners(&original)).unwrap();
         assert_eq!(proof.regions.len(), 1, "{proof:?}");
         assert_eq!(proof.regions[0].operands.len(), 3);
         assert_eq!(proof.regions[0].map_ordinal, 2);
         let restored = lower(&decoded);
         assert_eq!(
             proof,
-            Layout::derive(&restored, &owners(&restored)).unwrap()
+            Layout::derive(&restored.facts(), &owners(&restored)).unwrap()
         );
     }
     #[test]
@@ -202,7 +203,7 @@ mod tests {
             let plan = lower(artifact);
             let owned = owners(&plan);
             assert_eq!(owned.regions().len(), 1);
-            let proof = Layout::derive(&plan, &owned).unwrap();
+            let proof = Layout::derive(&plan.facts(), &owned).unwrap();
             assert_eq!(proof.regions.len(), 1);
             let selected = &proof.regions[0];
             // The tuple itself has one initializer use. Its immutable Map
@@ -221,7 +222,7 @@ mod tests {
         let text = std::fs::read_to_string(std::env::var("MECH_MATRIX_KEY_BENCH_SOURCE").unwrap())
             .unwrap();
         let plan = lower(&artifact(&text));
-        let proof = Layout::derive(&plan, &owners(&plan)).unwrap();
+        let proof = Layout::derive(&plan.facts(), &owners(&plan)).unwrap();
         assert_eq!(proof.regions.len(), 2, "{proof:#?}");
         let first = proof.regions.iter().find(|p| p.seed.get() == 72).unwrap();
         assert_eq!(

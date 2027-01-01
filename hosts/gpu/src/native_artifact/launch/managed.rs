@@ -83,7 +83,7 @@ pub fn run_program_application(
 ) -> Result<(), String> {
     let (limits, memory, input_path) = policy(&arguments)?;
     // Metadata/factory selection only; no frontend, JIT or graph execution.
-    let catalog = crate::native_artifact::launch::scalar::metadata_catalog(binding.0.catalog)?;
+    let catalog = binding.0.build_catalog()?;
     let linked = binding
         .0
         .bind(&catalog)

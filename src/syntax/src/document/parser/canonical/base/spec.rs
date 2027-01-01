@@ -1,5 +1,31 @@
 //! Canonical base productions shared by execution and predictive analysis.
 use super::*;
+
+#[derive(Clone, Copy)]
+pub(in super::super) enum CharacterClass {
+    Alphabetic,
+    Numeric,
+    Emoji,
+}
+
+impl CharacterClass {
+    pub(super) const fn predicate(self) -> fn(char) -> bool {
+        match self {
+            Self::Alphabetic => char::is_alphabetic,
+            Self::Numeric => char::is_numeric,
+            Self::Emoji => is_emoji,
+        }
+    }
+
+    pub(in super::super) const fn accepts_ascii(self, byte: u8) -> bool {
+        match self {
+            Self::Alphabetic => byte.is_ascii_alphabetic(),
+            Self::Numeric => byte.is_ascii_digit(),
+            Self::Emoji => false,
+        }
+    }
+}
+
 pub(in super::super) enum Spec {
     Alias(RuleId),
     Choice(&'static [RuleId]),
@@ -14,7 +40,7 @@ pub(in super::super) enum Spec {
         rest: &'static [RuleId],
         single_first: bool,
     },
-    Classified(SyntaxKind, fn(char) -> bool),
+    Classified(SyntaxKind, CharacterClass),
     Raw(Option<SyntaxKind>),
     Unless {
         excluded: &'static [RuleId],
@@ -24,7 +50,7 @@ pub(in super::super) enum Spec {
     Escape,
     Never,
 }
-pub(in super::super) fn specification(rule: RuleId) -> Option<Spec> {
+pub(in super::super) const fn specification(rule: RuleId) -> Option<Spec> {
     Some(match rule {
         rules::TRANSITION_OPERATOR => {
             Spec::Choice(&[rules::TRANSITION_OPERATOR_A, rules::TRANSITION_OPERATOR_U])
@@ -32,9 +58,9 @@ pub(in super::super) fn specification(rule: RuleId) -> Option<Spec> {
         rules::OUTPUT_OPERATOR => {
             Spec::Choice(&[rules::OUTPUT_OPERATOR_A, rules::OUTPUT_OPERATOR_U])
         }
-        rules::EMOJI_GRAPHEME => Spec::Classified(SyntaxKind::Emoji, is_emoji),
-        rules::ALPHA => Spec::Classified(SyntaxKind::Alpha, char::is_alphabetic),
-        rules::DIGIT => Spec::Classified(SyntaxKind::Digit, char::is_numeric),
+        rules::EMOJI_GRAPHEME => Spec::Classified(SyntaxKind::Emoji, CharacterClass::Emoji),
+        rules::ALPHA => Spec::Classified(SyntaxKind::Alpha, CharacterClass::Alphabetic),
+        rules::DIGIT => Spec::Classified(SyntaxKind::Digit, CharacterClass::Numeric),
         rules::ANY => Spec::Raw(Some(SyntaxKind::Any)),
         rules::ANY_TOKEN => Spec::Alias(rules::ANY),
         rules::ALPHA_TOKEN => Spec::Alias(rules::ALPHA),
@@ -91,7 +117,6 @@ pub(in super::super) fn specification(rule: RuleId) -> Option<Spec> {
             rest: &[
                 rules::ALPHA_TOKEN,
                 rules::DIGIT_TOKEN,
-                rules::UNDERSCORE,
                 rules::IDENTIFIER_SYMBOL,
                 rules::EMOJI,
             ],

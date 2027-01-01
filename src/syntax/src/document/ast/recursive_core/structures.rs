@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 
 use crate::document::{
-    AstNode, EmptyMapSyntax, EmptySetSyntax, ExpressionSyntax, IdentifierSyntax, SyntaxKind,
+    AstNode, ComprehensionQualifierSyntax, EmptyMapSyntax, EmptySetSyntax, ExpressionSyntax, IdentifierSyntax, SyntaxKind,
     SyntaxNode, SyntaxToken, TokenFlags,
 };
 
@@ -280,6 +280,12 @@ impl MapSyntax {
     }
     pub fn entries(&self) -> Vec<MapEntrySyntax> {
         children(&self.role_owner())
+    }
+    pub fn comprehension_bar(&self) -> Option<SyntaxToken> {
+        direct_token(&self.0, SyntaxKind::Bar, 0)
+    }
+    pub fn qualifiers(&self) -> Vec<ComprehensionQualifierSyntax> {
+        children(&self.0)
     }
     pub fn closing_brace(&self) -> Option<SyntaxToken> {
         direct_token(&self.0, SyntaxKind::RightBrace, 0)

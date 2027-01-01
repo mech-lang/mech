@@ -1,6 +1,107 @@
 //! Canonical position maps preserve nested selected-write occurrences.
 use super::*;
 
+pub(super) fn bind_coordinate_indices(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    validate_full_write(
+        request,
+        2,
+        ShapeRule::SameAsInput { input: 1 },
+        ChangeDetectionPolicy::KernelReported,
+    )?;
+    let [base, pairs] = request.inputs else {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    };
+    let layout_schema = |layout: &mech_core::ResidentPortLayout| {
+        request
+            .schemas
+            .get(layout.schema_id)
+            .map(|schema| schema.body())
+    };
+    if !matches!(layout_schema(base), Some(SchemaBody::Matrix { dimensions, .. })
+        if dimensions.len() == 2)
+        || !layout_schema(pairs)
+            .is_some_and(mech_core::selector::is_coordinate_pair_selector_schema)
+        || pairs.kind != ResidentValueKind::Snapshot
+        || request.output.kind != ResidentValueKind::Snapshot
+        || !matches!(layout_schema(&request.output), Some(SchemaBody::Matrix { element, .. })
+            if element.as_ref() == &SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64))
+    {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
+    let (rows, columns) = declared_matrix_dimensions(request, base)?;
+    Ok(BoundResidentKernel::new(
+        coordinate_indices,
+        vec![rows as u64, columns as u64].into_boxed_slice(),
+    )
+    .with_snapshot_output(snapshot_output_metadata(request))
+    .with_snapshot_schemas(request.schemas.clone()))
+}
+
+fn coordinate_indices(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    let schemas = kernel
+        .snapshot_schemas()
+        .ok_or(ResidentKernelError::InvalidOutput)?;
+    let (rows, columns) = match input(inputs, 0)? {
+        ResidentValueRef::Snapshot([Some(base)]) => {
+            let schema = schemas
+                .get(base.schema())
+                .ok_or(ResidentKernelError::InvalidInput)?;
+            snapshot_matrix_dimensions(base, schema.body())?
+        }
+        _ => (
+            kernel.parameters()[0] as usize,
+            kernel.parameters()[1] as usize,
+        ),
+    };
+    let ResidentValueRef::Snapshot([Some(pairs)]) = input(inputs, 1)? else {
+        return Err(ResidentKernelError::InvalidInput);
+    };
+    let ValueData::Matrix(matrix) = pairs.data() else {
+        return Err(ResidentKernelError::InvalidInput);
+    };
+    let SequenceView::Values(pairs_data) = matrix.elements() else {
+        return Err(ResidentKernelError::InvalidInput);
+    };
+    let count = pairs_data.len();
+    let pairs_schema = schemas
+        .get(pairs.schema())
+        .ok_or(ResidentKernelError::InvalidInput)?;
+    let (pair_rows, pair_columns) = snapshot_matrix_dimensions(pairs, pairs_schema.body())?;
+    let output_shape = resolved_snapshot_output_shape(kernel, pair_rows, pair_columns)?;
+    preflight_snapshot_arithmetic(kernel, schemas, &[], &output, 0, count, count)?;
+    let mut indices = Vec::with_capacity(count);
+    for pair in pairs_data {
+        let ValueData::Tuple(pair) = pair else {
+            return Err(ResidentKernelError::InvalidInput);
+        };
+        let [row, column] = pair.as_ref() else {
+            return Err(ResidentKernelError::InvalidInput);
+        };
+        let row = access_index(row, rows)?;
+        let column = access_index(column, columns)?;
+        let index = column
+            .checked_mul(rows)
+            .and_then(|start| start.checked_add(row))
+            .and_then(|index| u64::try_from(index).ok()?.checked_add(1))
+            .filter(|index| *index <= mech_core::selector::PORTABLE_SELECTOR_INDEX_MAX)
+            .ok_or(ResidentKernelError::InvalidShape)?;
+        indices.push(ValueDataDraft::U64(index));
+    }
+    write_snapshot_data_for_shape_with_work_budget(
+        kernel,
+        output,
+        &output_shape,
+        ValueDataDraft::Matrix(indices.into_boxed_slice()),
+        None,
+    )
+}
+
 pub(super) fn bind_identity_indices(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {

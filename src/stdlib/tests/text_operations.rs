@@ -78,7 +78,10 @@ fn live(source: &str, inputs: &[&str], expected: impl Fn(usize, &Value)) {
 #[test]
 fn text_family_has_real_ordinary_exports_contracts_and_native_linkage() {
     let catalog = mech_stdlib::source_catalog();
-    for (item, arity, matrix) in [("lines", 1, true), ("join", 2, false)] {
+    for (item, arity, matrix) in [
+        ("lines", 1, true), ("join", 2, false), ("split", 1, true),
+        ("split-once", 2, false), ("replace", 3, false),
+    ] {
         let name = format!("text/{item}");
         let id = OperationId::from_name(&name);
         assert_eq!(catalog.module_export("text", item).unwrap().operation, id);
@@ -97,7 +100,7 @@ fn text_family_has_real_ordinary_exports_contracts_and_native_linkage() {
         );
         assert_eq!(
             entries[0].native_linkage.as_ref().unwrap().installer_path,
-            format!("mech_engine::__mech_native::install_text_{item}")
+            format!("mech_engine::__mech_native::install_text_{}", item.replace('-', "_"))
         );
     }
 }
@@ -129,6 +132,29 @@ fn lines_preserve_unicode_blank_lines_and_lone_cr_with_live_cardinality_changes(
                 if dimensions.as_ref() == [DimensionExpr::Constant(1), DimensionExpr::Constant(matrix_strings(value).len() as u64)]));
         },
     );
+}
+
+#[test]
+fn split_once_retains_the_first_delimiter_and_distinguishes_missing_from_empty_fields() {
+    let split = |value: &Value, expected: Option<(&str, &str)>| {
+        let ValueData::Option(actual) = value.data() else { panic!("{value:?}") };
+        match (actual.as_deref(), expected) {
+            (None, None) => {}
+            (Some(ValueData::Tuple(fields)), Some((left, right))) => {
+                assert!(matches!(fields.as_ref(), [ValueData::String(a), ValueData::String(b)]
+                    if a.as_ref() == left && b.as_ref() == right));
+            }
+            _ => panic!("expected {expected:?}, got {value:?}"),
+        }
+    };
+    let inputs = ["missing", "é→b→c", "→β", "é→", "→", ""];
+    let expected = [None, Some(("é", "b→c")), Some(("", "β")), Some(("é", "")),
+        Some(("", "")), None];
+    live("+> text\ntext/split-once(input<string>, \"→\")\n", &inputs,
+        |turn, value| split(value, expected[turn]));
+    let inputs = ["", "a", "🧑‍🚀"];
+    live("+> text\ntext/split-once(input<string>, \"\")\n", &inputs,
+        |turn, value| split(value, Some(("", inputs[turn]))));
 }
 
 #[test]
@@ -593,4 +619,34 @@ fn managed_text_shares_imported_large_input_arena_with_small_output_arena() {
         }
         assert_eq!(observations.get(), 2);
     }
+}
+
+#[test]
+fn split_whitespace_preserves_utf8_and_changes_row_size() {
+    let expected: &[&[&str]] = &[&[], &["white", "雪", "space"], &["🧑‍🚀"], &[]];
+    live(
+        "+> text\ntext/split(input<string>)\n",
+        &["", "white\r\n雪\u{2003}space\t", "\u{a0}🧑‍🚀 ", "\r\n \t"],
+        |turn, value| assert_eq!(matrix_strings(value), expected[turn]),
+    );
+}
+
+#[test]
+fn replace_is_literal_and_nonoverlapping() {
+    live(
+        "+> text\ntext/replace(input<string>, \"aa\", \"x\")\n",
+        &["", "aaaaa", "éaa雪", "aa"],
+        |turn, value| {
+            let ValueData::String(text) = value.data() else { panic!("{value:?}") };
+            assert_eq!(text.as_ref(), ["", "xxa", "éx雪", "x"][turn]);
+        },
+    );
+    live(
+        "+> text\ntext/replace(input<string>, \"\", \"-\")\n",
+        &["", "a", "雪🧑"],
+        |turn, value| {
+            let ValueData::String(text) = value.data() else { panic!("{value:?}") };
+            assert_eq!(text.as_ref(), ["-", "-a-", "-雪-🧑-"][turn]);
+        },
+    );
 }

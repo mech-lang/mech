@@ -189,6 +189,110 @@ fn set_literals_preserve_unique_canonical_keys_and_reject_duplicates() {
     }
 }
 
+fn assert_u64_row(value: &Value, expected: &[u64]) {
+    use mech_core::{DimensionExpr, IntegerWidth};
+    let schemas = value.schemas().unwrap();
+    let schema = schemas.get(value.schema()).unwrap();
+    let SchemaBody::Matrix {
+        element,
+        dimensions,
+    } = schema.closed_body(value.shape()).unwrap()
+    else {
+        panic!("expected row, got {value:?}")
+    };
+    assert_eq!(*element, SchemaBody::UnsignedInteger(IntegerWidth::W64));
+    assert_eq!(
+        dimensions.as_ref(),
+        &[
+            DimensionExpr::Constant(1),
+            DimensionExpr::Constant(expected.len() as u64)
+        ]
+    );
+    let ValueData::Matrix(matrix) = value.data() else {
+        panic!("expected row")
+    };
+    assert_eq!(matrix.elements().len(), expected.len());
+    for (index, &item) in expected.iter().enumerate() {
+        assert!(matches!(matrix.elements().value_at(index), Some(ValueData::U64(v)) if v == item));
+    }
+}
+
+#[test]
+fn set_to_row_cast_preserves_iteration_order_and_cardinality() {
+    for (source, expected) in [
+        ("bins<[u64]> := {7u64, 1u64}\nbins\n", &[1, 7][..]),
+        (
+            "unique := {5u16, 2u16, 9u16}\nbins<[u64]> := unique\nbins\n",
+            &[2, 5, 9][..],
+        ),
+        (
+            "unique<{u64}> := [9u64 2u64 2u64]\nunique<[u64]>\n",
+            &[2, 9][..],
+        ),
+        (
+            "unique<{u64}> := {}\nbins<[u64]> := unique\nbins\n",
+            &[][..],
+        ),
+    ] {
+        check(source, |value| {
+            assert_u64_row(value, expected);
+        });
+    }
+    assert!(compile("unique := {1u64, 2u64}\nbins<[u64]:2,1> := unique\nbins\n").is_err());
+}
+
+#[test]
+fn set_to_row_cast_checks_declared_width_before_publishing() {
+    for (artifacts, fixed) in [
+        (
+            artifacts("unique := input<{u64}>\nbins<[u64]:1,2> := unique\nbins\n"),
+            true,
+        ),
+        (
+            artifacts("unique := input<{u64}>\nbins<[u64]> := unique\nbins\n"),
+            false,
+        ),
+        (
+            artifacts("unique<{u64}> := input<[u64]>\nbins<[u64]:1,2> := unique\nbins\n"),
+            true,
+        ),
+    ] {
+        let (artifacts, output) = artifacts;
+        for artifact in artifacts {
+            let mut instance = instance(&artifact);
+            for members in [&[1, 9][..], &[3][..], &[][..], &[2, 7][..]] {
+                let values = members.iter().copied().map(ValueDataDraft::U64).collect();
+                let input_kind = artifact
+                    .schemas()
+                    .get(artifact.inputs()[0].schema)
+                    .unwrap()
+                    .body();
+                let input = input(
+                    &artifact,
+                    match input_kind {
+                        SchemaBody::Set { .. } => ValueDataDraft::Set(values),
+                        SchemaBody::Matrix { .. } => ValueDataDraft::Matrix(values),
+                        body => panic!("unexpected input {body:?}"),
+                    },
+                );
+                let outcome = turn(&mut instance, &input);
+                let expected = if fixed && members.len() != 2 {
+                    assert!(
+                        outcome.is_err(),
+                        "accepted a set of {} members",
+                        members.len()
+                    );
+                    &[1, 9][..]
+                } else {
+                    outcome.unwrap();
+                    members
+                };
+                assert_u64_row(&instance.copied_output(output).unwrap(), expected);
+            }
+        }
+    }
+}
+
 #[test]
 fn table_boolean_mask_selects_rows_with_their_original_column_kinds() {
     check(

@@ -178,6 +178,7 @@ impl Sink {
     ) -> Result<bool, BuildError> {
         let refresh_child_cache =
             !matches!(events, EventWindow::Journal(journal) if core::ptr::eq(journal, current));
+        let contiguous = source.contiguous_without_lookup_work();
         let (mut page_start, mut page): (usize, &[Event]) = (0, &[]);
         loop {
             if self.at >= self.end && self.token.is_none() {
@@ -243,10 +244,7 @@ impl Sink {
             if index < page_start || index - page_start >= page.len() {
                 (page_start, page) = events.page_at(index).ok_or(BuildError::NoOpenNode)?;
             }
-            let event = page
-                .get(index - page_start)
-                .ok_or(BuildError::NoOpenNode)?
-                .clone();
+            let event = page.get(index - page_start).ok_or(BuildError::NoOpenNode)?;
             self.at += 1;
             self.work.events += 1;
             match event {
@@ -259,7 +257,7 @@ impl Sink {
                     // A queued parent may predate a child's cache publication.
                     // Its immutable marker identity proves whether the current
                     // journal still describes that exact completed child.
-                    let cached = cached.or_else(|| {
+                    let cached = cached.clone().or_else(|| {
                         if identity.is_none() || !refresh_child_cache {
                             return None;
                         }
@@ -268,7 +266,7 @@ impl Sink {
                                 identity: now,
                                 cached,
                                 ..
-                            }) if *now == identity => cached.clone(),
+                            }) if now == identity => cached.clone(),
                             _ => None,
                         }
                     });
@@ -285,11 +283,11 @@ impl Sink {
                         }
                     } else if MATERIALIZE {
                         self.frames.push(Frame {
-                            kind,
-                            flags,
-                            identity,
+                            kind: *kind,
+                            flags: *flags,
+                            identity: *identity,
                             start: index,
-                            children: GreenChildren::for_kind(kind),
+                            children: GreenChildren::for_kind(*kind),
                         });
                     } else {
                         self.discarded_depth += 1;
@@ -302,15 +300,44 @@ impl Sink {
                 }
                 Event::Token { kind, range, flags } => {
                     if !kind.is_token() {
-                        return Err(BuildError::TokenKindExpected(kind));
+                        return Err(BuildError::TokenKindExpected(*kind));
                     }
-                    source
-                        .validate_range(range)
-                        .map_err(|_| BuildError::TextTooLarge)?;
+                    if let Some(text) = contiguous {
+                        let text = text
+                            .get(range.start.to_usize()..range.end.to_usize())
+                            .ok_or(BuildError::TextTooLarge)?;
+                        let width = text.len() as u64;
+                        if *allowance > width {
+                            // Input validation and all of the token's original
+                            // work fit in this poll, including its closing event.
+                            *allowance -= width + 1;
+                            self.work.token_bytes += width;
+                            let id = ids.token();
+                            if MATERIALIZE {
+                                let hash = text.bytes().fold(FNV_OFFSET, |hash, byte| {
+                                    (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+                                });
+                                self.element(GreenElement::Token(GreenToken {
+                                    id,
+                                    kind: *kind,
+                                    text_len: range.len(),
+                                    flags: *flags,
+                                    text_hash: hash,
+                                }))?;
+                            } else {
+                                self.discard_element(false)?;
+                            }
+                            continue;
+                        }
+                    } else {
+                        source
+                            .validate_range(*range)
+                            .map_err(|_| BuildError::TextTooLarge)?;
+                    }
                     self.token = Some(Token {
-                        kind,
-                        flags,
-                        range,
+                        kind: *kind,
+                        flags: *flags,
+                        range: *range,
                         at: range.start,
                         hash: FNV_OFFSET,
                     });
@@ -318,7 +345,7 @@ impl Sink {
                 Event::Reuse { node } => {
                     self.work.reused += 1;
                     if MATERIALIZE {
-                        self.element(GreenElement::Node(node))?;
+                        self.element(GreenElement::Node(node.clone()))?;
                     } else {
                         self.discard_element(true)?;
                     }

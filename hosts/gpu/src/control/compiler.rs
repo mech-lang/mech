@@ -107,7 +107,12 @@ fn types_for(k: &ControlKind) -> Vec<Type> {
 // Conservative value domains: a proof over source operations, never input names.
 fn abstract_bounds(e: &Expr, params: &[Option<u64>], program: &Program) -> Vec<Option<u64>> {
     let count = types_for(&e.kind).len();
-    if program.native_functions {
+    // Analyze local arithmetic even in programs with recursive functions.
+    // Never follow an edge into that call graph while computing bounds.
+    if program.native_functions
+        && (matches!(e.op, Op::Call(..) | Op::Invoke { .. } | Op::Branch { .. })
+            || matches!(&e.op, Op::Loop {step,..} if !program.functions[step].native_inline))
+    {
         return vec![None; count];
     }
     match &e.op {
@@ -153,14 +158,25 @@ fn abstract_bounds(e: &Expr, params: &[Option<u64>], program: &Program) -> Vec<O
                 .map(|(a, b)| a.zip(b).map(|(a, b)| a.max(b)))
                 .collect()
         }
+        Op::Sequence { output, .. } => abstract_bounds(output, params, program),
+        Op::Match { arms, .. } => {
+            // Only a selected arm can reach the join. A missing match fails.
+            arms.iter()
+                .map(|(_, value)| abstract_bounds(value, params, program))
+                .reduce(|a, b| {
+                    a.into_iter()
+                        .zip(b)
+                        .map(|(x, y)| x.zip(y).map(|(x, y)| x.max(y)))
+                        .collect()
+                })
+                .unwrap_or_else(|| vec![None; count])
+        }
         Op::Invoke { .. }
         | Op::Local(_)
         | Op::Reduce { .. }
-        | Op::Match { .. }
         | Op::Heap { .. }
         | Op::Arena { .. }
         | Op::Print { .. }
-        | Op::Sequence { .. }
         | Op::Parallel { .. } => vec![None; count],
         Op::Write { .. } => vec![Some(0)],
         Op::Scan {
@@ -204,7 +220,7 @@ fn abstract_bounds(e: &Expr, params: &[Option<u64>], program: &Program) -> Vec<O
                 )],
                 "+" => vec![x.zip(y).and_then(|(a, b)| a.checked_add(b))],
                 "*" => vec![x.zip(y).and_then(|(a, b)| a.checked_mul(b))],
-                "number/mod" => vec![y.and_then(|v| v.checked_sub(1))],
+                "number/mod" | "%" => vec![y.and_then(|v| v.checked_sub(1))],
                 "number/max" => vec![x.zip(y).map(|(a, b)| a.max(b))],
                 "number/bounded" => vec![bounds[2][0]],
                 "control/select" => bounds[1]
@@ -296,7 +312,11 @@ fn nested_loop(
     visited: &mut std::collections::BTreeSet<String>,
 ) -> bool {
     match &e.op {
-        Op::Loop { .. } | Op::Reduce { .. } => true,
+        Op::Loop { .. } | Op::Reduce { .. } | Op::Invoke { .. } => true,
+        Op::Sequence { effects, output } => effects
+            .iter()
+            .chain(std::iter::once(output.as_ref()))
+            .any(|e| nested_loop(e, program, visited)),
         Op::Call(name, items) => {
             items.iter().any(|e| nested_loop(e, program, visited))
                 || (visited.insert(name.clone())
@@ -385,6 +405,121 @@ fn loop_bounds(
     }
     vec![None; bounds.len()]
 }
+/// Independent counts of nonzero unsigned values can share a word. Each
+/// (destination, input) denotes c' = c + select(x != 0, 1, 0). The input
+/// may change on every step, and the predicate may read any of the counts.
+struct PackedCounters {
+    lanes: Vec<(usize, usize)>,
+    tests_inputs: bool,
+}
+
+// Inspect only the returned values for facts about a loop edge. The call
+// still evaluates *all* sequenced statements in source order.
+fn returned(e: &Expr) -> &Expr {
+    match &e.op {
+        Op::Sequence { output, .. } => output,
+        _ => e,
+    }
+}
+
+impl PackedCounters {
+    fn plan(
+        step: &Expr,
+        predicate: &Expr,
+        initial: &[Option<u64>],
+        bounds: &[Option<u64>],
+    ) -> Option<Self> {
+        let Op::Tuple(items) = &returned(step).op else {
+            return None;
+        };
+        if items.len() != initial.len() || items.iter().any(|e| types_for(&e.kind).len() != 1) {
+            return None;
+        }
+        let mut lanes = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            if initial[i] != Some(0) || item.kind != ControlKind::Integer {
+                continue;
+            }
+            let Op::Primitive(op, args) = &item.op else {
+                continue;
+            };
+            let [a, b] = args.as_slice() else { continue };
+            if op != "+" {
+                continue;
+            }
+            let delta = match (&a.op, &b.op) {
+                (Op::Parameter(j), _) if *j == i => b,
+                (_, Op::Parameter(j)) if *j == i => a,
+                _ => continue,
+            };
+            if let Op::Primitive(op, args) = &delta.op
+                && op == "control/select"
+                && let [condition, yes, no] = args.as_slice()
+                && matches!(yes.op, Op::Integer(1))
+                && matches!(no.op, Op::Integer(0))
+                && let Some(input) = nonzero_input(condition)
+                && bounds[input].is_some_and(|n| n <= 127)
+            {
+                lanes.push((i, input));
+            }
+        }
+        if !(2..=8).contains(&lanes.len())
+            || lanes
+                .iter()
+                .any(|&(_, input)| lanes.iter().any(|&(slot, _)| slot == input))
+        {
+            return None;
+        }
+        // Reuse the packed test only for a pure OR of exactly these inputs.
+        // Otherwise the original predicate still runs at every loop head.
+        let mut inputs = Vec::new();
+        let tests_inputs = collect_nonzero_inputs(predicate, &mut inputs)
+            && inputs.into_iter().eq(lanes.iter().map(|&(_, input)| input));
+        Some(Self {
+            lanes,
+            tests_inputs,
+        })
+    }
+
+    fn pack_state(&self, state: &[Value], word: Value, fuel: Value) -> Values {
+        let mut out = state.to_vec();
+        for &(i, _) in self.lanes.iter().rev() {
+            out.remove(i);
+        }
+        out.extend([word, fuel]);
+        out
+    }
+
+    fn unpack(&self, b: &mut FunctionBuilder<'_>, state: &mut Values, word: Value) {
+        for (lane, &(slot, _)) in self.lanes.iter().enumerate() {
+            let shifted = b.ins().ushr_imm(word, (lane * 8) as i64);
+            state[slot] = b.ins().band_imm(shifted, 255);
+        }
+    }
+}
+
+fn nonzero_input(e: &Expr) -> Option<usize> {
+    let Op::Primitive(op, args) = &e.op else {
+        return None;
+    };
+    let [a, b] = args.as_slice() else { return None };
+    if op != "!=" || a.kind != ControlKind::Integer {
+        return None;
+    }
+    match (&a.op, &b.op) {
+        (Op::Parameter(i), Op::Integer(0)) | (Op::Integer(0), Op::Parameter(i)) => Some(*i),
+        _ => None,
+    }
+}
+
+fn collect_nonzero_inputs(e: &Expr, inputs: &mut Vec<usize>) -> bool {
+    if let Some(i) = nonzero_input(e) {
+        inputs.push(i);
+        return true;
+    }
+    matches!(&e.op, Op::Primitive(op,args) if op=="||" && args.iter().all(|e|collect_nonzero_inputs(e,inputs)))
+}
+
 /// Source fields returned unchanged by a loop step remain the initial SSA value.
 /// Keeping that value also retains literal-table and exact-conversion facts.
 fn identity_fields(e: &Expr) -> Vec<Option<usize>> {
@@ -406,16 +541,24 @@ fn scan_period(function: &mech_engine::native_sequence::control::Function) -> Op
     if function.inputs != [ControlKind::Integer] {
         return None;
     }
-    let Op::Tuple(items) = &function.output.op else {
+    let Op::Tuple(items) = &returned(&function.output).op else {
         return None;
     };
+    // Cached periods skip callbacks. No extra checked statement may be lost.
+    if let Op::Sequence { effects, .. } = &function.output.op
+        && !effects
+            .iter()
+            .all(|e| matches!(e.op, Op::ReadBytes(_) | Op::Integer(_)) || items.contains(e))
+    {
+        return None;
+    }
     if items.len() != 2 || items.iter().any(|e| e.kind != ControlKind::Integer) {
         return None;
     }
     let Op::Primitive(name, next) = &items[0].op else {
         return None;
     };
-    if name != "number/mod" || next.len() != 2 {
+    if !matches!(name.as_str(), "number/mod" | "%") || next.len() != 2 {
         return None;
     }
     let Op::Primitive(name, byte) = &items[1].op else {
@@ -606,8 +749,10 @@ struct Emit<'a, 'b, 'c, M: Module> {
     trusted_functions: &'c BTreeMap<String, FuncId>,
     function_layouts: &'c BTreeMap<String, ControlKind>,
     layouts: &'c BTreeMap<ControlKind, u64>,
+    compact_refs: &'c BTreeSet<ControlKind>,
     context_facts: ContextFacts,
     error_block: Option<Block>,
+    bails: BTreeMap<i64, Block>,
     depth: Value,
     arena: Option<FuncId>,
     arena_callbacks: &'c BTreeMap<(String, ControlKind), FuncId>,
@@ -622,6 +767,7 @@ struct Emit<'a, 'b, 'c, M: Module> {
     scan: Option<FuncId>,
     periodic_scan: Option<FuncId>,
     pipeline_scan: Option<FuncId>,
+    block_scan: Option<FuncId>,
     write: Option<FuncId>,
     scan_callbacks: &'c BTreeMap<String, FuncId>,
     pipeline_callbacks: &'c BTreeMap<String, (FuncId, FuncId)>,
@@ -629,6 +775,7 @@ struct Emit<'a, 'b, 'c, M: Module> {
     tables: &'a mut BTreeMap<String, DataId>,
     facts: BTreeMap<Value, u64>,
     constants: BTreeMap<Value, u64>,
+    sum_parts: BTreeMap<Value, (u64, Value)>,
     float_constants: BTreeMap<Value, u64>,
     float_tables: BTreeMap<Value, Vec<u64>>,
     float_conditions: BTreeMap<Value, (FloatCC, Value, Value)>,
@@ -638,6 +785,11 @@ struct Emit<'a, 'b, 'c, M: Module> {
     exact_float_compare: bool,
     indexed_float_tables: BTreeMap<Value, (Value, Vec<u64>)>,
     integer_conditions: BTreeMap<Value, (IntCC, Value, Value)>,
+    nonzero: BTreeMap<Value, Value>,
+    plus_one: BTreeMap<Value, Value>,
+    byte_lanes: BTreeMap<Value, (Value, u8)>,
+    reversed_heads: BTreeMap<Value, (Value, Value, u8)>,
+    table_pointers: BTreeMap<DataId, Value>,
 }
 impl<M: Module> Emit<'_, '_, '_, M> {
     fn bigint_frame(
@@ -736,7 +888,39 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     a.checked_mul(b)
                 }
             });
-        if self.narrow_arithmetic && bound.is_some_and(|max| max <= u32::MAX as u64) {
+        // Only split an addition once its *original* unsigned partial sum
+        // is proved to fit. The constant and residual parts are nonnegative,
+        // so neither partial sum can exceed that original bound. A dynamic
+        // checked operand remains an indivisible SSA value.
+        if self.program.native_functions
+            && name == "+"
+            && let Some(maximum) = bound
+        {
+            let split = |v| {
+                self.constants
+                    .get(&v)
+                    .map(|&n| (n, None))
+                    .or_else(|| self.sum_parts.get(&v).map(|&(n, x)| (n, Some(x))))
+                    .unwrap_or((0, Some(v)))
+            };
+            let (x, left) = split(a);
+            let (y, right) = split(b);
+            let c = x + y;
+            let sum = match (left, right) {
+                (None, None) => return self.int(c),
+                (Some(x), None) | (None, Some(x)) => x,
+                (Some(x), Some(y)) => self.b.ins().iadd(x, y),
+            };
+            if c == 0 {
+                self.facts.insert(sum, maximum);
+                return sum;
+            }
+            let result = self.b.ins().iadd_imm(sum, c as i64);
+            self.facts.insert(result, maximum);
+            self.sum_parts.insert(result, (c, sum));
+            return result;
+        }
+        let value = if self.narrow_arithmetic && bound.is_some_and(|max| max <= u32::MAX as u64) {
             let a = self.b.ins().ireduce(types::I32, a);
             let b = self.b.ins().ireduce(types::I32, b);
             let result = if name == "+" {
@@ -745,9 +929,22 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                 self.b.ins().imul(a, b)
             };
             self.b.ins().uextend(types::I64, result)
+        } else if bound.is_some() {
+            // Both operations are monotone on unsigned integers. If the
+            // maximum result fits, this source node cannot overflow, even
+            // when the target prefers to keep the original register width.
+            if name == "+" {
+                self.b.ins().iadd(a, b)
+            } else {
+                self.b.ins().imul(a, b)
+            }
         } else {
             self.checked_arithmetic(name, a, b, false)
+        };
+        if let Some(b) = bound {
+            self.facts.insert(value, b);
         }
+        value
     }
     fn checked_arithmetic(&mut self, name: &str, a: Value, b: Value, signed: bool) -> Value {
         let (result, overflow) = match (name, signed) {
@@ -836,8 +1033,6 @@ impl<M: Module> Emit<'_, '_, '_, M> {
         let count = sum.terms.len() + sum.integers.len();
         let value = if self.simd && count <= 64 && (sum.terms.len() >= 4 || sum.integers.len() >= 2)
         {
-            let one = self.int(1);
-            let ones = self.b.ins().splat(types::I64X2, one);
             let zero = self.int(0);
             let mut packed_sum = self.b.ins().splat(types::I64X2, zero);
             let mut scalar_sum = self.int(0);
@@ -846,8 +1041,9 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     let left = self.pair_floats(pair[0].left, pair[1].left);
                     let right = self.pair_floats(pair[0].right, pair[1].right);
                     let masks = self.b.ins().fcmp(pair[0].comparison, left, right);
-                    let counts = self.b.ins().band(masks, ones);
-                    packed_sum = self.b.ins().iadd(packed_sum, counts);
+                    // True SIMD lanes are all bits set (-1). Subtract the
+                    // masks directly to accumulate 0 or 1 per comparison.
+                    packed_sum = self.b.ins().isub(packed_sum, masks);
                 } else {
                     for term in pair {
                         scalar_sum = self.b.ins().iadd(scalar_sum, term.scalar);
@@ -858,41 +1054,43 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             let hi = self.b.ins().extractlane(packed_sum, 1);
             let packed = self.b.ins().iadd(lo, hi);
             let mut result = self.b.ins().iadd(packed, scalar_sum);
-            let zero32 = self.b.ins().iconst(types::I32, 0);
-            let mut masks_sum = self.b.ins().splat(types::I32X4, zero32);
-            for chunk in sum.integers.chunks(4) {
-                if chunk
-                    .iter()
-                    .all(|term| term.comparison == chunk[0].comparison)
-                {
-                    let left =
-                        self.quad_integers(&chunk.iter().map(|t| t.left).collect::<Vec<_>>());
-                    let right =
-                        self.quad_integers(&chunk.iter().map(|t| t.right).collect::<Vec<_>>());
-                    let mut masks = self.b.ins().icmp(chunk[0].comparison, left, right);
-                    if chunk.len() < 4 {
-                        let bytes = (0..4)
-                            .flat_map(|i| {
-                                (if i < chunk.len() { u32::MAX } else { 0 }).to_le_bytes()
-                            })
-                            .collect::<Vec<_>>();
-                        let data = self.b.func.dfg.constants.insert(ConstantData::from(bytes));
-                        let mask = self.b.ins().vconst(types::I32X4, data);
-                        masks = self.b.ins().band(masks, mask);
-                    }
-                    masks_sum = self.b.ins().iadd(masks_sum, masks);
-                } else {
-                    for term in chunk {
-                        result = self.b.ins().iadd(result, term.scalar);
+            if !sum.integers.is_empty() {
+                let zero32 = self.b.ins().iconst(types::I32, 0);
+                let mut masks_sum = self.b.ins().splat(types::I32X4, zero32);
+                for chunk in sum.integers.chunks(4) {
+                    if chunk
+                        .iter()
+                        .all(|term| term.comparison == chunk[0].comparison)
+                    {
+                        let left =
+                            self.quad_integers(&chunk.iter().map(|t| t.left).collect::<Vec<_>>());
+                        let right =
+                            self.quad_integers(&chunk.iter().map(|t| t.right).collect::<Vec<_>>());
+                        let mut masks = self.b.ins().icmp(chunk[0].comparison, left, right);
+                        if chunk.len() < 4 {
+                            let bytes = (0..4)
+                                .flat_map(|i| {
+                                    (if i < chunk.len() { u32::MAX } else { 0 }).to_le_bytes()
+                                })
+                                .collect::<Vec<_>>();
+                            let data = self.b.func.dfg.constants.insert(ConstantData::from(bytes));
+                            let mask = self.b.ins().vconst(types::I32X4, data);
+                            masks = self.b.ins().band(masks, mask);
+                        }
+                        masks_sum = self.b.ins().iadd(masks_sum, masks);
+                    } else {
+                        for term in chunk {
+                            result = self.b.ins().iadd(result, term.scalar);
+                        }
                     }
                 }
+                let pairs = self.b.ins().iadd_pairwise(masks_sum, masks_sum);
+                let total = self.b.ins().iadd_pairwise(pairs, pairs);
+                let negative_count = self.b.ins().extractlane(total, 0);
+                let integer_count = self.b.ins().ineg(negative_count);
+                let integer_count = self.b.ins().uextend(types::I64, integer_count);
+                result = self.b.ins().iadd(result, integer_count);
             }
-            let pairs = self.b.ins().iadd_pairwise(masks_sum, masks_sum);
-            let total = self.b.ins().iadd_pairwise(pairs, pairs);
-            let negative_count = self.b.ins().extractlane(total, 0);
-            let integer_count = self.b.ins().ineg(negative_count);
-            let integer_count = self.b.ins().uextend(types::I64, integer_count);
-            result = self.b.ins().iadd(result, integer_count);
             for other in &sum.other {
                 result = self.b.ins().iadd(result, *other);
             }
@@ -993,21 +1191,20 @@ impl<M: Module> Emit<'_, '_, '_, M> {
         block
     }
     fn guard(&mut self, valid: Value, status: i64) {
-        if self.program.native_functions {
-            let good = self.b.create_block();
-            let bad = self.error_target();
-            let error = self.b.ins().iconst(types::I64, status);
-            self.b.ins().brif(valid, good, &[], bad, &[error.into()]);
-            self.b.switch_to_block(good);
-            return;
-        }
-
         let good = self.b.create_block();
-        let bad = self.b.create_block();
-        self.b.ins().brif(valid, good, &[], bad, &[]);
-        self.b.switch_to_block(bad);
-        let error = self.b.ins().iconst(types::I64, status);
-        self.failure(error);
+        // Share one cold return per failure code. Successful paths never
+        // materialize a status register or cross a failure continuation.
+        if let Some(&bad) = self.bails.get(&status) {
+            self.b.ins().brif(valid, good, &[], bad, &[]);
+        } else {
+            let cold = self.b.create_block();
+            self.b.set_cold_block(cold);
+            self.bails.insert(status, cold);
+            self.b.ins().brif(valid, good, &[], cold, &[]);
+            self.b.switch_to_block(cold);
+            let error = self.b.ins().iconst(types::I64, status);
+            self.failure(error);
+        }
         self.b.switch_to_block(good);
     }
     fn vector(&mut self, data: [u8; 16]) -> Value {
@@ -1062,6 +1259,12 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                 && (active == 0 || active <= self.recursive_inline)
                 && std::env::var("MECH_CONTROL_INLINE").as_deref() != Ok("0"))
         {
+            if active == 0
+                && params.is_empty()
+                && let Some(batch) = super::record_batch::Batch::plan(self.program, name)
+            {
+                return Ok(vec![self.allocate_batch(batch)]);
+            }
             let original_depth = self.depth;
             if active > 0 {
                 self.depth = self.b.ins().iadd_imm(original_depth, 1);
@@ -1183,8 +1386,19 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             self.tables.insert(name, id);
             id
         };
+        if let Some(&value) = self.table_pointers.get(&id) {
+            return Ok(value);
+        }
+        // A local immutable table has one address for the entire function.
+        // Place its definition in the entry block to dominate all uses.
+        use cranelift_codegen::cursor::{Cursor, FuncCursor};
         let gv = self.module.declare_data_in_func(id, self.b.func);
-        Ok(self.b.ins().global_value(types::I64, gv))
+        let entry = self.b.func.layout.entry_block().unwrap();
+        let mut cursor = FuncCursor::new(self.b.func);
+        cursor.goto_first_inst(entry);
+        let value = cursor.ins().global_value(types::I64, gv);
+        self.table_pointers.insert(id, value);
+        Ok(value)
     }
     fn check_context(&mut self) {
         if !self.context_facts.valid {
@@ -1213,6 +1427,137 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             self.context_facts.layout = Some(layout.clone());
         }
     }
+    fn store_lane(&mut self, compact: bool, word: Value, dest: Value, offset: i32) {
+        if compact {
+            self.b.ins().istore32(MemFlags::new(), word, dest, offset);
+        } else {
+            self.b.ins().store(MemFlags::new(), word, dest, offset);
+        }
+    }
+    /// Batch::plan already proved each reference is null or an earlier
+    /// row. For each 32-bit field store either a literal or cursor + index.
+    /// The capacity guard dominates all stores and compact_capacity proves
+    /// the last handle fits u32. Keep the same eight-byte row alignment.
+    fn store_compact_batch(
+        &mut self,
+        batch: &super::record_batch::Batch,
+        cursor: Value,
+        dest: Value,
+    ) {
+        use super::record_batch::Word;
+        let word_cursor = self.b.ins().ireduce(types::I32, cursor);
+        let cursors = self.b.ins().splat(types::I32X4, word_cursor);
+        let mut words = Vec::new();
+        for row in &batch.rows {
+            words.extend(row.iter().copied());
+            words.resize(words.len().next_multiple_of(2), Word::Bits(0));
+        }
+        let mut chunks = words.chunks_exact(4);
+        for (i, chunk) in chunks.by_ref().enumerate() {
+            let mut add = [0_u8; 16];
+            let mut mask = [0_u8; 16];
+            for (lane, word) in chunk.iter().enumerate() {
+                let n = match word {
+                    Word::Bits(v) => *v as u32,
+                    Word::Handle(index) => {
+                        mask[lane * 4..lane * 4 + 4].fill(255);
+                        *index as u32
+                    }
+                };
+                add[lane * 4..lane * 4 + 4].copy_from_slice(&n.to_le_bytes());
+            }
+            let c = self
+                .b
+                .func
+                .dfg
+                .constants
+                .insert(ConstantData::from(mask.to_vec()));
+            let m = self.b.ins().vconst(types::I32X4, c);
+            let base = if mask == [255u8; 16] {
+                cursors
+            } else {
+                self.b.ins().band(cursors, m)
+            };
+            let c = self
+                .b
+                .func
+                .dfg
+                .constants
+                .insert(ConstantData::from(add.to_vec()));
+            let add = self.b.ins().vconst(types::I32X4, c);
+            let packed = if mask == [0u8; 16] {
+                add
+            } else {
+                self.b.ins().iadd(base, add)
+            };
+            self.b
+                .ins()
+                .store(MemFlags::new(), packed, dest, (16 * i) as i32);
+        }
+        for (i, word) in chunks.remainder().iter().enumerate() {
+            let n = match word {
+                Word::Bits(n) => self.int(*n),
+                Word::Handle(n) => self.b.ins().iadd_imm(cursor, *n as i64),
+            };
+            self.store_lane(
+                true,
+                n,
+                dest,
+                ((words.len() - chunks.remainder().len() + i) * 4) as i32,
+            );
+        }
+    }
+
+    fn allocate_batch(&mut self, batch: super::record_batch::Batch) -> Value {
+        use super::{RefArenaContext, record_batch::Word};
+        self.check_layout(&batch.layout);
+        let base = self.arena_base();
+        let capacity = self.arena_capacity();
+        let cursor = self.b.ins().load(
+            types::I64,
+            MemFlags::new(),
+            self.arena_context,
+            RefArenaContext::CURSOR,
+        );
+        // An admitted arena's cursor never exceeds capacity. Every operation
+        // in this closed group is an allocation of the same layout, so its
+        // only possible error is exhaustion. No partial result escapes.
+        let available = self.b.ins().isub(capacity, cursor);
+        let fits = self.b.ins().icmp_imm(
+            IntCC::UnsignedGreaterThanOrEqual,
+            available,
+            batch.rows.len() as i64,
+        );
+        self.guard(fits, 9);
+        let compact = self.compact_refs.contains(&batch.layout);
+        let lane = if compact { 4 } else { 8 };
+        let stride = (batch.rows[0].len() * lane).next_multiple_of(8);
+        let offset = self.b.ins().imul_imm(cursor, stride as i64);
+        let dest = self.b.ins().iadd(base, offset);
+        if compact && self.simd && cfg!(target_endian = "little") {
+            self.store_compact_batch(&batch, cursor, dest);
+        } else {
+            let mut handles = Vec::with_capacity(batch.rows.len());
+            for (i, row) in batch.rows.iter().enumerate() {
+                for (j, field) in row.iter().enumerate() {
+                    let word = match *field {
+                        Word::Bits(n) => self.b.ins().iconst(types::I64, n as i64),
+                        Word::Handle(n) => handles[n - 1],
+                    };
+                    self.store_lane(compact, word, dest, (i * stride + j * lane) as i32);
+                }
+                handles.push(self.b.ins().iadd_imm(cursor, (i + 1) as i64));
+            }
+        }
+        let last = self.b.ins().iadd_imm(cursor, batch.rows.len() as i64);
+        self.b.ins().store(
+            MemFlags::new(),
+            last,
+            self.arena_context,
+            RefArenaContext::CURSOR,
+        );
+        last
+    }
     fn arena_base(&mut self) -> Value {
         if let Some(value) = self.context_facts.base {
             return value;
@@ -1239,6 +1584,192 @@ impl<M: Module> Emit<'_, '_, '_, M> {
         self.context_facts.capacity = Some(value);
         value
     }
+    // A scalar is a particular byte of a vector at the join only when both
+    // incoming edges establish that relation. Check the initial SSA values
+    // and the corresponding expressions returned by the step. The step
+    // expression memo shares each repeated value within one invocation.
+    fn loop_projections(&mut self, initial: &[Value], state: &[Value], step: &Expr) {
+        let Op::Tuple(next) = &returned(step).op else {
+            return;
+        };
+        if next.len() != state.len() || next.iter().any(|e| types_for(&e.kind).len() != 1) {
+            return;
+        }
+        for (i, e) in next.iter().enumerate() {
+            if let Some(&(vector, lane)) = self.byte_lanes.get(&initial[i])
+                && let Op::Primitive(op, args) = &e.op
+                && op == "sequence/get"
+                && let [data, index] = args.as_slice()
+                && matches!(data.kind, ControlKind::Bytes(1..=16))
+                && matches!(index.op, Op::Integer(k) if k==u64::from(lane)+1)
+                && let Some(j) = initial
+                    .iter()
+                    .zip(next)
+                    .position(|(&v, x)| v == vector && x == data)
+            {
+                self.byte_lanes.insert(state[i], (state[j], lane));
+            }
+        }
+    }
+
+    /// Start at zero and execute at most 255 steps before returning to the
+    /// ordinary checked loop. The predicate is tested before each step.
+    /// On exhaustion, resume at the next head with *all* fields restored.
+    fn emit_counter_prefix(
+        &mut self,
+        plan: PackedCounters,
+        initial: &[Value],
+        bounds: &[Option<u64>],
+        step: &str,
+        predicate: &str,
+        exit: Block,
+        head: Block,
+    ) -> Result<(), String> {
+        let fast = self.b.create_block();
+        let advance = self.b.create_block();
+        let done = self.b.create_block();
+        let resume = self.b.create_block();
+        self.b.set_cold_block(resume);
+        let zero = self.int(0);
+        let entry = plan.pack_state(initial, zero, self.int(255));
+        for &v in &entry {
+            self.b
+                .append_block_param(fast, self.b.func.dfg.value_type(v));
+        }
+        self.b
+            .ins()
+            .jump(fast, &entry.into_iter().map(Into::into).collect::<Vec<_>>());
+        self.b.switch_to_block(fast);
+        let mut state = self.b.block_params(fast).to_vec();
+        let fuel = state.pop().unwrap();
+        let word = state.pop().unwrap();
+        for &(i, _) in &plan.lanes {
+            state.insert(i, zero);
+        }
+        for (&v, &bound) in state.iter().zip(bounds) {
+            if let Some(max) = bound {
+                self.facts.insert(v, max);
+            }
+        }
+        let out = &self.program.functions[step].output;
+        self.loop_projections(initial, &state, out);
+        // Independent OR chains avoid serializing all shifts behind one another.
+        let mut parts = [zero; 2];
+        for (k, &(_, input)) in plan.lanes.iter().enumerate() {
+            let shifted = self.b.ins().ishl_imm(state[input], (k * 8) as i64);
+            parts[k % 2] = self.b.ins().bor(parts[k % 2], shifted);
+        }
+        let digits = self.b.ins().bor(parts[0], parts[1]);
+        if plan.tests_inputs {
+            let end = self.b.ins().icmp_imm(IntCC::Equal, digits, 0);
+            self.b.ins().brif(end, done, &[], advance, &[]);
+        } else {
+            plan.unpack(self.b, &mut state, word);
+            let test = self.call(predicate, &state)?[0];
+            self.b.ins().brif(test, advance, &[], done, &[]);
+        }
+        self.b.switch_to_block(done);
+        let mut result = state.clone();
+        if plan.tests_inputs {
+            plan.unpack(self.b, &mut result, word);
+        }
+        self.b.ins().jump(
+            exit,
+            &result.into_iter().map(Into::into).collect::<Vec<_>>(),
+        );
+        self.b.switch_to_block(advance);
+        if plan.tests_inputs {
+            plan.unpack(self.b, &mut state, word);
+        }
+        for &(i, _) in &plan.lanes {
+            self.facts.insert(state[i], 254);
+        }
+        let mut next = self.call(step, &state)?;
+        self.bigint_frame(42, &out.kind, &next)?;
+        // Each input x is in 0..=127. Adding 127 cannot carry into another
+        // byte and sets bit 7 iff x != 0. Each counter is at most 254 before
+        // this update, so adding its extracted bit cannot carry either.
+        let high = self.b.ins().iadd_imm(digits, 0x7f7f_7f7f_7f7f_7f7f);
+        let bits = self.b.ins().ushr_imm(high, 7);
+        let increments = self.b.ins().band_imm(bits, 0x0101_0101_0101_0101);
+        let updated = self.b.ins().iadd(word, increments);
+        let remaining = self.b.ins().iadd_imm(fuel, -1);
+        let again = plan.pack_state(&next, updated, remaining);
+        self.b.ins().brif(
+            remaining,
+            fast,
+            &again.into_iter().map(Into::into).collect::<Vec<_>>(),
+            resume,
+            &[],
+        );
+        self.b.switch_to_block(resume);
+        plan.unpack(self.b, &mut next, updated);
+        self.b
+            .ins()
+            .jump(head, &next.into_iter().map(Into::into).collect::<Vec<_>>());
+        Ok(())
+    }
+
+    /// A single, short, unit-stride generator with a Boolean count.
+    /// Require exact bounds, never an upper estimate. More involved folds,
+    /// unknown lengths and effectful predicates retain the ordinary loop.
+    fn fixed_counts<'e>(
+        &self,
+        fold: usize,
+        body: &'e Expr,
+        params: &[Value],
+    ) -> Option<(usize, u64, u64, &'e Expr)> {
+        let Op::Reduce {
+            fold: generator,
+            index,
+            start,
+            step,
+            end,
+            inclusive,
+            body,
+            ..
+        } = &body.op
+        else {
+            return None;
+        };
+        let Op::Accumulate {
+            fold: target,
+            value,
+        } = &body.op
+        else {
+            return None;
+        };
+        let Op::Primitive(op, args) = &value.op else {
+            return None;
+        };
+        if *generator != fold
+            || *target != fold
+            || !matches!(step.op, Op::Integer(1))
+            || op != "control/select"
+            || !matches!(args[1].op, Op::Integer(1))
+            || !matches!(args[2].op, Op::Integer(0))
+            || !super::scan_stride::straight_line(&args[0])
+        {
+            return None;
+        }
+        let bound = |e: &Expr| match &e.op {
+            Op::Integer(n) => Some(*n),
+            Op::Primitive(op, args) if op == "sequence/length" => match &args[0].op {
+                Op::Floats(v) => Some(v.len() as u64),
+                Op::ReadBytes(v) => Some(v.len() as u64),
+                Op::Parameter(i) => self.constants.get(params.get(*i + 1)?).copied(),
+                _ => None,
+            },
+            _ => None,
+        };
+        let from = bound(start)?;
+        let count = bound(end)?
+            .checked_sub(from)?
+            .checked_add(u64::from(*inclusive))?;
+        (1..=32)
+            .contains(&count)
+            .then_some((*index, from, count, value))
+    }
     fn expression(
         &mut self,
         e: &Expr,
@@ -1258,7 +1789,7 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                         let valid =
                             self.b
                                 .ins()
-                                .icmp_imm(IntCC::UnsignedLessThanOrEqual, value, i64::MAX);
+                                .icmp_imm(IntCC::SignedGreaterThanOrEqual, value, 0);
                         self.guard(valid, 2);
                         value
                     }
@@ -1351,7 +1882,11 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     for arg in arguments {
                         values.extend(self.expression(arg, params, memo)?);
                     }
-                    self.check_layout(layout.as_ref().ok_or("record layout")?);
+                    let layout = layout.as_ref().ok_or("record layout")?;
+                    self.check_layout(layout);
+                    let compact = self.compact_refs.contains(layout);
+                    let lane = if compact { 4 } else { 8 };
+                    let stride = (*arity * lane).next_multiple_of(8);
                     let base = self.arena_base();
                     let cursor = self.b.ins().load(
                         types::I64,
@@ -1366,13 +1901,11 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                         // Every Ref originates from null, an allocation, or a
                         // checked read in this live region. Scalar-only scope
                         // boundaries prevent cross-region and retired references.
-                        let offset = self.b.ins().imul_imm(cursor, (*arity * 8) as i64);
+                        let offset = self.b.ins().imul_imm(cursor, stride as i64);
                         let address = self.b.ins().iadd(base, offset);
                         for (i, value) in values.iter().enumerate() {
                             let value = self.encoded_scalar(*value);
-                            self.b
-                                .ins()
-                                .store(MemFlags::new(), value, address, (i * 8) as i32);
+                            self.store_lane(compact, value, address, (i * lane) as i32);
                         }
                         let handle = self.b.ins().iadd_imm(cursor, 1);
                         self.b.ins().store(
@@ -1387,21 +1920,54 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                         let index = self.b.ins().iadd_imm(handle, -1);
                         let valid = self.b.ins().icmp(IntCC::UnsignedLessThan, index, cursor);
                         self.guard(valid, 9);
-                        let offset = self.b.ins().imul_imm(index, (*arity * 8) as i64);
+                        let offset = self.b.ins().imul_imm(index, stride as i64);
                         let address = self.b.ins().iadd(base, offset);
-                        types_for(&e.kind)
-                            .into_iter()
-                            .enumerate()
-                            .map(|(i, kind)| {
+                        if compact && cfg!(target_endian = "little") {
+                            // The guarded address points to an initialized record.
+                            // Combine adjacent fields only. An odd last field
+                            // has four bytes of padding which may be uninitialized.
+                            let mut fields = Vec::with_capacity(*arity);
+                            for i in 0..arity / 2 {
                                 let bits = self.b.ins().load(
                                     types::I64,
                                     MemFlags::new(),
                                     address,
                                     (i * 8) as i32,
                                 );
-                                self.decoded_scalar(bits, kind)
-                            })
-                            .collect()
+                                fields.push(self.b.ins().band_imm(bits, u32::MAX as i64));
+                                fields.push(self.b.ins().ushr_imm(bits, 32));
+                            }
+                            if arity % 2 != 0 {
+                                fields.push(self.b.ins().uload32(
+                                    MemFlags::new(),
+                                    address,
+                                    ((*arity - 1) * 4) as i32,
+                                ));
+                            }
+                            for &v in &fields {
+                                self.facts.insert(v, u32::MAX as u64);
+                            }
+                            fields
+                        } else {
+                            types_for(&e.kind)
+                                .into_iter()
+                                .enumerate()
+                                .map(|(i, kind)| {
+                                    let offset = (i * lane) as i32;
+                                    if compact {
+                                        self.b.ins().uload32(MemFlags::new(), address, offset)
+                                    } else {
+                                        let bits = self.b.ins().load(
+                                            types::I64,
+                                            MemFlags::new(),
+                                            address,
+                                            offset,
+                                        );
+                                        self.decoded_scalar(bits, kind)
+                                    }
+                                })
+                                .collect()
+                        }
                     } else {
                         return Err("unsupported reference record action".into());
                     }
@@ -1431,7 +1997,21 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     }
                     let output = self.slot((types_for(&e.kind).len() * 8).max(16));
                     let layout_id = self.int(self.layouts[layout]);
-                    let arity = self.int(*arity as u64);
+                    // Handles are one-based row indices. Null is zero and the
+                    // callback boundary admits no external references. The
+                    // host reserves whole u64 words, rounding each row up.
+                    let words = if self.compact_refs.contains(layout) {
+                        let fits = self.b.ins().icmp_imm(
+                            IntCC::UnsignedLessThanOrEqual,
+                            capacity,
+                            u32::MAX as i64,
+                        );
+                        self.guard(fits, 9);
+                        arity.div_ceil(2)
+                    } else {
+                        *arity
+                    };
+                    let arity = self.int(words as u64);
                     let count = self.int(args.len() as u64);
                     let callback = self.module.declare_func_in_func(
                         self.arena_callbacks[&(function.clone(), layout.clone())],
@@ -1523,6 +2103,7 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                 let initial_values = self.expression(initial, params, memo)?;
                 self.bigint_frame(40, &ControlKind::Integer, &[])?;
                 let loop_context = self.context_facts.clone();
+                let loop_facts = self.facts.clone();
                 let head = self.b.create_block();
                 let body = self.b.create_block();
                 let exit = self.b.create_block();
@@ -1530,31 +2111,59 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     self.b.append_block_param(head, t);
                     self.b.append_block_param(exit, t);
                 }
-                self.b.ins().jump(
-                    head,
-                    &initial_values
-                        .iter()
-                        .copied()
-                        .map(Into::into)
-                        .collect::<Vec<_>>(),
-                );
+                let step_expr = &self.program.functions[step].output;
+                let invariant = identity_fields(step_expr);
+                let initial_bounds: Vec<_> = initial_values
+                    .iter()
+                    .map(|v| self.facts.get(v).copied())
+                    .collect();
+                let bounds = loop_bounds(initial_bounds.clone(), step, &e.kind, self.program);
+                if (!self.program.native_functions
+                    || [step, predicate].iter().all(|name| {
+                        let summary = &self.program.computation.functions[*name];
+                        self.program.functions[*name].native_inline
+                            && summary.independent_worker()
+                            && !summary.uses_managed_memory
+                    }))
+                    && !nested_loop(step_expr, self.program, &mut BTreeSet::new())
+                    && let Some(plan) = PackedCounters::plan(
+                        step_expr,
+                        &self.program.functions[predicate].output,
+                        &initial_bounds,
+                        &bounds,
+                    )
+                {
+                    self.emit_counter_prefix(
+                        plan,
+                        &initial_values,
+                        &bounds,
+                        step,
+                        predicate,
+                        exit,
+                        head,
+                    )?;
+                    self.facts = loop_facts.clone();
+                    self.context_facts = loop_context.clone();
+                    self.b.set_cold_block(head);
+                    self.b.set_cold_block(body);
+                } else {
+                    self.b.ins().jump(
+                        head,
+                        &initial_values
+                            .iter()
+                            .copied()
+                            .map(Into::into)
+                            .collect::<Vec<_>>(),
+                    );
+                }
                 self.b.switch_to_block(head);
-                let invariant = identity_fields(&self.program.functions[step].output);
                 let mut state = self.b.block_params(head).to_vec();
                 for (i, value) in state.iter_mut().enumerate() {
                     if invariant[i] == Some(i) {
                         *value = initial_values[i];
                     }
                 }
-                let bounds = loop_bounds(
-                    initial_values
-                        .iter()
-                        .map(|v| self.facts.get(v).copied())
-                        .collect(),
-                    step,
-                    &e.kind,
-                    self.program,
-                );
+                self.loop_projections(&initial_values, &state, step_expr);
                 for (v, bound) in state.iter().zip(bounds) {
                     if let Some(bound) = bound {
                         self.facts.insert(*v, bound);
@@ -1576,6 +2185,10 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     &next.iter().copied().map(Into::into).collect::<Vec<_>>(),
                 );
                 self.context_facts = loop_context;
+                // Invariant fields can alias the caller's SSA values. A check
+                // in the body does not dominate an exit after zero iterations.
+                // Only the inductive bounds below may refine the loop result.
+                self.facts = loop_facts;
                 self.b.switch_to_block(exit);
                 let result = self
                     .b
@@ -1639,6 +2252,26 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     ControlKind::Float => types::F64,
                     _ => return Err("unsupported comprehension accumulator kind".into()),
                 };
+                if let Some((index, from, count, value)) = self.fixed_counts(*fold, body, params) {
+                    // The accumulator starts at zero and each selected row
+                    // contributes at most one, so all partial sums fit u64.
+                    // Evaluate the original predicate once per index, in order.
+                    let mut sum = self.int(0);
+                    let local = Expr {
+                        kind: ControlKind::Integer,
+                        op: Op::Local(index),
+                    };
+                    for offset in 0..count {
+                        let mut row = memo.clone();
+                        row.insert(local.clone(), vec![self.int(from + offset)]);
+                        let term = self.expression(value, params, &mut row)?[0];
+                        let scalar = self.b.ins().iadd(sum, term);
+                        sum = self.add_counts(sum, term, scalar);
+                        self.facts.insert(sum, offset + 1);
+                    }
+                    memo.insert(e.clone(), vec![sum]);
+                    return Ok(vec![sum]);
+                }
                 let variable = self.b.declare_var(kind);
                 let zero = self.zero(kind);
                 self.b.def_var(variable, zero);
@@ -1728,6 +2361,32 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             } => {
                 // Evaluate once, even when the first arm is a wildcard.
                 self.expression(scrutinee, params, memo)?;
+                // Only an exhaustive pair of unsigned literals can be
+                // selected eagerly. The scrutinee and first test still run
+                // once, in order. No unused arm can fail or perform effects.
+                if let [(cond, a), (otherwise, b)] = arms.as_slice()
+                    && matches!(otherwise.op, Op::Boolean(true))
+                    && let (Op::Integer(x), Op::Integer(y)) = (&a.op, &b.op)
+                    && e.kind == ControlKind::Integer
+                    && !matches!(cond.op, Op::Boolean(true))
+                {
+                    let test = self.expression(cond, params, memo)?[0];
+                    let result = match (x, y) {
+                        (1, 0) => self.b.ins().uextend(types::I64, test),
+                        (0, 1) => {
+                            let inv = self.b.ins().bxor_imm(test, 1);
+                            self.b.ins().uextend(types::I64, inv)
+                        }
+                        _ => {
+                            let a = self.int(*x);
+                            let b = self.int(*y);
+                            self.b.ins().select(test, a, b)
+                        }
+                    };
+                    self.facts.insert(result, (*x).max(*y));
+                    memo.insert(e.clone(), vec![result]);
+                    return Ok(vec![result]);
+                }
                 let before_memo = memo.clone();
                 let before_facts = self.facts.clone();
                 let before_context = self.context_facts.clone();
@@ -1866,6 +2525,14 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                 let width = self.expression(width, params, memo)?[0];
                 let sep = self.literal_table(separator.as_bytes().to_vec())?;
                 let seplen = self.int(separator.len() as u64);
+                let stride = if std::env::var("MECH_CONTROL_SCAN_BLOCKS").as_deref() != Ok("0")
+                    && std::env::var("MECH_CONTROL_SCAN_PIPELINE").unwrap_or_else(|_| "auto".into())
+                        == "auto"
+                {
+                    super::scan_stride::plan(self.program, function, buffer)
+                } else {
+                    None
+                };
                 let buffer = self.expression(buffer, params, memo)?[0];
                 let out = self.slot(values.len() * 8);
                 let period = (std::env::var("MECH_CONTROL_SCAN_CACHE").as_deref() != Ok("0"))
@@ -1877,6 +2544,11 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                 let import = if let Some(period) = period {
                     arguments.push(self.int(period));
                     self.periodic_scan.ok_or("missing periodic scan import")?
+                } else if let Some(coefficients) = stride {
+                    for n in coefficients {
+                        arguments.push(self.int(n));
+                    }
+                    self.block_scan.ok_or("missing block scan import")?
                 } else if let Some(&(producer, mapper)) = self.pipeline_callbacks.get(function) {
                     for id in [producer, mapper] {
                         let f = self.module.declare_func_in_func(id, self.b.func);
@@ -1915,6 +2587,28 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                 {
                     let a = x.ok_or("signed operand required")?;
                     let value = match name.as_str() {
+                        // The checked conversion proves a nonnegative addend.
+                        // Signed overflow is then equivalent to reversing the
+                        // expected ordering of the wrapped result and the LHS.
+                        "+" | "-"
+                            if v.len() == 2
+                                && matches!(&args[1].op,Op::Convert(inner) if inner.kind==ControlKind::Integer) =>
+                        {
+                            let addition = name == "+";
+                            let result = if addition {
+                                self.b.ins().iadd(a, v[1][0])
+                            } else {
+                                self.b.ins().isub(a, v[1][0])
+                            };
+                            let cc = if addition {
+                                IntCC::SignedGreaterThanOrEqual
+                            } else {
+                                IntCC::SignedLessThanOrEqual
+                            };
+                            let valid = self.b.ins().icmp(cc, result, a);
+                            self.guard(valid, 2);
+                            result
+                        }
                         "+" | "*" => self.checked_arithmetic(name, a, v[1][0], true),
                         "-" if v.len() == 1 => {
                             let zero = self.b.ins().iconst(types::I64, 0);
@@ -2060,14 +2754,15 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                         if matches!(args[0].kind, ControlKind::ReadBytes | ControlKind::Floats) =>
                     {
                         let index = v[1][0];
-                        let lower_proved = positive(
-                            &args[1],
-                            &params
-                                .iter()
-                                .map(|v| self.facts.get(v).copied())
-                                .collect::<Vec<_>>(),
-                            self.program,
-                        );
+                        let lower_proved = self.constants.get(&index).is_some_and(|n| *n > 0)
+                            || positive(
+                                &args[1],
+                                &params
+                                    .iter()
+                                    .map(|v| self.facts.get(v).copied())
+                                    .collect::<Vec<_>>(),
+                                self.program,
+                            );
                         // A length's upper bound is insufficient here: only an
                         // exact length can establish that every index fits.
                         let upper_proved = self
@@ -2165,7 +2860,11 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                         // Preserve every source-node overflow check before a
                         // count-packing optimization changes its value tree.
                         let checked = self.integer_arithmetic("+", a, b);
-                        vec![self.add_counts(a, b, checked)]
+                        let result = self.add_counts(a, b, checked);
+                        if self.constants.get(&b) == Some(&1) {
+                            self.plus_one.insert(result, a);
+                        }
+                        vec![result]
                     }
                     "-" if v.len() == 1 => {
                         return Err("unsigned negation is unsupported".into());
@@ -2207,10 +2906,43 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                             ">" => IntCC::UnsignedGreaterThan,
                             _ => IntCC::UnsignedGreaterThanOrEqual,
                         };
-                        vec![self.b.ins().icmp(cc, x.unwrap(), v[1][0])]
+                        let a = x.unwrap();
+                        let result = if matches!(cc, IntCC::Equal | IntCC::NotEqual)
+                            && self.constants.get(&v[1][0]) == Some(&0)
+                            && self
+                                .facts
+                                .get(&a)
+                                .is_some_and(|&max| max <= u32::MAX as u64)
+                            && self.b.func.dfg.value_type(a) == types::I64
+                        {
+                            // All discarded bits are known zero.
+                            let low = self.b.ins().ireduce(types::I32, a);
+                            self.b.ins().icmp_imm(cc, low, 0)
+                        } else {
+                            self.b.ins().icmp(cc, a, v[1][0])
+                        };
+                        if cc == IntCC::NotEqual
+                            && self.constants.get(&v[1][0]) == Some(&0)
+                            && self.b.func.dfg.value_type(a) == types::I64
+                        {
+                            self.nonzero.insert(result, a);
+                        }
+                        vec![result]
                     }
                     "&&" => vec![self.b.ins().band(x.unwrap(), v[1][0])],
-                    "||" => vec![self.b.ins().bor(x.unwrap(), v[1][0])],
+                    "||" => {
+                        let (a, b) = (x.unwrap(), v[1][0]);
+                        if let (Some(&x), Some(&y)) = (self.nonzero.get(&a), self.nonzero.get(&b)) {
+                            // (x != 0) || (y != 0) iff (x | y) != 0. Both
+                            // operands have already been evaluated in order.
+                            let union = self.b.ins().bor(x, y);
+                            let cond = self.b.ins().icmp_imm(IntCC::NotEqual, union, 0);
+                            self.nonzero.insert(cond, union);
+                            vec![cond]
+                        } else {
+                            vec![self.b.ins().bor(a, b)]
+                        }
+                    }
                     "number/max" => {
                         let a = x.unwrap();
                         let b = v[1][0];
@@ -2218,15 +2950,18 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                         vec![self.b.ins().select(greater, a, b)]
                     }
                     "control/select" => {
-                        let values: Values = v[1]
-                            .iter()
-                            .zip(&v[2])
-                            .map(|(a, b)| self.b.ins().select(x.unwrap(), *a, *b))
-                            .collect();
-                        if v[1].len() == 1
+                        let count = v[1].len() == 1
                             && self.constants.get(&v[1][0]) == Some(&1)
-                            && self.constants.get(&v[2][0]) == Some(&0)
-                        {
+                            && self.constants.get(&v[2][0]) == Some(&0);
+                        let values: Values = if count {
+                            vec![self.b.ins().uextend(types::I64, x.unwrap())]
+                        } else {
+                            v[1].iter()
+                                .zip(&v[2])
+                                .map(|(a, b)| self.b.ins().select(x.unwrap(), *a, *b))
+                                .collect()
+                        };
+                        if count {
                             if let Some(&(comparison, left, right)) =
                                 self.float_conditions.get(&x.unwrap())
                             {
@@ -2384,11 +3119,23 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                     // a lazy source branch can still leave this read untaken.
                     return Ok(vec![self.int(0)]);
                 }
-                let lane = self
-                    .b
-                    .ins()
-                    .extractlane(v[0][(i as usize - 1) / 16], ((i - 1) % 16) as u8);
-                return Ok(vec![self.b.ins().uextend(types::I64, lane)]);
+                let lane = ((i - 1) % 16) as u8;
+                let vector = v[0][(i as usize - 1) / 16];
+                let byte = if i == 1
+                    && let Some(&(data, indices, k)) = self.reversed_heads.get(&vector)
+                {
+                    // If q = reverse_prefix(p, x+1) and x = t[k], then
+                    // q[0] = p[x] = swizzle(p,t)[k]. The original length
+                    // guard proves x is in range. The full reversal and the
+                    // projection are now independent operations.
+                    let projected = self.b.ins().swizzle(data, indices);
+                    self.b.ins().extractlane(projected, k)
+                } else {
+                    self.b.ins().extractlane(vector, lane)
+                };
+                let value = self.b.ins().uextend(types::I64, byte);
+                self.byte_lanes.insert(value, (vector, lane));
+                return Ok(vec![value]);
             }
             if !self.simd || self.stack_index {
                 let temp = self.slot(n.div_ceil(16) * 16);
@@ -2435,6 +3182,34 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             // Exhaustively precompute each legal byte permutation; only shape and
             // operation semantics determine this immutable shuffle table.
             let rotate = name == "sequence/rotate-prefix";
+            if let Op::Integer(length) = args[1].op
+                && length <= n as u64
+                && let Some(shift) = if rotate {
+                    match args[2].op {
+                        Op::Integer(shift) => Some(shift),
+                        _ => None,
+                    }
+                } else {
+                    Some(0)
+                }
+            {
+                let length = length as usize;
+                let shift = if rotate && length > 0 {
+                    shift % length as u64
+                } else {
+                    0
+                };
+                let mask = self.vector(std::array::from_fn(|i| {
+                    if i >= length {
+                        i as u8
+                    } else if rotate {
+                        ((i + shift as usize) % length) as u8
+                    } else {
+                        (length - 1 - i) as u8
+                    }
+                }));
+                return Ok(vec![self.b.ins().swizzle(v[0][0], mask)]);
+            }
             let one = rotate && matches!(args[2].op, Op::Integer(1));
             let rows = if one || !rotate { 1 } else { 16 };
             let shift = if rows == 1 {
@@ -2465,7 +3240,17 @@ impl<M: Module> Emit<'_, '_, '_, M> {
                 n,
                 rows
             );
-            let table = self.table(key, data)?;
+            let mut table = self.table(key, data)?;
+            // For a checked x+1 length, bias the single-row table base by
+            // one vector and use x directly as the scaled index.
+            let index = if rows == 1
+                && let Some(&x) = self.plus_one.get(&index)
+            {
+                table = self.b.ins().iadd_imm(table, 16);
+                x
+            } else {
+                index
+            };
             let offset = if rows == 1 {
                 self.b.ins().ishl_imm(index, 4)
             } else {
@@ -2475,7 +3260,14 @@ impl<M: Module> Emit<'_, '_, '_, M> {
             };
             let address = self.b.ins().iadd(table, offset);
             let mask = self.b.ins().load(types::I8X16, MemFlags::new(), address, 0);
-            return Ok(vec![self.b.ins().swizzle(v[0][0], mask)]);
+            let result = self.b.ins().swizzle(v[0][0], mask);
+            if !rotate
+                && let Some(&x) = self.plus_one.get(&v[1][0])
+                && let Some(&(indices, lane)) = self.byte_lanes.get(&x)
+            {
+                self.reversed_heads.insert(result, (v[0][0], indices, lane));
+            }
+            return Ok(vec![result]);
         }
         let source = self.slot(n.div_ceil(16) * 16);
         let out = self.slot(n.div_ceil(16) * 16);
@@ -2756,7 +3548,35 @@ fn register_result(kind: &ControlKind) -> bool {
     let kinds = types_for(kind);
     kinds.len() == 1 && matches!(kinds[0], types::I64 | types::F64 | types::I8)
 }
-fn arena_names(e: &Expr, out: &mut BTreeSet<(String, ControlKind)>) {
+/// Match only unconditional, checked upper bounds. Small helpers that
+/// return a bounded value preserve the proof even with dynamic arguments.
+fn compact_capacity(e: &Expr, program: &Program, depth: usize) -> bool {
+    if e.kind != ControlKind::Integer || depth >= 8 {
+        return false;
+    }
+    match &e.op {
+        Op::Integer(n) => u32::try_from(*n).is_ok(),
+        Op::Primitive(name, a) if name == "number/bounded" && a.len() == 3 => {
+            matches!(a[2].op, Op::Integer(n) if u32::try_from(n).is_ok())
+        }
+        Op::Invoke { name, .. } | Op::Call(name, _) => program
+            .functions
+            .get(name)
+            .is_some_and(|f| compact_capacity(&f.output, program, depth + 1)),
+        Op::Sequence { output, .. } => compact_capacity(output, program, depth + 1),
+        _ => false,
+    }
+}
+
+/// All callbacks sharing a layout must agree on the physical width of its
+/// handles, including a callback reused at several capacity expressions.
+#[derive(Default)]
+struct ArenaUses<'p> {
+    callbacks: BTreeSet<(String, ControlKind)>,
+    capacities: BTreeMap<ControlKind, Vec<&'p Expr>>,
+}
+
+fn arena_names<'p>(e: &'p Expr, out: &mut ArenaUses<'p>) {
     match &e.op {
         Op::Arena {
             capacity,
@@ -2766,7 +3586,11 @@ fn arena_names(e: &Expr, out: &mut BTreeSet<(String, ControlKind)>) {
             ..
         } => {
             if let Some(capacity) = capacity {
-                out.insert((function.clone(), layout.clone()));
+                out.callbacks.insert((function.clone(), layout.clone()));
+                out.capacities
+                    .entry(layout.clone())
+                    .or_default()
+                    .push(capacity);
                 arena_names(capacity, out);
             }
             arena_names(arguments, out);
@@ -3037,7 +3861,7 @@ fn define_program<M: Module>(
     let reduce = module
         .declare_function("mech_control_reduce", Linkage::Import, &signature)
         .map_err(|e| e.to_string())?;
-    let (scan, periodic_scan, pipeline_scan, write) = if !program.effects.is_empty() {
+    let (scan, periodic_scan, pipeline_scan, block_scan, write) = if !program.effects.is_empty() {
         let scan = module
             .declare_function("mech_control_scan", Linkage::Import, &signature)
             .map_err(|e| e.to_string())?;
@@ -3059,6 +3883,15 @@ fn define_program<M: Module>(
                 &pipeline_signature,
             )
             .map_err(|e| e.to_string())?;
+        let mut block_signature = pipeline_signature.clone();
+        block_signature.params.push(AbiParam::new(types::I64));
+        let block_scan = module
+            .declare_function(
+                "mech_control_scan_blocks",
+                Linkage::Import,
+                &block_signature,
+            )
+            .map_err(|e| e.to_string())?;
         let mut sig = module.make_signature();
         sig.params = vec![AbiParam::new(types::I64); 2];
         sig.returns.push(AbiParam::new(types::I64));
@@ -3069,10 +3902,11 @@ fn define_program<M: Module>(
             Some(scan),
             Some(periodic_scan),
             Some(pipeline_scan),
+            Some(block_scan),
             Some(write),
         )
     } else {
-        (None, None, None, None)
+        (None, None, None, None, None)
     };
     let (arena, print) = if program.native_functions {
         let mut sig = module.make_signature();
@@ -3296,7 +4130,7 @@ fn define_program<M: Module>(
             }
         }
     }
-    let mut arena_names_set = BTreeSet::new();
+    let mut arena_names_set = ArenaUses::default();
     arena_names(&program.output, &mut arena_names_set);
     for e in &program.effects {
         arena_names(e, &mut arena_names_set);
@@ -3306,7 +4140,22 @@ fn define_program<M: Module>(
     }
     let mut arena_callbacks = BTreeMap::new();
     let mut arena_unit_layouts = BTreeMap::new();
-    for (i, (name, layout)) in arena_names_set.into_iter().enumerate() {
+    let compact_refs = arena_names_set
+        .capacities
+        .into_iter()
+        .filter_map(|(layout, capacities)| {
+            let ControlKind::Record(fields) = &layout else {
+                return None;
+            };
+            (fields.len() >= 2
+                && fields
+                    .iter()
+                    .all(|(_, kind)| *kind == ControlKind::Reference)
+                && capacities.iter().all(|e| compact_capacity(e, &program, 0)))
+            .then_some(layout)
+        })
+        .collect::<BTreeSet<_>>();
+    for (i, (name, layout)) in arena_names_set.callbacks.into_iter().enumerate() {
         let mut sig = module.make_signature();
         sig.params = vec![AbiParam::new(types::I64); 3];
         sig.returns.push(AbiParam::new(types::I64));
@@ -3396,6 +4245,7 @@ fn define_program<M: Module>(
             trusted_functions: &trusted_functions,
             function_layouts: &function_layouts,
             layouts: &layouts,
+            compact_refs: &compact_refs,
             context_facts: ContextFacts {
                 valid: is_arena || scan_stage == 6,
                 layout: if is_arena {
@@ -3408,6 +4258,7 @@ fn define_program<M: Module>(
                 ..ContextFacts::default()
             },
             error_block: None,
+            bails: BTreeMap::new(),
             depth,
             arena,
             arena_callbacks: &arena_callbacks,
@@ -3436,6 +4287,7 @@ fn define_program<M: Module>(
             scan,
             periodic_scan,
             pipeline_scan,
+            block_scan,
             write,
             scan_callbacks: &scan_callbacks,
             pipeline_callbacks: &pipeline_callbacks,
@@ -3443,6 +4295,7 @@ fn define_program<M: Module>(
             tables: &mut tables,
             facts: BTreeMap::new(),
             constants: BTreeMap::new(),
+            sum_parts: BTreeMap::new(),
             float_constants: BTreeMap::new(),
             float_tables: BTreeMap::new(),
             float_conditions: BTreeMap::new(),
@@ -3453,6 +4306,11 @@ fn define_program<M: Module>(
                 != Ok("0"),
             indexed_float_tables: BTreeMap::new(),
             integer_conditions: BTreeMap::new(),
+            nonzero: BTreeMap::new(),
+            plus_one: BTreeMap::new(),
+            byte_lanes: BTreeMap::new(),
+            reversed_heads: BTreeMap::new(),
+            table_pointers: BTreeMap::new(),
         };
         emit.bigint_frame(40, &ControlKind::Integer, &[])?;
         let values = if is_function {

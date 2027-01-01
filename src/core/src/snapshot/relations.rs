@@ -1498,6 +1498,10 @@ fn language_sequence_eq_checked(
                     }
                 });
         }
+        (SequenceStorage::OptionalU64(_), SequenceStorage::Values(_))
+        | (SequenceStorage::Values(_), SequenceStorage::OptionalU64(_)) => {
+            exact_sequence_eq(schema, left, right)
+        }
         _ => sequence_exact_eq(left, right),
     };
     Ok(equal)
@@ -1517,6 +1521,7 @@ fn sequence_exact_eq(left: &SequenceStorage, right: &SequenceStorage) -> bool {
     slices!(U16);
     slices!(U32);
     slices!(U64);
+    slices!(OptionalU64);
     slices!(U128);
     slices!(I8);
     slices!(I16);

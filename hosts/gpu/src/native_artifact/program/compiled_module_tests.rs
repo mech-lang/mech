@@ -20,7 +20,7 @@ fn incompatible_module_headers_are_rejected_before_following_relocations() {
         entry: never_entered,
     };
     assert!(fresh().valid_header());
-    for case in 0..10 {
+    for case in 0..12 {
         let mut module = fresh();
         match case {
             0 => module.magic[0] ^= 1,
@@ -33,6 +33,8 @@ fn incompatible_module_headers_are_rejected_before_following_relocations() {
             7 => module.image = std::ptr::null(),
             8 => module.identity = std::ptr::null(),
             9 => module.binding = std::ptr::null(),
+            10 => module.version = 1,
+            11 => module.version = 2,
             _ => unreachable!(),
         }
         // No relocation is dereferenced; no fabricated metadata gains trust.

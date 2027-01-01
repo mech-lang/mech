@@ -3,6 +3,7 @@ use mech_core::ValueData;
 
 #[test]
 fn acquired_utf8_backing_moves_into_the_same_canonical_string_finalizer() {
+    snapshot(String::new()).unwrap();
     for text in [
         "".to_owned(),
         "a\0é\r\n🧑‍🚀".to_owned(),
@@ -21,6 +22,10 @@ fn acquired_utf8_backing_moves_into_the_same_canonical_string_finalizer() {
         assert!(matches!((output.data(), ordinary.data()),
             (ValueData::String(left), ValueData::String(right)) if left == right));
         assert_eq!(output.schema_key(), ordinary.schema_key());
+        assert!(Arc::ptr_eq(
+            &output.schemas().unwrap(),
+            &ordinary.schemas().unwrap(),
+        ));
         assert!(!output.shares_frozen_storage(&ordinary));
     }
 }

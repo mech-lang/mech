@@ -352,6 +352,27 @@ pub fn promoted_binary_elementwise() -> Result<Vec<KindScheme>, SemanticModelErr
     Ok(schemes)
 }
 
+fn outer_broadcast_comparison(
+    kinds: u32,
+    element: KindExpr,
+    constraints: Vec<KindConstraint>,
+) -> Result<Vec<KindScheme>, SemanticModelError> {
+    let column = matrix(element.clone(), dim(0), DimensionExpr::Constant(1));
+    let row = matrix(element, DimensionExpr::Constant(1), dim(1));
+    [vec![column.clone(), row.clone()], vec![row, column]]
+        .into_iter()
+        .map(|inputs| {
+            make(
+                kinds,
+                2,
+                inputs,
+                vec![matrix(BuiltinScalarKind::Bool.kind_expr(), dim(0), dim(1))],
+                constraints.clone(),
+            )
+        })
+        .collect()
+}
+
 fn exact_elementwise_comparison(element: KindExpr) -> Result<Vec<KindScheme>, SemanticModelError> {
     let boolean = BuiltinScalarKind::Bool.kind_expr();
     let mut schemes = vec![make(
@@ -398,6 +419,7 @@ fn exact_elementwise_comparison(element: KindExpr) -> Result<Vec<KindScheme>, Se
             )?);
         }
     }
+    schemes.extend(outer_broadcast_comparison(0, element.clone(), Vec::new())?);
     schemes.extend(compatible_binary_matrices(
         0,
         element.clone(),
@@ -445,16 +467,12 @@ pub fn comparison_exact() -> Result<Vec<KindScheme>, SemanticModelError> {
     ] {
         schemes.extend(exact_elementwise_comparison(element)?);
     }
-    schemes.extend(compatible_binary_matrices(
-        1,
-        kind(0),
-        kind(0),
-        boolean.clone(),
-        vec![KindConstraint::Satisfies {
-            kind: kind(0),
-            predicate: BuiltinKindPredicate::Number,
-        }],
-    )?);
+    let numeric = vec![KindConstraint::Satisfies {
+        kind: kind(0),
+        predicate: BuiltinKindPredicate::Number,
+    }];
+    schemes.extend(outer_broadcast_comparison(1, kind(0), numeric.clone())?);
+    schemes.extend(compatible_binary_matrices(1, kind(0), kind(0), boolean, numeric)?);
     Ok(schemes)
 }
 
@@ -1093,6 +1111,19 @@ fn set_comprehension_schemes() -> Result<Vec<KindScheme>, SemanticModelError> {
     ])
 }
 
+fn reduction_all() -> Result<KindScheme, SemanticModelError> {
+    make(
+        1,
+        2,
+        vec![matrix(kind(0), dim(0), dim(1))],
+        vec![kind(0)],
+        vec![KindConstraint::Satisfies {
+            kind: kind(0),
+            predicate: BuiltinKindPredicate::Number,
+        }],
+    )
+}
+
 pub fn reduction_axis(column: bool) -> Result<KindScheme, SemanticModelError> {
     let output = if column {
         matrix(kind(0), dim(0), DimensionExpr::Constant(1))
@@ -1245,6 +1276,80 @@ fn sequence_buffer(name: &str) -> Result<Vec<KindScheme>, SemanticModelError> {
         make(0, dims, inputs, vec![output], Vec::new())
     })
     .collect()
+}
+
+/// Nominal identity shared by sort criteria, the source checker and the runtime.
+pub fn sort_order_key() -> crate::NominalKey {
+    let path = crate::CanonicalNominalPath::new(vec!["sequence".into(), "sort-order".into()])
+        .expect("maintained sort order has a valid path");
+    crate::NominalKey::from_path(crate::NominalKind::Enum, &path)
+}
+
+pub fn sort_order_schema() -> crate::SchemaBody {
+    crate::SchemaBody::Enum {
+        key: sort_order_key(),
+        variants: ["asc", "desc"]
+            .iter()
+            .map(|name| crate::EnumVariantSchema {
+                name: (*name).into(),
+                payload: None,
+            })
+            .collect(),
+    }
+}
+
+pub fn sort_criterion_schema() -> crate::SchemaBody {
+    crate::SchemaBody::Tuple(vec![crate::SchemaBody::Id, sort_order_schema()].into_boxed_slice())
+}
+
+fn table_sort_indices(inputs: &[ResolvedType]) -> Result<KindScheme, SemanticModelError> {
+    let Some(table) = inputs.first() else {
+        return Err(SemanticModelError::InvalidVariadicKindScheme);
+    };
+    let KindExpr::Table { columns, .. } = table.kind() else {
+        return Err(SemanticModelError::InvalidVariadicKindScheme);
+    };
+    let n = u32::try_from(columns.len()).map_err(|_| SemanticModelError::DimensionOverflowV1)?;
+    let columns = columns
+        .iter()
+        .zip(0..n)
+        .map(|(field, i)| crate::KindField {
+            name: field.name.clone(),
+            kind: kind(i),
+        })
+        .collect();
+    let criterion =
+        KindExpr::Tuple(vec![KindExpr::Id, KindExpr::Enum(sort_order_key())].into_boxed_slice());
+    make(
+        n,
+        2,
+        vec![
+            KindExpr::Table {
+                columns,
+                rows: dim(0),
+            },
+            matrix(criterion, DimensionExpr::Constant(1), dim(1)),
+        ],
+        vec![matrix(KindExpr::Index, DimensionExpr::Constant(1), dim(0))],
+        vec![],
+    )
+}
+
+fn sequence_value_indices() -> Result<KindScheme, SemanticModelError> {
+    let length = DimensionExpr::Multiply(vec![dim(0), dim(1)].into_boxed_slice());
+    make(
+        1,
+        2,
+        vec![
+            matrix(kind(0), dim(0), dim(1)),
+            KindExpr::Enum(sort_order_key()),
+        ],
+        vec![matrix(KindExpr::Index, DimensionExpr::Constant(1), length)],
+        vec![KindConstraint::Satisfies {
+            kind: kind(0),
+            predicate: BuiltinKindPredicate::Ordered,
+        }],
+    )
 }
 
 fn sequence_sort_indices() -> Result<KindScheme, SemanticModelError> {
@@ -1629,6 +1734,8 @@ pub fn numeric_binary_for_predicate(
 
 pub fn maintained_source_scheme_template(name: &str) -> Option<SourceSchemeTemplate> {
     match name {
+        "sequence/sort-indices" => Some(SourceSchemeTemplate::SequenceSortIndices),
+        "table/sort-indices" => Some(SourceSchemeTemplate::TableSortIndices),
         "math/add" => Some(SourceSchemeTemplate::Addition),
         "compare/lt" | "compare/lte" | "compare/gt" | "compare/gte" => {
             Some(SourceSchemeTemplate::OrderedComparison)
@@ -1723,6 +1830,10 @@ pub fn instantiate_source_scheme_template(
                 }],
             )?
         }
+        SourceSchemeTemplate::SequenceSortIndices => {
+            return Ok(vec![sequence_value_indices()?, sequence_sort_indices()?]);
+        }
+        SourceSchemeTemplate::TableSortIndices => table_sort_indices(inputs)?,
         SourceSchemeTemplate::TableJoin(mode) => instantiate_table_join_scheme(inputs, mode)?,
         SourceSchemeTemplate::OrderedComparison => {
             unreachable!("ordering returns its scheme family above")
@@ -1836,7 +1947,7 @@ pub fn maintained_source_schemes(
             numeric_binary_for_predicate(BuiltinKindPredicate::Ordered)?
         }
         "logic/not" => bool_unary()?,
-        "bits/not" | "bits/leading-zeros" | "bits/trailing-zeros" => vec![exact_unary(
+        "bits/not" | "bits/leading-zeros" | "bits/trailing-zeros" | "bits/count-ones" => vec![exact_unary(
             BuiltinScalarKind::U64.kind_expr(),
             BuiltinScalarKind::U64.kind_expr(),
         )?],
@@ -1894,9 +2005,16 @@ pub fn maintained_source_schemes(
         "string/concat" => vec![string_binary()?],
         "number/parse-u64" => vec![exact_unary(
             BuiltinScalarKind::String.kind_expr(),
-            BuiltinScalarKind::U64.kind_expr(),
+            KindExpr::Option(Box::new(BuiltinScalarKind::U64.kind_expr())),
         )?],
         "number/format" => number_format()?,
+        "number/format-radix" => vec![make(
+            0,
+            0,
+            vec![BuiltinScalarKind::U64.kind_expr(); 2],
+            vec![BuiltinScalarKind::String.kind_expr()],
+            Vec::new(),
+        )?],
         "sequence/length" => sequence_length()?,
         name @ ("sequence/with-capacity"
         | "sequence/reserve"
@@ -1904,8 +2022,20 @@ pub fn maintained_source_schemes(
         | "sequence/append-le-bytes"
         | "sequence/append-sublist"
         | "sequence/clear") => sequence_buffer(name)?,
-        "sequence/sort-indices" => vec![sequence_sort_indices()?],
-        "text/lines" => vec![text_lines()?],
+        "sequence/sort-indices" => vec![sequence_value_indices()?, sequence_sort_indices()?],
+        "text/lines" | "text/split" => vec![text_lines()?],
+        "text/split-once" => {
+            let text = BuiltinScalarKind::String.kind_expr();
+            let pair = KindExpr::Tuple(vec![text.clone(), text.clone()].into_boxed_slice());
+            vec![exact_binary(text.clone(), text, KindExpr::Option(Box::new(pair)))?]
+        }
+        "text/replace" => vec![make(
+            0,
+            0,
+            vec![BuiltinScalarKind::String.kind_expr(); 3],
+            vec![BuiltinScalarKind::String.kind_expr()],
+            Vec::new(),
+        )?],
         "text/join" => vec![text_join()?],
         "map/new" => vec![new_map()?],
         "map/insert" => vec![insert_map()?],
@@ -1913,6 +2043,7 @@ pub fn maintained_source_schemes(
         "map/histogram" => vec![string_histogram()?],
         "map/keys" => vec![string_count_projection(true)?],
         "map/values" => vec![string_count_projection(false)?],
+        "stats/sum" => vec![reduction_all()?],
         "stats/sum/column" => vec![reduction_axis(true)?],
         "stats/sum/row" => vec![reduction_axis(false)?],
         "combinatorics/n-choose-k" => n_choose_k_schemes()?,

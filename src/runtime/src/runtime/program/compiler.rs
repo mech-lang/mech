@@ -120,6 +120,15 @@ impl MechErrorKind for CanonicalProgramCompilationError {
     }
 }
 
+#[derive(Clone, Debug)]
+struct SourceFunctionLinkRequired;
+
+impl MechErrorKind for SourceFunctionLinkRequired {
+    fn name(&self) -> &str { "SourceFunctionLinkRequired" }
+
+    fn message(&self) -> String { "source dependency exports a callable or kind alias".to_owned() }
+}
+
 fn canonical_compilation_error(reason: impl Into<String>) -> MechError {
     MechError::new(
         CanonicalProgramCompilationError {
@@ -179,7 +188,7 @@ pub struct ProgramCompiler {
     host_interfaces: HostInterfaceCatalog,
     module_manifests: ModuleManifestCatalog,
     program_config: CompilerPlanningConfig,
-    max_source_bytes: Option<u64>,
+    runtime_limits: crate::RuntimeLimits,
 }
 
 #[cfg(feature = "resident-routing")]
@@ -205,8 +214,12 @@ impl ProgramCompiler {
             memory_budget: None,
         };
         with_canonical_planning_step_limit(self.program_config.limits.max_planning_steps, || {
-            preflight_resident_target(artifact, &self.function_catalog, &facts, options).map_err(
-                |error| {
+            self.runtime_limits
+                .resident_limits()
+                .with(|| {
+                    preflight_resident_target(artifact, &self.function_catalog, &facts, options)
+                })
+                .map_err(|error| {
                     route_failure(
                         ResidentRouteFailureClass::SemanticUnsupported,
                         format!(
@@ -214,8 +227,7 @@ impl ProgramCompiler {
                             error.target, error.node, error.operation, error.reason
                         ),
                     )
-                },
-            )
+                })
         })
     }
 }
@@ -266,7 +278,7 @@ impl std::fmt::Debug for ProgramCompiler {
             .field("host_interfaces", &self.host_interfaces)
             .field("module_manifests", &self.module_manifests)
             .field("program_config", &self.program_config)
-            .field("max_source_bytes", &self.max_source_bytes)
+            .field("max_source_bytes", &self.runtime_limits.max_source_bytes)
             .finish()
     }
 }
@@ -280,7 +292,7 @@ impl ProgramCompiler {
         host_interfaces: HostInterfaceCatalog,
         module_manifests: ModuleManifestCatalog,
         program_config: CompilerPlanningConfig,
-        max_source_bytes: Option<u64>,
+        runtime_limits: crate::RuntimeLimits,
     ) -> Self {
         Self {
             retained_result_boundary: None,
@@ -291,7 +303,7 @@ impl ProgramCompiler {
             host_interfaces,
             module_manifests,
             program_config,
-            max_source_bytes,
+            runtime_limits,
         }
     }
 
@@ -340,6 +352,18 @@ impl ProgramCompiler {
         options: ModuleBuildOptions<'_>,
     ) -> MResult<ProgramCompilationProduct> {
         self.view().compile_canonical_roots(requests, options)
+    }
+
+    /// Compile the same ordered roots for immediate execution without also
+    /// allocating and serializing a durable bytecode product.
+    pub fn compile_canonical_roots_artifact(
+        &mut self,
+        requests: &[SourceRequest],
+        options: ModuleBuildOptions<'_>,
+    ) -> MResult<ProgramArtifactCompilationProduct> {
+        self.view()
+            .compile_canonical_roots_parts(requests, options)
+            .map(|(artifact, _)| ProgramArtifactCompilationProduct::from_artifact(artifact))
     }
 
     /// Resolve a canonical graph and publish its live interactive root symbols.
@@ -424,9 +448,10 @@ impl ProgramCompiler {
         view.compile_canonical_graph_document(
             &resolved,
             &mut CanonicalGraphCompilation::new(None),
-            false,
+            CanonicalGraphPurpose::RetainedPlan,
             true,
         )
+        .map(|(program, _)| program)
     }
 
     /// Prepared canonical source entry point for the coordinated C cutover.
@@ -434,7 +459,7 @@ impl ProgramCompiler {
     /// boundary against retained documents and real activation.
     pub fn compile_canonical_source(&mut self, source: &str) -> MResult<ProgramCompilationProduct> {
         super::super::limits::enforce_source_byte_limit(
-            self.max_source_bytes,
+            self.runtime_limits.max_source_bytes,
             u64::try_from(source.len()).unwrap_or(u64::MAX),
         )?;
         let document = retained_compiler_document(source)?;
@@ -449,7 +474,7 @@ impl ProgramCompiler {
         source: &[u8],
     ) -> MResult<ProgramCompilationProduct> {
         super::super::limits::enforce_source_byte_limit(
-            self.max_source_bytes,
+            self.runtime_limits.max_source_bytes,
             u64::try_from(source.len()).unwrap_or(u64::MAX),
         )?;
         let source = std::str::from_utf8(source).map_err(|error| {
@@ -464,12 +489,7 @@ impl ProgramCompiler {
         &mut self,
         source: &str,
     ) -> MResult<ProgramArtifactCompilationProduct> {
-        super::super::limits::enforce_source_byte_limit(
-            self.max_source_bytes,
-            u64::try_from(source.len()).unwrap_or(u64::MAX),
-        )?;
-        let document = retained_compiler_document(source)?;
-        self.compile_document_artifact(&document)
+        self.view().compile_source_artifact(source)
     }
 
     pub fn compile_document_artifact(
@@ -617,7 +637,7 @@ impl ProgramCompiler {
             &self.host_interfaces,
             &self.module_manifests,
             self.program_config.limits.max_planning_steps,
-            self.max_source_bytes,
+            self.runtime_limits.max_source_bytes,
         );
         view.retained_result_boundary = self.retained_result_boundary;
         view
@@ -639,10 +659,36 @@ pub(crate) struct ProgramCompilerView<'a> {
     retained_sources: Option<&'a std::cell::RefCell<retained_input::RetainedSourceCollector>>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CanonicalGraphPurpose {
+    Artifact,
+    RetainedPlan,
+    Dependency,
+}
+
+/// Bind typed live inputs in the same order as source planning. Each binding
+/// prepends its read node, and artifact lowering preserves source node ordinals.
+fn bind_canonical_live_reads(
+    mut program: CanonicalSourceProgram,
+    reads: BTreeMap<String, ExecutionResourceRequest>,
+) -> MResult<(CanonicalSourceProgram, usize)> {
+    let mut count = 0;
+    for (name, request) in reads {
+        if program.program().inputs.iter().any(|input| input.name == name) {
+            program = program
+                .bind_resource_input(&name, request)
+                .map_err(|error| canonical_compilation_error(error.to_string()))?;
+            count += 1;
+        }
+    }
+    Ok((program, count))
+}
+
 /// One resolution/planning session. Module versions use the same ModuleBuilder
 /// authority as maintained rooted compilation and never enter a runtime store.
 struct CanonicalGraphCompilation<'a> {
     options: Option<ModuleBuildOptions<'a>>,
+    allow_callable_linking: bool,
     active: Vec<String>,
     exports: HashMap<String, BTreeMap<String, crate::RuntimeValueSnapshot>>,
     source_dependencies: BTreeMap<String, u64>,
@@ -655,6 +701,7 @@ impl<'a> CanonicalGraphCompilation<'a> {
     fn new(options: Option<ModuleBuildOptions<'a>>) -> Self {
         Self {
             options,
+            allow_callable_linking: false,
             active: Vec::new(),
             exports: HashMap::new(),
             source_dependencies: BTreeMap::new(),
@@ -736,12 +783,21 @@ impl<'a> ProgramCompilerView<'a> {
     }
 
     pub(crate) fn compile_source(&self, source: &str) -> MResult<ProgramCompilationProduct> {
+        ProgramCompilationProduct::from_canonical_artifact(
+            self.compile_source_artifact(source)?.into_artifact(),
+        )
+    }
+
+    pub(crate) fn compile_source_artifact(
+        &self,
+        source: &str,
+    ) -> MResult<ProgramArtifactCompilationProduct> {
         super::super::limits::enforce_source_byte_limit(
             self.max_source_bytes,
             u64::try_from(source.len()).unwrap_or(u64::MAX),
         )?;
         let document = retained_compiler_document(source)?;
-        self.compile_document(&document)
+        self.compile_document_artifact(&document)
     }
 
     pub(crate) fn compile_interactive_source(
@@ -785,7 +841,7 @@ impl<'a> ProgramCompilerView<'a> {
         let index = document.index_with_diagnostics()?;
         let (input_schemas, resource_reads, resource_writes, planned_reads) =
             self.canonical_document_resources(&index.root, &document.document())?;
-        let mut program = canonical_frontend(document)
+        let program = canonical_frontend(document)
             .compile_interactive_document_with_planning_contract_schema_drafts(
                 &document.document(),
                 Arc::clone(&self.function_catalog),
@@ -797,19 +853,7 @@ impl<'a> ProgramCompilerView<'a> {
             )
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
         self.validate_canonical_planning_candidate(&program, &planned_reads)?;
-        for (name, request) in resource_reads {
-            if program
-                .program()
-                .inputs
-                .iter()
-                .any(|input| input.name == name)
-            {
-                program = program
-                    .bind_resource_input(&name, request)
-                    .map_err(|error| canonical_compilation_error(error.to_string()))?;
-            }
-        }
-        Ok(program)
+        bind_canonical_live_reads(program, resource_reads).map(|(program, _)| program)
     }
 
     pub(crate) fn compile_document_artifact(
@@ -988,7 +1032,17 @@ impl<'a> ProgramCompilerView<'a> {
         _values: &BTreeMap<String, Value>,
     ) -> MResult<ArtifactResourceSchemaPreflightReport> {
         self.validate_canonical_planning_step_limit(program)?;
-        let has_write = program.program().nodes.iter().any(|node| {
+        if !Self::has_canonical_resource_write(program) {
+            return Ok(ArtifactResourceSchemaPreflightReport::default());
+        }
+        let artifact = program.compile_artifact_with_external_contracts(
+            &ResidentExternalContractResolver::new(self.resources),
+        )?;
+        self.preflight_canonical_artifact(&artifact, 0)
+    }
+
+    fn has_canonical_resource_write(program: &CanonicalSourceProgram) -> bool {
+        program.program().nodes.iter().any(|node| {
             let mech_engine::SourceNodeBody::Operation {
                 requirement: Some(id),
                 ..
@@ -999,17 +1053,23 @@ impl<'a> ProgramCompilerView<'a> {
             matches!(program.program().requirements.get(*id),
                 Some(ApplicationRequirement::Resource(request))
                 if matches!(request.intent, ResourceIntent::Assign | ResourceIntent::Send))
-        });
-        if !has_write {
-            return Ok(ArtifactResourceSchemaPreflightReport::default());
-        }
-        // Resource representatives establish schemas, not values. Retain the
-        // original open inputs instead of turning those representatives into
-        // constants and evaluating arbitrary domain-sensitive operations.
-        let artifact = program.compile_artifact_with_external_contracts(
-            &ResidentExternalContractResolver::new(self.resources),
-        )?;
-        let report = preflight_artifact_resource_schemas(&artifact, |site| {
+        })
+    }
+
+    fn preflight_canonical_artifact(
+        &self,
+        artifact: &ProgramArtifact,
+        planned_read_prefix: usize,
+    ) -> MResult<ArtifactResourceSchemaPreflightReport> {
+        let report = preflight_artifact_resource_schemas(artifact, |site| {
+            if site.request.intent == ResourceIntent::Read
+                && (site.node.get() as usize) < planned_read_prefix
+            {
+                // These reads supplied validated schema representatives before
+                // lowering. The artifact has resolved their live contracts and
+                // carried those schemas over from the corresponding inputs.
+                return Ok(ResourceSchemaPreflight::Validated);
+            }
             let binding = self
                 .resources
                 .resident_provider_binding(&site.request.base_uri)?;
@@ -1023,7 +1083,7 @@ impl<'a> ProgramCompilerView<'a> {
                     path: site.request.path.clone(),
                     context_name: site.request.context_name.clone(),
                 })?;
-                validate_artifact_resource_read_schema(&artifact, &site, &representative)?;
+                validate_artifact_resource_read_schema(artifact, &site, &representative)?;
                 return Ok(ResourceSchemaPreflight::Validated);
             }
             let intent = match site.request.intent {
@@ -1048,7 +1108,7 @@ impl<'a> ProgramCompilerView<'a> {
                 site.schema,
             )
         })?;
-        if !artifact_has_closed_resource_payloads(&artifact) {
+        if !artifact_has_closed_resource_payloads(artifact) {
             // A deferred provider check is preserved in the report. Every
             // real effect still invokes mandatory provider preparation before
             // publication, including for legacy custom providers.
@@ -1057,7 +1117,7 @@ impl<'a> ProgramCompilerView<'a> {
         with_canonical_planning_step_limit(self.max_planning_steps, || {
             let mut instance = activate_external(
                 ReactiveInstanceId::new(0x4350_4c4e, 0),
-                &artifact,
+                artifact,
                 &self.function_catalog,
                 &ActivationFacts::default(),
                 ResidentIntegrityMode::Checked,
@@ -1072,7 +1132,7 @@ impl<'a> ProgramCompilerView<'a> {
                     "canonical resource planning failed: {error:?}"
                 ))
             })?;
-            preflight_canonical_effect_payloads(&prepared, &artifact, self.resources)?;
+            preflight_canonical_effect_payloads(&prepared, artifact, self.resources)?;
             // Planning owns no publication authority. All candidate state and
             // captured effects are discarded after the provider's effect-free hook.
             prepared.abort();
@@ -1125,7 +1185,7 @@ impl<'a> ProgramCompilerView<'a> {
                 import.specifier,
             )));
         }
-        let (input_schemas, resource_reads, resource_writes, planned_reads) =
+        let (input_schemas, resource_reads, resource_writes, _) =
             self.canonical_document_resources(&index.root, &document.document())?;
         let compile = if interactive {
             CanonicalSourceFrontend::compile_interactive_document_with_catalog_and_resources_schema_drafts
@@ -1133,7 +1193,7 @@ impl<'a> ProgramCompilerView<'a> {
             CanonicalSourceFrontend::compile_document_with_catalog_and_resources_schema_drafts
         };
         let frontend = canonical_frontend(document);
-        let mut program = compile(
+        let program = compile(
             &frontend,
             &document.document(),
             Arc::clone(&self.function_catalog),
@@ -1142,20 +1202,9 @@ impl<'a> ProgramCompilerView<'a> {
             resource_writes,
         )
         .map_err(|error| canonical_compilation_error(error.to_string()))?;
-        self.validate_canonical_planning_candidate(&program, &planned_reads)?;
-        for (name, request) in resource_reads {
-            if program
-                .program()
-                .inputs
-                .iter()
-                .any(|input| input.name == name)
-            {
-                program = program
-                    .bind_resource_input(&name, request)
-                    .map_err(|error| canonical_compilation_error(error.to_string()))?;
-            }
-        }
-        program
+        self.validate_canonical_planning_step_limit(&program)?;
+        let (program, planned_reads) = bind_canonical_live_reads(program, resource_reads)?;
+        let artifact = program
             .compile_artifact_with_external_contracts(&ResidentExternalContractResolver::new(
                 self.resources,
             ))
@@ -1163,7 +1212,11 @@ impl<'a> ProgramCompilerView<'a> {
                 canonical_compilation_error(format!(
                     "unable to compile canonical ProgramArtifact: {error:?}"
                 ))
-            })
+            })?;
+        if Self::has_canonical_resource_write(&program) {
+            self.preflight_canonical_artifact(&artifact, planned_reads)?;
+        }
+        Ok(artifact)
     }
 
     pub(crate) fn compile_canonical_roots(
@@ -1171,8 +1224,16 @@ impl<'a> ProgramCompilerView<'a> {
         requests: &[SourceRequest],
         options: ModuleBuildOptions<'_>,
     ) -> MResult<ProgramCompilationProduct> {
-        use crate::resolver::{CanonicalResolvedImport, SourceScope, canonical_import_values};
-        use mech_engine::{CanonicalOrderedDocument, CanonicalOrderedImport};
+        let (artifact, dependencies) = self.compile_canonical_roots_parts(requests, options)?;
+        ProgramCompilationProduct::from_canonical_artifact(artifact)
+            .map(|product| product.with_source_dependencies(dependencies))
+    }
+
+    fn compile_canonical_roots_parts(
+        &self,
+        requests: &[SourceRequest],
+        options: ModuleBuildOptions<'_>,
+    ) -> MResult<(ProgramArtifact, BTreeMap<String, u64>)> {
         if requests.is_empty() {
             return Err(canonical_compilation_error(
                 "ordered compilation requires at least one root",
@@ -1214,10 +1275,7 @@ impl<'a> ProgramCompilerView<'a> {
                         resolved.pop().expect("one resolved root checked"),
                         options,
                     )?;
-                    return ProgramCompilationProduct::from_canonical_artifact(
-                        mixed.compute.artifact,
-                    )
-                    .map(|product| product.with_source_dependencies(mixed.source_dependencies));
+                    return Ok((mixed.compute.artifact, mixed.source_dependencies));
                 }
                 #[cfg(not(feature = "compute"))]
                 return self.compile_canonical_compute_metadata_root(
@@ -1226,6 +1284,17 @@ impl<'a> ProgramCompilerView<'a> {
                 );
             }
         }
+        self.compile_linked_resolved_roots(resolved, Some(options))
+    }
+
+    fn compile_linked_resolved_roots(
+        &self,
+        mut resolved: Vec<ResolvedSource>,
+        options: Option<ModuleBuildOptions<'_>>,
+    ) -> MResult<(ProgramArtifact, BTreeMap<String, u64>)> {
+        use crate::resolver::{CanonicalResolvedImport, SourceScope, canonical_import_values};
+        use mech_engine::{CanonicalOrderedDocument, CanonicalOrderedImport};
+
         let mut identities = BTreeMap::new();
         for (ordinal, root) in resolved.iter().enumerate() {
             if identities
@@ -1327,7 +1396,7 @@ impl<'a> ProgramCompilerView<'a> {
                 &mut order,
             )?;
         }
-        let mut context = CanonicalGraphCompilation::new(Some(options));
+        let mut context = CanonicalGraphCompilation::new(options);
         // Ordered roots and recursively compiled detached dependencies share
         // one nominal namespace, even though their artifacts are built by
         // different compiler entry points.
@@ -1340,7 +1409,6 @@ impl<'a> ProgramCompilerView<'a> {
         let mut documents = Vec::new();
         let mut import_uses = Vec::new();
         let mut reads = BTreeMap::new();
-        let mut values = BTreeMap::new();
         for ordinal in order {
             let root = &resolved[ordinal];
             let document = root.source_document().expect("validated retained root");
@@ -1412,13 +1480,10 @@ impl<'a> ProgramCompilerView<'a> {
             import_uses.push((ordinal, imports.clone()));
             let imports = canonical_import_values(index, &SourceScope::Program, &imports)
                 .map_err(|error| canonical_compilation_error(error.to_string()))?;
-            let (schemas, resource_reads, writes, planned) =
+            let (schemas, resource_reads, writes, _) =
                 self.canonical_document_resources(index, &document.document())?;
             for (name, request) in resource_reads {
                 reads.insert(format!("root:{ordinal}/{name}"), request);
-            }
-            for (name, value) in planned {
-                values.insert(format!("root:{ordinal}/{name}"), value);
             }
             documents.push(CanonicalOrderedDocument {
                 document: document.document(),
@@ -1433,7 +1498,7 @@ impl<'a> ProgramCompilerView<'a> {
             });
             self.canonical_graph_module_identity(root, &detached, &mut context)?;
         }
-        let mut program = CanonicalSourceFrontend
+        let program = CanonicalSourceFrontend
             .with_imported_enum_qualifiers(context.enum_qualifiers()?)
             .compile_ordered_documents_with_catalog_schema_drafts(
                 &documents,
@@ -1461,24 +1526,16 @@ impl<'a> ProgramCompilerView<'a> {
             )
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
         }
-        self.validate_canonical_planning_candidate(&program, &values)?;
-        for (name, request) in reads {
-            if program
-                .program()
-                .inputs
-                .iter()
-                .any(|input| input.name == name)
-            {
-                program = program
-                    .bind_resource_input(&name, request)
-                    .map_err(|error| canonical_compilation_error(error.to_string()))?;
-            }
-        }
+        self.validate_canonical_planning_step_limit(&program)?;
+        let preflight_writes = Self::has_canonical_resource_write(&program);
+        let (program, planned_read_prefix) = bind_canonical_live_reads(program, reads)?;
         let artifact = program.compile_artifact_with_external_contracts(
             &ResidentExternalContractResolver::new(self.resources),
         )?;
-        ProgramCompilationProduct::from_canonical_artifact(artifact)
-            .map(|product| product.with_source_dependencies(context.source_dependencies))
+        if preflight_writes {
+            self.preflight_canonical_artifact(&artifact, planned_read_prefix)?;
+        }
+        Ok((artifact, context.source_dependencies))
     }
 
     /// Preserve the named section in bytecode even when backend planning is
@@ -1489,7 +1546,7 @@ impl<'a> ProgramCompilerView<'a> {
         &self,
         resolved: ResolvedSource,
         options: ModuleBuildOptions<'_>,
-    ) -> MResult<ProgramCompilationProduct> {
+    ) -> MResult<(ProgramArtifact, BTreeMap<String, u64>)> {
         let document = resolved
             .source_document()
             .ok_or_else(|| canonical_compilation_error("mixed root has no retained document"))?;
@@ -1594,8 +1651,7 @@ impl<'a> ProgramCompilerView<'a> {
         let artifact = compute.compile_artifact_with_external_contracts(
             &ResidentExternalContractResolver::new(self.resources),
         )?;
-        ProgramCompilationProduct::from_canonical_artifact(artifact)
-            .map(|product| product.with_source_dependencies(context.source_dependencies))
+        Ok((artifact, context.source_dependencies))
     }
 
     fn compile_canonical_root(
@@ -1617,24 +1673,50 @@ impl<'a> ProgramCompilerView<'a> {
         interactive: bool,
         options: Option<ModuleBuildOptions<'_>>,
     ) -> MResult<ProgramCompilationProduct> {
+        let (artifact, dependencies) =
+            self.compile_canonical_resolved_root_artifact(resolved, interactive, options)?;
+        ProgramCompilationProduct::from_canonical_artifact(artifact)
+            .map(|product| product.with_source_dependencies(dependencies))
+    }
+
+    pub(crate) fn compile_canonical_resolved_root_artifact(
+        &self,
+        resolved: ResolvedSource,
+        interactive: bool,
+        options: Option<ModuleBuildOptions<'_>>,
+    ) -> MResult<(ProgramArtifact, BTreeMap<String, u64>)> {
         let resolved = self.admit_resolved_source(resolved)?;
         let mut context = CanonicalGraphCompilation::new(options);
-        let program =
-            self.compile_canonical_graph_document(&resolved, &mut context, false, interactive)?;
+        context.allow_callable_linking = !interactive;
+        let (program, planned_reads) = match self.compile_canonical_graph_document(
+            &resolved,
+            &mut context,
+            CanonicalGraphPurpose::Artifact,
+            interactive,
+        ) {
+            // Callable declarations need the same shared graph used by AOT.
+            // Value-only imports keep their detached snapshot semantics.
+            Err(error) if error.kind_as::<SourceFunctionLinkRequired>().is_some() => {
+                return self.compile_linked_resolved_roots(vec![resolved], options);
+            }
+            result => result?,
+        };
         let artifact = program.compile_artifact_with_external_contracts(
             &ResidentExternalContractResolver::new(self.resources),
         )?;
-        ProgramCompilationProduct::from_canonical_artifact(artifact)
-            .map(|product| product.with_source_dependencies(context.source_dependencies))
+        if Self::has_canonical_resource_write(&program) {
+            self.preflight_canonical_artifact(&artifact, planned_reads)?;
+        }
+        Ok((artifact, context.source_dependencies))
     }
 
     fn compile_canonical_graph_document(
         &self,
         resolved: &ResolvedSource,
         context: &mut CanonicalGraphCompilation<'_>,
-        planning_dependency: bool,
+        purpose: CanonicalGraphPurpose,
         interactive: bool,
-    ) -> MResult<mech_engine::CanonicalSourceProgram> {
+    ) -> MResult<(CanonicalSourceProgram, usize)> {
         use crate::resolver::{CanonicalDocumentCompilation, SourceScope, canonical_import_values};
         let uri = &resolved.canonical_uri;
         let document = resolved.source_document().ok_or_else(|| {
@@ -1710,8 +1792,13 @@ impl<'a> ProgramCompilerView<'a> {
                     .collect::<Vec<_>>(),
             )
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
-        self.validate_canonical_planning_candidate(&program, &planned_reads)?;
-        if planning_dependency {
+        if purpose == CanonicalGraphPurpose::Artifact {
+            self.validate_canonical_planning_step_limit(&program)?;
+        } else {
+            self.validate_canonical_planning_candidate(&program, &planned_reads)?;
+        }
+        let planned_read_prefix;
+        if purpose == CanonicalGraphPurpose::Dependency {
             let bindings = program
                 .program()
                 .inputs
@@ -1726,23 +1813,13 @@ impl<'a> ProgramCompilerView<'a> {
             program = program
                 .bind_input_constants(&bindings)
                 .map_err(|error| canonical_compilation_error(error.to_string()))?;
+            planned_read_prefix = 0;
         } else {
-            for (name, request) in reads {
-                if program
-                    .program()
-                    .inputs
-                    .iter()
-                    .any(|input| input.name == name)
-                {
-                    program = program
-                        .bind_resource_input(&name, request)
-                        .map_err(|error| canonical_compilation_error(error.to_string()))?;
-                }
-            }
+            (program, planned_read_prefix) = bind_canonical_live_reads(program, reads)?;
         }
         self.canonical_graph_module_identity(resolved, &imports, context)?;
         context.active.pop();
-        Ok(program)
+        Ok((program, planned_read_prefix))
     }
 
     fn register_nominal_declarations(
@@ -1876,6 +1953,13 @@ impl<'a> ProgramCompilerView<'a> {
             let dependency_document = dependency.source_document().ok_or_else(|| {
                 canonical_compilation_error("canonical dependency has no retained document")
             })?;
+            if context.allow_callable_linking
+                && canonical_frontend(dependency_document)
+                    .requires_source_linking(&dependency_document.document())
+                    .map_err(|error| canonical_compilation_error(error.to_string()))?
+            {
+                return Err(MechError::new(SourceFunctionLinkRequired, None));
+            }
             let source_hash = canonical_document_dependency_hash(dependency_document)?;
             if context
                 .source_dependencies
@@ -1893,8 +1977,12 @@ impl<'a> ProgramCompilerView<'a> {
                     dependency_document,
                     false,
                 );
-                let program =
-                    self.compile_canonical_graph_document(&dependency, context, true, false)?;
+                let (program, _) = self.compile_canonical_graph_document(
+                    &dependency,
+                    context,
+                    CanonicalGraphPurpose::Dependency,
+                    false,
+                )?;
                 let artifact = program.compile_artifact_with_external_contracts(
                     &ResidentExternalContractResolver::new(self.resources),
                 )?;

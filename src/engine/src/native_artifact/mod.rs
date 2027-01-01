@@ -18,6 +18,9 @@ pub use crate::resident::general::native_match_lowering::{
 };
 pub use control::*;
 
+mod scalar_recursion;
+pub use scalar_recursion::{NativeScalarRecursion, NativeScalarSelfCall};
+
 mod iteration;
 pub use crate::resident::general::native_match_lowering::{
     NativeIterationArtifactPlan, lower_scalar_iteration_artifact,
@@ -29,6 +32,7 @@ pub use collection::*;
 
 mod collection_validation;
 mod fusion_semantics;
+
 pub use fusion_semantics::{
     NativeProgramDefinition, NativeProgramFacts, NativeProgramProducerRole, NativeProgramReadRole,
     NativeUniformWordCollection,

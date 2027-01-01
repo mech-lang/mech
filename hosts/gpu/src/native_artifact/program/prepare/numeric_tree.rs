@@ -97,9 +97,9 @@ pub(in crate::native_artifact) struct Discovery<'a> {
 impl<'a> Discovery<'a> {
     /// One validation covers every candidate borrowed from this immutable plan.
     /// Discovery still checks every candidate's own structured edge inventory.
-    pub fn new(plan: &'a Plan) -> Result<Self, &'static str> {
-        plan.validate_current_visits()?;
-        Ok(Self { plan })
+    pub fn new(facts: &NativeProgramFacts<'a>) -> Result<Self, &'static str> {
+        facts.validate_current_visits()?;
+        Ok(Self { plan: facts.plan() })
     }
 
     pub fn discover(&self, root: &NativeTailLoop) -> Result<Proof, &'static str> {

@@ -70,6 +70,7 @@ fn ordinary_pure_text_operations_have_real_exports_contracts_and_native_linkage(
     for (module, item, arity, providers) in [
         ("number", "parse-u64", 1, 1),
         ("number", "format", 2, 2),
+        ("number", "format-radix", 2, 1),
         ("sequence", "length", 1, 1),
     ] {
         let name = format!("{module}/{item}");
@@ -101,7 +102,137 @@ fn ordinary_pure_text_operations_have_real_exports_contracts_and_native_linkage(
 }
 
 #[test]
-fn ordinary_decimal_parser_is_strict_checked_and_atomic_across_live_turns() {
+fn text_lines_convert_to_optional_u64_per_cell_across_live_turns() {
+    let (original, output) = compile("+> text\nkeys<[u64?]> := text/lines(input<string>)\nkeys\n");
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    for artifact in [&original, &decoded] {
+        let mut instance = activate(
+            ReactiveInstanceId::new(0x57c, 0),
+            artifact,
+            &mech_stdlib::source_catalog(),
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        let slot = instance.plan.inputs[0].slot;
+        for (text, expected) in [
+            (
+                "00042\r\nbad\r\n0\r\n18446744073709551615",
+                &[Some(42), None, Some(0), Some(u64::MAX)][..],
+            ),
+            (
+                "18446744073709551616\n\n-1\n3\n",
+                &[None, None, None, Some(3)][..],
+            ),
+            ("", &[][..]),
+            ("8", &[Some(8)][..]),
+        ] {
+            instance
+                .turn(&[CapturedSignalInput {
+                    slot,
+                    value: ResidentValueRef::String(&[text.to_owned()]),
+                }])
+                .unwrap();
+            let value = instance.copied_output(output).unwrap();
+            let ValueData::Matrix(cells) = value.data() else {
+                panic!("expected matrix")
+            };
+            assert_eq!(cells.elements().len(), expected.len());
+            for (i, expected) in expected.iter().enumerate() {
+                let Some(ValueData::Option(payload)) = cells.elements().value_at(i) else {
+                    panic!("expected optional cell {i}")
+                };
+                let actual = payload.as_deref().map(|inner| match inner {
+                    ValueData::U64(n) => *n,
+                    other => panic!("unexpected payload {other:?}"),
+                });
+                assert_eq!(actual, *expected, "cell {i} of {text:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn optional_u64_literal_casts_and_matrix_shape() {
+    check("\"not a number\"<u64?>\n", |value| {
+        assert!(matches!(value, ValueData::Option(None)));
+    });
+    check_value(
+        "keys<[u64?]:2,2> := [\"01\" \"bad\"; \"0\" \"9\"]\nkeys\n",
+        |value| {
+            let ValueData::Matrix(matrix) = value.data() else {
+                panic!("expected matrix")
+            };
+            assert!(matches!(
+                value.schemas().unwrap().get(value.schema()).unwrap().closed_body(value.shape()).unwrap(),
+                SchemaBody::Matrix { dimensions, .. } if dimensions.as_ref() == [const { mech_core::DimensionExpr::Constant(2) }; 2]
+            ));
+            let cells: Vec<_> = (0..4)
+                .map(|i| match matrix.elements().value_at(i).unwrap() {
+                    ValueData::Option(Some(n)) => match n.as_ref() {
+                        ValueData::U64(n) => Some(*n),
+                        other => panic!("unexpected payload {other:?}"),
+                    },
+                    ValueData::Option(None) => None,
+                    other => panic!("unexpected cell {other:?}"),
+                })
+                .collect();
+            assert_eq!(cells, [Some(1), None, Some(0), Some(9)]);
+        },
+    );
+}
+
+#[test]
+fn optional_id_filter_and_default_preserve_zero_and_element_kind() {
+    for (expression, dimensions, expected) in [
+        ("[id | id<u64> <- keys]", [1, 3], &[42, 0, 9][..]),
+        ("keys? | _ => 0 | key => key.", [2, 2], &[42, 0, 0, 9][..]),
+    ] {
+        let source = format!("keys<[u64?]:2,2> := [\"0042\" \"bad\"; \"0\" \"9\"]\n{expression}\n");
+        check_value(&source, |value| {
+            let closed = value
+                .schemas()
+                .unwrap()
+                .get(value.schema())
+                .unwrap()
+                .closed_body(value.shape())
+                .unwrap();
+            assert!(
+                matches!(closed, SchemaBody::Matrix { element, dimensions: axes }
+                if *element == SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64)
+                    && *axes == dimensions.map(mech_core::DimensionExpr::Constant))
+            );
+            let ValueData::Matrix(matrix) = value.data() else {
+                panic!("expected ID matrix");
+            };
+            assert!(
+                matches!(matrix.elements(), mech_core::snapshot::SequenceView::U64(ids) if ids == expected)
+            );
+        });
+    }
+}
+
+#[test]
+fn typed_numeric_generator_parses_string_lines_and_skips_absent_values() {
+    check(
+        r#"+> text/lines
+parsed := [x | x<u64> <- lines("0042\r\nbad\r\n0\r\n18446744073709551616\r\n18446744073709551615")]
+parsed
+"#,
+        |value| {
+            let ValueData::Matrix(matrix) = value else {
+                panic!("expected numeric row");
+            };
+            assert!(matches!(
+                matrix.elements(),
+                mech_core::snapshot::SequenceView::U64(values) if values == [42, 0, u64::MAX]
+            ));
+        },
+    );
+}
+
+#[test]
+fn ordinary_decimal_parser_publishes_optional_words_across_live_turns() {
     let (original, output) = compile("+> number\nnumber/parse-u64(text<string>)\n");
     let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
     let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
@@ -114,56 +245,35 @@ fn ordinary_decimal_parser_is_strict_checked_and_atomic_across_live_turns() {
         )
         .unwrap();
         let slot = instance.plan.inputs[0].slot;
-        for (text, expected) in [("0", 0), ("0001", 1), ("18446744073709551615", u64::MAX)] {
+        for (text, expected) in [
+            ("0", Some(0)),
+            ("0001", Some(1)),
+            ("18446744073709551615", Some(u64::MAX)),
+            ("", None),
+            ("-1", None),
+            ("+1", None),
+            (" 1", None),
+            ("1 ", None),
+            ("123.456", None),
+            ("1e3", None),
+            ("１", None),
+            ("18446744073709551616", None),
+            ("7", Some(7)),
+        ] {
             instance
                 .turn(&[CapturedSignalInput {
                     slot,
                     value: ResidentValueRef::String(&[text.to_owned()]),
                 }])
                 .unwrap();
-            assert!(
-                matches!(instance.copied_output(output).unwrap().data(), ValueData::U64(value) if *value == expected)
-            );
+            let output = instance.copied_output(output).unwrap();
+            let ValueData::Option(word) = output.data() else { panic!("expected u64?") };
+            let actual = word.as_deref().map(|word| {
+                let ValueData::U64(word) = word else { panic!("expected unsigned payload") };
+                *word
+            });
+            assert_eq!(actual, expected, "{text:?}");
         }
-        let prior = instance.copied_output(output).unwrap();
-        for text in [
-            "",
-            "-1",
-            "+1",
-            " 1",
-            "1 ",
-            "1.0",
-            "1e3",
-            "１",
-            "18446744073709551616",
-        ] {
-            assert!(
-                instance
-                    .turn(&[CapturedSignalInput {
-                        slot,
-                        value: ResidentValueRef::String(&[text.to_owned()])
-                    }])
-                    .is_err(),
-                "{text:?}"
-            );
-            assert!(
-                instance
-                    .copied_output(output)
-                    .unwrap()
-                    .language_eq(artifact.schemas(), &prior, artifact.schemas())
-                    .unwrap()
-            );
-        }
-        instance
-            .turn(&[CapturedSignalInput {
-                slot,
-                value: ResidentValueRef::String(&["7".to_owned()]),
-            }])
-            .unwrap();
-        assert!(matches!(
-            instance.copied_output(output).unwrap().data(),
-            ValueData::U64(7)
-        ));
     }
 }
 
@@ -371,5 +481,23 @@ fn ordinary_live_format_precision_errors_preserve_the_previous_output() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn format_radix_renders_unsigned_words_as_text() {
+    for (value, radix, expected) in [
+        (0, 2, "0"),
+        (123, 8, "173"),
+        (u64::MAX, 16, "ffffffffffffffff"),
+        (u64::MAX, 36, "3w5e11264sgsf"),
+    ] {
+        check(
+            &format!("+> number\nnumber/format-radix({value}u64, {radix}u64)\n"),
+            |data| {
+                let ValueData::String(text) = data else { panic!("{data:?}") };
+                assert_eq!(text.as_ref(), expected);
+            },
+        );
     }
 }

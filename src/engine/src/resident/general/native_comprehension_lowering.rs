@@ -5,13 +5,13 @@ use crate::native_artifact::{
     NativeArtifactLoweringError as Error, NativeCollectionLoop, NativeControlLoop,
     NativeIterationAction as Action, NativeIterationTerminator as Terminator,
     NativeMatchAction as Scalar, NativeMatchOrigin as Origin, NativeMatchTerminator as Term,
-    NativeMatchValue as Value, NativeProgramCollection,
+    NativeMatchValue as Value, NativeProgramCollection, NativeProgramType,
 };
 use crate::{
     CollectionPattern, ComprehensionDeclaration, ComprehensionKind, ComprehensionStep,
-    ComprehensionValue, ControlOperationBody,
+    ComprehensionValue, ControlOperationBody, MatchPatternValue,
 };
-use mech_core::{FloatWidth, IntegerWidth, SchemaBody};
+use mech_core::{CardinalitySpec, DimensionExpr, FloatWidth, IntegerWidth, Schema, SchemaBody};
 use std::collections::BTreeMap;
 
 fn unsupported(at: Origin, feature: &'static str) -> Error {
@@ -33,6 +33,16 @@ fn at(owner: Origin, block: u32, local: Option<u32>) -> Origin {
     }
 }
 pub(crate) fn element_supported(body: &SchemaBody) -> bool {
+    scalar_element_supported(body)
+        || matches!(body, SchemaBody::UnsignedInteger(IntegerWidth::W128))
+        || matches!(body, SchemaBody::Tuple(items)
+            if !items.is_empty() && items.iter().all(element_supported))
+        || matches!(body, SchemaBody::Enum { variants, .. }
+            if variants.iter().all(|variant|
+                variant.payload.as_ref().is_none_or(element_supported)))
+}
+
+fn scalar_element_supported(body: &SchemaBody) -> bool {
     matches!(
         body,
         SchemaBody::Bool
@@ -52,20 +62,70 @@ pub(crate) fn element_supported(body: &SchemaBody) -> bool {
 pub(crate) fn row_block_supported(schema: &mech_core::Schema) -> bool {
     matches!(schema.body(), SchemaBody::Matrix { element, dimensions }
         if dimensions.len() == 2
-            && element_supported(element))
+            && scalar_element_supported(element))
         && schema
             .dimension_parameters()
             .iter()
             .all(|parameter| parameter.lifetime() == mech_core::DimensionLifetime::Turn)
 }
 
-pub(crate) fn collection_kind_supported(kind: ComprehensionKind) -> bool {
-    matches!(
-        kind,
-        ComprehensionKind::Matrix
+pub(crate) fn is_u64_pair(body: &SchemaBody) -> bool {
+    matches!(body, SchemaBody::Tuple(fields)
+        if fields.as_ref() == [SchemaBody::UnsignedInteger(IntegerWidth::W64), SchemaBody::UnsignedInteger(IntegerWidth::W64)])
+}
+
+pub(crate) use crate::artifact::{accepts_u64_row_key, is_u64_row_key};
+
+pub(super) fn coordinate_set_map(key: &SchemaBody, value: &SchemaBody) -> bool {
+    is_u64_pair(key)
+        && matches!(value, SchemaBody::Set { element, cardinality: CardinalitySpec::Dynamic { upper_bound: None } }
+            if element.as_ref() == &SchemaBody::UnsignedInteger(IntegerWidth::W64)
+                || is_u64_pair(element))
+}
+
+pub(super) fn coordinate_word_map(key: &SchemaBody, value: &SchemaBody) -> bool {
+    is_u64_pair(key) && value == &SchemaBody::UnsignedInteger(IntegerWidth::W64)
+}
+
+pub(super) fn coordinate_map(key: &SchemaBody, value: &SchemaBody) -> bool {
+    coordinate_word_map(key, value) || coordinate_set_map(key, value)
+}
+
+fn coordinate_set_entry(body: &SchemaBody) -> bool {
+    matches!(body, SchemaBody::Tuple(fields)
+        if matches!(fields.as_ref(), [key, value] if coordinate_set_map(key, value)))
+}
+
+pub(crate) fn collection_element(kind: ComprehensionKind, schema: &Schema) -> Option<&SchemaBody> {
+    match (kind, schema.body()) {
+        (ComprehensionKind::Set, SchemaBody::Set { element, cardinality })
+            if (element.as_ref() == &SchemaBody::UnsignedInteger(IntegerWidth::W64)
+                || is_u64_pair(element))
+                && matches!(
+                    (cardinality, schema.dimension_parameters()),
+                    (CardinalitySpec::Dynamic { upper_bound: None }, [])
+                        | (CardinalitySpec::Exact(DimensionExpr::Parameter(_)), [_])
+                ) =>
+        {
+            Some(element)
+        }
+        (ComprehensionKind::Set, SchemaBody::Set { element, cardinality })
+            if is_u64_row_key(element)
+                && matches!(cardinality, CardinalitySpec::Dynamic { upper_bound: None }
+                    | CardinalitySpec::Exact(DimensionExpr::Constant(_) | DimensionExpr::Parameter(_)))
+                && schema.dimension_parameters().iter().all(|parameter|
+                    parameter.lifetime() == mech_core::DimensionLifetime::Turn) =>
+        {
+            Some(element)
+        }
+        (
+            ComprehensionKind::Matrix
             | ComprehensionKind::MatrixPreserveShape
-            | ComprehensionKind::MatrixHorizontalBlocks { .. }
-    )
+            | ComprehensionKind::MatrixHorizontalBlocks { .. },
+            SchemaBody::Matrix { element, .. },
+        ) if element_supported(element) || coordinate_set_entry(element) => Some(element),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -92,6 +152,16 @@ impl Builder<'_> {
         .ok_or_else(|| invalid(owner))
     }
 
+    pub(super) fn fixed_element_type(&self, element: &SchemaBody, owner: Origin) -> Result<NativeProgramType, Error> {
+        let ordinal = self.artifact.schemas().entries().position(|entry| {
+            let schema = entry.schema();
+            schema.body() == element && schema.dimension_parameters().is_empty()
+        })
+            .and_then(|ordinal| u32::try_from(ordinal).ok())
+            .ok_or_else(|| invalid(owner))?;
+        self.type_for_schema(mech_core::SchemaId::new(ordinal))
+    }
+
     pub(super) fn comprehension(
         &mut self,
         owner: Origin,
@@ -99,14 +169,10 @@ impl Builder<'_> {
         arguments: &[Value],
         output: Value,
     ) -> Result<(u32, u32), Error> {
-        if !self.allow_collections || !collection_kind_supported(declaration.kind) {
+        if !self.allow_collections
+            || collection_element(declaration.kind, self.ty(output).definition()).is_none()
+        {
             return Err(unsupported(owner, "native collection construction kind"));
-        }
-        let SchemaBody::Matrix { element, .. } = self.ty(output).definition().body() else {
-            return Err(invalid(owner));
-        };
-        if !element_supported(element) {
-            return Err(unsupported(owner, "native collected element kind"));
         }
         let collection = u32::try_from(self.collections.len()).map_err(|_| invalid(owner))?;
         self.collections.push(None);
@@ -136,11 +202,18 @@ impl Builder<'_> {
         if declaration.kind == ComprehensionKind::MatrixPreserveShape && generators.len() != 1 {
             return Err(invalid(owner));
         }
+        let block_row_source = match declaration.kind {
+            ComprehensionKind::MatrixHorizontalBlocks {
+                rows: crate::MatrixBlockRows::InputMatrixElements { input },
+            } => Some(*arguments.get(input as usize).ok_or_else(|| invalid(owner))?),
+            _ => None,
+        };
         self.collections[collection as usize] = Some(NativeProgramCollection {
             origin: owner,
             parent,
             parent_collection,
             kind: declaration.kind,
+            block_row_source,
             output,
             result: crate::native_artifact::NativeCollectionResult::Materialized,
             string_span_projection: None,
@@ -190,23 +263,51 @@ impl Builder<'_> {
                     self.current_iteration = Some(id);
                     self.loop_depth += 1;
                     let nested = (|| {
+                        let mut structural = false;
+                        let source_element = match self.ty(source).definition().body() {
+                            SchemaBody::Matrix { element, .. } | SchemaBody::Set { element, .. } =>
+                                Some(element.as_ref()),
+                            _ => None,
+                        };
                         let element = match pattern {
                             CollectionPattern::Wildcard => None,
                             CollectionPattern::Bind { local, schema } => {
                                 let ty = self.type_for_schema(*schema)?;
-                                if !element_supported(ty.definition().body())
-                                    || !ty.definition().dimension_parameters().is_empty()
+                                let body = ty.definition().body();
+                                let optional_word = matches!(body, SchemaBody::Option(inner)
+                                    if inner.as_ref() == &SchemaBody::UnsignedInteger(IntegerWidth::W64));
+                                let row_key = matches!(self.ty(source).definition().body(), SchemaBody::Set { element, .. }
+                                    if accepts_u64_row_key(element, body));
+                                if !row_key && (!(element_supported(body) || optional_word)
+                                    || !ty.definition().dimension_parameters().is_empty())
                                 {
                                     return Err(unsupported(
                                         owner,
                                         "native generator binding kind",
                                     ));
                                 }
-                                let value = self.value(ty)?;
-                                if locals.insert(*local, value).is_some() {
-                                    return Err(invalid(owner));
-                                }
+                                let value = if let Some(element @ SchemaBody::Option(inner)) = source_element
+                                    && inner.as_ref() == body
+                                {
+                                    structural = true;
+                                    self.value(self.fixed_element_type(element, owner)?)?
+                                } else {
+                                    let value = self.value(ty)?;
+                                    if locals.insert(*local, value).is_some() {
+                                        return Err(invalid(owner));
+                                    }
+                                    value
+                                };
                                 Some(value)
+                            }
+                            CollectionPattern::Tuple(_) => {
+                                let Some(element @ SchemaBody::Tuple(_)) = source_element
+                                    .filter(|element| element_supported(element))
+                                else {
+                                    return Err(unsupported(owner, "native tuple generator element kind"));
+                                };
+                                structural = true;
+                                Some(self.value(self.fixed_element_type(element, owner)?)?)
                             }
                             _ => {
                                 return Err(unsupported(
@@ -221,9 +322,22 @@ impl Builder<'_> {
                             Action::CollectionElement { iteration: id };
                         let latch = self.block(site, Scalar::None)?;
                         self.blocks[latch as usize].action = Action::Latch { iteration: id };
+                        let matched = if structural {
+                            let pattern = pattern.map(&|schema| *schema, &|value| match *value {
+                                ComprehensionValue::Constant(id) => MatchPatternValue::Literal(id),
+                                ComprehensionValue::Local(index) => MatchPatternValue::Binding(index),
+                                ComprehensionValue::Input(index) => MatchPatternValue::Input(index),
+                            });
+                            self.structural_pattern(
+                                site, &pattern, element.ok_or_else(|| invalid(owner))?, body, latch,
+                                &mut locals,
+                            )?
+                        } else {
+                            body
+                        };
                         let (rest, end, push) =
                             self.collection_steps(context, offset + 1, locals, generators, latch)?;
-                        self.link(body, rest);
+                        self.link(matched, rest);
                         self.link(end, latch);
                         self.link(latch, header);
                         Ok((element, header, body, latch, push))
@@ -320,8 +434,12 @@ impl Builder<'_> {
             ComprehensionKind::MatrixHorizontalBlocks { .. }
         ) {
             row_block_supported(yielded)
+        } else if declaration.kind == ComprehensionKind::Set && is_u64_row_key(yielded.body()) {
+            true
         } else {
-            element_supported(yielded.body()) && yielded.dimension_parameters().is_empty()
+            (element_supported(yielded.body())
+                || (declaration.kind == ComprehensionKind::Matrix && coordinate_set_entry(yielded.body())))
+                && yielded.dimension_parameters().is_empty()
         };
         if !supported {
             return Err(unsupported(owner, "native collected yield kind"));

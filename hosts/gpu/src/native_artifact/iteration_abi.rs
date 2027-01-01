@@ -134,11 +134,11 @@ impl NativeIterationDescriptor {
 
 pub(in crate::native_artifact) fn control_visits<'a>(
     blocks: &[mech_engine::native_artifact::NativeIterationBlock],
-    iterations: impl Iterator<Item = mech_engine::native_artifact::NativeControlLoopRef<'a>> + Clone,
+    iterations: impl Iterator<Item = mech_engine::native_artifact::NativeControlLoopRef<'a>>,
     completion: u64,
 ) -> Result<Vec<NativeIterationVisit>, &'static str> {
     let mut visits = Vec::with_capacity(blocks.len());
-    for (id, block) in blocks.iter().enumerate() {
+    for block in blocks {
         let (successors, complete) = match block.terminator() {
             Terminator::Scalar(Term::Jump(next)) => ([Some(next), None], false),
             Terminator::Scalar(
@@ -154,11 +154,7 @@ pub(in crate::native_artifact) fn control_visits<'a>(
             (Action::Latch { iteration }, _) => Progress::Latch(*iteration),
             (_, Terminator::Header { iteration, .. }) => Progress::Header(iteration),
             (_, Terminator::TailHeader { iteration, .. }) => Progress::Header(iteration),
-            _ => iterations
-                .clone()
-                .position(|v| v.exit() as usize == id)
-                .map(|v| Progress::Exit(v as u32))
-                .unwrap_or(Progress::Normal),
+            _ => Progress::Normal,
         };
         let arithmetic = matches!(block.action(), Action::Scalar(Scalar::Primitive { .. }));
         let work = if complete {
@@ -188,7 +184,29 @@ pub(in crate::native_artifact) fn control_visits<'a>(
             work,
         });
     }
+    // Each loop supplies its exit once. Special visits and the first owner
+    // of a shared exit retain their existing precedence.
+    for (ordinal, iteration) in iterations.enumerate() {
+        if let Some(visit) = visits.get_mut(iteration.exit() as usize)
+            && visit.progress == Progress::Normal
+        {
+            visit.progress = Progress::Exit(ordinal as u32);
+        }
+    }
     Ok(visits)
+}
+
+pub(in crate::native_artifact) fn charge_completion_work(
+    visits: &mut [NativeIterationVisit],
+    completion: u64,
+) -> Result<(), &'static str> {
+    for visit in visits.iter_mut().filter(|visit| visit.is_completion()) {
+        visit.work = visit
+            .work
+            .checked_add(completion)
+            .ok_or("iteration helper work overflow")?;
+    }
+    Ok(())
 }
 
 // Variable-arity leaf transport emits one load/constant and store per operand,

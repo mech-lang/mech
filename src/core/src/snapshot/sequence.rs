@@ -14,6 +14,7 @@ pub(super) enum SequenceStorage {
     U16(Vec<u16>),
     U32(Vec<u32>),
     U64(Vec<u64>),
+    OptionalU64(Box<[Option<u64>]>),
     U128(Box<[u128]>),
     I8(Box<[i8]>),
     I16(Box<[i16]>),
@@ -39,6 +40,8 @@ pub enum SequenceView<'a> {
     U16(&'a [u16]),
     U32(&'a [u32]),
     U64(&'a [u64]),
+    /// Packed presence and full-width unsigned payloads.
+    OptionalU64(&'a [Option<u64>]),
     U128(&'a [u128]),
     I8(&'a [i8]),
     I16(&'a [i16]),
@@ -65,6 +68,7 @@ impl SequenceView<'_> {
             Self::U16(values) => values.len(),
             Self::U32(values) => values.len(),
             Self::U64(values) => values.len(),
+            Self::OptionalU64(values) => values.len(),
             Self::U128(values) => values.len(),
             Self::I8(values) => values.len(),
             Self::I16(values) => values.len(),
@@ -98,6 +102,7 @@ impl SequenceView<'_> {
             Self::U16(values) => values.get(index).cloned().map(ValueData::U16),
             Self::U32(values) => values.get(index).cloned().map(ValueData::U32),
             Self::U64(values) => values.get(index).cloned().map(ValueData::U64),
+            Self::OptionalU64(values) => values.get(index).copied().map(optional_u64_value),
             Self::U128(values) => values.get(index).cloned().map(ValueData::U128),
             Self::I8(values) => values.get(index).cloned().map(ValueData::I8),
             Self::I16(values) => values.get(index).cloned().map(ValueData::I16),
@@ -143,6 +148,7 @@ impl SequenceView<'_> {
             Self::Complex32(values) => unpack!(values, Complex32),
             Self::Complex64(values) => unpack!(values, Complex64),
             Self::Rational64(values) => unpack!(values, Rational64),
+            Self::OptionalU64(values) => values.iter().copied().map(optional_u64_value).collect(),
             Self::Bool(values) => values.iter().copied().map(ValueData::Bool).collect(),
             Self::String(values) => values.iter().cloned().map(ValueData::String).collect(),
             Self::Id(values) => unpack!(values, Id),
@@ -151,6 +157,15 @@ impl SequenceView<'_> {
             Self::Values(values) => values.to_vec(),
         }
     }
+}
+
+fn optional_u64_value(value: Option<u64>) -> ValueData {
+    ValueData::Option(value.map(|word| Box::new(ValueData::U64(word))))
+}
+
+pub(super) fn is_optional_u64(schema: &SchemaBody) -> bool {
+    matches!(schema, SchemaBody::Option(payload)
+        if payload.as_ref() == &SchemaBody::UnsignedInteger(IntegerWidth::W64))
 }
 
 impl SequenceStorage {
@@ -185,6 +200,11 @@ impl SequenceStorage {
             (SchemaBody::UnsignedInteger(IntegerWidth::W64), Self::U64(values)) => {
                 drafts!(values, U64)
             }
+            (schema, Self::OptionalU64(values)) if is_optional_u64(schema) => values
+                .iter()
+                .map(|&word| ValueDataDraft::Option(super::OptionDraft::from_optional_u64(word)))
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
             (SchemaBody::UnsignedInteger(IntegerWidth::W128), Self::U128(values)) => {
                 drafts!(values, U128)
             }
@@ -277,6 +297,21 @@ impl SequenceStorage {
             SchemaBody::Id => pack!(Id, Id),
             SchemaBody::Index => pack!(Index, Index),
             SchemaBody::Atom(_) => Self::Unit(values.len() as u64),
+            schema if is_optional_u64(schema) => Self::OptionalU64(
+                values
+                    .into_iter()
+                    .map(|value| match value {
+                        ValueData::Option(None) => None,
+                        ValueData::Option(Some(payload)) => {
+                            let ValueData::U64(word) = *payload else {
+                                unreachable!("validated optional U64 payload changed kind")
+                            };
+                            Some(word)
+                        }
+                        _ => unreachable!("validated optional U64 changed kind"),
+                    })
+                    .collect(),
+            ),
             SchemaBody::Dynamic => Self::Values(values.into_boxed_slice()),
             _ => Self::Values(values.into_boxed_slice()),
         }
@@ -288,6 +323,7 @@ impl SequenceStorage {
             Self::U16(values) => SequenceView::U16(values),
             Self::U32(values) => SequenceView::U32(values),
             Self::U64(values) => SequenceView::U64(values),
+            Self::OptionalU64(values) => SequenceView::OptionalU64(values),
             Self::U128(values) => SequenceView::U128(values),
             Self::I8(values) => SequenceView::I8(values),
             Self::I16(values) => SequenceView::I16(values),
@@ -309,34 +345,6 @@ impl SequenceStorage {
     }
 
     pub(super) fn to_values(&self) -> Vec<ValueData> {
-        macro_rules! unpack {
-            ($values:expr, $variant:ident) => {
-                $values.iter().cloned().map(ValueData::$variant).collect()
-            };
-        }
-
-        match self {
-            Self::U8(values) => unpack!(values, U8),
-            Self::U16(values) => unpack!(values, U16),
-            Self::U32(values) => unpack!(values, U32),
-            Self::U64(values) => unpack!(values, U64),
-            Self::U128(values) => unpack!(values, U128),
-            Self::I8(values) => unpack!(values, I8),
-            Self::I16(values) => unpack!(values, I16),
-            Self::I32(values) => unpack!(values, I32),
-            Self::I64(values) => unpack!(values, I64),
-            Self::I128(values) => unpack!(values, I128),
-            Self::F32(values) => unpack!(values, F32),
-            Self::F64(values) => unpack!(values, F64),
-            Self::Complex32(values) => unpack!(values, Complex32),
-            Self::Complex64(values) => unpack!(values, Complex64),
-            Self::Rational64(values) => unpack!(values, Rational64),
-            Self::Bool(values) => unpack!(values, Bool),
-            Self::String(values) => values.iter().cloned().map(ValueData::String).collect(),
-            Self::Id(values) => unpack!(values, Id),
-            Self::Index(values) => unpack!(values, Index),
-            Self::Unit(count) => (0..*count).map(|_| ValueData::Atom).collect(),
-            Self::Values(values) => values.to_vec(),
-        }
+        self.view().to_values()
     }
 }

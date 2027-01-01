@@ -6,7 +6,18 @@
 
 #[path = "text_ascii.rs"]
 mod ascii;
+#[cfg(feature = "resident-artifact")]
+pub(crate) use ascii::joined_ascii_length;
 pub use ascii::{has_crlf, is_ascii_without_crlf};
+
+/// A short ordered list of single-byte probes, followed by a fallback.
+/// Exclude LF and CR so their presence is invariant under the line join.
+pub fn joined_position_probes(order: &str) -> Option<&[u8]> {
+    let (_, probes) = order.as_bytes().split_last()?;
+    (order.len() <= 8
+        && order.bytes().all(|byte| byte.is_ascii() && !matches!(byte, b'\r' | b'\n')))
+    .then_some(probes)
+}
 
 /// Count extended graphemes without constructing an index or allocating.
 /// Callers still admit the complete linear scan before invoking this function.

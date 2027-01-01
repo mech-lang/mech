@@ -8,24 +8,32 @@ use crate::flowgraph::ControlFlowGraph;
 use crate::timing;
 use crate::{ir, trace};
 
+/// Mutations performed while pruning a function.
+pub(crate) struct PruningChanges {
+    pub(crate) blocks_removed: bool,
+    pub(crate) tables_cleared: bool,
+}
+
 /// Eliminate unreachable code.
 ///
 /// This pass deletes whole blocks that can't be reached from the entry block. It does not delete
 /// individual instructions whose results are unused.
 ///
 /// The reachability analysis is performed by the dominator tree analysis.
-/// Returns whether any blocks were removed.
-pub fn eliminate_unreachable_code(
+pub(crate) fn eliminate_unreachable_code(
     func: &mut ir::Function,
     cfg: &mut ControlFlowGraph,
     domtree: &DominatorTree,
-) -> bool {
+) -> PruningChanges {
     let _tt = timing::unreachable_code();
     let mut pos = FuncCursor::new(func);
     let mut used_tables = EntitySet::with_capacity(pos.func.stencil.dfg.jump_tables.len());
     let mut used_exception_tables =
         EntitySet::with_capacity(pos.func.stencil.dfg.exception_tables.len());
-    let mut removed_blocks = false;
+    let mut changes = PruningChanges {
+        blocks_removed: false,
+        tables_cleared: false,
+    };
     while let Some(block) = pos.next_block() {
         if domtree.is_reachable(block) {
             let inst = pos.func.layout.last_inst(block).unwrap();
@@ -59,19 +67,21 @@ pub fn eliminate_unreachable_code(
 
         // Finally, remove the block from the layout.
         pos.func.layout.remove_block(block);
-        removed_blocks = true;
+        changes.blocks_removed = true;
     }
 
     for (table, jt_data) in func.stencil.dfg.jump_tables.iter_mut() {
         if !used_tables.contains(table) {
+            changes.tables_cleared = true;
             jt_data.clear();
         }
     }
 
     for (exception, exception_data) in func.stencil.dfg.exception_tables.iter_mut() {
         if !used_exception_tables.contains(exception) {
+            changes.tables_cleared = true;
             exception_data.clear();
         }
     }
-    removed_blocks
+    changes
 }

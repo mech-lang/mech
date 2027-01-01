@@ -74,6 +74,28 @@ fn string_element_map_projection_is_selected_generic_and_semantically_rederived(
 }
 
 #[test]
+fn two_projections_keep_distinct_visits_of_the_same_source() {
+    for plan in plans(concat!(
+        "left := text/join([(entries<{string:string}>){piece} | piece <- source<string>], separator<string>)\n",
+        "right := text/join([entries{piece} | piece <- source], other-separator<string>)\n",
+        "left + right\n",
+    )) {
+        let projections = plan
+            .collections()
+            .iter()
+            .filter_map(|c| c.string_element_map_projection())
+            .collect::<Vec<_>>();
+        let [left, right] = projections.as_slice() else {
+            panic!("expected two map projections");
+        };
+        assert_eq!(left.source(), right.source());
+        assert_ne!(left.selection_site(), right.selection_site());
+        assert_ne!(left.iteration(), right.iteration());
+        plan.validate_current_visits().unwrap();
+    }
+}
+
+#[test]
 fn string_element_map_projection_rejects_detachment_wrong_visit_replay_and_escapes() {
     for plan in plans(SOURCE) {
         let (id, collection) = plan

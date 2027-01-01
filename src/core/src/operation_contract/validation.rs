@@ -585,6 +585,13 @@ fn schema_bodies_have_same_shape(input: &SchemaBody, output: &SchemaBody) -> boo
         (SchemaBody::Option(input), SchemaBody::Option(output)) => {
             schema_bodies_have_same_shape(input, output)
         }
+        // A scalar remains one cell when its conversion can produce absence.
+        (input, SchemaBody::Option(output))
+            if crate::BuiltinScalarKind::from_schema_body(input).is_some()
+                && crate::BuiltinScalarKind::from_schema_body(output).is_some() =>
+        {
+            true
+        }
         (
             SchemaBody::Matrix { .. }
             | SchemaBody::Table { .. }

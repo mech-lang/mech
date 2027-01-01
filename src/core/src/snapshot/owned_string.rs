@@ -198,6 +198,7 @@ impl Value {
         let FrozenSnapshotData {
             data,
             string_ascii_without_crlf,
+            packed_string_matrix_bytes: _,
             resident_token,
             shape: data_shape,
             ownership: physical,

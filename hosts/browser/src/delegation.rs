@@ -325,6 +325,13 @@ mod tests {
                 resident_durability: mech_runtime::ResidentDurabilityPolicy::Volatile,
                 limits: BrowserHostRuntimeLimits {
                     max_steps_per_turn: Some(100),
+                    max_output_elements: None,
+                    max_retained_nodes: None,
+                    max_output_bytes: None,
+                    max_cloned_bytes: None,
+                    max_temporary_bytes: None,
+                    max_compute_work: None,
+                    max_comparison_work: None,
                     max_turn_duration_ms: None,
                     max_memory_bytes: None,
                     max_tasks: None,

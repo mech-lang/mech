@@ -365,9 +365,9 @@ impl Continuation {
                     self.push(Frame::Parenthesis(Box::new(parenthesis::Phase::Enter)));
                 } else {
                     self.postfix(Phase::SlicePath(node, stem));
-                    self.push(Frame::LeafPath(Box::new(paths::Continuation::new(
+                    self.schedule_leaf(Leaf::Path(paths::Continuation::new(
                         rules::PREFIXED_CONTEXT_PATH,
-                    ))));
+                    )));
                 }
             }
             Phase::SlicePath(node, stem) => {

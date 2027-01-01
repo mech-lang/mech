@@ -49,6 +49,8 @@ mod prefix_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod prefix_window_tests;
 #[cfg(all(test, feature = "canonical-native-program"))]
+mod string_collection_tests;
+#[cfg(all(test, feature = "canonical-native-program"))]
 mod worker_constant_owners;
 
 #[cfg(all(test, feature = "canonical-native-program"))]

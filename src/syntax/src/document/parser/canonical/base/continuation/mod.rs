@@ -1,7 +1,7 @@
 //! Canonical base rules own their token, alternative, and repetition phases.
 use super::*;
 use crate::document::parser::grapheme_scan::{GraphemeScan, ScanProgress};
-use crate::document::parser::literal_scan::{LiteralProgress, LiteralScan};
+use crate::document::parser::literal_scan::{LiteralProgress, LiteralScan, sealed_prefix_misses};
 use crate::document::parser::{checkpoint::ParserCheckpoint, marker::Marker};
 use crate::document::{TextRange, TextSize};
 use alloc::{boxed::Box, vec::Vec};
@@ -45,18 +45,19 @@ enum Frame {
     EscapeFallback,
     EscapeSymbol(usize),
     EscapeSymbolResult(usize),
-    UnicodePrefix(UnicodeEscape, u8),
-    UnicodeDigit(UnicodeEscape),
-    UnicodeDigitResult(UnicodeEscape),
-    UnicodeCloser(UnicodeEscape),
-    UnicodeComplete(UnicodeEscape),
+    // Keep the Unicode checkpoint with its active escape so common frames stay compact.
+    UnicodePrefix(Box<UnicodeEscape>, u8),
+    UnicodeDigit(Box<UnicodeEscape>),
+    UnicodeDigitResult(Box<UnicodeEscape>),
+    UnicodeCloser(Box<UnicodeEscape>),
+    UnicodeComplete(Box<UnicodeEscape>),
 }
 
 #[derive(Default)]
 pub(crate) struct FrameStorage {
     frames: Vec<Frame>,
     scanner: Option<Box<Scanner>>,
-    pub(super) prediction: Option<Box<super::recognition::Storage>>,
+    pub(super) recognition: Option<Box<super::recognition::Cache>>,
 }
 enum Scanner {
     Literal(LiteralScan<'static>),
@@ -165,9 +166,9 @@ impl Continuation {
         // A retained recognition capture must observe its original raw phases.
         let capturing = self
             .storage
-            .prediction
+            .recognition
             .as_ref()
-            .is_some_and(|storage| storage.memo.capture.is_some());
+            .is_some_and(|storage| storage.capture.is_some());
         // Repeated lexical nodes already have a replay cache. Direct scanning
         // would bypass both its lookup and the recording of a reusable result.
         let cached_repeat = parser.state.tree_cache.one_shot
@@ -196,23 +197,21 @@ impl Continuation {
                 let start = parser.offset();
                 let consume = parser.cursor().end();
                 let context = parser.cursor().context_end();
-                parser
-                    .state
-                    .literal_cache
-                    .replay(spec.literal, start, consume, context, *allowance)
-                    .or_else(|| {
-                        if parser.is_halted() || parser.state.resource_finalizing {
-                            return None;
-                        }
-                        parser.state.literal_cache.sealed_ascii_miss(
-                            parser.source,
-                            spec.literal,
-                            start,
-                            consume,
-                            context,
-                            *allowance,
-                        )
-                    })
+                if *allowance >= 4
+                    && !parser.is_halted()
+                    && !parser.state.resource_finalizing
+                    && sealed_prefix_misses(parser.source, spec.literal, start, consume, context)
+                {
+                    Some((None, 1))
+                } else {
+                    parser.state.literal_cache.replay(
+                        spec.literal,
+                        start,
+                        consume,
+                        context,
+                        *allowance,
+                    )
+                }
             }
         {
             *allowance -= work + 3;
@@ -265,11 +264,10 @@ impl Continuation {
                 single_first,
             } => {
                 if final_input && !parser.is_halted() {
-                    let state = self
+                    let cache = self
                         .storage
-                        .prediction
-                        .get_or_insert_with(|| Box::new(super::recognition::Storage::default()));
-                    let cache = &mut state.memo;
+                        .recognition
+                        .get_or_insert_with(|| Box::new(super::recognition::Cache::default()));
                     if cache.capture.is_none() && cache.kind(rule, kind, first, rest).is_some() {
                         if let Some((work, raw)) =
                             cache.replay(parser, rule, checkpoint.rule_depth, *allowance + 1)
@@ -305,7 +303,8 @@ impl Continuation {
                     self.choice(first);
                 }
             }
-            Spec::Classified(kind, classify) => {
+            Spec::Classified(kind, class) => {
+                let classify = class.predicate();
                 if self.charge_sealed_followup(final_input, allowance) {
                     return self.classified(parser, kind, classify, final_input, allowance);
                 }
@@ -378,9 +377,9 @@ impl Continuation {
     ) -> Option<Progress> {
         if let Some(capture) = self
             .storage
-            .prediction
+            .recognition
             .as_mut()
-            .and_then(|state| state.memo.capture.as_mut())
+            .and_then(|state| state.capture.as_mut())
         {
             capture.raw(parser);
         }
@@ -489,18 +488,12 @@ impl Continuation {
             }
             let frame = self.storage.frames.pop().expect("pending base phase");
             // Predict before charging this call frame: summaries include its
-            // original work, including every failed nested alternative. The
-            // cache belongs to this active continuation until storage returns.
+            // original work, including every failed nested alternative.
             if let Frame::Call(rule) = &frame
                 && final_input
                 && let Some(index) = non_fixed_index(*rule)
-                && let Some((result, work)) = super::super::prediction::predict_base(
-                    parser,
-                    *rule,
-                    index,
-                    *allowance,
-                    &mut self.storage.prediction,
-                )
+                && let Some((result, work)) =
+                    super::super::prediction::predict_base(parser, *rule, index, *allowance)
             {
                 *allowance -= work;
                 self.work += work;
@@ -524,17 +517,16 @@ impl Continuation {
                     }
                     if self
                         .storage
-                        .prediction
+                        .recognition
                         .as_ref()
-                        .and_then(|state| state.memo.capture.as_ref())
+                        .and_then(|state| state.capture.as_ref())
                         .is_some_and(|capture| capture.depth == self.storage.frames.len())
                     {
-                        let cache = &mut self
+                        let cache = self
                             .storage
-                            .prediction
+                            .recognition
                             .as_mut()
-                            .expect("lexical cache owner")
-                            .memo;
+                            .expect("lexical cache owner");
                         let capture = cache.capture.take().expect("completed lexical capture");
                         capture.complete(cache, parser, self.result, self.work, self.raw_range);
                     }
@@ -709,12 +701,12 @@ impl Continuation {
                 Frame::EscapeUnicode => {
                     if self.result {
                         self.push(Frame::UnicodePrefix(
-                            UnicodeEscape {
+                            Box::new(UnicodeEscape {
                                 checkpoint: parser.checkpoint(),
                                 start: parser.offset(),
                                 scalar: Some(0),
                                 digits: 0,
-                            },
+                            }),
                             0,
                         ));
                     } else {
@@ -1114,7 +1106,7 @@ mod tests {
     }
 
     #[test]
-    fn prediction_cache_returns_from_nested_calls_to_the_same_parser() {
+    fn recognition_cache_returns_from_nested_calls_to_the_same_parser() {
         let source = TextSnapshot::new(DocumentId(826), Revision(0), "alpha123 ").unwrap();
         let mut ids = IdGenerator::new();
         let mut parser = Parser::new(
@@ -1131,14 +1123,9 @@ mod tests {
             Progress::Complete(true)
         ));
         assert!(!continuation.active);
-        assert!(continuation.storage.prediction.is_none());
-        let cache = parser.state.base_storage.prediction.as_ref().unwrap();
-        for rule in [rules::IDENTIFIER, rules::ALPHA, rules::DIGIT] {
-            assert!(
-                cache[non_fixed_index(rule).unwrap()].is_some(),
-                "uncached nested rule {rule:?}"
-            );
-        }
+        assert!(continuation.storage.recognition.is_none());
+        let cache = parser.state.base_storage.recognition.as_ref().unwrap();
+        assert!(cache.capture.is_none());
     }
 
     #[test]

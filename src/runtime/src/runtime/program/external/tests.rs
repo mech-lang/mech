@@ -2294,11 +2294,13 @@ fn volatile_turns_release_all_retained_history() -> MResult<()> {
             outbox_bytes: 1_024,
         },
     )?;
-    for _ in 0..3 {
-        assert!(matches!(
-            coordinator.execute_turn()?,
-            ResidentExternalTurnOutcome::Accepted { .. }
-        ));
+    for sequence in 1..=3 {
+        let ResidentExternalTurnOutcome::Accepted { receipt_sequence, .. } =
+            coordinator.execute_turn()?
+        else {
+            panic!("the volatile turn must publish");
+        };
+        assert_eq!(receipt_sequence.get(), sequence);
         assert_eq!(coordinator.input_facts().count(), 0);
         assert_eq!(coordinator.receipts().count(), 0);
         assert_eq!(coordinator.outbox().count(), 0);

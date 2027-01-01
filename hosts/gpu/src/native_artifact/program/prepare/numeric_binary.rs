@@ -2,7 +2,8 @@
 use super::numeric_product_packs::{Candidate as ProductPack, ObservedGeometry};
 use super::numeric_product_shape::OutputShape;
 use mech_engine::native_artifact::{
-    NativeIterationAction as Action, NativeProgramArtifactPlan as Plan, NativeScalarOp,
+    NativeIterationAction as Action, NativeProgramArtifactPlan as Plan, NativeProgramFacts as Facts,
+    NativeScalarOp,
 };
 pub(in crate::native_artifact) const HEADER_WORK: u64 = 32768;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -25,7 +26,7 @@ pub(in crate::native_artifact) struct Operation {
     pub kind: Kind,
     pub output_shape: OutputShape,
 }
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(in crate::native_artifact) struct Layout {
     sites: Box<[Option<Operation>]>,
     packs: std::collections::BTreeMap<usize, PreparedPack>,
@@ -58,7 +59,12 @@ fn constant_axes(
 }
 impl Layout {
     pub fn derive(plan: &Plan) -> Result<Self, &'static str> {
-        plan.validate_current_visits()?;
+        Self::derive_with_facts(&plan.facts())
+    }
+
+    pub fn derive_with_facts(facts: &Facts<'_>) -> Result<Self, &'static str> {
+        facts.validate_current_visits()?;
+        let plan = facts.plan();
         let sites = plan
             .blocks()
             .iter()
@@ -109,6 +115,9 @@ impl Layout {
                 }))
             })
             .collect::<Result<Box<[_]>, &'static str>>()?;
+        if sites.iter().all(Option::is_none) {
+            return Ok(Self::default());
+        }
         let mut result = Self {
             packs: std::collections::BTreeMap::new(),
             epilogues: vec![None; sites.len()].into_boxed_slice(),
@@ -122,6 +131,11 @@ impl Layout {
         for recipe in super::numeric_product_epilogues::derive_views(plan, &result) {
             let entry = recipe.entry as usize;
             result.transpose_epilogues.insert(entry, recipe);
+        }
+        // A packed field must contain a selected matrix product. Standalone
+        // reductions and broadcasts above can still have their own epilogues.
+        if !result.sites.iter().flatten().any(|op| op.kind == Kind::Product) {
+            return Ok(result);
         }
         for recipe in super::numeric_product_packs::derive(plan, &result) {
             result.packs.insert(

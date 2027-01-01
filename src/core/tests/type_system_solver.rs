@@ -594,6 +594,37 @@ fn predicate_constrained_beats_unconstrained() {
 }
 
 #[test]
+fn rejected_overloads_report_deferred_structural_mismatches() {
+    let number = BuiltinScalarKind::U64.kind_expr();
+    let optional = exact_unary(KindExpr::Option(Box::new(number.clone())), number.clone()).unwrap();
+    let tuple = exact_unary(KindExpr::Tuple(Box::new([number.clone()])), number).unwrap();
+    let candidates = [
+        TypeOverloadCandidate {
+            id: 3,
+            scheme: &optional,
+        },
+        TypeOverloadCandidate {
+            id: 7,
+            scheme: &tuple,
+        },
+    ];
+    let inputs = [scalar(BuiltinScalarKind::Bool)];
+    let origin = TypeConstraintOrigin::new("overload/structural", None);
+    let error = resolve_type_overloads(origin.clone(), &candidates, &inputs, None).unwrap_err();
+    let prefix_error = match_type_overload_prefix(origin, &candidates, &inputs).unwrap_err();
+    assert_eq!(error, prefix_error);
+    let TypeResolutionError::Incompatible { failures, .. } = error else {
+        panic!("expected both overloads to report a mismatch");
+    };
+    assert_eq!(failures.len(), 2);
+    assert!(
+        failures
+            .iter()
+            .all(|failure| matches!(failure, TypeConstraintFailure::StructuralMismatch { .. }))
+    );
+}
+
+#[test]
 fn narrower_predicate_beats_broader_predicate() {
     let parameter = KindExpr::Parameter(KindParameterId::new(0));
     let scheme_for = |predicate| {

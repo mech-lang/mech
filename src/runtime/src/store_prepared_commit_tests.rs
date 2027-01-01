@@ -504,3 +504,47 @@ fn event_validation_simulates_per_append_retention() {
     assert_eq!(store.events.get(&EventId(1)).unwrap().sequence, 2);
     assert!(!store.events.contains_key(&EventId(2)));
 }
+
+#[test]
+fn short_event_batches_match_sequential_retention_and_remain_atomic() {
+    let event = |id, sequence| {
+        RuntimeEvent::new(EventId(id), sequence, RuntimeEventKind::RuntimeTickStarted)
+    };
+
+    for limit in [None, Some(0), Some(1), Some(2), Some(4)] {
+        for ids in [[2, 1, 2, 1], [2, 3, 4, 5], [1, 2, 3, 4], [2, 3, 0, 4]] {
+            let mut store = InMemoryStore::new();
+            let mut reference = InMemoryStore::new();
+            for initial in [&mut store, &mut reference] {
+                initial.configure_event_retention(limit).unwrap();
+                initial.append_event(event(1, 0)).unwrap();
+            }
+
+            let mut commit = empty_commit(91);
+            commit.events = ids
+                .into_iter()
+                .enumerate()
+                .map(|(index, id)| event(id, index as u64 + 1))
+                .collect();
+            let before = InMemoryStoreSemanticSnapshot::capture(&store);
+            let expected = commit
+                .events
+                .iter()
+                .try_for_each(|event| reference.append_event(event.clone()).map(|_| ()));
+            let result = store.commit_runtime(commit);
+            match expected {
+                Ok(()) => {
+                    assert_eq!(result.unwrap(), TransactionId(91));
+                    assert_eq!(
+                        store.list_events(None).unwrap(),
+                        reference.list_events(None).unwrap()
+                    );
+                }
+                Err(error) => {
+                    assert_eq!(format!("{error:?}"), format!("{:?}", result.unwrap_err()));
+                    assert_eq!(InMemoryStoreSemanticSnapshot::capture(&store), before);
+                }
+            }
+        }
+    }
+}
