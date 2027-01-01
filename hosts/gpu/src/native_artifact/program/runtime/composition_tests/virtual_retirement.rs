@@ -67,22 +67,65 @@ fn private_segment_temporaries_keep_prices_publication_errors_and_retry_without_
                 let aliases = args.clone();
                 let prior = published.clone();
                 let retained = (memory.used_bytes(), memory.retained_snapshot_nodes());
-                let (result, counts) = if restored {
+                let (result, counts) = observe::with_work_trace(|| if restored {
                     observe::run_restored(&jit, &args, &mut published, mode.execution(), &memory)
                 } else {
                     observe::run(&jit, &args, &mut published, mode.execution(), &memory)
-                };
+                });
                 assert!(counts.selected > 0);
                 if allowed {
                     let report = result.unwrap();
-                    assert_eq!(
-                        report.work,
+                    let layout = (
+                        Value::canonical_owner_allocation_bytes(),
+                        Value::memory_budget_claim_metadata_bytes(),
+                    );
+                    let expected = if layout == (400, 216) {
+                        // Separate invocation setup, selected callbacks and
+                        // completion. A retained output changes setup only.
+                        let debits = &counts.callback_work;
+                        let setup = [761_934, 778_330][successes];
+                        assert_eq!(debits.first().unwrap().2, setup);
+                        assert!(debits.windows(2).all(|w| w[0].3 == w[1].2));
+                        let callbacks = debits.iter().map(|&(_, _, before, after)| after - before)
+                            .sum::<u64>();
+                        assert_eq!(callbacks, 3_921_186_804);
+                        let completion = 48;
+                        assert_eq!(debits.last().unwrap().3 + completion, report.work);
+                        setup + callbacks + completion
+                    } else {
                         owner_layout_work(
                             [197_475_444, 197_491_776][successes],
                             [197_462_004, 197_478_272][successes],
-                        ),
-                        "policy115 keeps exact work for each publication state and retained fallback inventory"
-                    );
+                        )
+                    };
+                    assert_eq!(report.work, expected);
+                    if successes > 0 && layout == (400, 216) {
+                        // Check the receipt against the independent execution
+                        // limit, with a live old owner on both attempts.
+                        let run = if restored { observe::run_restored } else { observe::run };
+                        let old = published.clone();
+                        let held = (memory.used_bytes(), memory.retained_nodes());
+                        let mut low = mode.execution();
+                        low.execution.max_work = expected - 1;
+                        // The final pack's speculative admission can decline
+                        // to a cheaper ordinary path. Pin its independent cost.
+                        let mut fallback = published.clone();
+                        let receipt = run(&jit, &args, &mut fallback, low, &memory).0.unwrap();
+                        assert_eq!(receipt.work, 197_526_634);
+                        assert_eq!(fallback.last().unwrap().as_ref().unwrap().canonical_data_draft().unwrap(),
+                            old.last().unwrap().as_ref().unwrap().canonical_data_draft().unwrap());
+                        drop(fallback);
+                        let mut low = mode.execution();
+                        low.execution.max_work = receipt.work - 1;
+                        let error = run(&jit, &args, &mut published, low, &memory).0.unwrap_err();
+                        assert!(format!("{error:?}").contains("Work"), "{error:?}");
+                        super::read_packs::unchanged_publication(&published, &old);
+                        assert_eq!(held, (memory.used_bytes(), memory.retained_nodes()));
+                        let mut exact = mode.execution();
+                        exact.execution.max_work = receipt.work;
+                        let retry = run(&jit, &args, &mut published, exact, &memory).0.unwrap();
+                        assert_eq!(retry.work, receipt.work);
+                    }
                     successes += 1;
                     assert_eq!(
                         published
