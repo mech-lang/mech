@@ -15,9 +15,12 @@ Compressor development is outside this phase.
 tests added by #1001. All 300 native objects emitted from source and
 decoded inputs matched the 150 objects used for the January 1 measurements.
 
-**Next** · Check how the first layer combines with the reviewed native
-linking changes in a detached checkout. Keep hosted validation for the
-final stage. Publication of the four fixes, approval and landing remain open.
+**Integration checks** · The [local native and checked-call review](#local-native-and-checked-call-review)
+preserves the four #1077 fixes on separate detached checkouts.
+The checked-call selection passed 468 tests on `1f40ee6491`.
+
+**Next** · Review the four fixes together on #1077. Keep GitHub checks
+for the final stage. Publication, approval and landing remain open.
 
 **Language recheck** · [Independent clients and callback choices](#checked-addresses-and-independent-clients)
 passed the focused CPU runs. The conformance ledger still records 282 of
@@ -274,6 +277,56 @@ The CLI sets the host result tier separately after emission. The
 candidate comparison did not rebuild or retime the full applications.
 The local archive `mech-1077-418688507e-review.zip` contains the patch,
 test mapping, both measurement orders and the verification script.
+
+### Local native and checked-call review
+
+January 1, 2027. The local #1077 head stays at `418688507e`.
+The following checkouts preserve separate review and rollback points.
+No shared branch moved during these checks.
+
+| Local checkout | Result |
+| --- | --- |
+| `8d95e2c9d7` | The native compiler passed 243 selected tests across profiles. |
+| `92017cbefd` | The artifact-only dependency fix passed six CLI and two generated registry cases. |
+| `1f40ee6491` | The checked-call compiler passed 443 unit, 16 program and nine linked cases, with zero failures or skips. Windows GNU x86-64 compiled locally. |
+
+On the checked-call compiler, late loop refusals retain the 41 reachable
+blocks in the original and decoded reports. A certified one-cell range
+fits its exact allocation budget. The nested collection checks include
+the second child's allocation while the outer row remains live.
+
+The widening reduction checks the complete compact array views on the
+recursive edge and the exact scalar on return. The linked consumer
+exercised 37 input lengths for each of three shifts in both forms.
+Exchanging the two word views or changing the final scalar prevents
+selection. Eleven source and decoded caller pairs used one runtime and
+had matching executable hashes. The library transport case used a
+separate 12-record layout and its own matching pair.
+
+The combined trial at `42eae4673c`, tree
+`38c6bf4f605a62e680dbc5f7471d61c782d5d8fd`, carries those fixes
+and the earlier signed-zero, masked publication, worker stack and
+catalog controls. Its results are separate from the layer totals.
+
+| Combined selection | Passed | Failed | Ignored | Filtered |
+| --- | ---: | ---: | ---: | ---: |
+| Program and refusal checks | 16 | 0 | 0 | 567 |
+| Runtime catalog visibility | 1 | 0 | 0 | 19 |
+| Callbacks, activation and recovery | 102 | 0 | 0 | 383 |
+| Native unit and linked controls | 65 | 6 | 0 | 2283 |
+| Weighted sums, ranges and nested collections | 3 | 0 | 0 | 580 |
+| Queue, writer and context consumers | 69 | 0 | 0 | 416 |
+
+The combined selection passed 256 tests and failed six. A separate
+finite-check experiment at `96cb6f9c7f` failed seven of 74 native tests.
+The original six failures persisted and a previously passing resource
+budget test failed. Cranelift rejected the emitted control flow.
+The combined checkout excludes this experiment.
+
+These local CPU checks leave the full language ledger and device
+qualification open. The permanent target remains at the locally
+recorded `b195551e26`. The compiler source in this tracker checkout
+still matches `9a4bbe41b0`.
 
 ### Selected read and function checks
 
