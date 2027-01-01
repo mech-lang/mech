@@ -4,9 +4,16 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
+**Local Phase 2 compiler** · January 1, 2027 · [shared compiler decisions](#shared-compiler-decisions)
+at `9dbbafa3f9`. The five matrix contracts, 89 neighbors and
+separate 309- and 16-name checks passed. The matched historical selection
+still has 78 failures and one ignored diagnostic. Landing remains open.
+
+### Earlier combined review
+
 **Tested compiler** · `9a4bbe41b0` · December 31, 2026 · local combined compiler checks
 
-**Now** · The local [PolyBench review](#polybench-review) for
+**Earlier review** · The local [PolyBench review](#polybench-review) for
 [draft #1077](https://github.com/mech-lang/mech/pull/1077) is complete.
 The candidate at `418688507e` has four local changes after `e988f5e8f1`.
 Compressor development is outside this phase.
@@ -425,6 +432,82 @@ their callers in the separate local patch `c5cc181e64` passed both
 library checks. Hardware, standalone clients, full language qualification
 and GitHub CI were not run in this pass. The existing C-0603, temporal
 and activation evidence retains its scope.
+
+#### Shared compiler decisions
+
+The January 1, 2027 local compiler is
+`9dbbafa3f99b4856743ec6b6b7e52c12f454a263`,
+tree `9a8f18a9e677cb0cd9d38807776618cd0339552a`. Its parent series starts
+at `d2d404679e59cb109e8fa8ca31bdf2c45464a793`. Only the tracker
+changed from the tested checkpoint `5250abe8cd` to that handoff.
+The independent lean fix was still needed. This entry is a later
+report-only change. The local evidence directory
+`mech-phase2-20270101` records both revisions and the replay trees.
+
+On Apple silicon, `nightly-2026-03-03` reported rustc 1.96.0-nightly
+`ec818fda3`. The two-tail probe now derives one ordinary numeric
+map layout instead of five. Four original and decoded preparations
+kept identical sites, refusals and charged visit vectors. The separate
+refinement counter was zero on that probe. Independent restore derives
+one parallel layout and one map layout, down from two of each.
+The mutable replacement probe recorded zero late name lookups, down
+from six. Each independent loader and host admission still checks
+its own evidence.
+
+| Selection | Passed | Failed | Ignored |
+| --- | ---: | ---: | ---: |
+| Matrix cases with original and decoded controls | 5 | 0 | 0 |
+| Checkpoint neighbors | 89 | 0 | 0 |
+| Additional non-overlapping policy controls | 93 | 0 | 0 |
+| Host selection including the earlier 262 | 309 | 0 | 0 |
+| Separate host fixture selection | 16 | 0 | 0 |
+| Public matrix selection | 17 | 0 | 0 |
+| Matched historical policy inventory | 912 | 78 | 1 |
+| Engine with native artifact | 55 | 0 | 0 |
+| Engine with resident artifact | 55 | 0 | 0 |
+| Runtime graph and provider controls | 15 | 0 | 0 |
+
+Selections overlap. The previous 887 passes all remain, including
+the 47 earlier improvements. A further 25 names passed after the
+checked fixtures and controls were repaired. This includes the one
+previously failing neighbor. No matched names were missing, aborted
+or newly ignored. The historical 1,023 includes 32 excluded names.
+The historical diagnostic `diagnose_numeric_child_composition`
+remains ignored. One additional mixed visit-work test outside the
+matched inventory was stopped after its fixture dependency was found.
+The iteration reached is unknown. It received no pass. The additional
+exclusions, all failures and the first diagnostics are recorded by name.
+
+Two word-collection work mismatches need investigation. On the
+small product-and-scale input, the epilogue walk stops at the finite
+check before the scale operation. The private product-tree retry
+reproduces the expected output but still misses the storage observer.
+No prices or resource limits were relaxed. The original two-site nested
+transpose reproducer is still unavailable. The public nested matrix
+control passed. The linked masked-map checks exercised actual workers.
+
+The final run used the locked cache with test symbols retained, two
+build jobs, no incremental compilation and a 32 MiB test stack. The
+local handoff has the exact Cargo arguments and per-binary selections
+in `COMMANDS.md`, `review/candidate-binaries.csv` and
+`review/candidate-results.csv`. The policy discovery command was
+
+```sh
+cargo +nightly-2026-03-03 test --locked -p mech-gpu -p mech-stdlib \
+  --no-default-features \
+  --features mech-stdlib/full_compiler,mech-stdlib/native-artifact,mech-gpu/canonical-native-benchmark-policy \
+  --lib -- --list
+```
+
+Only the selected full names ran with `--exact --test-threads=1`.
+The three GPU profiles and the two reduced runtime profiles passed
+separately. Six repository checks passed. The program-artifact contract
+script produced the same 13 diagnostics on the handoff and the candidate.
+Its expected flat fields differ from the grouped artifact model.
+
+Hardware, standalone client evidence, the 22 temporal and 12 activation
+cases, GitHub checks and landing on `integration/v0.4` remain separate.
+C-0603 remains open and #1030 remains a draft.
 
 #### Temporal, activation and recovery controls
 
