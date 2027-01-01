@@ -9,6 +9,29 @@ use cranelift_codegen::ir::{Block, InstBuilder, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 use std::mem::{offset_of, size_of};
 
+// A tree can consume its right bank or overwrite a left tile immediately.
+// Check each completed dot before either event. Cancellation restores source
+// order even when the physical bank order is reversed.
+struct CheckedDot(Block);
+impl super::ProductCell for CheckedDot {
+    fn transposed_left(&self) -> bool {
+        false
+    }
+
+    fn apply(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        product: Value,
+        _: Value,
+        _: Value,
+        _: Value,
+        vector: bool,
+    ) -> Value {
+        super::finite(b, product, vector, self.0);
+        product
+    }
+}
+
 pub(super) fn emit(
     b: &mut FunctionBuilder<'_>,
     frame: Value,
@@ -33,7 +56,7 @@ pub(super) fn emit(
     let right_right = get(b, frame, fourth + offset_of!(NumericProductLeaf, pointer));
     let right_count = b.ins().imul(inner, columns);
     let right_ready = b.create_block();
-    numeric_product::emit_nan_checked(
+    numeric_product::emit_epilogue(
         b,
         right_left,
         right_right,
@@ -41,9 +64,9 @@ pub(super) fn emit(
         right_count,
         columns,
         right_inner,
+        &CheckedDot(cancelled),
         row_pairs,
         row_quartets,
-        cancelled,
         right_ready,
     );
 
@@ -70,7 +93,7 @@ pub(super) fn emit(
     let input = address(b, left_left, start);
     let tile_cells = b.ins().imul(tile_rows, inner);
     let left_ready = b.create_block();
-    numeric_product::emit_nan_checked(
+    numeric_product::emit_epilogue(
         b,
         input,
         left_right,
@@ -78,9 +101,9 @@ pub(super) fn emit(
         tile_cells,
         inner,
         left_inner,
+        &CheckedDot(cancelled),
         row_pairs,
         row_quartets,
-        cancelled,
         left_ready,
     );
 
@@ -89,7 +112,7 @@ pub(super) fn emit(
     let destination = address(b, output, start);
     let output_cells = b.ins().imul(tile_rows, columns);
     let output_ready = b.create_block();
-    numeric_product::emit_nan_checked(
+    numeric_product::emit_epilogue(
         b,
         left_tile,
         right_bank,
@@ -97,9 +120,9 @@ pub(super) fn emit(
         output_cells,
         columns,
         inner,
+        &CheckedDot(cancelled),
         row_pairs,
         row_quartets,
-        cancelled,
         output_ready,
     );
 

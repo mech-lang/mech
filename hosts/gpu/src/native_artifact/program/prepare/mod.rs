@@ -323,7 +323,7 @@ impl PreparedNativeProgram {
         let line_matrices = native::program::prepare::line_matrix::Layout::derive(&plan)?;
         let utf8_reads = utf8_reads::Layout::derive_with_facts(&facts).map_err(str::to_owned)?;
         let numeric_maps = numeric_maps::Layout::derive_with_facts(&facts).map_err(str::to_owned)?;
-        let numeric_binary = numeric_binary::Layout::derive_with_facts(&facts).map_err(str::to_owned)?;
+        let numeric_binary = numeric_binary::Layout::derive_for(&facts, !private_banks).map_err(str::to_owned)?;
         let mut analysis_visits = native::iteration_abi::control_visits(
             plan.blocks(),
             plan.iterations().iter().map(Into::into),

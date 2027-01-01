@@ -164,6 +164,15 @@ pub(in crate::native_artifact) struct Candidate {
     pub input_validation: InputValidation,
 }
 impl Candidate {
+    pub fn finite(&self, node: usize) -> Option<(u32, Value, Value)> {
+        self.steps.iter().find_map(|step| match *step {
+            Step::Finite { site, input, output, producer } if node == producer => {
+                Some((site, input, output))
+            }
+            _ => None,
+        })
+    }
+
     /// Complete source expression X' ** (Y ** Z), with only the final result
     /// escaping. Roots are immutable matrices admitted at the common entry.
     pub fn chain_roots(&self) -> Option<[usize; 3]> {

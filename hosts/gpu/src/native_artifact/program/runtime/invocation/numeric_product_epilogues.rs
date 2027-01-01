@@ -318,7 +318,25 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                 Kind::Sum { .. } => call.f64_matrix_sum_source_bound(input_count, count)?,
                 Kind::Transpose { .. } => call.f64_matrix_transpose_source_bound(count)?,
             };
-            replay = replay.checked_add(node_replay)?;
+            // A guarded producer first puts the raw matrix, then reads
+            // it through the selected identity factory. Both obligations
+            // survive even though the kernel keeps just one private bank.
+            let check = if let Some((site, input, output)) = recipe.finite(index) {
+                let call = m.calls.get(site as usize)?.as_ref()?;
+                let schema = m.plan.values()[input.get() as usize].definition();
+                if input != node.output
+                    || m.plan.values()[output.get() as usize].definition() != schema
+                    || call.template().primitive()
+                        != mech_engine::native_artifact::NativeCollectionPrimitive::MatrixRequireFinite
+                    || call.template().inputs() != std::slice::from_ref(schema)
+                    || call.template().output() != schema
+                {
+                    return None;
+                }
+                Some(call.fixed_numeric_source_bound(count, count)?)
+            } else {
+                None
+            };
             // Each admitted operation shares its factory's output schema.
             // Resolve that node's current extents before using its dimensions.
             let schema = m.plan.values()[node.output.get() as usize].definition();
@@ -329,16 +347,6 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                 return None;
             }
             node_dims[index] = [usize::try_from(rows).ok()?, usize::try_from(columns).ok()?];
-            node_retained[index] = demand.persistent_bytes;
-            compute = compute.checked_add(demand.work.compute)?;
-            comparison = comparison.checked_add(demand.work.comparison)?;
-            temporary = temporary
-                .checked_add(demand.turn_peak_bytes)?
-                .checked_add(demand.persistent_bytes)?;
-            nodes = nodes.checked_add(demand.retained_nodes)?;
-            cloned = cloned.checked_add(demand.cloned_bytes)?;
-            max_output = max_output.max(demand.persistent_bytes);
-            max_elements = max_elements.max(demand.output_elements);
             // Ordinary input copies and canonical puts/retirements remain
             // source obligations even when their physical owners disappear.
             let managed = operands
@@ -350,10 +358,28 @@ impl crate::native_artifact::program::prepare::ProgramMetadata {
                         .is_none(),
                 })
                 .count() as u64;
-            compute = compute.checked_add(managed.checked_mul(32)?)?;
-            if index + 1 < recipe.nodes.len() {
-                compute = compute
-                    .checked_add(demand.persistent_bytes.checked_mul(4)?.checked_add(128)?)?;
+            let guarded = check.is_some();
+            for (part, (demand, credit)) in std::iter::once((demand, node_replay))
+                .chain(check)
+                .enumerate()
+            {
+                replay = replay.checked_add(credit)?;
+                node_retained[index] = demand.persistent_bytes;
+                compute = compute.checked_add(demand.work.compute)?;
+                comparison = comparison.checked_add(demand.work.comparison)?;
+                temporary = temporary
+                    .checked_add(demand.turn_peak_bytes)?
+                    .checked_add(demand.persistent_bytes)?;
+                nodes = nodes.checked_add(demand.retained_nodes)?;
+                cloned = cloned.checked_add(demand.cloned_bytes)?;
+                max_output = max_output.max(demand.persistent_bytes);
+                max_elements = max_elements.max(demand.output_elements);
+                let copies = if part == 0 { managed } else { 1 };
+                compute = compute.checked_add(copies.checked_mul(32)?)?;
+                if index + 1 < recipe.nodes.len() || (guarded && part == 0) {
+                    compute = compute
+                        .checked_add(demand.persistent_bytes.checked_mul(4)?.checked_add(128)?)?;
+                }
             }
         }
         if reduction.is_some()

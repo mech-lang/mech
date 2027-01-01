@@ -425,7 +425,10 @@ impl<'a> Epilogue<'a> {
             // private output and replay the unchanged original source, whose
             // input validation and NaN payload behavior remain authoritative.
             if let Some(cancelled) = self.cancelled {
-                if at + 1 < self.recipe.nodes.len() || matches!(node.kind, Kind::Unary(_)) {
+                if at + 1 < self.recipe.nodes.len()
+                    || matches!(node.kind, Kind::Unary(_))
+                    || self.recipe.finite(at).is_some()
+                {
                     finite(b, value, vector, cancelled);
                 } else if self.recipe.input_validation == InputValidation::ConsumedWithFinalNanGuard {
                     // The accepted final operation permits infinity. Reject only
@@ -490,6 +493,9 @@ impl<'a> Epilogue<'a> {
     ) -> Value {
         let (node, axis) = self.recipe.reduction().expect("selected ordered sum");
         if node + 1 == self.recipe.nodes.len() {
+            if let Some(cancelled) = self.cancelled && self.recipe.finite(node).is_some() {
+                finite(b, sum, vector, cancelled);
+            }
             return sum;
         }
         // A nonfinite intermediate belongs to the ordinary source path.
@@ -504,6 +510,7 @@ impl<'a> Epilogue<'a> {
             b, values, self.recipe.nodes.len(), row, column, index, vector,
         );
         if let Some(cancelled) = self.cancelled
+            && self.recipe.finite(self.recipe.nodes.len() - 1).is_none()
             && matches!(self.recipe.nodes.last().unwrap().kind, Kind::Elementwise(_))
         {
             not_nan(b, result, vector, cancelled);
@@ -555,7 +562,20 @@ pub(super) fn emit_at(
     let columns = get(b, frame, offset_of!(NumericBinaryFrame, columns));
     let inner = get(b, frame, offset_of!(NumericBinaryFrame, inner));
     if let Some(route) = recipe.reduction_broadcast() {
-        broadcasts::emit(b, frame, route, left, right, output, count, columns, inner, cancelled, complete);
+        // Broadcast rows can be emitted by the shared contiguous binary
+        // kernel. Validate its completed private output before publication.
+        let checked = recipe.finite(recipe.nodes.len() - 1).is_some();
+        let end = if checked { b.create_block() } else { complete };
+        broadcasts::emit(b, frame, route, left, right, output, count, columns, inner, cancelled, end);
+        if checked {
+            b.switch_to_block(end);
+            chains::pairs_and_tail(b, count, |b, index, vector| {
+                let cell = address(b, output, index);
+                let value = b.ins().load(chains::lane_type(vector), MemFlags::new(), cell, 0);
+                finite(b, value, vector, cancelled);
+            });
+            b.ins().jump(complete, &[]);
+        }
     } else if let Some(roots) = recipe.chain_roots() {
         chains::emit(
             b, frame, roots, output, count, columns, inner, cancelled, complete,

@@ -179,8 +179,8 @@ fn advance(
     };
     Some(next)
 }
-fn discover(plan: &Plan, operators: &Layout, entry: u32) -> Option<Candidate> {
-    let facts = plan.facts();
+fn discover(facts: &Facts<'_>, operators: &Layout, entry: u32, replay: bool) -> Option<Candidate> {
+    let plan = facts.plan();
     let parent = plan.blocks().get(entry as usize)?.iteration();
     let mut fields: Vec<Field> = Vec::new();
     let mut aliases = BTreeMap::new();
@@ -194,7 +194,7 @@ fn discover(plan: &Plan, operators: &Layout, entry: u32) -> Option<Candidate> {
         if sites.len() >= MAX_STEPS || sites.contains(&at) {
             return None;
         }
-        let next = advance(plan, &facts, at, entry, parent, previous)?;
+        let next = advance(plan, facts, at, entry, parent, previous)?;
         let field = operators
             .epilogue(at as usize)
             .filter(|r| r.product_index().is_some_and(|at| at <= 1))
@@ -205,10 +205,24 @@ fn discover(plan: &Plan, operators: &Layout, entry: u32) -> Option<Candidate> {
             {
                 return None;
             }
+            // A single product has no standalone epilogue. Its guard is
+            // still an ordered operation before the field can feed the pack.
+            if replay && field.nodes.len() == 1
+                && let Some(output) = Step::finite_output(facts, &field.nodes[0], field.resume)
+            {
+                let site = field.resume;
+                field.resume = advance(plan, facts, site, entry, parent, Some(field.end))?;
+                field.end = site;
+                field.steps.push(Step::Finite {
+                    site, input: field.output, output, producer: 0,
+                });
+                field.elided_values.push(field.output.get());
+                field.output = output;
+            }
             for input in &mut field.external {
                 *input = origin(*input, &aliases)?;
                 if produced.contains_key(&input.get())
-                    || !super::numeric_maps::immutable_before(&facts, *input, entry, parent).ok()?
+                    || !super::numeric_maps::immutable_before(facts, *input, entry, parent).ok()?
                 {
                     return None;
                 }
@@ -233,7 +247,7 @@ fn discover(plan: &Plan, operators: &Layout, entry: u32) -> Option<Candidate> {
                 if step.site() != current || sites.len() == MAX_STEPS || sites.contains(&current) {
                     return None;
                 }
-                let next = advance(plan, &facts, current, entry, parent, previous)?;
+                let next = advance(plan, facts, current, entry, parent, previous)?;
                 sites.push(current);
                 previous = Some(current);
                 current = next;
@@ -243,7 +257,7 @@ fn discover(plan: &Plan, operators: &Layout, entry: u32) -> Option<Candidate> {
             }
             produced.extend(field.nodes.iter().map(|n| (n.output.get(), n.output)));
             produced.extend(field.steps.iter().filter_map(|s| match *s {
-                Step::Alias { output, .. } => Some((output.get(), output)),
+                Step::Alias { output, .. } | Step::Finite { output, .. } => Some((output.get(), output)),
                 _ => None,
             }));
             fields.push(field);
@@ -260,7 +274,7 @@ fn discover(plan: &Plan, operators: &Layout, entry: u32) -> Option<Candidate> {
                 }
                 let source = origin(*source, &aliases)?;
                 if !produced.contains_key(&source.get())
-                    && !super::numeric_maps::immutable_before(&facts, source, entry, parent).ok()?
+                    && !super::numeric_maps::immutable_before(facts, source, entry, parent).ok()?
                 {
                     return None;
                 }
@@ -358,10 +372,13 @@ fn discover(plan: &Plan, operators: &Layout, entry: u32) -> Option<Candidate> {
         at = next;
     }
 }
-pub(in crate::native_artifact) fn derive(plan: &Plan, operators: &Layout) -> Vec<Candidate> {
+pub(in crate::native_artifact) fn derive(
+    facts: &Facts<'_>, operators: &Layout, replay: bool,
+) -> Vec<Candidate> {
+    let plan = facts.plan();
     let mut covered = BTreeSet::new();
     (0..plan.blocks().len())
-        .filter_map(|at| discover(plan, operators, u32::try_from(at).ok()?))
+        .filter_map(|at| discover(facts, operators, u32::try_from(at).ok()?, replay))
         .filter(|candidate| {
             if candidate.sites.iter().any(|site| covered.contains(site)) {
                 return false;

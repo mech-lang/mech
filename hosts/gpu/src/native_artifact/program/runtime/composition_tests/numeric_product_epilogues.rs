@@ -33,6 +33,65 @@ fn product_checks_keep_their_producer_and_distinct_result() {
 }
 
 #[test]
+fn checked_product_intermediates_replay_before_scale_and_retain_the_previous_owner() {
+    use crate::native_artifact::codegen::options::OptimizationPass;
+    use mech_core::snapshot::F64Bits;
+    for source in [
+        "(a<[f64]> ** b<[f64]>) * scale<f64>\n",
+        "(a<[f64]>' ** b<[f64]>) * scale<f64>\n",
+    ] {
+        for artifact in artifacts(source) {
+            let catalog = mech_stdlib::source_catalog();
+            let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+            let ordinary = JitProgramArtifact::compile_for_test(
+                &artifact, &catalog, OptimizationPass::NumericMatrixArithmetic,
+            ).unwrap();
+            let m = native.descriptor().metadata();
+            let recipe = (0..m.plan.blocks().len()).find_map(|s| m.numeric_binary.epilogue(s)).unwrap();
+            let index = recipe.product_index().unwrap();
+            let product = recipe.finite(index).unwrap().0;
+            let scale = recipe.finite(index + 1).unwrap().0;
+            assert!(product < scale);
+            let memory = NativeProgramLimitMode::NoLimits.memory_budget();
+            let args = |a: f64, b: f64, scale: f64| {
+                inputs(&artifact, &[
+                    ("a", bits_matrix(&[a.to_bits()], [1, 1])),
+                    ("b", bits_matrix(&[b.to_bits()], [1, 1])),
+                    ("scale", Data::F64(F64Bits::from_f64(scale))),
+                ], &memory)
+            };
+            let good = args(2.0, 3.0, 0.5);
+            for (bad, expected) in [
+                (args(f64::MAX, 2.0, 0.5), product),
+                (args(f64::MAX, 1.0, 2.0), scale),
+            ] {
+                checked_inputs::arithmetic_and_retry(
+                    &artifact, &ordinary, &native, &good, &bad, &memory, |counts| {
+                        // A virtual view replays the original transpose first.
+                        // The independently proved suffix then cancels as well.
+                        let mut attempts = vec![recipe.entry as usize];
+                        if recipe.transposed_left() {
+                            attempts.push(recipe.nodes[index].site as usize);
+                        }
+                        assert_eq!(counts.product_cancellations, attempts);
+                        assert!(counts.helpers.keys().any(|&(site, _)| site == u64::from(expected)));
+                        if expected == product {
+                            assert!(!counts.helpers.keys().any(|&(site, _)| site == u64::from(scale)));
+                        }
+                    },
+                );
+            }
+            for word in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                let invalid = args(word, 2.0, 0.5);
+                checked_inputs::reject_and_retry(&artifact, &native, &good, &invalid, &memory);
+            }
+            drop(good);
+            assert_eq!((memory.used_bytes(), memory.retained_nodes()), (0, 0));
+        }
+    }
+}
+
+#[test]
 fn numeric_product_epilogues_source_graphs() {
     for source in [
         "(a<[f64]> ** b<[f64]>) * scale<f64>\n",
