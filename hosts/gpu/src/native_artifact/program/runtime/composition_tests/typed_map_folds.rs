@@ -106,6 +106,13 @@ fn typed_map_folds_standalone_order_payloads_vector_orientations_limits_cleanup_
                             ("factor", Data::F64(F64Bits::from_f64(1.0)), &[]),
                         ],
                     );
+                    if cells.iter().any(|&bits| !f64::from_bits(bits).is_finite()) {
+                        let good = checked_inputs::finite_control(&artifact, &args, &memory);
+                        for jit in [&typed, &word] {
+                            checked_inputs::reject_and_retry(&artifact, jit, &good, &args, &memory);
+                        }
+                        continue;
+                    }
                     let aliases = args.clone();
                     let retained = (memory.used_bytes(), memory.retained_snapshot_nodes());
                     let mut fast = vec![None; artifact.outputs().len()];
@@ -200,7 +207,7 @@ fn typed_map_folds_phase_current_words_bounds_first_errors_restored_and_retry() 
                 (1, 7, 1, 2),
                 (1, 5, 1, 3),
             ] {
-                let bits = [
+                let mut bits = [
                     1e16f64.to_bits(),
                     1f64.to_bits(),
                     (-1e16f64).to_bits(),
@@ -210,11 +217,11 @@ fn typed_map_folds_phase_current_words_bounds_first_errors_restored_and_retry() 
                     0x7ff0_0000_0000_0037,
                     0x7ff8_0000_0000_0041,
                 ];
-                let args = numeric_maps::typed_arguments(
+                let arguments = |bits: &[u64]| numeric_maps::typed_arguments(
                     &artifact,
                     &memory,
                     &[
-                        ("input", matrix(&bits), &[2, 4]),
+                        ("input", matrix(bits), &[2, 4]),
                         ("first", Data::U64(first), &[]),
                         ("last", Data::U64(last), &[]),
                         ("row", Data::U64(row), &[]),
@@ -222,6 +229,15 @@ fn typed_map_folds_phase_current_words_bounds_first_errors_restored_and_retry() 
                         ("divisor", Data::F64(F64Bits::from_f64(1.0)), &[]),
                     ],
                 );
+                let invalid = arguments(&bits);
+                bits[6..].copy_from_slice(&[2.0f64.to_bits(), (-3.0f64).to_bits()]);
+                let args = arguments(&bits);
+                if row == 1 && first == 1 && last == 5 {
+                    // Even unselected words are validated at root admission.
+                    for jit in [&typed, &word] {
+                        checked_inputs::reject_and_retry(&artifact, jit, &args, &invalid, &memory);
+                    }
+                }
                 let counts = compare(
                     &typed,
                     &word,

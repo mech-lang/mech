@@ -138,6 +138,8 @@ fn compare(
     old: &mut [Option<Value>],
 ) -> bool {
     let before = contents(args);
+    let prior = outputs.to_vec();
+    let prior_old = old.to_vec();
     let retained = output(outputs);
     let retained_old = output(old);
     let run = if restored {
@@ -156,6 +158,8 @@ fn compare(
     );
     assert_eq!(output(outputs), output(old), "exact IEEE words");
     if a.is_err() {
+        super::read_packs::unchanged_publication(outputs, &prior);
+        super::read_packs::unchanged_publication(old, &prior_old);
         assert_eq!(
             output(outputs),
             retained,
@@ -169,6 +173,25 @@ fn compare(
         "entry owners or retained aliases changed"
     );
     a.is_ok()
+}
+
+fn check_arithmetic(
+    jit: &JitProgramArtifact,
+    args: &[Value],
+    memory: &ManagedMemoryBudget,
+    restored: bool,
+    outputs: &mut [Option<Value>],
+) {
+    let prior = outputs.to_vec();
+    let held = (memory.used_bytes(), memory.retained_nodes());
+    let run = if restored { observe::run_restored } else { observe::run };
+    let error = run(jit, args, outputs, finite_limits(), memory).0.unwrap_err();
+    assert!(matches!(error,
+        NativeProgramExecutionError::Control(NativeIterationExecutionError::Arithmetic { .. })
+        | NativeProgramExecutionError::Base(NativeExecutionError::Arithmetic { .. })
+    ), "{error:?}");
+    super::read_packs::unchanged_publication(outputs, &prior);
+    assert_eq!(held, (memory.used_bytes(), memory.retained_nodes()));
 }
 
 fn assert_admitted_root(jit: &JitProgramArtifact) {
@@ -364,10 +387,11 @@ fn transactional_numeric_phases_late_nonfinite_and_arithmetic_failure_keep_prefi
                     &mut outputs,
                     &mut old,
                 );
-                assert_eq!(success, !arithmetic);
-                if !arithmetic {
-                    assert!(output(&outputs).iter().map(nonfinite_count).sum::<usize>() > 0);
-                }
+                // A zero divisor in the checked projection and the integer
+                // indexing fault both abort at the original arithmetic site.
+                assert!(!success);
+                assert_eq!(output(&outputs).iter().map(nonfinite_count).sum::<usize>(), 0);
+                check_arithmetic(&fast, &args, &memory, restored, &mut outputs);
                 // This establishes source-prefix and retry parity. Actual
                 // speculative rollback selection additionally requires the
                 // compiler certificate and fixed physical execution witness.
@@ -603,20 +627,14 @@ fn transactional_numeric_phases_full_shape_rank_deficiency_preserves_bits_and_re
                         ("n", Data::U64(2), &[]),
                     ],
                 );
-                assert!(compare(
-                    &fast,
-                    &baseline,
-                    &args,
-                    &memory,
-                    finite_limits(),
-                    restored,
-                    &mut outputs,
-                    &mut old
-                ));
-                assert_eq!(
-                    output(&outputs).iter().map(nonfinite_count).sum::<usize>() > 0,
-                    rank_deficient
+                let committed = compare(
+                    &fast, &baseline, &args, &memory, finite_limits(), restored, &mut outputs, &mut old,
                 );
+                assert_eq!(committed, !rank_deficient);
+                if rank_deficient {
+                    check_arithmetic(&fast, &args, &memory, restored, &mut outputs);
+                }
+                assert_eq!(output(&outputs).iter().map(nonfinite_count).sum::<usize>(), 0);
                 // Data equality above includes every F64Bits payload. The fixed
                 // machine-code witness separately establishes entry and rollback.
             }

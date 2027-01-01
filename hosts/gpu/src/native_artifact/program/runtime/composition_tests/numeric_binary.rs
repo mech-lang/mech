@@ -897,12 +897,39 @@ fn numeric_binary_row_broadcast_matches_old_strided_original_decoded_and_restore
                     format!("{b:?}"),
                     "{operator} {ld:?} {rd:?}"
                 );
+                // Decide whether a live destination cell is nonfinite from
+                // the reference axes, before attempting to read any output.
+                let extent = |a, b| if a == 1 { b } else { a };
+                let invalid = (0..extent(ld[0], rd[0])).any(|r| {
+                    (0..extent(ld[1], rd[1])).any(|c| {
+                        let cell = |dims: [u64; 2]| ((r % dims[0]) * dims[1] + c % dims[1]) as usize;
+                        let (x, y) = (left[cell(ld)], right[cell(rd)]);
+                        !match operator {
+                            "+" => x + y,
+                            "-" => x - y,
+                            "*" => x * y,
+                            "/" => x / y,
+                            _ => unreachable!(),
+                        }.is_finite()
+                    })
+                });
+                assert_eq!(completed(&counts), completed(&old_counts));
+                if invalid {
+                    assert!(a.is_err() && actual.iter().chain(&expected).all(Option::is_none));
+                    let good = checked_inputs::finite_control(&artifact, &args, &memory);
+                    checked_inputs::arithmetic_and_retry(
+                        &artifact, &old, &native, &good, &args, &memory, |_| {},
+                    );
+                    drop((args, good));
+                    assert_eq!((memory.used_bytes(), memory.retained_nodes()), (0, 0));
+                    continue;
+                }
+                a.unwrap();
                 assert_eq!(
                     outputs(&actual),
                     outputs(&expected),
                     "{operator} {ld:?} {rd:?}"
                 );
-                assert_eq!(completed(&counts), completed(&old_counts));
                 let aliases = actual.clone();
                 let (retry, _) =
                     observe::run_restored(&native, &args, &mut actual, mode.execution(), &memory);
