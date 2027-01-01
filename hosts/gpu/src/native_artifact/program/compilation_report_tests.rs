@@ -244,6 +244,45 @@ fn thin_lowering_retains_the_definition_table_stage_and_byte_limit() {
 }
 
 #[test]
+fn ordinary_compilers_agree_on_preparation_and_the_first_denied_limit() {
+    use crate::native_artifact::{
+        JitProgramArtifact, NativeCompileError, NativeCompileLimits, NativeJitStrategy,
+        NativeProgramLimitMode, emit_program_object_with_limits,
+    };
+    let (artifact, catalog) = input();
+    let full = NativeProgramLimitMode::NoLimits.compilation();
+    for artifact in original_and_decoded(artifact) {
+        let emit = |limits| emit_program_object_with_limits(&artifact, &catalog, limits);
+        let object = emit(full).unwrap();
+        assert!(object.descriptor().code_bytes() > 0);
+        for strategy in [NativeJitStrategy::Throughput, NativeJitStrategy::LowLatency] {
+            let compile = |limits| JitProgramArtifact::compile_with_strategy(
+                &artifact, &catalog, limits, strategy,
+            );
+            for limits in [
+                NativeCompileLimits { max_nodes: 0, max_inputs: 0, max_definition_table_bytes: 0, ..full },
+                NativeCompileLimits { max_inputs: 0, max_definition_table_bytes: 0, ..full },
+                NativeCompileLimits { max_code_bytes: 0, max_definition_table_bytes: 0, ..full },
+            ] {
+                let error = compile(limits).err().unwrap();
+                assert_eq!(Some(error.clone()), emit(limits).err());
+                if limits.max_nodes == 0 {
+                    assert!(matches!(error, NativeCompileError::Limit { dimension: "nodes", .. }));
+                } else if limits.max_inputs == 0 {
+                    assert!(matches!(error, NativeCompileError::Limit { dimension: "inputs", .. }));
+                } else {
+                    assert!(matches!(error, NativeCompileError::DefinitionTableLimit { .. }));
+                }
+            }
+            let jit = compile(full).unwrap();
+            assert!(jit.descriptor().code_bytes() > 0);
+            assert_eq!(jit.descriptor().typed_ir_sha256(), object.descriptor().typed_ir_sha256());
+            assert_eq!(jit.descriptor().metadata().visits, object.descriptor().metadata().visits);
+        }
+    }
+}
+
+#[test]
 fn compact_preparation_honors_the_definition_table_budget() {
     use crate::native_artifact::program::compiler::emit_compact_numeric_object_with_limits;
     use crate::native_artifact::{NativeCompileLimits, NativeProgramLimitMode};

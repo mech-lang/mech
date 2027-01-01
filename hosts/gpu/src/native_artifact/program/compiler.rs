@@ -155,32 +155,15 @@ impl JitProgramArtifact {
         inputs: &CompilationInputs,
         strategy: NativeJitStrategy,
     ) -> Result<Self, NativeCompileError> {
-        host_supported()?;
-        preflight_source(artifact, limits, ["nodes", "inputs", "outputs"])?;
-        let options = options.with_inputs(inputs)?;
-        let lowered = LoweredProgramCompilation::lower(
-            artifact,
-            catalog,
-            limits.max_definition_table_bytes,
-            inputs,
-        )?;
-        let mut flags = PROGRAM_CODEGEN_FLAGS.to_vec();
-        if strategy == NativeJitStrategy::LowLatency {
-            flags.extend([("opt_level", "none"), ("regalloc_algorithm", "single_pass")]);
-        }
-        let mut module = codegen_backend::jit_with_inputs(&flags, inputs)?;
-        preflight(lowered.plan(), &module, limits)?;
-        let prepared = lowered.prepare()?;
-        let (function, measured, _codegen) =
-            crate::native_artifact::codegen::control::define_cfg(
-                CodePlan::Program(&prepared),
-                ENTRY,
-                VERSION,
-                &mut module,
-                limits,
-                &options,
-                inputs,
-            )?;
+        let DefinedProgram {
+            mut module, prepared, entry: function, measured, codegen: _codegen, ..
+        } = define_ordinary(artifact, catalog, limits, options, inputs, || {
+            let mut flags = PROGRAM_CODEGEN_FLAGS.to_vec();
+            if strategy == NativeJitStrategy::LowLatency {
+                flags.extend([("opt_level", "none"), ("regalloc_algorithm", "single_pass")]);
+            }
+            codegen_backend::jit_with_inputs(&flags, inputs)
+        })?;
         let descriptor = NativeProgramDescriptor::from_prepared(
             prepared,
             measured.footprint,
@@ -471,13 +454,25 @@ pub(in crate::native_artifact) fn emit_program_object_with_options(
         &CompilationInputs::legacy(),
     )
 }
-pub(in crate::native_artifact) fn emit_program_object_with_inputs(
+struct DefinedProgram<M> {
+    module: M,
+    prepared: PreparedNativeProgram,
+    entry: cranelift_module::FuncId,
+    measured: Measured,
+    codegen: crate::native_artifact::codegen::control::CodegenReport,
+    options: crate::native_artifact::codegen::options::OptimizationOptions,
+}
+
+/// Ordinary adapters supply module construction and retain finalization.
+/// Compact phase-bank authority remains confined to prepare_compact.
+fn define_ordinary<M: Module>(
     artifact: &ProgramArtifact,
     catalog: &FunctionCatalog,
     limits: NativeCompileLimits,
     options: &crate::native_artifact::codegen::options::OptimizationOptions,
     inputs: &CompilationInputs,
-) -> Result<NativeProgramObject, NativeCompileError> {
+    create_module: impl FnOnce() -> Result<M, NativeCompileError>,
+) -> Result<DefinedProgram<M>, NativeCompileError> {
     host_supported()?;
     preflight_source(artifact, limits, ["nodes", "inputs", "outputs"])?;
     let options = options.with_inputs(inputs)?;
@@ -487,8 +482,7 @@ pub(in crate::native_artifact) fn emit_program_object_with_inputs(
         limits.max_definition_table_bytes,
         inputs,
     )?;
-    let (mut module, _) =
-        codegen_backend::object_with_isa("mech_canonical_program", PROGRAM_CODEGEN_FLAGS, inputs)?;
+    let mut module = create_module()?;
     preflight(lowered.plan(), &module, limits)?;
     let prepared = lowered.prepare()?;
     let (entry, measured, codegen) = crate::native_artifact::codegen::control::define_cfg(
@@ -500,6 +494,22 @@ pub(in crate::native_artifact) fn emit_program_object_with_inputs(
         &options,
         inputs,
     )?;
+    Ok(DefinedProgram { module, prepared, entry, measured, codegen, options })
+}
+
+pub(in crate::native_artifact) fn emit_program_object_with_inputs(
+    artifact: &ProgramArtifact,
+    catalog: &FunctionCatalog,
+    limits: NativeCompileLimits,
+    options: &crate::native_artifact::codegen::options::OptimizationOptions,
+    inputs: &CompilationInputs,
+) -> Result<NativeProgramObject, NativeCompileError> {
+    let DefinedProgram {
+        module, prepared, entry, measured, codegen, options,
+    } = define_ordinary(artifact, catalog, limits, options, inputs, || {
+        codegen_backend::object_with_isa("mech_canonical_program", PROGRAM_CODEGEN_FLAGS, inputs)
+            .map(|(module, _)| module)
+    })?;
     let configuration = serde_json::json!({
         "generator_f64_homes": options.generator_f64_homes().name(),
         "captured_inputs": inputs.settings_report().1,
