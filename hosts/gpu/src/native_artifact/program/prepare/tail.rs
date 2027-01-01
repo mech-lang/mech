@@ -745,38 +745,10 @@ pub(in crate::native_artifact) fn validate_image(
     let numeric_maps = super::numeric_maps::Layout::derive(plan)?;
     let numeric_binary = super::numeric_binary::Layout::derive(plan)?;
     let utf8_reads = super::utf8_reads::Layout::derive(plan)?;
-    for (site, visit) in visits.iter_mut().enumerate() {
-        let extra = if numeric_binary.at(site).is_some() {
-            super::numeric_binary::HEADER_WORK
-        } else if utf8_reads.at_header(site).is_some() {
-            super::utf8_reads::HEADER_WORK
-        } else if numeric_maps.at_header(site).is_some() {
-            super::numeric_maps::HEADER_WORK
-        } else if numeric_maps.at_transpose_finish(site).is_some() {
-            super::numeric_maps::TRANSPOSE_FINISH_WORK
-        } else {
-            0
-        };
-        visit.work = visit
-            .work
-            .checked_add(extra)
-            .ok_or("restored native header price overflows")?;
-    }
-    let prefix = super::prefix::derive_with_frontiers(
-        plan,
-        &borrowed,
-        &visits,
-        &aggregates,
-        &facts.text_line_retention_frontiers(),
+    super::price_tail_visits(
+        &facts, &numeric_binary, &utf8_reads, &numeric_maps,
+        &borrowed, owners, &mut visits, None,
     )?;
-    for (site, visit) in visits.iter_mut().enumerate() {
-        visit.work = visit
-            .work
-            .checked_add(borrowed.extra_work(site)?)
-            .and_then(|n| n.checked_add(super::prefix::extra_work(prefix.as_ref(), site)))
-            .and_then(|n| n.checked_add(super::map_owner::extra_work(owners, site).ok()?))
-            .ok_or("restored closed-tail price overflows")?;
-    }
     let proved = Layout::derive(
         &facts,
         &numeric_maps,

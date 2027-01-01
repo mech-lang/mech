@@ -1268,6 +1268,59 @@ fn frozen_frames_preserve_metadata_and_independent_legacy_validation() {
     }
 }
 #[test]
+fn numeric_visit_price_preserves_exact_and_overfunded_headers() {
+    use crate::native_artifact::{iteration_abi, program::prepare::numeric_maps};
+    use serde::Deserialize;
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in artifacts("[x + 1u64 | x <- values<[u64]>]\n") {
+        let object = emit_program_object(&artifact, &catalog).unwrap();
+        let metadata = object.descriptor().metadata();
+        let site = metadata.numeric_maps.regions[0].header as usize;
+        let plan = &metadata.plan;
+        let base = iteration_abi::control_visits(
+            plan.blocks(), plan.iterations().iter().map(Into::into), 0,
+        ).unwrap();
+        let required = base[site].work.checked_add(numeric_maps::HEADER_WORK).unwrap();
+        assert_eq!(metadata.visits[site].work, required);
+        // Each stream checks its own addition, including the completion supplement.
+        for charge_only in [false, true] {
+            let mut analysis = [base[site].clone()];
+            let mut charged = analysis.clone();
+            if charge_only {
+                charged[0].work = u64::MAX;
+            } else {
+                analysis[0].work = u64::MAX;
+            }
+            let mut calls = 0;
+            let overflow = crate::native_artifact::program::prepare::compose_work(
+                &mut analysis, Some(&mut charged),
+                |_| { calls += 1; Ok(1) }, "overflow",
+            );
+            assert_eq!(overflow, Err("overflow"));
+            assert_eq!(calls, 1);
+        }
+        let mut reader = mech_engine::native_artifact::BuildOwnedImageReader::from_image(
+            object.native_metadata(),
+        ).unwrap();
+        let mut image = serde_json::Value::deserialize(&mut reader).unwrap();
+        reader.end().unwrap();
+        for work in [required - 1, required, required + 1] {
+            for (offset, byte) in work.to_le_bytes().into_iter().enumerate() {
+                image["descriptor"]["visit_work"][site * 8 + offset] = byte.into();
+            }
+            let bytes = mech_engine::native_artifact::encode_native_metadata_image(
+                &serde_json::to_vec(&image).unwrap(),
+            ).unwrap();
+            // SAFETY: isolated reader test. No entry can execute the modified image.
+            let restored = unsafe {
+                NativeProgramDescriptor::decode_build_owned_image(&bytes, &catalog)
+            };
+            assert_eq!(restored.is_ok(), work >= required, "work {work}");
+        }
+    }
+}
+
+#[test]
 fn native_numeric_map_inventory_matches_source_and_rejects_changed_proofs_and_unfunded_headers() {
     use serde::Deserialize;
     let text = "byte(x<u64>) => (out<u8>) :=\n  result<u8> := x\n  out := result.\n[byte(x) | x <- words<[u64]>]\n";

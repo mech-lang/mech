@@ -292,54 +292,9 @@ impl PreparedNativeProgram {
         selected_joins
             .fund_visit_checks(&mut visits)
             .map_err(str::to_owned)?;
-        compose_work(
-            &mut analysis_visits,
-            &mut visits,
-            |site| {
-                Ok(if numeric_binary.at(site).is_some() {
-                    numeric_binary::HEADER_WORK
-                } else if utf8_reads.at_header(site).is_some() {
-                    utf8_reads::HEADER_WORK
-                } else if numeric_maps.at_header(site).is_some() {
-                    numeric_maps::HEADER_WORK
-                } else if numeric_maps.at_transpose_finish(site).is_some() {
-                    numeric_maps::TRANSPOSE_FINISH_WORK
-                } else {
-                    0
-                })
-            },
-            "native UTF8 lookup header work overflow",
-        )?;
-        // Derive this proof once from the SAME immutable plan. Both layout and
-        // identity inspect the complete result, including unsupported/multiple
-        // frontiers; no caller-provided or persistent proof cache is consulted.
-        let line_retention_frontiers = facts.text_line_retention_frontiers();
-        let prefix = native::program::prepare::prefix::derive_with_frontiers(
-            &plan,
-            &borrowed_strings,
-            &analysis_visits,
-            &scalar_aggregates,
-            &line_retention_frontiers,
-        )?;
-        compose_work(
-            &mut analysis_visits,
-            &mut visits,
-            |site| {
-                borrowed_strings
-                    .extra_work(site)?
-                    .checked_add(native::program::prepare::prefix::extra_work(
-                        prefix.as_ref(),
-                        site,
-                    ))
-                    .ok_or("borrowed String visit work overflow")
-            },
-            "borrowed String visit work overflow",
-        )?;
-        compose_work(
-            &mut analysis_visits,
-            &mut visits,
-            |site| native::program::prepare::map_owner::extra_work(&map_owner_words, site),
-            "map owner visit work overflow",
+        let prefix = price_tail_visits(
+            &facts, &numeric_binary, &utf8_reads, &numeric_maps,
+            &borrowed_strings, &map_owner_words, &mut analysis_visits, Some(&mut visits),
         )?;
         let mut descriptor_templates = NativeDescriptorTemplatePool::default();
         let mut calls = (0..plan.blocks().len())
@@ -370,7 +325,7 @@ impl PreparedNativeProgram {
                 .map_err(str::to_owned)?;
         compose_work(
             &mut analysis_visits,
-            &mut visits,
+            Some(&mut visits),
             |site| Ok(generic_dictionary.extra_work(site)),
             "guarded dictionary publication work overflow",
         )?;
@@ -418,7 +373,7 @@ impl PreparedNativeProgram {
         // its complete child source prices. It never changes the child proof.
         compose_work(
             &mut analysis_visits,
-            &mut visits,
+            Some(&mut visits),
             |site| {
                 closed_tails
                     .extra_work(site)
@@ -749,20 +704,130 @@ impl PreparedNativeProgram {
     }
 }
 
+// First matching native template wins. Query the linear transpose inventory
+// only when the indexed classifications all miss.
+fn header_price(
+    binary: bool,
+    utf8: bool,
+    map: bool,
+    transpose_finish: impl FnOnce() -> bool,
+) -> u64 {
+    if binary {
+        numeric_binary::HEADER_WORK
+    } else if utf8 {
+        utf8_reads::HEADER_WORK
+    } else if map {
+        numeric_maps::HEADER_WORK
+    } else if transpose_finish() {
+        numeric_maps::TRANSPOSE_FINISH_WORK
+    } else {
+        0
+    }
+}
+
+/// Restore rebuilds the zero-completion source prices without touching the
+/// charged wire visits. Source preparation applies each price to both streams.
+fn price_tail_visits(
+    facts: &mech_engine::native_artifact::NativeProgramFacts<'_>,
+    binary: &numeric_binary::Layout,
+    utf8: &utf8_reads::Layout,
+    maps: &numeric_maps::Layout,
+    borrowed: &borrowed::Layout,
+    owners: &mech_engine::native_artifact::NativeMapOwnerWords,
+    analysis: &mut [NativeIterationVisit],
+    mut charged: Option<&mut [NativeIterationVisit]>,
+) -> Result<Option<prefix::Region>, &'static str> {
+    let restoring = charged.is_none();
+    compose_work(
+        analysis,
+        charged.as_deref_mut(),
+        |site| {
+            Ok(header_price(
+                binary.at(site).is_some(),
+                utf8.at_header(site).is_some(),
+                maps.at_header(site).is_some(),
+                || maps.at_transpose_finish(site).is_some(),
+            ))
+        },
+        if restoring {
+            "restored native header price overflows"
+        } else {
+            "native UTF8 lookup header work overflow"
+        },
+    )?;
+    let prefix = prefix::derive_with_frontiers(
+        facts.plan(),
+        borrowed,
+        analysis,
+        facts.scalar_aggregates(),
+        &facts.text_line_retention_frontiers(),
+    )?;
+    let overflow = |source| {
+        if restoring {
+            "restored closed-tail price overflows"
+        } else {
+            source
+        }
+    };
+    compose_work(
+        analysis,
+        charged.as_deref_mut(),
+        |site| {
+            borrowed
+                .extra_work(site)?
+                .checked_add(prefix::extra_work(prefix.as_ref(), site))
+                .ok_or(overflow("borrowed String visit work overflow"))
+        },
+        overflow("borrowed String visit work overflow"),
+    )?;
+    compose_work(
+        analysis,
+        charged,
+        |site| map_owner::extra_work(owners, site).map_err(overflow),
+        overflow("map owner visit work overflow"),
+    )?;
+    Ok(prefix)
+}
+
+#[test]
+fn numeric_visit_price_overlap_uses_the_first_template() {
+    let unused = || panic!("unexpected transpose search");
+    assert_eq!(
+        header_price(true, true, true, unused),
+        numeric_binary::HEADER_WORK
+    );
+    assert_eq!(
+        header_price(false, true, true, unused),
+        utf8_reads::HEADER_WORK
+    );
+    assert_eq!(
+        header_price(false, false, true, unused),
+        numeric_maps::HEADER_WORK
+    );
+    assert_eq!(
+        header_price(false, false, false, || true),
+        numeric_maps::TRANSPOSE_FINISH_WORK
+    );
+    assert_eq!(header_price(false, false, false, || false), 0);
+}
+
 // Composition is shared; analysis completion and charged completion remain
 // distinct. Evaluate each supplement once, in the established order.
-fn compose_work(
+pub(super) fn compose_work(
     analysis: &mut [NativeIterationVisit],
-    charged: &mut [NativeIterationVisit],
+    mut charged: Option<&mut [NativeIterationVisit]>,
     mut extra: impl FnMut(usize) -> Result<u64, &'static str>,
     overflow: &'static str,
 ) -> Result<(), &'static str> {
-    debug_assert_eq!(analysis.len(), charged.len());
-    for (site, (analysis, charged)) in analysis.iter_mut().zip(charged).enumerate() {
+    debug_assert!(charged.as_ref().is_none_or(|v| v.len() == analysis.len()));
+    for (site, analysis) in analysis.iter_mut().enumerate() {
         let extra = extra(site)?;
         analysis.work = analysis.work.checked_add(extra).ok_or(overflow)?;
-        charged.work = charged.work.checked_add(extra).ok_or(overflow)?;
-        debug_assert!(analysis.is_completion() || analysis.work == charged.work);
+        if let Some(charged) = &mut charged {
+            let visit = &mut charged[site];
+            visit.work = visit.work.checked_add(extra).ok_or(overflow)?;
+            debug_assert!(analysis.is_completion() || analysis.work == visit.work);
+        }
     }
     Ok(())
 }
