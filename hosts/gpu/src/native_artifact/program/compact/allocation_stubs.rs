@@ -1,5 +1,5 @@
 //! Share proved literal call setup without cloning the checked allocation policy.
-use crate::native_artifact::program::compact::object::ResourceModule;
+use super::checked_entry::resources::ResourceModule;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{
     AbiParam, Function, InstBuilder, InstructionData, Opcode, Value, ValueDef, types,
