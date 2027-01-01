@@ -276,3 +276,39 @@ fn query_stage_preparation_rejects_factory_key_and_memory_replacements_before_bi
     }
     assert_eq!(BINDS.load(Ordering::SeqCst), 0);
 }
+
+#[test]
+fn query_stage_restore_rejects_reassigned_call() {
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in artifacts() {
+        let object = emit_program_object(&artifact, &catalog).unwrap();
+        let descriptor = object.descriptor();
+        let image = descriptor.encode_build_owned_image().unwrap();
+        // SAFETY: constructor checks only. No changed descriptor is executed.
+        unsafe { NativeProgramDescriptor::decode_build_owned_image(&image, &catalog) }.unwrap();
+        let mut changed: serde_json::Value = serde_json::from_slice(&image).unwrap();
+        let mut sites = descriptor
+            .metadata()
+            .plan
+            .collections()
+            .iter()
+            .filter_map(|c| {
+                let NativeCollectionResult::GuardedHistogramQuery(sink) = c.result() else {
+                    return None;
+                };
+                sink.steps()
+                    .iter()
+                    .find(|s| s.kind() == Step::Keys)
+                    .map(|s| s.site() as usize)
+            });
+        let calls = changed["descriptor"]["calls"].as_array_mut().unwrap();
+        let (first, second) = (sites.next().unwrap(), sites.next().unwrap());
+        assert_ne!(calls[first], calls[second]);
+        calls.swap(first, second);
+        let bytes = serde_json::to_vec(&changed).unwrap();
+        let result = unsafe { NativeProgramDescriptor::decode_build_owned_image(&bytes, &catalog) };
+        assert!(
+            matches!(result, Err(e) if e.contains("histogram query selected template differs"))
+        );
+    }
+}

@@ -420,6 +420,8 @@ fn decode_inner<
         (frames, Some(owners))
     };
     native::program::prepare::prepare_frame_composition(&plan, &buffer_frames, &mut calls)?;
+    native::program::prepare::query_stages::validate_query_stages(&plan, &calls)
+        .map_err(str::to_owned)?;
     let raw_owners = if frozen_layouts {
         w.map_owner_words.as_ref()
     } else {

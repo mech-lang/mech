@@ -18,9 +18,9 @@ pub(in crate::native_artifact) fn query_step(
         .get(ordinal as usize)
         .ok_or("histogram query step outside proof")
 }
-/// Compiler-only full immutable association proof. This runs for JIT, Object
-/// preparation and linked reconstruction, after canonical current-visit proof
-/// and SAME actual artifact/catalog/factory preparation of every selected call.
+/// Bind each prepared call to its exact source occurrence before publishing
+/// a prepared or restored descriptor. Factory compatibility alone permits
+/// the same operation at multiple sites with distinct witnesses.
 pub(in crate::native_artifact) fn validate_query_stages(
     plan: &NativeProgramArtifactPlan,
     calls: &[Option<NativePreparedLibraryCall>],
