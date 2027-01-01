@@ -157,7 +157,8 @@ fn typed_numeric_phases_decline_writes_to_immutable_captures() {
             arrays[at].writable = false;
             let before = arrays.clone();
             let selected = classify(
-                &m.plan,
+                &m.plan.facts(),
+                &proof.actions,
                 &m.scalar_aggregates,
                 m.calls[site].as_ref(),
                 site,

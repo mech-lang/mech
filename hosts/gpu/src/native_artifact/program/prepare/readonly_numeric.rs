@@ -447,7 +447,8 @@ pub(super) fn checked_factory<'a>(
 }
 
 pub(in crate::native_artifact) fn classify(
-    plan: &Plan,
+    facts: &NativeProgramFacts<'_>,
+    actions: &[(usize, Operation)],
     aggregates: &NativeScalarAggregates,
     factory: Option<&NativePreparedLibraryCall>,
     site: usize,
@@ -455,6 +456,7 @@ pub(in crate::native_artifact) fn classify(
     scope: NumericScope,
     mut root: impl FnMut(u32) -> Option<usize>,
 ) -> Result<Option<Operation>, &'static str> {
+    let plan = facts.plan();
     let phase = matches!(scope, NumericScope::Phase { .. });
     let action = plan.blocks()[site].action();
     let operation = if let Some(action) = aggregates.action(site) {
@@ -516,7 +518,24 @@ pub(in crate::native_artifact) fn classify(
             "array outside carrier"
         })?;
         if plan.values()[source.get() as usize].schema() != arrays[at].schema {
-            return Err("array root schema differs from its selected use");
+            // Only a prior selected append can refine an open carrier to
+            // a row. Its first-change handoff keeps the carrier binding.
+            // Require the exact result, on the same visit and root. The
+            // version pass still rejects stale and conditionally lost writes.
+            let [def] = facts.definition_sites(source.get())? else {
+                return Err("refined append source has ambiguous definitions");
+            };
+            let producer = def.site().ok_or("refined append source has no local producer")? as usize;
+            if !is_append
+                || plan.blocks()[producer].iteration() != plan.blocks()[site].iteration()
+                || !actions.iter().any(|(s, op)| *s == producer
+                    && matches!(op, Operation::Append { array, .. } if *array == at))
+                || !matches!(plan.blocks()[producer].action(),
+                    Action::LibraryCall { output, template: prev, .. }
+                        if output == source && prev.output() == &template.inputs()[0])
+            {
+                return Err("array root schema differs from its selected use");
+            }
         }
         if (is_write || is_append || is_bulk)
             && !matches!(arrays[at].storage, ArrayStorage::Carrier { .. })
@@ -1341,7 +1360,7 @@ fn derive_inner(
             }
             Operation::Frame
         } else if let Some(operation) = classify(
-            plan, aggregates, factory, site, &mut arrays,
+            facts, &actions, aggregates, factory, site, &mut arrays,
             NumericScope::Leaf { tree: tree.is_some() },
             |value| provenance.array(value, None),
         )? {

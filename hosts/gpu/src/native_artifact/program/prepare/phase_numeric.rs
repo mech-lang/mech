@@ -817,7 +817,7 @@ fn derive_inventory(
             }
             Operation::Frame
         } else if let Some(operation) = classify(
-            plan, aggregates, factory, site, &mut arrays,
+            facts, &actions, aggregates, factory, site, &mut arrays,
             NumericScope::Phase { nested },
             |value| provenance.array(value, None),
         )? {

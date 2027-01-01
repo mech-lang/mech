@@ -25,6 +25,40 @@ selected := choose-many(data, pivot<u64>, 0u64, stop, sequence/with-capacity(0u6
 (selected, data)
 "#;
 
+#[test]
+fn refined_append_requires_the_selected_predecessor_on_the_same_root() {
+    use crate::native_artifact::program::prepare::readonly_numeric::{
+        NumericScope, Operation, classify,
+    };
+    for artifact in artifacts(SOURCE) {
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        let m = jit.descriptor().metadata();
+        let proof = m.closed_tails.regions.iter().filter_map(|r| r.numeric.as_ref())
+            .find(|proof| proof.arrays.iter().any(|a| a.appends)).unwrap();
+        let (site, at) = proof.actions.iter().filter_map(|(site, op)| match op {
+            Operation::Append { array, .. } => Some((*site, *array)),
+            _ => None,
+        }).nth(1).unwrap();
+        let facts = m.plan.facts();
+        for scope in [NumericScope::Leaf { tree: false }, NumericScope::Phase { nested: false }] {
+            let root = proof.arrays[at].root;
+            let try_chain = |actions| classify(
+                &facts, actions, &m.scalar_aggregates, m.calls[site].as_ref(), site,
+                &mut proof.arrays.clone(), scope, |_| Some(root),
+            );
+            assert!(matches!(try_chain(&proof.actions), Ok(Some(Operation::Append { .. }))));
+            assert!(try_chain(&[]).is_err());
+            let mut changed = proof.actions.to_vec();
+            for (_, op) in &mut changed {
+                if let Operation::Append { array, .. } = op {
+                    *array = usize::MAX;
+                }
+            }
+            assert!(try_chain(&changed).is_err());
+        }
+    }
+}
+
 fn arguments(
     artifact: &ProgramArtifact,
     memory: &ManagedMemoryBudget,
