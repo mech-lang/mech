@@ -179,7 +179,7 @@ fn advance(
     };
     Some(next)
 }
-fn discover(facts: &Facts<'_>, operators: &Layout, entry: u32, replay: bool) -> Option<Candidate> {
+fn discover(facts: &Facts<'_>, operators: &Layout, entry: u32) -> Option<Candidate> {
     let plan = facts.plan();
     let parent = plan.blocks().get(entry as usize)?.iteration();
     let mut fields: Vec<Field> = Vec::new();
@@ -207,7 +207,7 @@ fn discover(facts: &Facts<'_>, operators: &Layout, entry: u32, replay: bool) -> 
             }
             // A single product has no standalone epilogue. Its guard is
             // still an ordered operation before the field can feed the pack.
-            if replay && field.nodes.len() == 1
+            if field.nodes.len() == 1
                 && let Some(output) = Step::finite_output(facts, &field.nodes[0], field.resume)
             {
                 let site = field.resume;
@@ -373,12 +373,12 @@ fn discover(facts: &Facts<'_>, operators: &Layout, entry: u32, replay: bool) -> 
     }
 }
 pub(in crate::native_artifact) fn derive(
-    facts: &Facts<'_>, operators: &Layout, replay: bool,
+    facts: &Facts<'_>, operators: &Layout,
 ) -> Vec<Candidate> {
     let plan = facts.plan();
     let mut covered = BTreeSet::new();
     (0..plan.blocks().len())
-        .filter_map(|at| discover(facts, operators, u32::try_from(at).ok()?, replay))
+        .filter_map(|at| discover(facts, operators, u32::try_from(at).ok()?))
         .filter(|candidate| {
             if candidate.sites.iter().any(|site| covered.contains(site)) {
                 return false;

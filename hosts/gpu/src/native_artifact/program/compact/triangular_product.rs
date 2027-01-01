@@ -220,7 +220,7 @@ impl TriangularProduct {
             }
             next = jump(plan, next)?;
         }
-        let expression = prepared.metadata().numeric_binary.epilogue(next)?;
+        let expression = prepared.metadata().numeric_binary.epilogue(next).filter(|proof| !proof.has_checks())?;
         let product = expression.nodes.first()?;
         if expression.parent.is_some()
             || product.kind != Kind::Product

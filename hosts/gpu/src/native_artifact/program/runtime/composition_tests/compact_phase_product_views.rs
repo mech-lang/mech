@@ -160,6 +160,7 @@ fn compact_shared_matrix_vectors_require_an_ordered_closed_opposite_axis_pair() 
             let got=route["forward_field"].as_u64().map(|forward| {
                 let fields=route["fields"].as_array().unwrap();
                 assert_eq!(fields.len(),2);
+                assert!(route["finite_input_exponent"].as_i64().is_some_and(|e| e * 2 + 64 <= 1023));
                 (forward, fields.iter().filter(|f|!f["bias"].is_null()).count())
             });
             assert_eq!(got,expected,"{program}: {route}");

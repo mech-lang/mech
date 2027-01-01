@@ -170,6 +170,14 @@ pub(in crate::native_artifact) struct Candidate {
     pub input_validation: InputValidation,
 }
 impl Candidate {
+    /// Whole-range substitutions must preserve these visits or prove
+    /// every check succeeds before they commit any writes.
+    pub fn has_checks(&self) -> bool {
+        self.steps.iter().any(|step| matches!(step,
+            Step::Finite { .. } | Step::ScalarFinite { .. }))
+    }
+
+
     pub fn finite(&self, node: usize) -> Option<(u32, Value, Value)> {
         self.steps.iter().find_map(|step| match *step {
             Step::Finite { site, input, output, producer } if node == producer => {
@@ -488,7 +496,7 @@ fn discover(
     operators: &Layout,
     entry: u32,
     transpose: Option<TransposeOperand>,
-    replay: bool,
+    checked_results: bool,
 ) -> Option<Candidate> {
     let view = transpose.is_some();
     #[cfg(feature = "canonical-native-program")]
@@ -532,7 +540,7 @@ fn discover(
             break;
         };
         let step = match block.action() {
-            Action::LibraryCall { .. } if replay && operators.at(at as usize).is_none() => {
+            Action::LibraryCall { .. } if checked_results && operators.at(at as usize).is_none() => {
                 // Never consume a generic identity or cross an intervening
                 // operation. The common walk above proves the unique edge.
                 let Some(&Step::Operator { node: producer, .. }) = steps.last() else {
@@ -682,7 +690,7 @@ fn discover(
                 op: NativeScalarOp::F64RequireFinite,
                 operands,
                 output,
-            }) if replay && has_scalar_operand => {
+            }) if checked_results && has_scalar_operand => {
                 let Some(&Step::ScalarOperand { output: input, .. }) = steps.last() else {
                     break;
                 };
@@ -739,7 +747,7 @@ fn discover(
                     || !matches!(reads, [Read::Action(site)] if *site == next)
                     || !(operators.at(next as usize)
                         .is_some_and(|op| matches!(op.kind, Kind::Elementwise(_)))
-                        || (replay && matches!(plan.blocks().get(next as usize)?.action(),
+                        || (checked_results && matches!(plan.blocks().get(next as usize)?.action(),
                             Action::Scalar(Scalar::Primitive {
                                 op: NativeScalarOp::F64RequireFinite, ..
                             }))))
@@ -817,15 +825,15 @@ fn discover(
     best
 }
 pub(in crate::native_artifact) fn derive(
-    facts: &Facts<'_>, operators: &Layout, replay: bool,
+    facts: &Facts<'_>, operators: &Layout, checked_results: bool,
 ) -> Vec<Candidate> {
-    derive_kind(facts, operators, None, replay)
+    derive_kind(facts, operators, None, checked_results)
 }
 
 pub(in crate::native_artifact) fn derive_views(
-    facts: &Facts<'_>, operators: &Layout, replay: bool,
+    facts: &Facts<'_>, operators: &Layout,
 ) -> Vec<Candidate> {
-    derive_transposes(facts, operators, TransposeOperand::Left, replay)
+    derive_transposes(facts, operators, TransposeOperand::Left, true)
 }
 
 #[cfg(feature = "canonical-native-program")]
@@ -844,9 +852,9 @@ pub(in crate::native_artifact) fn derive_paired_right_views(
 }
 
 fn derive_transposes(
-    facts: &Facts<'_>, operators: &Layout, side: TransposeOperand, replay: bool,
+    facts: &Facts<'_>, operators: &Layout, side: TransposeOperand, checked_results: bool,
 ) -> Vec<Candidate> {
-    derive_kind(facts, operators, Some(side), replay)
+    derive_kind(facts, operators, Some(side), checked_results)
         .into_iter()
         .filter(|recipe| {
             // The view does not replace an already longer arithmetic fusion with
@@ -866,7 +874,7 @@ fn derive_transposes(
         .collect()
 }
 fn derive_kind(
-    facts: &Facts<'_>, operators: &Layout, transpose: Option<TransposeOperand>, replay: bool,
+    facts: &Facts<'_>, operators: &Layout, transpose: Option<TransposeOperand>, checked_results: bool,
 ) -> Vec<Candidate> {
     let plan = facts.plan();
     let mut covered = BTreeSet::new();
@@ -878,7 +886,7 @@ fn derive_kind(
                 operators,
                 u32::try_from(at).ok()?,
                 transpose,
-                replay,
+                checked_results,
             )
         })
         .filter(|recipe| {

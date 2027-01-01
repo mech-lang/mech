@@ -155,6 +155,7 @@ pub(in crate::native_artifact::program::compact) struct Plan {
     fields: [Field; 2],
     forward: usize,
     transpose: Operation,
+    finite_limit: Option<i64>,
 }
 
 fn retained_port(
@@ -164,7 +165,8 @@ fn retained_port(
     at: usize,
 ) -> Option<(Source, Field)> {
     let field = &pack.fields[at];
-    if !field.scalars.is_empty()
+    if !super::matches_checks(actions, field)
+        || !field.scalars.is_empty()
         || field
             .steps
             .iter()
@@ -339,12 +341,25 @@ impl Plan {
                     (1, 0) => (dest_b.offset, dest_a.offset),
                     _ => return None,
                 };
+                let finite_limit = if pack.fields.iter().any(|field| field.has_checks()) {
+                    use crate::native_artifact::program::prepare::numeric_maps::checks;
+                    Some(checks::limit(|input| {
+                        let product = checks::product(input, input)?;
+                        if a.bias.is_some() || b.bias.is_some() {
+                            checks::binary(NativeScalarOp::F64Add, product, input)?;
+                        }
+                        Some(())
+                    })?)
+                } else {
+                    None
+                };
                 found = Some((
                     Self {
                         matrix: m0,
                         fields: [a, b],
                         forward,
                         transpose: *transpose,
+                        finite_limit,
                     },
                     pack.output,
                 ));
@@ -390,6 +405,7 @@ impl Plan {
 
     pub(in crate::native_artifact::program::compact) fn summary(&self) -> Json {
         json!({"matrix":self.matrix.get(), "forward_field":self.forward,
+            "finite_input_exponent":self.finite_limit,
             "fields":self.fields.iter().map(|field| json!({"product":field.product,
                 "bias":field.bias.map(|bias|bias.site),"output_offset":field.packet_offset})).collect::<Vec<_>>(),
             "schedule":"one matrix traversal, ordered forward and transposed products, two private output banks",
@@ -776,6 +792,14 @@ impl Plan {
                 return Err(crate::native_artifact::compiler::backend(
                     "shared product lost its F64 result layout",
                 ));
+            }
+        }
+        // Guard every live operand, including biases, before reservation
+        // or the first caller-owned store. Rejection retains the original
+        // ordered operations, including their exact failure sites.
+        if let Some(exponent) = self.finite_limit {
+            for view in views.values() {
+                super::check_magnitudes(b, view.data, view.len, Some(exponent), rejected);
             }
         }
         // Both independent, terminal result columns are allocated together.

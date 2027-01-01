@@ -64,12 +64,6 @@ thread_local! {
 
 impl Layout {
     pub fn derive_with_facts(facts: &Facts<'_>) -> Result<Self, &'static str> {
-        Self::derive_for(facts, true)
-    }
-
-    // Only the managed product loan can cancel and replay the exact source
-    // graph. Compact consumers keep their own original checked operations.
-    pub(super) fn derive_for(facts: &Facts<'_>, replay: bool) -> Result<Self, &'static str> {
         #[cfg(test)]
         DERIVATIONS.set(DERIVATIONS.get() + 1);
         facts.validate_current_visits()?;
@@ -133,11 +127,11 @@ impl Layout {
             transpose_epilogues: std::collections::BTreeMap::new(),
             sites,
         };
-        for recipe in super::numeric_product_epilogues::derive(facts, &result, replay) {
+        for recipe in super::numeric_product_epilogues::derive(facts, &result, true) {
             let entry = recipe.entry as usize;
             result.epilogues[entry] = Some(recipe);
         }
-        for recipe in super::numeric_product_epilogues::derive_views(facts, &result, replay) {
+        for recipe in super::numeric_product_epilogues::derive_views(facts, &result) {
             let entry = recipe.entry as usize;
             result.transpose_epilogues.insert(entry, recipe);
         }
@@ -146,7 +140,7 @@ impl Layout {
         if !result.sites.iter().flatten().any(|op| op.kind == Kind::Product) {
             return Ok(result);
         }
-        for recipe in super::numeric_product_packs::derive(facts, &result, replay) {
+        for recipe in super::numeric_product_packs::derive(facts, &result) {
             result.packs.insert(
                 recipe.entry as usize,
                 PreparedPack { source: recipe, observed: Box::default() },

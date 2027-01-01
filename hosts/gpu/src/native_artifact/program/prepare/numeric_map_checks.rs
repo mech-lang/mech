@@ -51,6 +51,14 @@ pub(in crate::native_artifact::program) fn uncovered(
     keep
 }
 
+// A dot contains fewer than 2^64 products bounded by a power of two.
+// Sequential addition cannot cross this bound. Beyond 2^53 equal maximal
+// terms rounding to nearest stops increasing the partial sum.
+pub(in crate::native_artifact::program) fn product(a: i64, b: i64) -> Option<i64> {
+    let e = a.checked_add(b)?.checked_add(64)?;
+    (e <= 1023).then_some(e)
+}
+
 // If |x| <= 2^a and |y| <= 2^b, each returned upper bound is an
 // exactly representable power of two. Rounding cannot exceed it.
 pub(in crate::native_artifact::program) fn binary(

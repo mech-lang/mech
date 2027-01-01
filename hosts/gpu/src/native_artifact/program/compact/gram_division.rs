@@ -37,7 +37,7 @@ impl<'a> GramDivision<'a> {
     ) -> Vec<Self> {
         (0..actions.len())
             .filter_map(|entry| {
-                let source = prepared.metadata().numeric_binary.transpose_epilogue(entry)?;
+                let source = prepared.metadata().numeric_binary.transpose_epilogue(entry).filter(|proof| !proof.has_checks())?;
                 if !can_resume(source.resume as usize)
                     || !source.steps.iter().all(|step| available(step.site() as usize))
                 {

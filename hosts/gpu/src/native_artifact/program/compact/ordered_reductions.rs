@@ -52,7 +52,7 @@ impl<'a> Reduction<'a> {
         let mut selected = Vec::new();
         let mut claimed = BTreeSet::new();
         for start in 0..actions.len() {
-            let Some(recipe) = prepared.metadata().numeric_binary.epilogue(start) else {
+            let Some(recipe) = prepared.metadata().numeric_binary.epilogue(start).filter(|proof| !proof.has_checks()) else {
                 continue;
             };
             let resume = recipe.resume as usize;

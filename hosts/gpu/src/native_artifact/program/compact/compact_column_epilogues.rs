@@ -47,7 +47,7 @@ impl<'a> ColumnEpilogue<'a> {
         let mut claimed = BTreeSet::new();
         let mut selected = Vec::new();
         for entry in 0..actions.len() {
-            let Some(source) = operators.epilogue(entry) else {
+            let Some(source) = operators.epilogue(entry).filter(|proof| !proof.has_checks()) else {
                 continue;
             };
             let exit = source.resume as usize;

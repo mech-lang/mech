@@ -47,6 +47,20 @@ pub(super) enum ProductView {
     SameSourceGram { diagonal_fill: Option<u64> },
 }
 
+// Views leave the checked copies in the CFG. A fused consumer must
+// independently discharge exactly these actions before skipping them.
+fn matches_checks(actions: &[Recipe], proof: &Candidate) -> bool {
+    proof.steps.iter().all(|step| match step {
+        ProductStep::Finite { site, input, output, .. } => matches!(
+            actions.get(*site as usize),
+            Some(Recipe::FiniteMatrix { source, output: checked })
+                if source == input && checked == output
+        ),
+        ProductStep::ScalarFinite { .. } => false,
+        _ => true,
+    })
+}
+
 /// The prepared expression already proves that every intermediate use is
 /// contained in the same source slice. A virtual transpose may be copied
 /// between exact alias slots, but only this product can read its cells.
@@ -86,7 +100,8 @@ pub(super) fn product_views(
             [other, ProductSource::Node(0)] if other != ProductSource::Node(0) => true,
             _ => continue,
         };
-        if !proof.elided_values.contains(&view.output.get())
+        if !matches_checks(actions, proof)
+            || !proof.elided_values.contains(&view.output.get())
             || proof.nodes.iter().enumerate().skip(1).any(|(index, node)| {
                 index != ordinal && node.operands().contains(&ProductSource::Node(0))
             })
@@ -118,7 +133,8 @@ pub(super) fn product_views(
                 let owned = |value| layout.slot(value) + ARRAY_OWNER;
                 let mut private = vec![owned(view.output.get())];
                 private.extend(proof.steps.iter().filter_map(|step| match step {
-                    ProductStep::Alias { source: ProductSource::Node(0), output, .. } => Some(owned(output.get())),
+                    ProductStep::Alias { source: ProductSource::Node(0), output, .. }
+                    | ProductStep::Finite { producer: 0, output, .. } => Some(owned(output.get())),
                     _ => None,
                 }));
                 if let Some((header, reason)) = phases.iter().find_map(|phase|

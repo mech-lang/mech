@@ -663,16 +663,12 @@ impl Plan {
         };
         let finite_limit = if checked {
             use crate::native_artifact::program::prepare::numeric_maps::checks;
-            // Bound each operand by an exactly representable power of two.
-            // A dot contains fewer than 2^64 products. Sequential addition
-            // cannot cross this bound: beyond 2^53 equal maximal terms
-            // rounding to nearest stops increasing the partial sum.
             Some(checks::limit(|input| {
                 let mut powers = BTreeMap::new();
                 for step in &steps {
                     let [a, b] = step.operands.map(|v| powers.get(&v).copied().unwrap_or(input));
                     let power = match step.op {
-                        Op::Product => (a + b + 64 <= 1023).then_some(a + b + 64)?,
+                        Op::Product => checks::product(a, b)?,
                         Op::Broadcast(NativeScalarOp::F64Div) => {
                             // A scalar divisor can be bounded away from zero
                             // once at entry. Never assume this of a matrix.
