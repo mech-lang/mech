@@ -362,6 +362,15 @@ impl SemanticBuilder {
         if !crate::numeric_store::requires_whole(&source.body, destination) {
             return Ok(value);
         }
+        self.require_whole(value, syntax)
+    }
+
+    pub(super) fn require_whole(
+        &mut self,
+        value: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let source = self.schema_draft_of(value)?;
         if let Some(data) = self.numeric_evidence(value) {
             if !crate::numeric_store::whole(data) {
                 return Err(SourceSemanticError {

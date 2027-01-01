@@ -11955,8 +11955,13 @@ fn complete_activation_shape_facts_with_analysis(
                         closed_matrix_access_operation(node.operation),
                         Some(ClosedMatrixAccessOperation::Range)
                     ) && node.input_bindings.len() == 1)
+                    // Whole-value checks preserve the original storage,
+                    // even on fixed-width projections of a live collection.
                     || (node.operation.module_path.as_ref() == ["core"]
-                        && node.operation.operation_name == "assign")))
+                        && matches!(
+                            node.operation.operation_name.as_str(),
+                            "assign" | "require-whole"
+                        ))))
         {
             let inputs = node_inputs(artifact, node.node)?;
             if inputs.iter().any(|source| match source {

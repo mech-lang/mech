@@ -1,6 +1,6 @@
 //! Frontend annotations retain real inner axes without equating Set size.
 use super::*;
-use mech_core::{ConversionStep, KindScheme, TypeConstraintEnvironment};
+use mech_core::{ConversionStep, KindScheme, TypeConstraintEnvironment, plan_explicit_cast};
 
 fn compile(source: &str) -> Result<CanonicalSourceProgram, SourceSemanticError> {
     let parsed = mech_syntax::document::parse_canonical_document(
@@ -263,4 +263,80 @@ result
     }
     let closed_result = source.replace("joined<pairs>", "joined<[(u64,u64)]:1,2>");
     assert!(compile(&closed_result).is_err());
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn tuple_row_integer_stores_refuse_fractional_lanes_before_publication() {
+    use crate::resident::{ActivationFacts, CapturedSignalInput, ResidentExecutionError, activate};
+    use mech_core::{
+        FunctionCatalogBuilder, ReactiveInstanceId, ResidentKernelError, ResidentValueRef,
+    };
+    let mut catalog = FunctionCatalogBuilder::new();
+    crate::install_intrinsic_resident(&mut catalog).unwrap();
+    let catalog = catalog.build().unwrap();
+    for (columns, row) in [
+        ("sample<f64> count<u8>", "sample, sample * 2"),
+        ("count<u8> sample<f64>", "sample * 2, sample"),
+    ] {
+        let source = format!(
+            "samples := signal<[f64]:1,2>\nrows := [({row}) | sample <- samples]\ntable<|{columns}|:2> := rows\ntable.count"
+        );
+        let compiled = compile(&source).unwrap();
+        let output = compiled
+            .document_outputs()
+            .iter()
+            .find(|o| o.kind == crate::SourceDocumentOutputKind::Program)
+            .unwrap()
+            .output as usize;
+        let artifact = compiled.compile_artifact().unwrap();
+        let bytes = crate::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let decoded = crate::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for artifact in [artifact, decoded] {
+            let mut instance = activate(
+                ReactiveInstanceId::new(0x544, 0),
+                &artifact,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            for (input, success, expected) in [
+                ([1.5, 2.5], true, [3, 5]),
+                ([1.25, 2.5], false, [3, 5]),
+                ([1.5, 2.25], false, [3, 5]),
+                ([1.5, 128.0], false, [3, 5]),
+                ([3.5, 4.5], true, [7, 9]),
+            ] {
+                let slot = instance.plan.inputs[0].slot;
+                let result = instance.turn(&[CapturedSignalInput {
+                    slot,
+                    value: ResidentValueRef::F64(&input),
+                }]);
+                if success {
+                    result.unwrap();
+                } else {
+                    assert!(
+                        matches!(
+                            result,
+                            Err(ResidentExecutionError::Kernel {
+                                error: ResidentKernelError::Arithmetic,
+                                ..
+                            })
+                        ),
+                        "{row}: {input:?}"
+                    );
+                }
+                let current = instance
+                    .copied_output(output)
+                    .unwrap()
+                    .canonical_data_draft()
+                    .unwrap();
+                assert_eq!(
+                    current,
+                    ValueDataDraft::Matrix(Box::new(expected.map(ValueDataDraft::U8))),
+                    "{row}: {input:?}"
+                );
+            }
+        }
+    }
 }

@@ -844,6 +844,7 @@ impl SemanticBuilder {
         &mut self,
         value: PendingValue,
         expected: &SchemaDraft,
+        stores: &[mech_core::ConversionPlan],
         syntax: &SyntaxNode,
     ) -> Result<Option<PendingValue>, SourceSemanticError> {
         let source = self.schema_draft_of(value)?.into_owned();
@@ -887,9 +888,12 @@ impl SemanticBuilder {
             }
             _ => return Ok(None),
         };
+        if stores.len() != columns.len() {
+            return Err(incompatible("missing checked table column store".to_owned()));
+        }
         let row = canonical_component_schema_draft(&source, element, syntax)?;
         let mut vectors = Vec::with_capacity(columns.len());
-        for (index, column) in columns.iter().enumerate() {
+        for (index, (column, store)) in columns.iter().zip(stores).enumerate() {
             if !mech_core::is_table_vector_element(&column.schema) {
                 return Err(incompatible(format!(
                     "table column {} requires a supported scalar kind",
@@ -909,7 +913,7 @@ impl SemanticBuilder {
             };
             let contract = self.source_operation_contract(operation, 2, &field)
                 .ok_or_else(|| internal(anchor, "tuple column selection has no contract".to_owned()))?;
-            let mut steps = vec![
+            let steps = vec![
                 PendingComprehensionStep::Generator {
                     source: PendingCollectionValue::Input(0),
                     pattern: CollectionPattern::Bind { local: 0, schema: row.clone() },
@@ -927,49 +931,58 @@ impl SemanticBuilder {
                     schema: field.clone(),
                 }),
             ];
-            let mut yield_value = PendingCollectionValue::Local(1);
-            if field.body != column.schema {
-                let target = canonical_component_schema_draft(expected, &column.schema, syntax)?;
-                let source_type = ResolvedType::from_schema_body(&field.body, &field.dimension_parameters)
+            let target = canonical_component_schema_draft(expected, &column.schema, syntax)?;
+            let source_type =
+                ResolvedType::from_schema_body(&field.body, &field.dimension_parameters)
                     .map_err(|error| internal(anchor, error.to_string()))?;
-                let target_type = ResolvedType::from_schema_body(&target.body, &target.dimension_parameters)
+            let target_type =
+                ResolvedType::from_schema_body(&target.body, &target.dimension_parameters)
                     .map_err(|error| internal(anchor, error.to_string()))?;
-                plan_explicit_cast(&source_type, &target_type).map_err(|_| {
-                    incompatible(format!("tuple field {} cannot convert to column {}", index + 1, column.name))
-                })?;
-                let contract = self.source_operation_contract("convert/kind", 1, &target)
-                    .ok_or_else(|| internal(anchor, "table field conversion has no contract".to_owned()))?;
-                steps.push(PendingComprehensionStep::Operation(PendingComprehensionOperation {
-                    local: 2,
-                    body: PendingControlOperationBody::Operation {
-                        operation: operation_reference("convert/kind"),
-                        contract,
-                    },
-                    inputs: Box::new([yield_value]),
-                    schema: target,
-                }));
-                yield_value = PendingCollectionValue::Local(2);
+            if store.source != source_type || store.target != target_type {
+                return Err(incompatible(format!(
+                    "inconsistent checked store for column {}",
+                    column.name
+                )));
             }
-            let vector = canonical_component_schema_draft(
-                &source,
-                &SchemaBody::Matrix {
-                    element: Box::new(column.schema.clone()),
-                    dimensions: Box::new([DimensionExpr::Constant(1), output_extent.clone()]),
-                },
-                syntax,
-            )?;
+            // Keep projection independent of storage. The ordinary vector checks
+            // see each original lane before any conversion or table publication.
+            let vector = |element| {
+                canonical_component_schema_draft(
+                    &source,
+                    &SchemaBody::Matrix {
+                        element: Box::new(element),
+                        dimensions: Box::new([DimensionExpr::Constant(1), output_extent.clone()]),
+                    },
+                    syntax,
+                )
+            };
             let id = self.collection_block_id(syntax)?;
-            vectors.push(self.emit_collection(
+            let mut projected = self.emit_collection(
                 SourceSemanticNode::collection(syntax, "matrix/comprehension"),
                 vec![value],
-                vector.into(),
+                vector(field.body)?.into(),
                 PendingComprehension {
                     id,
                     kind: crate::ComprehensionKind::Matrix,
                     steps: steps.into_boxed_slice(),
-                    yield_value,
+                    yield_value: PendingCollectionValue::Local(1),
                 },
-            ));
+            );
+            if !matches!(store.step, mech_core::ConversionStep::Identity) {
+                if store.step.contains_checked_narrowing() {
+                    projected = self.require_whole(projected, syntax)?;
+                }
+                let converted = self.emit_with_schema_draft(
+                    "convert/kind",
+                    vec![projected],
+                    vector(target.body)?,
+                    syntax,
+                    "implicit-conversion",
+                    Some(format!("target={}", store.target.semantic_name())),
+                );
+                projected = self.require_finite(converted, syntax)?;
+            }
+            vectors.push(projected);
         }
         let table = canonical_component_schema_draft(
             &source,

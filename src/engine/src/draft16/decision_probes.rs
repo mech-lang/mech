@@ -160,6 +160,9 @@ pub(crate) fn received(site: &Site<CheckedValue>, phase: Phase) {
 pub(super) fn request_call(site: &Site<CheckedCall>) {
     request(site, "call", |plan| Evidence::Call(plan.clone()));
 }
+pub(super) fn request_receiver(site: &Site<CheckedValue>) {
+    request(site, "receiver", |plan| Evidence::Receiver(plan.clone()));
+}
 pub(super) fn request_write(site: &Site<CheckedValue>) {
     request(site, "provider write", |plan| {
         Evidence::Receiver(plan.clone())
@@ -672,5 +675,96 @@ fn ordered_provider_writes_use_the_checked_occurrence_and_authority() {
             paths.push(write.path.as_str());
         }
         assert_eq!(paths, ["level", "other"]);
+    }
+}
+
+#[test]
+fn tuple_row_stores_consume_the_checked_column_conversions() {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    let source = "rows := [(1.5, 3.0) (2.5, 5.0)]\nt<|x<f64> y<u8>|:2> := rows\nt.y";
+    for damage in ["intact", "missing", "swapped", "explicit", "late"] {
+        TRACE.set(Some(Trace::default()));
+        let document = syntax::parse_document(source).unwrap();
+        let frontend = CanonicalSourceFrontend;
+        let mut module = frontend.check_module(&document, "main", &[], None).unwrap();
+        if damage == "late" {
+            let _guard = lowering();
+            let error = catch_unwind(AssertUnwindSafe(|| {
+                let _ = Frame::new(&module, 0).statement(&module.globals[1], None);
+            }))
+            .expect_err("rechecked a recorded store");
+            assert!(
+                error
+                    .downcast_ref::<String>()
+                    .is_some_and(|e| e.contains("late receiver resolution"))
+            );
+            TRACE.take();
+            continue;
+        }
+        let site = &mut module.globals[1].checked;
+        let mut receiver = site.get().unwrap().clone();
+        let target = site.source.clone().unwrap();
+        let anchor = Anchor::for_node(&target);
+        let checked = receiver.conversion.as_deref_mut().unwrap();
+        let CastPlan::TupleRows(stores) = &mut checked.plan else {
+            panic!("missing table row stores")
+        };
+        assert_eq!(stores.len(), 2);
+        assert!(!stores[0].step.contains_checked_narrowing());
+        assert!(stores[1].step.contains_checked_narrowing());
+        match damage {
+            "missing" => *stores = Box::new([stores[0].clone()]),
+            "swapped" => stores.swap(0, 1),
+            "explicit" => {
+                stores[1] =
+                    mech_core::plan_explicit_cast(&stores[1].source, &stores[1].target).unwrap()
+            }
+            "intact" => {}
+            _ => unreachable!(),
+        }
+        *site = Site::at(&target);
+        site.set(receiver).unwrap();
+        let mut program = Program::default();
+        program.link(module).unwrap();
+        let before = crate::source_semantics::TEST_EMISSIONS.get();
+        let result = frontend.compile_resolved_sources(
+            &[(0, "main", document)],
+            1,
+            &program,
+            Arc::new(mech_core::FunctionCatalog::empty()),
+            Default::default(),
+        );
+        let trace = TRACE.take().unwrap();
+        if damage != "intact" {
+            let error = result
+                .err()
+                .expect("damaged table receiver reached emission");
+            assert_eq!(error.anchor, anchor, "{damage}");
+            assert!(
+                error.message.contains("inconsistent declared store"),
+                "{damage} {error:?}"
+            );
+            assert_eq!(crate::source_semantics::TEST_EMISSIONS.get(), before);
+            assert!(trace.uses.is_empty());
+            continue;
+        }
+        let artifact = result.unwrap().compile_artifact().unwrap();
+        let mut found = 0;
+        for (index, edge) in &trace.uses {
+            let Decision(site, Evidence::Receiver(value)) = &trace.checked[*index] else {
+                continue;
+            };
+            if *site != anchor {
+                continue;
+            }
+            let CastPlan::TupleRows(columns) = &value.conversion.as_ref().unwrap().plan else {
+                panic!()
+            };
+            let node = edge.expect("missing emitted table");
+            assert!(artifact.nodes().get(node as usize).is_some());
+            eprintln!("table receiver {site:?} columns={columns:?} node={node}");
+            found += 1;
+        }
+        assert_eq!(found, 1);
     }
 }

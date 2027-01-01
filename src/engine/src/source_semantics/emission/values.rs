@@ -166,7 +166,7 @@ impl<'g> Emitter<'g> {
         let plan = match &cast.plan {
             CastPlan::Convert(plan) => plan,
             CastPlan::PresentDynamic => return self.conform_optional(raw, &Kind::Dynamic),
-            CastPlan::TupleRows => {
+            CastPlan::TupleRows(columns) => {
                 let anchor = SourceSemanticAnchor::for_node(syntax);
                 let target = crate::draft16::declared_type(&cast.result)
                     .map_err(|message| internal(anchor, message))?;
@@ -181,7 +181,7 @@ impl<'g> Emitter<'g> {
                 }
                 return self
                     .builder
-                    .table_from_tuple_rows(raw, &table, syntax)?
+                    .table_from_tuple_rows(raw, &table, columns, syntax)?
                     .ok_or_else(|| self.error("missing tuple row vector"));
             }
             CastPlan::CollectSet => {

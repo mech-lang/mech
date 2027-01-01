@@ -112,8 +112,7 @@ use mech_core::{
     KindField, KindId, NamedKindPathResolver, NodeId, NominalKey, NominalKind,
     OperationContractDeclaration, ResolvedOutputSchemaRule, ResolvedType, SchemaBody,
     SchemaDraft, SchemaField, SchemaId, SchemaTable, SchemaTableBuilder, TypeConstraintOrigin,
-    Value, ValueDataDraft, ValueDraft, execute_conversion_draft, plan_explicit_cast,
-    plan_numeric_promotion,
+    Value, ValueDataDraft, ValueDraft, execute_conversion_draft, plan_numeric_promotion,
 };
 use mech_syntax::document::{
     AnyCallArgumentSyntax, ArgumentListSyntax, AstNode, CanonicalOperator,
@@ -8111,12 +8110,6 @@ impl SemanticBuilder {
                 ));
             }
             return Err(unresolved_empty(anchor));
-        }
-        if has_annotation
-            && matches!(expected.body, SchemaBody::Table { .. })
-            && let Some(table) = self.table_from_tuple_rows(value, expected, syntax)?
-        {
-            return Ok(table);
         }
         let actual = self.schema_draft(value)?;
         if has_annotation

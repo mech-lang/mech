@@ -582,7 +582,7 @@ impl<'a> Frame<'a> {
     ) -> Result<Value> {
         let target = &cast.result;
         let CastPlan::Convert(plan) = &cast.plan else {
-            self.flow.may_fail |= matches!(cast.plan, CastPlan::TupleRows);
+            self.flow.may_fail |= matches!(cast.plan, CastPlan::TupleRows(_));
             return Ok(Value::unknown(target));
         };
         match target {
@@ -657,6 +657,8 @@ impl<'a> Frame<'a> {
                 value,
                 timing,
             } => {
+                #[cfg(test)]
+                super::decision_probes::request_receiver(&stmt.checked);
                 let annotated = annotation.as_deref();
                 let declared = receiver(name);
                 let mut witnesses = instruction::ReceiverSizes::default();

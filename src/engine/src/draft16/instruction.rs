@@ -1455,7 +1455,7 @@ pub(crate) enum CastPlan {
     Convert(mech_core::ConversionPlan),
     CollectSet,
     PresentDynamic,
-    TupleRows,
+    TupleRows(Box<[mech_core::ConversionPlan]>),
 }
 
 impl CheckedCast {
@@ -1487,6 +1487,7 @@ impl CheckedCast {
         if items.len() != fields.len() {
             return Err("tuple width differs from the table header".into());
         }
+        let mut columns = Vec::with_capacity(fields.len());
         for (item, (name, field)) in items.iter().zip(fields) {
             let target = declared_type(field)?;
             if !matches!(
@@ -1495,13 +1496,15 @@ impl CheckedCast {
             ) {
                 return Err(format!("expected a scalar table column {name}"));
             }
-            mech_core::plan_checked_store(&declared_type(item)?, &target)
-                .map_err(|e| format!("table column {name}: {e}"))?;
+            columns.push(
+                mech_core::plan_checked_store(&declared_type(item)?, &target)
+                    .map_err(|e| format!("table column {name}: {e}"))?,
+            );
         }
         Ok(Self {
             source: source.clone(),
             result: Kind::Table(fields.to_vec(), rows),
-            plan: CastPlan::TupleRows,
+            plan: CastPlan::TupleRows(columns.into_boxed_slice()),
         })
     }
 
