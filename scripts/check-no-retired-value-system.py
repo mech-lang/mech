@@ -59,7 +59,7 @@ def executable_rust_sources(root: Path) -> tuple[list[Path], list[str]]:
     # source bytes may omit the static include closure required of Mech code.
     surface = retired_surface(root)
     generated = {
-        entry["path"]: entry["sha256"]
+        entry["path"]: entry
         for entry in surface.get("generated_include_sources", [])
     }
     # Standalone adapters receive generated packets or a program layout
@@ -94,7 +94,7 @@ def executable_rust_sources(root: Path) -> tuple[list[Path], list[str]]:
                 if (
                     relative.startswith("vendor/cranelift-codegen/")
                     and hashlib.sha256(path.read_bytes()).hexdigest()
-                    == generated.get(relative)
+                    == generated.get(relative, {}).get("sha256")
                 ):
                     continue
                 failures.append(
@@ -111,6 +111,19 @@ def executable_rust_sources(root: Path) -> tuple[list[Path], list[str]]:
                 )
                 continue
             if not included.is_file():
+                # Historical PolyBench drivers are copies of build inputs. Their
+                # sibling data was generated per run outside the source tree.
+                # Pin each literal and the entire driver. A supplied sibling
+                # still enters the same scan as every other include target.
+                snapshot = generated.get(relative)
+                if (
+                    relative.startswith("hosts/gpu/tests/fixtures/polybench/qualification/")
+                    and snapshot
+                    and argument.group("path") in snapshot.get("generated_siblings", [])
+                    and hashlib.sha256(path.read_bytes()).hexdigest() == snapshot["sha256"]
+                    and not included.exists()
+                ):
+                    continue
                 failures.append(
                     f"{relative}:{line}: executable include! target is missing: "
                     f"{argument.group('path')}"
