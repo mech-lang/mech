@@ -436,7 +436,7 @@ fn numeric_compound_maps_f64_bits_packed_tails_and_checked_errors_are_atomic() {
         let variants = controls(&artifact);
         for bound in [0, 1, 3, 5, u64::MAX] {
             let memory = NativeProgramLimitMode::NoLimits.memory_budget();
-            let bits = [0, 1 << 63, 0x7ff8_0000_0000_0017, 1, 0x3ff0_0000_0000_0001];
+            let bits = [0, 1 << 63, 0x8000_0000_0000_0001, 1, 0x3ff0_0000_0000_0001];
             let data = Data::Matrix(bits.map(|v| Data::F64(F64Bits::from_bits(v))).into());
             let args = super::numeric_maps::typed_arguments(
                 &artifact,
@@ -449,6 +449,13 @@ fn numeric_compound_maps_f64_bits_packed_tails_and_checked_errors_are_atomic() {
                     ("rounds", Data::U64(3), &[]),
                 ],
             );
+            if bound == 0 {
+                for jit in std::iter::once(&native).chain(&variants) {
+                    super::numeric_masked_maps::check_nonfinite_retry(
+                        &artifact, jit, &args, &memory, &[5, 1],
+                    );
+                }
+            }
             for control in &variants {
                 check_success(
                     &artifact,

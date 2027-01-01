@@ -245,9 +245,9 @@ fn numeric_masked_maps_preserve_all_scalar_bits_and_packed_width_tails() {
     let fp = [
         0,
         1 << 63,
-        0x7ff8_0000_0000_0017,
-        0x7ff0_0000_0000_0001,
-        0xfff0_0000_0000_0000,
+        0x8000_0000_0000_0001,
+        0x0010_0000_0000_0000,
+        0xffef_ffff_ffff_ffff,
         1,
         0x7fef_ffff_ffff_ffff,
         0x3ff0_0000_0000_0001,
@@ -301,6 +301,11 @@ fn numeric_masked_maps_preserve_all_scalar_bits_and_packed_width_tails() {
                             ("rounds", Data::U64(3), &[]),
                         ],
                     );
+                    if kind == "f64" && bound == 0 {
+                        for jit in [&native, &dense] {
+                            check_nonfinite_retry(&artifact, jit, &args, &memory, &[3, 4]);
+                        }
+                    }
                     let before = contents(&args);
                     let aliases = args.clone();
                     let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
@@ -370,6 +375,99 @@ data := input<[u64]:$SHAPE>
 answer := #Vector(data,bound<u64>,rounds<u64>)
 (answer,data)
 "#;
+/// Checked programs must reject even inactive nonfinite words before publishing.
+pub(super) fn check_nonfinite_retry(
+    artifact: &ProgramArtifact,
+    jit: &JitProgramArtifact,
+    good: &[Value],
+    memory: &ManagedMemoryBudget,
+    shape: &[u64],
+) {
+    use crate::native_artifact::{NativeExecutionError, NativeValueError};
+    use mech_core::snapshot::F64Bits;
+    let input = artifact
+        .inputs()
+        .iter()
+        .position(|port| {
+            mech_engine::decode_source_input_name(&port.name).as_deref() == Some("input")
+        })
+        .unwrap();
+    let limits = NativeProgramLimitMode::NoLimits.execution();
+    let mut outputs = vec![None; artifact.outputs().len()];
+    observe::run(jit, good, &mut outputs, limits, memory)
+        .0
+        .unwrap();
+    let bytes = output_data(&outputs);
+    // Replacing an existing output also prices its validation. Compare
+    // against that same publication with no preceding failed call.
+    let expected = observe::run(jit, good, &mut outputs.clone(), limits, memory)
+        .0
+        .unwrap();
+    let names = artifact
+        .inputs()
+        .iter()
+        .map(|port| mech_engine::decode_source_input_name(&port.name).unwrap())
+        .collect::<Vec<_>>();
+    for bits in [
+        0x7ff8_0000_0000_0017,
+        0x7ff0_0000_0000_0001,
+        0xfff0_0000_0000_0000,
+    ] {
+        let mut data = contents(good);
+        let Data::Matrix(words) = &mut data[input] else {
+            unreachable!()
+        };
+        *words.last_mut().unwrap() = Data::F64(F64Bits::from_bits(bits));
+        let fields = names
+            .iter()
+            .zip(data)
+            .map(|(name, value)| {
+                let axes = if matches!(value, Data::Matrix(_)) {
+                    shape
+                } else {
+                    &[]
+                };
+                (name.as_str(), value, axes)
+            })
+            .collect::<Vec<_>>();
+        let bad = super::numeric_maps::typed_arguments(artifact, memory, &fields);
+        let aliases = bad.clone();
+        let before = contents(&bad);
+        for run in [observe::run, observe::run_restored] {
+            let previous = outputs.clone();
+            let retained = (memory.used_bytes(), memory.retained_snapshot_nodes());
+            let (result, _) = run(jit, &bad, &mut outputs, limits, memory);
+            assert!(
+                matches!(result, Err(NativeProgramExecutionError::Value(NativeValueError::Base(
+                NativeExecutionError::NonFiniteInput { input: index }
+            ))) if index == input),
+                "{result:?}"
+            );
+            assert_eq!(contents(&bad), before);
+            assert!(
+                bad.iter()
+                    .zip(&aliases)
+                    .all(|(a, b)| a.shares_frozen_storage(b))
+            );
+            assert!(outputs.iter().zip(&previous).all(|(a, b)| {
+                a.as_ref()
+                    .unwrap()
+                    .shares_frozen_storage(b.as_ref().unwrap())
+            }));
+            assert_eq!(output_data(&outputs), bytes);
+            assert_eq!(
+                (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                retained
+            );
+            assert_eq!(
+                run(jit, good, &mut outputs, limits, memory).0.unwrap(),
+                expected
+            );
+            assert_eq!(output_data(&outputs), bytes);
+        }
+    }
+}
+
 pub(super) fn check_success(
     artifact: &ProgramArtifact,
     native: &JitProgramArtifact,

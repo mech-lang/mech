@@ -239,9 +239,9 @@ fn numeric_selected_initialization_exact_bits_and_odd_packed_tails_match_full_co
     let fp = [
         0,
         1u64 << 63,
-        0x7ff8_0000_0000_0017,
-        0x7ff0_0000_0000_0001,
-        0xfff0_0000_0000_0000,
+        0x8000_0000_0000_0001,
+        0x0010_0000_0000_0000,
+        0xffef_ffff_ffff_ffff,
         1,
         0x7fef_ffff_ffff_ffff,
     ];
@@ -289,6 +289,11 @@ fn numeric_selected_initialization_exact_bits_and_odd_packed_tails_match_full_co
                         ("rounds", Data::U64(4), &[]),
                     ],
                 );
+                if kind == "f64" && bound == 0 {
+                    for jit in [&native, &full] {
+                        super::numeric_masked_maps::check_nonfinite_retry(&artifact, jit, &args, &memory, &[3, 4]);
+                    }
+                }
                 check_success(&artifact, &native, &full, &args, &memory, kind);
                 drop(args);
                 assert_eq!((memory.used_bytes(), memory.retained_nodes()), (0, 0));
