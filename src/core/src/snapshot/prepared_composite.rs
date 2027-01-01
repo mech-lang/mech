@@ -7,6 +7,9 @@ use super::{
 use crate::{
     DimensionExpr, DimensionLifetime, SchemaBody, SchemaId, SchemaKey, SchemaTable, ShapeInstance,
 };
+#[cfg(all(feature = "no_std", not(feature = "std")))]
+use alloc::{boxed::Box, sync::Arc, vec::Vec};
+#[cfg(any(not(feature = "no_std"), feature = "std"))]
 use std::sync::Arc;
 
 #[derive(Clone, Debug)]
