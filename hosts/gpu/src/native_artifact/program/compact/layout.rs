@@ -2,12 +2,65 @@
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::compiler::backend;
 use crate::native_artifact::program::prepare::PreparedNativeProgram;
-use mech_core::{CardinalitySpec, DimensionExpr, FloatWidth, IntegerWidth, SchemaBody};
+use mech_core::{CardinalitySpec, DimensionExpr, FloatWidth, IntegerWidth, Schema, SchemaBody};
 use mech_engine::native_artifact::{
     NativeCollectionPrimitive as Primitive, NativeControlLoop, NativeIterationAction as Action,
     NativeProgramArtifactPlan,
 };
 use std::sync::Arc;
+
+/// Parameter ordinals are local to a single schema. Even a singleton
+/// parameter remains a parameter when matching or packing an operation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Axis {
+    Fixed(u64),
+    Parameter {
+        ordinal: u32,
+        minimum: u64,
+        maximum: Option<u64>,
+    },
+}
+impl Axis {
+    pub(super) fn decode(schema: &Schema, axis: &DimensionExpr) -> Option<Self> {
+        match axis {
+            DimensionExpr::Constant(value) => Some(Self::Fixed(*value)),
+            DimensionExpr::Parameter(id) => {
+                let parameter = schema.dimension_parameters().get(id.get() as usize)?;
+                let DimensionExpr::Constant(minimum) = parameter.lower_bound() else {
+                    return None;
+                };
+                let maximum = match parameter.upper_bound() {
+                    Some(DimensionExpr::Constant(value)) => Some(*value),
+                    Some(_) => return None,
+                    None => None,
+                };
+                Some(Self::Parameter {
+                    ordinal: id.get(),
+                    minimum: *minimum,
+                    maximum,
+                })
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn same_parameter(self, other: Self) -> bool {
+        matches!((self, other),
+            (Self::Parameter { ordinal: a, .. }, Self::Parameter { ordinal: b, .. }) if a == b)
+    }
+
+    fn exact(self) -> Option<u64> {
+        match self {
+            Self::Fixed(n) => Some(n),
+            Self::Parameter {
+                minimum,
+                maximum: Some(hi),
+                ..
+            } if minimum == hi => Some(hi),
+            _ => None,
+        }
+    }
+}
 
 /// Exact source dimensions, including parameters with singleton bounds.
 /// Users still have to admit the corresponding runtime storage.
@@ -19,21 +72,10 @@ pub(super) fn fixed_input_shape(plan: &NativeProgramArtifactPlan, id: u32) -> Op
     let [rows, columns] = dimensions.as_ref() else {
         return None;
     };
-    let exact = |axis: &DimensionExpr| match axis {
-        DimensionExpr::Constant(value) => Some(*value),
-        DimensionExpr::Parameter(id) => {
-            let parameter = schema.dimension_parameters().get(id.get() as usize)?;
-            let DimensionExpr::Constant(lo) = parameter.lower_bound() else {
-                return None;
-            };
-            let Some(DimensionExpr::Constant(hi)) = parameter.upper_bound() else {
-                return None;
-            };
-            (lo == hi).then_some(*lo)
-        }
-        _ => None,
-    };
-    Some([exact(rows)?, exact(columns)?])
+    Some([
+        Axis::decode(schema, rows)?.exact()?,
+        Axis::decode(schema, columns)?.exact()?,
+    ])
 }
 
 // pointer, initialized length, capacity, rows, columns, concrete owner
@@ -703,6 +745,40 @@ fn inline_tables(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_axes_keep_equal_bounds_distinct_and_unbounded_parameters_open() {
+        use mech_core::{DimensionLifetime, DimensionParameterDeclaration, DimensionParameterId,
+            DimensionParameterOrigin, SchemaDraft};
+        use DimensionExpr::{Constant, Parameter};
+        let id = DimensionParameterId::new;
+        let matrix = |bounded: bool| SchemaDraft {
+            dimension_parameters: [0, 1].map(|index| DimensionParameterDeclaration {
+                id: id(index),
+                origin: DimensionParameterOrigin::Explicit,
+                lifetime: DimensionLifetime::Turn,
+                lower_bound: Constant(4),
+                upper_bound: bounded.then_some(Constant(4)),
+            }).into(),
+            body: SchemaBody::Matrix {
+                element: Box::new(SchemaBody::FloatingPoint(FloatWidth::W64)),
+                dimensions: Box::new([Parameter(id(0)), Parameter(id(1))]),
+            },
+        }.finalize().unwrap();
+        let schema = matrix(true);
+        let [a, b] = [0, 1].map(|index| Axis::decode(&schema, &Parameter(id(index))).unwrap());
+        let open = Axis::decode(&matrix(false), &Parameter(id(1))).unwrap();
+        assert_eq!([a.exact(), b.exact(), open.exact()], [Some(4), Some(4), None]);
+        assert_ne!(a, b);
+        assert_ne!(a, Axis::Fixed(4));
+        assert!(a.same_parameter(a));
+        assert!(!a.same_parameter(b));
+        assert!(!Axis::Fixed(4).same_parameter(Axis::Fixed(4)));
+        assert!(matches!(open, Axis::Parameter { ordinal: 1, maximum: None, .. }));
+        assert!(Axis::decode(&schema, &Parameter(id(2))).is_none());
+        assert!(Axis::decode(&schema, &DimensionExpr::Add(
+            vec![Parameter(id(0)), Constant(1)].into())).is_none());
+    }
 
     fn tagged(payloads: &[Arc<Type>]) -> Type {
         let mut words = 1;

@@ -1,4 +1,4 @@
-use super::super::flow::Flow;
+use super::super::{flow::Flow, layout::Axis};
 use super::{
     collection::{self, SingleCollection},
     invalid,
@@ -44,23 +44,12 @@ impl Admission {
     }
 }
 
-fn dimension(schema: &Schema, d: &D) -> Option<(u64, u64)> {
-    match d {
-        D::Constant(v) => Some((*v, *v)),
-        D::Parameter(id) => {
-            let p = schema.dimension_parameters().get(id.get() as usize)?;
-            let D::Constant(lo) = p.lower_bound() else {
-                return None;
-            };
-            let hi = match p.upper_bound() {
-                None => u64::MAX,
-                Some(D::Constant(hi)) => *hi,
-                _ => return None,
-            };
-            (*lo <= hi).then_some((*lo, hi))
-        }
-        _ => None,
-    }
+fn port_bounds(axis: Axis) -> Result<(u64, u64), NativeCompileError> {
+    let (lo, hi) = match axis {
+        Axis::Fixed(value) => (value, value),
+        Axis::Parameter { minimum, maximum, .. } => (minimum, maximum.unwrap_or(u64::MAX)),
+    };
+    (lo <= hi).then_some((lo, hi)).ok_or_else(|| invalid("unsupported compact port dimension"))
 }
 /// Shared scalar and transport recipes have an explicit row vocabulary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,13 +111,13 @@ pub(super) fn port_in(
             let kind = domain
                 .row(body)
                 .ok_or_else(|| invalid("unsupported checked compact public port type"))?;
-            let bounds = |d: &D| {
-                dimension(schema, d).ok_or_else(|| invalid("unsupported compact port dimension"))
-            };
-            let (row_min, row_max) = bounds(&dimensions[0])?;
-            let (column_min, column_max) = bounds(&dimensions[1])?;
-            let equal_extents =
-                matches!((&dimensions[0],&dimensions[1]),(D::Parameter(a),D::Parameter(b)) if a==b);
+            let axis = |d| Axis::decode(schema, d)
+                .ok_or_else(|| invalid("unsupported compact port dimension"));
+            let rows = axis(&dimensions[0])?;
+            let (row_min, row_max) = port_bounds(rows)?;
+            let columns = axis(&dimensions[1])?;
+            let (column_min, column_max) = port_bounds(columns)?;
+            let equal_extents = rows.same_parameter(columns);
             (
                 kind,
                 Some(CompactShape {

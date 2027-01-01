@@ -2,7 +2,7 @@
 use super::{
     arrays::{self, Arrays},
     flow::Flow,
-    layout::{ARRAY_OWNER, Layout, LayoutKind},
+    layout::{ARRAY_OWNER, Axis, Layout, LayoutKind},
     owner_flow::OwnerFlow,
     phases::Phase,
     recipes::Recipe,
@@ -22,7 +22,7 @@ use crate::native_artifact::{
 };
 use cranelift_codegen::ir::{Block, FuncRef, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
-use mech_core::{DimensionExpr, SchemaBody};
+use mech_core::SchemaBody;
 use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeMatchValue as Source, NativeProgramFacts,
     NativeProgramLibraryTemplate, NativeProgramProducerRole as Producer, NativeScalarOp,
@@ -225,16 +225,6 @@ pub(super) fn workspace_allocation_graph(
 }
 
 #[derive(Clone, Copy, Debug)]
-enum Axis {
-    Fixed(u64),
-    Parameter {
-        ordinal: u32,
-        minimum: u64,
-        maximum: Option<u64>,
-    },
-}
-
-#[derive(Clone, Copy, Debug)]
 pub(in crate::native_artifact) struct Operation {
     kernel: Kernel,
     shape: [Axis; 2],
@@ -281,42 +271,18 @@ impl Operation {
         let [rows, columns] = dimensions.as_ref() else {
             return None;
         };
-        let parameters = output.dimension_parameters();
-        if parameters.iter().enumerate().any(|(i, _)| {
-            ![rows, columns]
-                .into_iter()
-                .any(|axis| matches!(axis, DimensionExpr::Parameter(id) if id.get() as usize == i))
+        let shape = [Axis::decode(output, rows)?, Axis::decode(output, columns)?];
+        if output.dimension_parameters().iter().enumerate().any(|(i, _)| {
+            !shape.iter().any(|axis| matches!(axis,
+                Axis::Parameter { ordinal, .. } if *ordinal as usize == i))
         }) {
             return None;
         }
-        let axis = |dimension: &DimensionExpr| match dimension {
-            DimensionExpr::Constant(value) => Some(Axis::Fixed(*value)),
-            DimensionExpr::Parameter(id) => {
-                let parameter = parameters.get(id.get() as usize)?;
-                let DimensionExpr::Constant(minimum) = parameter.lower_bound() else {
-                    return None;
-                };
-                let maximum = match parameter.upper_bound() {
-                    Some(DimensionExpr::Constant(value)) => Some(*value),
-                    Some(_) => return None,
-                    None => None,
-                };
-                Some(Axis::Parameter {
-                    ordinal: id.get(),
-                    minimum: *minimum,
-                    maximum,
-                })
-            }
-            _ => None,
-        };
-        Some(Self {
-            kernel,
-            shape: [axis(rows)?, axis(columns)?],
-        })
+        Some(Self { kernel, shape })
     }
 
     fn shared_axis(&self) -> bool {
-        matches!(self.shape, [Axis::Parameter { ordinal: a, .. }, Axis::Parameter { ordinal: c, .. }] if a == c)
+        self.shape[0].same_parameter(self.shape[1])
     }
 
     fn admits_shape(&self, axes: [u64; 2]) -> bool {
