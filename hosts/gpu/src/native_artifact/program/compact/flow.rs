@@ -19,15 +19,21 @@ pub(super) struct Flow {
     pub successors: Vec<Vec<usize>>,
 }
 pub(super) fn successors(term: Term) -> Vec<usize> {
-    match term {
-        Term::Scalar(Branch::Jump(n)) | Term::TailHeader { body: n, .. } => vec![n as usize],
-        Term::Scalar(Branch::Branch { yes, no, .. } | Branch::LiteralBranch { yes, no, .. }) => {
-            vec![yes as usize, no as usize]
-        }
-        Term::Header { body, exit, .. } => vec![body as usize, exit as usize],
-        _ => vec![],
-    }
+    mech_engine::native_artifact::NativeProgramFacts::control_successors(term)
+        .into_iter()
+        .flatten()
+        .map(|site| site as usize)
+        .collect()
 }
+#[test]
+fn compact_control_edges_keep_original_order_and_multiplicity() {
+    let header = |body, exit| Term::Header { iteration: 0, body, exit };
+    assert_eq!(successors(header(8, 3)), [8, 3]);
+    assert_eq!(successors(header(5, 5)), [5, 5]);
+    assert_eq!(successors(Term::TailHeader { iteration: 0, body: 7 }), [7]);
+    assert!(successors(Term::Scalar(Branch::Complete)).is_empty());
+}
+
 fn add(out: &mut Vec<u32>, value: Value) {
     out.push(value.get())
 }
