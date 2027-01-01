@@ -493,6 +493,8 @@ impl State {
             used,
             ctx.limits().max_compute_work,
         )?;
+        #[cfg(test)]
+        super::composition_tests::observe::trace_collection(format_args!("account {id} clones={clones} compute={compute}"));
         charge(&mut ctx.work(), compute)?;
         builder.cloned_bytes = cloned;
         builder.compute = used;
@@ -1050,6 +1052,10 @@ impl State {
                 } else {
                     0
                 };
+                #[cfg(test)]
+                super::composition_tests::observe::trace_collection(format_args!(
+                    "capacity={capacity} extra={extra} relocated={moved}"
+                ));
                 charge(
                     &mut ctx.work(),
                     add(add(mul(extra, 16)?, mul(moved, 4)?)?, 128)?,

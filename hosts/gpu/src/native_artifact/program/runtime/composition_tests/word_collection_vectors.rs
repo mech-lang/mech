@@ -192,3 +192,113 @@ fn vector_word_clamps_keep_finite_failure_publication_and_retry() {
         )
     });
 }
+
+/// Keep the ordinary loop, preflight and selected kernel distinguishable:
+/// a declined preflight on its own does not demonstrate fused execution.
+#[test]
+fn word_collection_debits_follow_the_selected_path() {
+    use crate::native_artifact::codegen::options::OptimizationPass;
+    let mode = NativeProgramLimitMode::NoLimits;
+    let catalog = mech_stdlib::source_catalog();
+    for (name, text, threshold) in [
+        ("clamp", SOURCE, 128),
+        ("shift", super::word_collections::SOURCE, 1),
+    ] {
+        for artifact in artifacts(&text.replace("u16", "u8")) {
+            let ordinary = JitProgramArtifact::compile_for_test(
+                &artifact,
+                &catalog,
+                OptimizationPass::ScalarLoops,
+            )
+            .unwrap();
+            let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+            let metadata = native.descriptor().metadata();
+            let [region] = metadata.word_collections.as_ref() else {
+                panic!("missing {name} region")
+            };
+            let visits = metadata
+                .visits
+                .iter()
+                .enumerate()
+                .map(|(id, v)| (id, v.work))
+                .collect::<Vec<_>>();
+            eprintln!(
+                "{name} {region:?} visits={visits:?} groups={:?}",
+                metadata.map_admission.groups
+            );
+            for count in [0, 1, 5] {
+                let memory = mode.memory_budget();
+                let args = inputs(
+                    &artifact,
+                    &[
+                        ("input", Data::Matrix(vec![Data::U8(0); count].into())),
+                        ("threshold", Data::U64(threshold)),
+                        ("enabled", Data::Bool(true)),
+                    ],
+                    &memory,
+                );
+                for (path, jit) in [("scalar", &ordinary), ("selected", &native)] {
+                    for restored in [false, true] {
+                        let run = if restored {
+                            observe::run_restored
+                        } else {
+                            observe::run
+                        };
+                        let mut out = vec![None; artifact.outputs().len()];
+                        let (result, counts) = observe::with_work_trace(|| {
+                            run(jit, &args, &mut out, mode.execution(), &memory)
+                        });
+                        let report = result.unwrap();
+                        let attempts = counts
+                            .helpers
+                            .get(&(
+                                u64::from(region.initialize),
+                                GlobalHelper::WordCollectionPrepare.raw(),
+                            ))
+                            .copied()
+                            .unwrap_or(0);
+                        let finishes = counts
+                            .helpers
+                            .get(&(
+                                u64::from(region.initialize),
+                                GlobalHelper::WordCollectionFinish.raw(),
+                            ))
+                            .copied()
+                            .unwrap_or(0);
+                        let events = counts
+                            .callback_work
+                            .iter()
+                            .map(|&(site, op, before, after)| {
+                                (
+                                    site,
+                                    if op == u64::MAX {
+                                        "visit".into()
+                                    } else {
+                                        format!("{:?}", GlobalHelper::decode(op))
+                                    },
+                                    after - before,
+                                )
+                            })
+                            .collect::<Vec<_>>();
+                        eprintln!(
+                            "words {name}/{count}/{path}/{restored} attempts={attempts} finishes={finishes} work={} {events:?}",
+                            report.work
+                        );
+                        assert_eq!(finishes, u64::from(path == "selected" && count != 0));
+                        assert_eq!(
+                            out.last()
+                                .unwrap()
+                                .as_ref()
+                                .unwrap()
+                                .canonical_data_draft()
+                                .unwrap(),
+                            Data::Matrix(vec![Data::U8(0); count].into())
+                        );
+                    }
+                }
+                drop(args);
+                assert_eq!((memory.used_bytes(), memory.retained_nodes()), (0, 0));
+            }
+        }
+    }
+}

@@ -2,7 +2,7 @@
 use super::*;
 use mech_engine::native_artifact::{NativeCollectionSource, NativeControlLoop};
 
-const SOURCE: &str = r#"
+pub(super) const SOURCE: &str = r#"
 shift(value<u16>, threshold<u64>, enabled<bool>) => (out<u16>) :=
   wide<u64> := value
   shifted := ((wide < threshold)? | true => 0u64 | false => wide - threshold)

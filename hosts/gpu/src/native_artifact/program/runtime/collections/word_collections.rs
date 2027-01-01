@@ -204,6 +204,11 @@ impl State {
             Err(mech_core::MemoryRuntimeError::BudgetExceeded { .. }) => return Ok(None),
             Err(error) => return Err(error.into()),
         }
+        #[cfg(test)]
+        super::super::composition_tests::observe::trace_collection(format_args!(
+            "selected {id} count={count} capacity={capacity} growth={bytes} scratch={growth_scratch} compute={compute} frozen={frozen_work} visits={} total={total} finish={finish}",
+            region.visit_work
+        ));
         self.account(ctx, id, clones, compute)?;
         charge(
             &mut ctx.work(),

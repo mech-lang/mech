@@ -1048,6 +1048,11 @@ impl Invocation<'_, '_, '_> {
                             .is_some_and(|remaining| remaining >= group.work)
                 }
             });
+        #[cfg(test)]
+        super::composition_tests::observe::trace_collection(format_args!(
+            "visit {site} scalar-group={:?} individual={} prepaid={prepaid}",
+            group.map(|g| (g.start(), g.work)), self.descriptor.metadata().visits[index].work
+        ));
         if group.is_some_and(|group| u64::from(group.start()) != site) {
             return Err(invalid("ordinary visit inside admitted scalar group"));
         }

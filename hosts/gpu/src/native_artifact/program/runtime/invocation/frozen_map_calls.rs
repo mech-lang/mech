@@ -51,6 +51,8 @@ impl Invocation<'_, '_, '_> {
         iteration: u32,
     ) -> Result<(), Error> {
         let work = self.frozen_retirement_work()?;
+        #[cfg(test)]
+        crate::native_artifact::program::runtime::composition_tests::observe::trace_collection(format_args!("frozen {iteration} work={work}"));
         let Some(state) = self.state.map_owners.state.as_mut() else {
             return Ok(());
         };

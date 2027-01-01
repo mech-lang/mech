@@ -129,6 +129,11 @@ thread_local! {
     static FIRST_CHANGE_COPY_TARGET: Cell<Option<usize>> = const { Cell::new(None) };
     static TRACE_WORK: Cell<bool> = const { Cell::new(false) };
 }
+pub(in crate::native_artifact::program::runtime) fn trace_collection(event: std::fmt::Arguments<'_>) {
+    if TRACE_WORK.get() {
+        eprintln!("collection {event}");
+    }
+}
 pub(super) fn with_work_trace<T>(run: impl FnOnce() -> T) -> T {
     struct Reset(bool);
     impl Drop for Reset {
