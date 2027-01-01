@@ -358,6 +358,74 @@ earlier failures. The 6×1 column and 2×3 owned rectangle still
 lack the expected maps. The old vector case had stopped earlier at
 input admission. These tests are separate from the 309 selections.
 
+#### Checked transpose results in native matrix phases
+
+On January 1, 2027, the local compiler at
+`5250abe8cdd65479fa3be24718e45d9e1aedc765`,
+tree `b54f874d522cb0196682e9855c7703a137aa8875`, was compared with
+`bbfb421f5468804b267f594e40521650552f6617` on Apple silicon using
+`nightly-2026-03-03`. Each of the five focused names occurred once in
+the benchmark-policy GPU library. All five failed at the pinned base
+and passed together on the candidate. Source and decoded artifacts
+select the checked result without removing the original failure path.
+Only this tracker differs between `15250199e4` and the pinned base.
+
+| Selection | Candidate result |
+| --- | --- |
+| Vector reversal | One map in both orientations for all seven kinds, with and without the initial store |
+| Owned rectangle | Two maps with distinct owned banks for 2×3 and 3×2, no retained bytes after release |
+| Reflected writer | One 40-element bank, 819 completed stores through the final valid cutoff, zero reflected stores on the overflowing first product |
+| Ordered projection | One 160-byte stack map, refused for an independent later read |
+| Row generators | Two roots with two distinct row views each, zero after changing the second projection to a column |
+
+All 309 tests from the expanded selection passed, including the 118 host
+native tests and three linked applications. All 16 fixture checks passed.
+Four full names overlap between these selections. The neighboring
+benchmark-policy run passed 88 of 89 unique names. The masked packed-tail
+fixture still supplies NaNs and infinity as successful inputs. Ordinary
+and optimized execution both reject the first input on each revision.
+Both linked masked-map observers passed.
+
+A checked masked column reads the entire result. Its four-cell regression
+verifies initialization of the identity complement for empty, partial and
+full selection, including a signed zero and a subnormal. In a separate
+fault-injection build, a refusal after selection recorded nine attempted
+cells, zero selected bytes published and a single ordinary delivery on retry.
+
+The historical inventory includes 1,023 names. After excluding 32
+compressor cases, 887 of 991 passed, 103 failed and one was ignored.
+
+| Comparison for the same 991 names | Newly passing | Newly failing | Failed on both | Ignored |
+| --- | ---: | ---: | ---: | ---: |
+| Historical ledger to candidate | 97 | 0 | 103 | 1 |
+| Pinned compiler to candidate | 47 | 0 | 103 | 1 |
+
+One historical abort is included among the 97 newly passing cases.
+No selected case was missing or aborted on the candidate. The ignored
+diagnostic remains excluded from passes. The owner handoff contains
+the full names, binary hashes, first failures and exclusions. These counts overlap with other selections.
+
+Two failing cases reach later assertions. The forward row generator now
+rejects an infinite input during scalar execution. The certified projection
+rejects a dependent second column at the original arithmetic operation.
+Both cases expect success. Separate source and decoded probes preserve
+the prior results and input bytes on refusal and succeed on retry.
+
+All 182 targeted engine tests and 17 public matrix checks passed. The
+CPU and native checked-call and floating-point probes both passed.
+The signed-zero tie and worker-stack controls passed. The original
+nested-comprehension reproducer was unavailable. Independent nested
+probes showed zero transpose reuses for two rectangular results and
+two for the square controls on both revisions. Standalone compact
+U64 column and rectangle probes still decline the transpose on both.
+
+The program-only library check passed. The lean build on both revisions
+reports two unused coordinate helpers. Matching their feature flags to
+their callers in the separate local patch `c5cc181e64` passed both
+library checks. Hardware, standalone clients, full language qualification
+and GitHub CI were not run in this pass. The existing C-0603, temporal
+and activation evidence retains its scope.
+
 #### Temporal, activation and recovery controls
 
 On `6985165d1f`, all 153 mapped temporal and activation controls and
