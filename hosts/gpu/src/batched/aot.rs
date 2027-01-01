@@ -392,42 +392,43 @@ fn effective_user_id() -> u32 {
     unsafe { geteuid() }
 }
 
-fn private_cache_directory(directory: &Path) -> Result<PathBuf, BatchedExecutionError> {
-    #[cfg(not(unix))]
-    return Err(aot_error(
+#[cfg(not(unix))]
+fn private_cache_directory(_: &Path) -> Result<PathBuf, BatchedExecutionError> {
+    Err(aot_error(
         "the AOT linker currently supports macOS and Unix hosts",
-    ));
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{DirBuilderExt, MetadataExt};
-        match fs::symlink_metadata(directory) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                fs::DirBuilder::new()
-                    .recursive(true)
-                    .mode(0o700)
-                    .create(directory)
-                    .map_err(aot_error)?;
-            }
-            Err(error) => return Err(aot_error(error)),
-            Ok(metadata) if !metadata.is_dir() => {
-                return Err(aot_error("AOT cache must be a directory, not a symlink"));
-            }
-            Ok(_) => {}
+    ))
+}
+
+#[cfg(unix)]
+fn private_cache_directory(directory: &Path) -> Result<PathBuf, BatchedExecutionError> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    match fs::symlink_metadata(directory) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(directory)
+                .map_err(aot_error)?;
         }
-        let metadata = fs::symlink_metadata(directory).map_err(aot_error)?;
-        let uid = effective_user_id();
-        if !metadata.is_dir() || metadata.uid() != uid || metadata.mode() & 0o077 != 0 {
-            return Err(aot_error(
-                "AOT cache must be a private directory owned by the current user (mode 0700)",
-            ));
+        Err(error) => return Err(aot_error(error)),
+        Ok(metadata) if !metadata.is_dir() => {
+            return Err(aot_error("AOT cache must be a directory, not a symlink"));
         }
-        // Canonicalize platform aliases such as macOS /tmp, then reject any
-        // ancestor under another user's control. Root-owned sticky /tmp is
-        // safe: another uid cannot rename this user's child directory there.
-        let canonical = fs::canonicalize(directory).map_err(aot_error)?;
-        validate_resolved_cache_directory(&canonical, &metadata)?;
-        Ok(canonical)
+        Ok(_) => {}
     }
+    let metadata = fs::symlink_metadata(directory).map_err(aot_error)?;
+    let uid = effective_user_id();
+    if !metadata.is_dir() || metadata.uid() != uid || metadata.mode() & 0o077 != 0 {
+        return Err(aot_error(
+            "AOT cache must be a private directory owned by the current user (mode 0700)",
+        ));
+    }
+    // Canonicalize platform aliases such as macOS /tmp, then reject any
+    // ancestor under another user's control. Root-owned sticky /tmp is
+    // safe: another uid cannot rename this user's child directory there.
+    let canonical = fs::canonicalize(directory).map_err(aot_error)?;
+    validate_resolved_cache_directory(&canonical, &metadata)?;
+    Ok(canonical)
 }
 
 #[cfg(unix)]
@@ -512,7 +513,7 @@ impl AotWorkDirectory {
         for _ in 0..128 {
             let sequence = NEXT_AOT_WORK_DIRECTORY.fetch_add(1, Ordering::Relaxed);
             let path = parent.join(format!(".build-{}-{sequence}", std::process::id()));
-            let mut builder = fs::DirBuilder::new();
+            let builder = &mut fs::DirBuilder::new();
             #[cfg(unix)]
             {
                 use std::os::unix::fs::DirBuilderExt;
