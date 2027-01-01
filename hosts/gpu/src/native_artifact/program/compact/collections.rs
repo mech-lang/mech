@@ -13,7 +13,7 @@ mod rectangular_literals;
 use rectangular_literals::RectangularLiteral;
 
 use super::{
-    arrays::{self, Arrays, CheckedAppend},
+    arrays::{self, Arrays, CheckedAppend, CollectionCapacity},
     constants::Initial,
     flow::Flow,
     layout::{ARRAY_OWNER, Layout, LayoutKind, Type},
@@ -1082,7 +1082,8 @@ impl Collections {
                         range_count
                     };
                     let next = arrays.append_collection(
-                        b, &view, &values, element, error, Some(checked.append), exact_count,
+                        b, &view, &values, element, error, Some(checked.append),
+                        exact_count.map(CollectionCapacity::Exact),
                     )?;
                     // The builder already holds one reference. An in-place push
                     // keeps that reference, even when the initialized length changes.
@@ -1112,7 +1113,10 @@ impl Collections {
                     )
                 });
                 let Some(iteration) = dense_scalar else {
-                    let next = arrays.append_collection(b, &view, &values, element, error, None, range_count)?;
+                    let next = arrays.append_collection(
+                        b, &view, &values, element, error, None,
+                        range_count.map(CollectionCapacity::Exact),
+                    )?;
                     self.replace(b, arrays, *collection, &next, error);
                     return Ok(true);
                 };
@@ -1138,8 +1142,13 @@ impl Collections {
                 b.ins().jump(done, &[]);
 
                 b.switch_to_block(grow);
-                let count = b.use_var(self.cursor(iteration)?.count);
-                let next = arrays.append_collection(b, &view, &values, element, error, None, Some(count))?;
+                let reservation = match range_count {
+                    Some(count) => CollectionCapacity::Exact(count),
+                    None => CollectionCapacity::Hint(b.use_var(self.cursor(iteration)?.count)),
+                };
+                let next = arrays.append_collection(
+                    b, &view, &values, element, error, None, Some(reservation),
+                )?;
                 self.replace(b, arrays, *collection, &next, error);
                 b.ins().jump(done, &[]);
                 b.switch_to_block(done);
