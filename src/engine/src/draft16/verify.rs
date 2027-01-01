@@ -446,7 +446,17 @@ impl Arm {
     }
 }
 
+/// A declaration followed by its checked writes in source traversal order.
+/// Catalog-dependent choices are added only after verification.
+pub(crate) struct VerifiedSlot {
+    pub id: Arc<SelectorId>,
+    pub signature: Signature,
+    pub first: String,
+    pub replacements: BTreeMap<mech_syntax::document::NodeId, String>,
+}
+
 struct Verify<'a> {
+    slots: Vec<VerifiedSlot>,
     fresh_inputs: BTreeSet<mech_core::type_system::kind::Event>,
     module: &'a str,
     linked: &'a Verified<'a>,
@@ -474,6 +484,112 @@ impl Verify<'_> {
         Ok(record)
     }
 
+    fn selector(&mut self, module: &Module, statement: &Statement) -> Check {
+        let invalid = |reason: &str| Failure(statement.checked.source.clone(), reason.into());
+        let record = statement.checked.get();
+        let selected = record.and_then(|v| v.selector.as_deref());
+        let (name, value, initial) = match &statement.form {
+            Form::Define {
+                name,
+                value,
+                mutable: true,
+                ..
+            } => (name, value, true),
+            Form::Update {
+                target: Expr::Name(name),
+                value,
+                operator,
+                ..
+            } if operator == "=" => (name, value, false),
+            _ if selected.is_none() => return Ok(()),
+            _ => return Err(invalid("misplaced checked selector")),
+        };
+        let Some(binding) =
+            module.checked.bindings.get(name).filter(|binding| {
+                binding.mutable && matches!(binding.value.kind, Kind::Function(_))
+            })
+        else {
+            return if selected.is_none() {
+                Ok(())
+            } else {
+                Err(invalid("selector does not name a mutable callable"))
+            };
+        };
+        let decision = selected.ok_or_else(|| invalid("missing checked selector"))?;
+        let occurrence = statement
+            .checked
+            .source
+            .as_ref()
+            .ok_or_else(|| invalid("missing selector occurrence"))?;
+        if decision.slot.module != self.module
+            || decision.slot.name != *name
+            || binding.selector.as_ref() != Some(&decision.slot)
+            || decision.occurrence != occurrence.id()
+            || initial != (decision.slot.declaration == occurrence.id())
+            || record.is_none_or(|r| {
+                r.kind != binding.value.kind
+                    || r.function.is_some()
+                    || r.write.is_some()
+                    || r.constant.is_some()
+                    || r.conversion.is_some()
+                    || r.site
+                        != if initial {
+                            Destination::Initializer
+                        } else {
+                            Destination::Assignment
+                        }
+            })
+            || !matches!(&binding.value.kind, Kind::Function(sig) if *sig == decision.signature)
+        {
+            return Err(invalid("misbound checked selector"));
+        }
+        // Validate the original lexical entry, including private targets.
+        // The checked body is still leased by resolve at each actual call.
+        let Expr::Name(key) = value else {
+            return Err(invalid("unnamed callback target"));
+        };
+        let Some(Export::Function(callable)) = module.symbols.get(key) else {
+            return Err(invalid("invisible callback target"));
+        };
+        if decision.target.as_ref() != &SelectedFunction::from(callable)
+            || !callable.fits_slot(&decision.signature)
+        {
+            return Err(invalid("inconsistent checked selector target"));
+        }
+        let target = &decision.target;
+        let (_, _, summary) = self
+            .linked
+            .resolve(&target.origin, None, Some(&target.signature))
+            .map_err(|why| invalid(&why))?;
+        summary
+            .verify_obligations(&target.signature)
+            .and_then(|_| summary.check_slot_protocol())
+            .and_then(|_| {
+                check_specialized_callback(&decision.signature, &target.signature, summary)
+            })
+            .map_err(|why| invalid(&why))?;
+        let prior = self.slots.iter_mut().find(|s| s.id == decision.slot);
+        match (initial, prior) {
+            (true, None) => self.slots.push(VerifiedSlot {
+                id: decision.slot.clone(),
+                signature: decision.signature.clone(),
+                first: decision.target.origin.clone(),
+                replacements: BTreeMap::new(),
+            }),
+            (false, Some(slot)) => {
+                if slot
+                    .replacements
+                    .insert(decision.occurrence, decision.target.origin.clone())
+                    .is_some()
+                {
+                    return Err(invalid("duplicate selector occurrence"));
+                }
+            }
+            _ => return Err(invalid("duplicate or undeclared checked selector")),
+        }
+        Ok(())
+    }
+
     fn block(
         &mut self,
         stmts: &[impl std::borrow::Borrow<Statement>],
@@ -482,6 +598,11 @@ impl Verify<'_> {
     ) -> Check {
         for (ordinal, stmt) in stmts.iter().enumerate() {
             let s = stmt.borrow();
+            if let Some((module, _)) = region {
+                self.selector(module, s)?;
+            } else if s.checked.get().is_some_and(|record| record.selector.is_some()) {
+                return Err(Failure(s.checked.source.clone(), "selector outside its defining module".into()));
+            }
             if let Some(arms) = s.activation_arms() {
                 for arm in arms {
                     self.block(&arm.block, None, region)?;
@@ -2269,10 +2390,26 @@ impl Verify<'_> {
 
 type Lease<'a> = std::sync::RwLockReadGuard<'a, super::Instances>;
 
+pub(crate) struct SelectorScope<'a> {
+    pub slots: Vec<VerifiedSlot>,
+    pub visible: Vec<(&'a Callable, bool)>,
+}
+
 /// Read leases on the very cache entries that passed verification. The
 /// compiler must never specialize or replace bodies during emission.
-pub(crate) struct Verified<'a>(BTreeMap<&'a str, (&'a Module, Lease<'a>)>);
-impl Verified<'_> {
+pub(crate) struct Verified<'a>(
+    BTreeMap<&'a str, (&'a Module, Lease<'a>)>,
+    BTreeMap<&'a str, SelectorScope<'a>>,
+);
+impl<'program> Verified<'program> {
+    pub(crate) fn selectors(&self, module: &Module) -> Option<&SelectorScope<'program>> {
+        let (owner, _lease) = self.0.get(module.name.as_str())?;
+        if !std::ptr::eq(*owner, module) {
+            return None;
+        }
+        self.1.get(module.name.as_str())
+    }
+
     pub fn module(&self, name: &str) -> Option<&Module> {
         Some(self.0.get(name)?.0)
     }
@@ -2339,15 +2476,7 @@ impl Verified<'_> {
         // selectors are restricted to concrete, linked declarations.
         let signature = match site {
             Some(call) if matches!(call.target, Dispatch::Linked(_)) => &call.signature,
-            _ => match selected {
-                Some(signature) => signature,
-                None => {
-                    &module
-                        .callable(key)
-                        .ok_or("absent slot implementation")?
-                        .signature
-                }
-            },
+            _ => selected.ok_or("missing checked target signature")?,
         };
         let instance = instances
             .get(key)
@@ -2389,19 +2518,41 @@ impl Program {
                 .map_err(|_| error(None, "unavailable checked instances".into()))?;
             all.insert(name.as_str(), (module, instances));
         }
-        let linked = Verified(all);
+        let mut linked = Verified(all, BTreeMap::new());
+        let mut selectors = BTreeMap::new();
         for (name, (module, instances)) in &linked.0 {
-            Verify {
+            let mut check = Verify {
+                slots: Vec::new(),
                 fresh_inputs: BTreeSet::new(),
                 module: name,
                 linked: &linked,
                 checks_before_return: true,
                 #[cfg(test)]
                 dump: None,
+            };
+            check.module(module, instances)
+                .map_err(|Failure(site, msg)| error(site.as_ref(), msg))?;
+            let mut visible = Vec::new();
+            if !check.slots.is_empty() {
+                let mut seen = BTreeSet::new();
+                for callable in module.linked_callables() {
+                    let origin = callable.origin.as_str();
+                    if !seen.insert(origin) {
+                        continue;
+                    }
+                    let (home, key) = origin.rsplit_once('/')
+                        .ok_or_else(|| error(Some(&module.source), "missing callback origin".into()))?;
+                    let public = linked.module(home).is_some_and(|owner| {
+                        owner.implementation_name(key).is_some_and(|leaf| {
+                            owner.interface().function(leaf).is_ok_and(|d| d.origin == origin)
+                        })
+                    });
+                    visible.push((callable, public));
+                }
             }
-            .module(module, instances)
-            .map_err(|Failure(site, msg)| error(site.as_ref(), msg))?;
+            selectors.insert(*name, SelectorScope { slots: check.slots, visible });
         }
+        linked.1 = selectors;
         Ok(linked)
     }
 }
@@ -7172,8 +7323,9 @@ out := pick(width,j)"#,
             let linked = Verified(BTreeMap::from([(
                 "units",
                 (m, m.instances.read().unwrap()),
-            )]));
+            )]), BTreeMap::new());
             Verify {
+                slots: Vec::new(),
                 fresh_inputs: BTreeSet::new(),
                 module: "units",
                 linked: &linked,

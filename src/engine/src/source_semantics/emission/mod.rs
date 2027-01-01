@@ -24,6 +24,11 @@ fn observe_lowering() -> crate::draft16::decision_probes::Guard {
 #[inline]
 fn observe_lowering() {}
 
+fn selectors_bound() {
+    #[cfg(test)]
+    crate::draft16::decision_probes::selectors_bound();
+}
+
 #[derive(Clone)]
 enum Operand<'a> {
     // Static magnitude evidence belongs to this exact immutable binding.
@@ -545,6 +550,7 @@ impl CanonicalSourceFrontend {
                 message,
             )
         })?;
+        selectors_bound();
         let mut inliner = Inliner {
             modules: &verified,
             interactive: self.interactive_bindings,
@@ -730,8 +736,6 @@ impl<'a, 'd> Inliner<'a, 'd> {
         publication: Publication<'_>,
         projection: Option<&mut output_projection::InputDefaults>,
     ) -> Result<CanonicalSourceProgram, SourceSemanticError> {
-        #[cfg(test)]
-        crate::draft16::decision_probes::selectors_bound();
         let mut env = Bindings::default();
         let mut edges = DocumentEdges::default();
         let mut results = BTreeMap::new();
@@ -1206,8 +1210,10 @@ impl<'a, 'd> Inliner<'a, 'd> {
                 snapshots.insert((i, name), Operand::Value(edge, kind, None));
             }
             if let Form::Define { name, mutable: true, .. } = &stmt.form
-                && let Some(plan) = self.callbacks.remove(&(root, name.as_str()))
+                && let Some(proof) = stmt.checked.get().and_then(|value| value.selector.as_ref())
             {
+                let plan = self.callbacks.remove(&(root, proof.slot.clone()))
+                    .ok_or_else(|| self.unsupported("missing verified selector"))?;
                 let index = self.builder.constant_exact(SchemaBody::Index, ValueDataDraft::Index(1));
                 let selected = self.builder.declare_state(name, index, self.source)?;
                 let PendingValue::State(id) = selected else { unreachable!() };

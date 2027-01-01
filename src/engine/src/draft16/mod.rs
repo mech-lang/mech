@@ -54,7 +54,7 @@ use instruction::FieldUse;
 pub(crate) use instruction::{
     Arm, Body, CallSizes, CastPlan, CheckedAssembly, CheckedBinary, CheckedCall, CheckedCast,
     CheckedCatalog, CheckedIteration, CheckedKey, CheckedKeys, CheckedLambda, CheckedRead,
-    CheckedRepeat, CheckedTable, CheckedUnary, CheckedValue, Clause, Dispatch, Expr, Extent, Form,
+    CheckedRepeat, CheckedSelector, CheckedTable, CheckedUnary, SelectorId, CheckedValue, Clause, Dispatch, Expr, Extent, Form,
     Function, GeneratorPattern, IterationTarget, MatrixAxis, ReceiverSizes, SizeChecks, Statement,
     TablePlan, UnarySite, payload_kind,
 };
@@ -622,6 +622,7 @@ struct OwnerMove {
 struct Binding {
     signal: Box<Signal>,
     callback: Option<Arc<instruction::CheckedChoice>>,
+    selector: Option<Arc<SelectorId>>,
     value: Value,
     initial: Option<Box<Value>>,
     // A computed first-turn matrix is useful for inspection. Subsequent

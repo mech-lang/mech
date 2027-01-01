@@ -1,11 +1,12 @@
 //! Resolve mutable callback declarations and lexical writes before creating
 //! any graph nodes. Static checked choices keep their own specialization leases.
 use super::*;
-use mech_syntax::document::TextSize;
+use crate::draft16::SelectorId;
+use mech_syntax::document::NodeId;
 use sha2::{Digest, Sha256};
 
-pub(super) type Table<'a> = BTreeMap<(usize, &'a str), Plan<'a>>;
-pub(super) type Replacements = BTreeMap<TextSize, u64>;
+pub(super) type Table<'a> = BTreeMap<(usize, Arc<SelectorId>), Plan<'a>>;
+pub(super) type Replacements = BTreeMap<(Arc<SelectorId>, NodeId), u64>;
 
 pub(super) struct Plan<'a> {
     pub targets: Arc<[Target<'a>]>,
@@ -19,14 +20,8 @@ struct Candidate<'a> {
     export: Option<(&'a str, &'a str)>,
 }
 
-struct Declaration<'a> {
-    first: &'a str,
-    signature: &'a Signature,
-    assigned: BTreeMap<&'a str, Vec<TextSize>>,
-}
-
 pub(super) fn prepare<'a, 'd>(
-    verified: &crate::draft16::Verified<'_>,
+    verified: &crate::draft16::Verified<'a>,
     entries: impl Iterator<Item = (usize, &'a Module, &'d SyntaxNode)>,
     hosts: impl Iterator<Item = &'a HostCallback>,
 ) -> Result<Table<'a>, SourceSemanticError> {
@@ -41,110 +36,30 @@ pub(super) fn prepare<'a, 'd>(
             message: format!("cannot specialize checked calls with {cause}"),
             anchor: SourceSemanticAnchor::for_node(syntax),
         };
-        let mut declarations = Vec::new();
-        let mut by_name = BTreeMap::new();
-        for statement in &module.globals {
-            let Form::Define {
-                name,
-                mutable: true,
-                value,
-                ..
-            } = &statement.form
-            else {
-                continue;
-            };
-            let Kind::Function(signature) = module
-                .storage_kind(name)
-                .ok_or_else(|| invalid("an unresolved binding"))?
-            else {
-                continue;
-            };
-            let Expr::Name(initial) = value else {
-                return Err(invalid("an anonymous callback initializer"));
-            };
-            let first = module
-                .callable_origin(initial)
-                .ok_or_else(|| invalid("unknown initial callback"))?;
-            if by_name.insert(name.as_str(), declarations.len()).is_some() {
-                return Err(invalid("a duplicate callback slot"));
-            }
-            declarations.push((
-                name.as_str(),
-                Declaration {
-                    first,
-                    signature,
-                    assigned: BTreeMap::new(),
-                },
-            ));
-        }
-        if declarations.is_empty() {
+        let scope = verified.selectors(module).ok_or_else(|| invalid("an unverified root"))?;
+        if scope.slots.is_empty() {
             continue;
         }
-
-        // A syntax offset identifies an occurrence only within this defining
-        // root and this slot. Include assignments in checked activation arms.
-        for statement in module
-            .globals
-            .iter()
-            .chain(module.handlers.iter().flat_map(|h| &h.body))
-        {
-            let nested = statement
-                .activation_arms()
-                .into_iter()
-                .flatten()
-                .flat_map(|a| &a.block);
-            for update in std::iter::once(statement).chain(nested) {
-                let Form::Update {
-                    target: Expr::Name(name),
-                    value: Expr::Name(key),
-                    checked,
-                    ..
-                } = &update.form
-                else {
-                    continue;
-                };
-                if let Some(&index) = by_name.get(name.as_str()) {
-                    let slot = &mut declarations[index].1;
-                    let origin = module
-                        .callable_origin(key)
-                        .ok_or_else(|| invalid("unknown callback replacement"))?;
-                    let site = checked
-                        .source
-                        .as_ref()
-                        .ok_or_else(|| invalid("missing callback assignment site"))?;
-                    slot.assigned
-                        .entry(origin)
-                        .or_default()
-                        .push(site.range().start);
-                }
-            }
-        }
-
         let mut seen = BTreeSet::new();
         let mut linked = Vec::new();
-        for callable in module.linked_callables() {
+        for &(callable, public) in &scope.visible {
             let origin = callable.origin.as_str();
-            if !seen.insert(origin) {
-                continue;
-            }
-            let (home, key) = origin
-                .rsplit_once('/')
+            seen.insert(origin);
+            let (home, key) = origin.rsplit_once('/')
                 .ok_or_else(|| invalid("missing callback origin"))?;
-            let public = verified.module(home).is_some_and(|m| {
-                m.implementation_name(key).is_some_and(|name| {
-                    m.interface()
-                        .function(name)
-                        .is_ok_and(|d| d.origin == origin)
-                })
-            });
             linked.push(Candidate {
                 callable,
-                target: Target::Source(origin, None),
+                target: Target::Source(origin, Some(&callable.signature)),
                 export: public.then_some((home, key)),
             });
         }
 
-        for (name, mut slot) in declarations {
+        for slot in &scope.slots {
+            let name = slot.id.name.as_str();
+            let mut assigned = BTreeMap::<&str, Vec<_>>::new();
+            for (&occurrence, origin) in &slot.replacements {
+                assigned.entry(origin).or_default().push(occurrence);
+            }
             // Check every collision before filtering by compatibility. Even
             // an incompatible host cannot hide behind a linked namesake.
             let mut registered = Vec::new();
@@ -172,8 +87,8 @@ pub(super) fn prepare<'a, 'd>(
                 let origin = candidate.callable.origin.as_str();
                 if (origin == slot.first
                     || candidate.export.is_some()
-                    || slot.assigned.contains_key(origin))
-                    && candidate.callable.fits_slot(slot.signature)
+                    || assigned.contains_key(origin))
+                    && candidate.callable.fits_slot(&slot.signature)
                 {
                     if origin == slot.first {
                         start = Some(rows.len());
@@ -187,15 +102,15 @@ pub(super) fn prepare<'a, 'd>(
             );
             let mut replacements = BTreeMap::new();
             for (i, row) in rows.iter().enumerate() {
-                if let Some(sites) = slot.assigned.remove(row.callable.origin.as_str()) {
+                if let Some(sites) = assigned.remove(row.callable.origin.as_str()) {
                     for site in sites {
-                        if replacements.insert(site, i as u64 + 1).is_some() {
+                        if replacements.insert((slot.id.clone(), site), i as u64 + 1).is_some() {
                             return Err(invalid("ambiguous callback assignment site"));
                         }
                     }
                 }
             }
-            if !slot.assigned.is_empty() {
+            if !assigned.is_empty() {
                 return Err(invalid("invalid callback replacement"));
             }
             let (targets, exports): (Vec<_>, Vec<_>) = rows
@@ -209,12 +124,12 @@ pub(super) fn prepare<'a, 'd>(
                 })
                 .unzip();
             let contract = Sha256::digest(
-                serde_json::to_vec(&(slot.signature, &targets))
+                serde_json::to_vec(&(&slot.signature, &targets))
                     .map_err(|e| invalid(&e.to_string()))?,
             )
             .into();
             table.insert(
-                (root, name),
+                (root, slot.id.clone()),
                 Plan {
                     targets: targets.into(),
                     selector: CallbackSelector {
@@ -234,13 +149,14 @@ pub(super) fn prepare<'a, 'd>(
 #[test]
 fn mutable_slots_keep_each_root_private_and_check_host_collisions_before_types() {
     let mut program = Program::default();
-    for (root, initial, replacement) in [("east", "twice", "inc"), ("west", "inc", "twice")] {
+    for (root, initial, replacement) in [("east", "two", "inc"), ("west", "inc", "two")] {
         let source = format!(
             r#"inc(x<f64>) => <f64> := x + 1.0.
-twice(x<f64>) => <f64> := x * 2.0.
+two(x<f64>) => <f64> := x * 2.0.
+unused(x<f64>) => <f64> := x + 4.0.
 other(x<bool>) => <bool> := x.
 <+ other
-<+ twice
+<+ two
 ~slot<f64 => f64> := {initial}
 ~value := 2.0
 ~> tick {{
@@ -257,12 +173,13 @@ value"#
     let roots = ["east", "west"].map(|name| program.module(name).unwrap());
     let entries = || roots.iter().enumerate().map(|(id, &m)| (id, m, &m.source));
     let table = prepare(&verified, entries(), std::iter::empty()).unwrap();
-    for (id, first, public) in [(0, "east/twice", 0), (1, "west/inc", 1)] {
-        let plan = &table[&(id, "slot")];
+    for (id, first, public) in [(0, "east/two", 0), (1, "west/inc", 1)] {
+        let key = verified.selectors(roots[id]).unwrap().slots[0].id.clone();
+        let plan = &table[&(id, key)];
         assert_eq!(plan.targets.len(), 2);
-        assert!(matches!(plan.targets[0], Target::Source(name, None) if name == first));
+        assert!(matches!(plan.targets[0], Target::Source(name, Some(_)) if name == first));
         assert!(plan.selector.targets[1 - public].is_none());
-        assert_eq!(plan.selector.targets[public].as_ref().unwrap().1, "twice");
+        assert_eq!(plan.selector.targets[public].as_ref().unwrap().1, "two");
         assert!(plan.replacements.values().copied().eq([2]));
     }
     let host = HostCallback {

@@ -484,9 +484,67 @@ fn recorded_sites_refuse_late_resolution_inside_lowering() {
     selectors_bound();
     tracing(|trace| trace.trap_selector = true);
     trap("late mutable selector", &|| {
-        let _ = module.callable_origin("plus");
+        let _ = module.callable("plus");
     });
     TRACE.take();
+}
+
+#[test]
+fn selector_evidence_cannot_be_erased_duplicated_or_redirected() {
+    let source = r#"inc(x<f64>) => <f64> := x + 1.0.
+two(x<f64>) => <f64> := x * 2.0.
+~slot<f64 => f64> := inc
+~value := 3.0
+~> tick {
+  value = slot(value)
+  slot = two
+}
+value"#;
+    for damage in [
+        "definition", "missing", "root", "slot", "occurrence", "signature",
+        "target", "transfer", "duplicate", "budget",
+    ] {
+        let document = syntax::parse_document(source).unwrap();
+        let mut m = CanonicalSourceFrontend.check_module(&document, "main", &[], None).unwrap();
+        let declaration = m.globals[0].checked.source.as_ref().unwrap().id();
+        let site = if damage == "definition" {
+            &mut m.globals[0].checked
+        } else {
+            &mut m.handlers[0].body[1].checked
+        };
+        let anchor = Anchor::for_node(site.source.as_ref().unwrap());
+        let mut record = site.get().unwrap().clone();
+        *site = Site::at(site.source.as_ref().unwrap());
+        if !matches!(damage, "definition" | "missing") {
+            let proof = record.selector.as_mut().unwrap();
+            match damage {
+                "root" => Arc::make_mut(&mut proof.slot).module = "other".into(),
+                "slot" => Arc::make_mut(&mut proof.slot).name = "other".into(),
+                "occurrence" => proof.occurrence = declaration,
+                "signature" => proof.signature.result = Box::new(Kind::Bool),
+                "target" => Arc::make_mut(&mut proof.target).origin = "main/inc".into(),
+                "transfer" => Arc::make_mut(&mut proof.target).signature.inputs[0].consume = true,
+                "budget" => proof.signature.writes = Some(99),
+                "duplicate" => (),
+                _ => unreachable!(),
+            }
+            site.set(record).unwrap();
+        }
+        if damage == "duplicate" {
+            let body = &mut m.handlers[0].body;
+            body.push(body[1].clone());
+        }
+        let mut program = Program::default();
+        program.link(m).unwrap();
+        let before = crate::source_semantics::TEST_EMISSIONS.get();
+        let err = CanonicalSourceFrontend.compile_resolved_sources(
+            &[(0, "main", document)], 1, &program,
+            Arc::new(mech_core::FunctionCatalog::empty()), Default::default(),
+        ).err().expect("invalid selector reached graph creation");
+        assert!(err.message.contains("selector"), "{damage}: {err:?}");
+        assert_eq!(err.anchor, anchor, "{damage}");
+        assert_eq!(crate::source_semantics::TEST_EMISSIONS.get(), before);
+    }
 }
 
 #[test]
@@ -505,7 +563,7 @@ unused(x<f64>) => <f64> := x + 7.0.
 value"#,
     )
     .unwrap();
-    TRACE.set(Some(Trace::default()));
+    TRACE.set(Some(Trace { trap_selector: true, ..Trace::default() }));
     let module = CanonicalSourceFrontend
         .check_module(&document, "main", &[], None)
         .unwrap();

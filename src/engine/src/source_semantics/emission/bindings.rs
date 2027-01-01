@@ -88,8 +88,9 @@ impl<'a> Bindings<'a> {
                     graph.builder.claim_ordinary_state(state, syntax)?;
                 }
                 if let Some(Operand::Selector(slot)) = self.values.get(root) {
-                    let replacement = checked.source.as_ref()
-                        .and_then(|site| slot.replacements.as_ref()?.get(&site.range().start))
+                    let replacement = statement.checked.get()
+                        .and_then(|record| record.selector.as_ref())
+                        .and_then(|proof| slot.replacements.as_ref()?.get(&(proof.slot.clone(), proof.occurrence)))
                         .ok_or_else(|| graph.error("invalid callback replacement"))?;
                     let edge = graph.builder.constant_exact(
                         SchemaBody::Index,

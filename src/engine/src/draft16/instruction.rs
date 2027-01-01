@@ -109,8 +109,26 @@ pub(crate) struct CheckedWrite {
     pub intent: mech_core::ResourceIntent,
 }
 
+/// A selector names one retained declaration. It never identifies the
+/// callable selected at a future invocation.
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub(crate) struct SelectorId {
+    pub module: String,
+    pub name: String,
+    pub declaration: mech_syntax::document::NodeId,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct CheckedSelector {
+    pub slot: Arc<SelectorId>,
+    pub occurrence: mech_syntax::document::NodeId,
+    pub signature: Signature,
+    pub target: Arc<SelectedFunction>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CheckedValue {
+    pub selector: Option<Box<CheckedSelector>>,
     pub(super) temporal: Option<Box<temporal::Decision>>,
     pub write: Option<Box<CheckedWrite>>,
     pub conversion: Option<Box<CheckedCast>>,

@@ -153,6 +153,7 @@ impl<'a> Frame<'a> {
         self.locals.bindings.insert(
             name.into(),
             Binding {
+                selector: None,
                 signal: Default::default(),
                 callback: None,
                 value,
@@ -346,6 +347,24 @@ impl<'a> Frame<'a> {
         }
         Ok(())
     }
+    fn record_selector(
+        &self,
+        statement: &Statement,
+        slot: Arc<SelectorId>,
+        value: &Value,
+    ) -> Result<Box<CheckedSelector>> {
+        let (Kind::Function(signature), Data::Function(target)) = (&value.kind, &value.data) else {
+            return Err("a mutable callback requires a concrete function".into());
+        };
+        let source = statement.checked.source.as_ref().ok_or("missing callback occurrence")?;
+        Ok(Box::new(CheckedSelector {
+            slot,
+            occurrence: source.id(),
+            signature: signature.clone(),
+            target: target.clone(),
+        }))
+    }
+
     pub(super) fn record_value(
         &self,
         stmt: &Statement,
@@ -356,6 +375,7 @@ impl<'a> Frame<'a> {
         if self.recording && self.checking() {
             stmt.checked.get_or_init(|| {
                 Box::new(instruction::CheckedValue {
+                    selector: None,
                     temporal: None,
                     kind: kind.clone(),
                     site,
@@ -775,8 +795,19 @@ impl<'a> Frame<'a> {
                         &mut Vec::new(),
                         &mut witnesses,
                     )?;
+                    let selector = if replaceable && published {
+                        let slot = Arc::new(SelectorId {
+                            module: self.module.name.clone(),
+                            name: name.clone(),
+                            declaration: stmt.checked.source.as_ref().ok_or("missing selector site")?.id(),
+                        });
+                        Some(self.record_selector(stmt, slot, &v)?)
+                    } else {
+                        None
+                    };
                     stmt.checked.get_or_init(|| {
                         Box::new(instruction::CheckedValue {
+                            selector,
                             temporal: (!timing.unrestricted()).then(|| {
                                 Box::new(temporal::Decision::new(
                                     stmt.checked.source.as_ref(),
@@ -841,6 +872,9 @@ impl<'a> Frame<'a> {
                 let binding = self.locals.bindings.get_mut(name).unwrap();
                 binding.constant = constant;
                 binding.callback = callback;
+                binding.selector = stmt.checked.get().and_then(|c|
+                    c.selector.as_ref().map(|proof| proof.slot.clone())
+                );
                 binding.signal = Box::new(signal);
                 binding.integer_grid = integer_grid;
                 binding.rounded_position = rounded_position;
@@ -891,6 +925,7 @@ impl<'a> Frame<'a> {
                     if self.recording && self.checking() {
                         site.get_or_init(|| {
                             Box::new(CheckedValue {
+                                selector: None,
                                 temporal: None,
                                 kind: member.kind.clone(),
                                 site: destination,
@@ -1049,6 +1084,22 @@ impl<'a> Frame<'a> {
                     }
                     let v =
                         self.finish_receiver(value, raw, Some(receiver), Destination::Assignment)?;
+                    if self.recording && self.checking()
+                        && let Some(slot) = self.locals.bindings[name].selector.clone()
+                    {
+                        let selector = self.record_selector(stmt, slot, &v)?;
+                        stmt.checked.get_or_init(|| Box::new(CheckedValue {
+                            selector: Some(selector),
+                            kind: destination.clone(),
+                            site: Destination::Assignment,
+                            temporal: None,
+                            write: None,
+                            conversion: None,
+                            witnesses: Default::default(),
+                            function: None,
+                            constant: None,
+                        }));
+                    }
                     self.transfer(value, &v, name)?;
                     v
                 } else {
