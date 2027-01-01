@@ -16,6 +16,57 @@ pub(super) fn reject_and_retry(
         .iter()
         .position(|v| !v.data().has_finite_components())
         .unwrap();
+    check_retry(artifact, jit, good, bad, memory, |error, counts| {
+        assert!(
+            matches!(error, NativeProgramExecutionError::Value(NativeValueError::Base(
+            NativeExecutionError::NonFiniteInput { input: index }
+        )) if index == input),
+            "{error:?}"
+        );
+        assert!(counts.binary_input_validation.is_empty());
+        assert!(counts.binary_product_cancellations.is_empty());
+        assert!(counts.product_cancellations.is_empty());
+    });
+}
+
+/// Finite roots can pass admission and fail at a particular source operation.
+pub(super) fn arithmetic_and_retry(
+    artifact: &ProgramArtifact,
+    ordinary: &JitProgramArtifact,
+    native: &JitProgramArtifact,
+    good: &[Value],
+    bad: &[Value],
+    memory: &ManagedMemoryBudget,
+    check_native: impl Fn(&observe::Counts),
+) {
+    assert!(bad.iter().all(|v| v.data().has_finite_components()));
+    let mut original = None;
+    for (jit, optimized) in [(ordinary, false), (native, true)] {
+        check_retry(artifact, jit, good, bad, memory, |error, counts| {
+            let NativeProgramExecutionError::Library {
+                origin,
+                error:
+                    NativeCollectionInvocationError::Kernel(mech_core::ResidentKernelError::Arithmetic),
+            } = error
+            else {
+                panic!("expected arithmetic failure, got {error:?}")
+            };
+            assert_eq!(origin, *original.get_or_insert(origin));
+            if optimized {
+                check_native(counts);
+            }
+        });
+    }
+}
+
+fn check_retry(
+    artifact: &ProgramArtifact,
+    jit: &JitProgramArtifact,
+    good: &[Value],
+    bad: &[Value],
+    memory: &ManagedMemoryBudget,
+    mut verify: impl FnMut(NativeProgramExecutionError, &observe::Counts),
+) {
     let aliases = bad.to_vec();
     let before = contents(bad);
     let limits = NativeProgramLimitMode::NoLimits.execution();
@@ -37,15 +88,7 @@ pub(super) fn reject_and_retry(
             memory.retained_snapshot_nodes(),
         );
         let (result, counts) = run(jit, bad, &mut outputs, limits, memory);
-        assert!(
-            matches!(result, Err(NativeProgramExecutionError::Value(NativeValueError::Base(
-            NativeExecutionError::NonFiniteInput { input: index }
-        ))) if index == input),
-            "{result:?}"
-        );
-        assert!(counts.binary_input_validation.is_empty());
-        assert!(counts.binary_product_cancellations.is_empty());
-        assert!(counts.product_cancellations.is_empty());
+        verify(result.unwrap_err(), &counts);
         assert_eq!(contents(bad), before);
         assert!(
             bad.iter()

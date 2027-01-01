@@ -177,70 +177,46 @@ fn numeric_binary_input_nan_falls_back_and_generated_nan_keeps_exact_payload() {
                 OptimizationPass::NumericMatrixArithmetic,
             )
             .unwrap();
-            for input_nan in [false, true] {
-                let memory = mode.memory_budget();
-                let left = if input_nan {
-                    vec![
-                        f64::from_bits(0xfff8000000000037),
-                        f64::from_bits(0x7ff0000000000042),
-                        0.0,
-                    ]
-                } else {
-                    vec![f64::INFINITY, f64::NEG_INFINITY, 0.0]
-                };
-                let right = vec![f64::NEG_INFINITY, f64::NEG_INFINITY, 0.0];
-                let args = numeric_maps::typed_arguments(
-                    &artifact,
-                    &memory,
-                    &[
-                        ("input", data(&left), &[1, 3]),
-                        (
-                            "peer",
-                            data(&right),
-                            if operator == "**" { &[3, 1] } else { &[1, 3] },
-                        ),
-                    ],
-                );
-                let mut actual = vec![None; artifact.outputs().len()];
-                let mut expected = actual.clone();
-                let (a, counts) =
-                    observe::run(&native, &args, &mut actual, mode.execution(), &memory);
-                let (b, _) =
-                    observe::run(&ordinary, &args, &mut expected, mode.execution(), &memory);
-                let a = a.unwrap();
-                let b = b.unwrap();
-                if input_nan {
-                    // A refused native attempt must leave comparison credit
-                    // for the complete ordinary source, just like compute.
-                    let mut tight = mode.execution();
-                    tight.library.max_comparison_work = Some(a.comparison_work - 1);
-                    assert!(a.comparison_work > b.comparison_work);
-                    let (retry, counts) = observe::run(&native, &args, &mut actual, tight, &memory);
-                    retry.unwrap();
-                    assert_eq!(completed(&counts), 0);
-                }
-                assert_eq!(
-                    outputs(&actual),
-                    outputs(&expected),
-                    "{operator}, input_nan={input_nan}"
-                );
-                // A covered product now reaches the checked cancelled finish,
-                // then replays ordinary source for either input or generated
-                // NaN. Other operators retain their original host refusal.
-                assert_eq!(
-                    completed(&counts),
-                    u64::from(operator == "**" || !input_nan)
-                );
-                assert_eq!(
-                    counts.binary_product_cancellations.len(),
-                    usize::from(operator == "**")
-                );
-                drop((actual, expected, args));
-                assert_eq!(
-                    (memory.used_bytes(), memory.retained_snapshot_nodes()),
-                    (0, 0)
-                );
+            let memory = mode.memory_budget();
+            let args = numeric_maps::typed_arguments(
+                &artifact,
+                &memory,
+                &[
+                    ("input", data(&[-0.0, f64::from_bits(1), 3.0]), &[1, 3]),
+                    (
+                        "peer",
+                        data(&[2.0, 1.0, -1.0]),
+                        if operator == "**" { &[3, 1] } else { &[1, 3] },
+                    ),
+                ],
+            );
+            for jit in [&native, &ordinary] {
+                super::checked_inputs::check_nonfinite_retry(&artifact, jit, &args, &memory);
             }
+            let mut actual = vec![None; artifact.outputs().len()];
+            let mut expected = actual.clone();
+            let (a, counts) = observe::run(&native, &args, &mut actual, mode.execution(), &memory);
+            let (b, _) = observe::run(&ordinary, &args, &mut expected, mode.execution(), &memory);
+            let a = a.unwrap();
+            let b = b.unwrap();
+            assert_eq!(outputs(&actual), outputs(&expected), "{operator}");
+            assert_eq!(completed(&counts), 1);
+            assert!(counts.binary_product_cancellations.is_empty());
+            // Exercise the exact comparison boundary on admitted words.
+            if a.comparison_work > b.comparison_work {
+                let mut tight = mode.execution();
+                tight.library.max_comparison_work = Some(a.comparison_work - 1);
+                let mut out = vec![None; artifact.outputs().len()];
+                let (retry, counts) = observe::run(&native, &args, &mut out, tight, &memory);
+                retry.unwrap();
+                assert_eq!(completed(&counts), 0);
+                assert_eq!(outputs(&out), outputs(&expected));
+            }
+            drop((actual, expected, args));
+            assert_eq!(
+                (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                (0, 0)
+            );
         }
     }
 }
@@ -810,6 +786,42 @@ fn numeric_product_preserves_unfused_terms_signed_zero_and_generated_nan_bits() 
                     ("peer", data(&right), &[2, 3]),
                 ],
             );
+            if !left[0].is_finite() || left[0] == f64::MAX {
+                let good = numeric_maps::typed_arguments(
+                    &artifact,
+                    &memory,
+                    &[
+                        ("input", data(&[1., 2.]), &[1, 2]),
+                        ("peer", data(&right), &[2, 3]),
+                    ],
+                );
+                if left[0].is_finite() {
+                    super::checked_inputs::arithmetic_and_retry(
+                        &artifact,
+                        &ordinary,
+                        &native,
+                        &good,
+                        &args,
+                        &memory,
+                        |counts| {
+                            assert_eq!(completed(counts), 1);
+                            assert_eq!(counts.binary_product_cancellations.len(), 1);
+                        },
+                    );
+                } else {
+                    for jit in [&native, &ordinary] {
+                        super::checked_inputs::reject_and_retry(
+                            &artifact, jit, &good, &args, &memory,
+                        );
+                    }
+                }
+                drop((args, good));
+                assert_eq!(
+                    (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                    (0, 0)
+                );
+                continue;
+            }
             let mut actual = vec![None; artifact.outputs().len()];
             let mut expected = actual.clone();
             let (a, counts) = observe::run(&native, &args, &mut actual, mode.execution(), &memory);

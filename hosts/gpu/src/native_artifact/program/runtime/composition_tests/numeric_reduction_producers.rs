@@ -401,6 +401,40 @@ fn numeric_reduction_producers_nonfinite_replay_and_ordered_accumulator_overflow
                         ("scale", Data::F64(F64Bits::from_f64(scale)), &[]),
                     ],
                 );
+                let invalid = words.iter().any(|&bits| !f64::from_bits(bits).is_finite());
+                let overflow = words == [1e308f64.to_bits()];
+                if invalid || overflow {
+                    let good = numeric_maps::typed_arguments(
+                        &artifact,
+                        &memory,
+                        &[
+                            ("a", matrix(&[1.0f64.to_bits()], shape), &shape),
+                            ("scale", Data::F64(F64Bits::from_f64(1.0)), &[]),
+                        ],
+                    );
+                    if invalid {
+                        for jit in [&native, &old] {
+                            super::checked_inputs::reject_and_retry(
+                                &artifact, jit, &good, &args, &memory,
+                            );
+                        }
+                    } else {
+                        super::checked_inputs::arithmetic_and_retry(
+                            &artifact,
+                            &old,
+                            &native,
+                            &good,
+                            &args,
+                            &memory,
+                            |counts| {
+                                assert!(counts.product_epilogues.len() <= 1);
+                            },
+                        );
+                    }
+                    drop((good, args));
+                    assert_eq!((memory.used_bytes(), memory.retained_nodes()), (0, 0));
+                    continue;
+                }
                 let before = contents(&args);
                 let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
                 let mut reference = vec![None; artifact.outputs().len()];
@@ -443,6 +477,7 @@ fn numeric_reduction_producers_nonfinite_replay_and_ordered_accumulator_overflow
         }
     }
 }
+
 #[test]
 fn numeric_reduction_producers_caps_empty_source_obligations_physical_cleanup_and_retry() {
     for artifact in artifacts(EXPR) {

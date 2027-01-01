@@ -183,6 +183,27 @@ fn numeric_product_input_coverage_nan_payloads_cancel_infinity_completes_and_ret
                             ("right", data(&right), &[3, 3]),
                         ],
                     );
+                    if !f64::from_bits(bad).is_finite() {
+                        let good = numeric_maps::typed_arguments(
+                            &artifact,
+                            &memory,
+                            &[
+                                ("left", data(&[1.0; 9]), &[3, 3]),
+                                ("right", data(&[1.0; 9]), &[3, 3]),
+                            ],
+                        );
+                        for jit in [&native, &ordinary] {
+                            super::checked_inputs::reject_and_retry(
+                                &artifact, jit, &good, &args, &memory,
+                            );
+                        }
+                        drop((args, good));
+                        assert_eq!(
+                            (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                            (0, 0)
+                        );
+                        continue;
+                    }
                     let before = contents(&args);
                     let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
                     let mut reference = vec![None; artifact.outputs().len()];
@@ -203,22 +224,12 @@ fn numeric_product_input_coverage_nan_payloads_cancel_infinity_completes_and_ret
                             expected.is_ok(),
                             "{which}/{at}/{bad:x}: {actual:?}/{expected:?}"
                         );
-                        if actual.is_ok() {
-                            assert_eq!(outputs(&output), outputs(&reference));
-                        } else {
-                            assert_eq!(
-                                format!("{:?}", actual.unwrap_err()),
-                                format!("{:?}", expected.as_ref().unwrap_err())
-                            );
-                            assert!(output.iter().all(Option::is_none));
-                        }
+                        actual.unwrap();
+                        assert_eq!(outputs(&output), outputs(&reference));
                         assert_eq!(counts.binary_input_validation.len(), 1);
                         assert!(counts.binary_input_validation[0].2);
                         assert_eq!(finish(&counts), 1);
-                        assert_eq!(
-                            counts.binary_product_cancellations.len(),
-                            usize::from(f64::from_bits(bad).is_nan())
-                        );
+                        assert!(counts.binary_product_cancellations.is_empty());
                         assert_eq!(contents(&args), before);
                         drop(output);
                     }
@@ -239,23 +250,9 @@ fn numeric_product_input_coverage_nan_payloads_cancel_infinity_completes_and_ret
             &artifact,
             &memory,
             &[
-                ("left", data(&[f64::INFINITY; 9]), &[3, 3]),
-                ("right", data(&[0.0; 9]), &[3, 3]),
+                ("left", data(&[f64::MAX, -f64::MAX, 0.0].repeat(3)), &[3, 3]),
+                ("right", data(&[2.0; 9]), &[3, 3]),
             ],
-        );
-        let mut reference = vec![None; artifact.outputs().len()];
-        let expected = ordinary.evaluate_into(&args, &mut reference, mode.execution(), &memory);
-        let mut output = vec![None; artifact.outputs().len()];
-        let (actual, counts) = run(&native, &args, &mut output, mode.execution(), &memory, true);
-        assert_eq!(actual.is_ok(), expected.is_ok());
-        if actual.is_ok() {
-            assert_eq!(outputs(&output), outputs(&reference));
-        }
-        assert_eq!(counts.binary_product_cancellations.len(), 1);
-        drop((args, output, reference));
-        assert_eq!(
-            (memory.used_bytes(), memory.retained_snapshot_nodes()),
-            (0, 0)
         );
         let good = numeric_maps::typed_arguments(
             &artifact,
@@ -265,6 +262,19 @@ fn numeric_product_input_coverage_nan_payloads_cancel_infinity_completes_and_ret
                 ("right", data(&[3.0; 9]), &[3, 3]),
             ],
         );
+        super::checked_inputs::arithmetic_and_retry(
+            &artifact,
+            &ordinary,
+            &native,
+            &good,
+            &args,
+            &memory,
+            |counts| {
+                assert_eq!(finish(counts), 1);
+                assert_eq!(counts.binary_product_cancellations.len(), 1);
+            },
+        );
+        drop(args);
         let mut output = vec![None; artifact.outputs().len()];
         let (result, counts) = run(&native, &good, &mut output, mode.execution(), &memory, true);
         result.unwrap();
@@ -305,6 +315,19 @@ fn numeric_product_input_coverage_empty_results_still_validate_nonempty_nan_inpu
                     ("right", data(&right), &[k, n]),
                 ],
             );
+            let good = numeric_maps::typed_arguments(
+                &artifact,
+                &memory,
+                &[
+                    ("left", data(&vec![1.0; left.len()]), &[m, k]),
+                    ("right", data(&vec![1.0; right.len()]), &[k, n]),
+                ],
+            );
+            for jit in [&native, &ordinary] {
+                super::checked_inputs::reject_and_retry(&artifact, jit, &good, &args, &memory);
+            }
+            drop(args);
+            let args = good;
             let mut reference = vec![None; artifact.outputs().len()];
             let expected = ordinary.evaluate_into(&args, &mut reference, mode.execution(), &memory);
             for restored in [false, true] {
@@ -318,17 +341,13 @@ fn numeric_product_input_coverage_empty_results_still_validate_nonempty_nan_inpu
                     restored,
                 );
                 assert_eq!(actual.is_ok(), expected.is_ok());
-                if actual.is_ok() {
-                    assert_eq!(outputs(&output), outputs(&reference));
-                } else {
-                    assert_eq!(
-                        format!("{:?}", actual.unwrap_err()),
-                        format!("{:?}", expected.as_ref().unwrap_err())
-                    );
-                }
+                actual.unwrap();
+                assert_eq!(outputs(&output), outputs(&reference));
                 assert_eq!(counts.binary_input_validation.len(), 1);
                 assert!(!counts.binary_input_validation[0].2);
-                assert_eq!(finish(&counts), 0);
+                // A finite empty result still completes, with no covered dot.
+                assert_eq!(counts.binary_input_validation[0].1, m * k + k * n);
+                assert_eq!(finish(&counts), 1);
                 assert!(counts.binary_product_cancellations.is_empty());
                 drop(output);
             }
@@ -376,6 +395,18 @@ fn numeric_product_input_coverage_nan_replay_caps_prior_output_cleanup_and_retry
                 ("right", data(&[1.0; 9]), &[3, 3]),
             ],
         );
+        for jit in [&native, &ordinary] {
+            super::checked_inputs::reject_and_retry(&artifact, jit, &good, &args, &memory);
+        }
+        drop(args);
+        let args = numeric_maps::typed_arguments(
+            &artifact,
+            &memory,
+            &[
+                ("left", data(&[1.0; 9]), &[3, 3]),
+                ("right", data(&[1.0; 9]), &[3, 3]),
+            ],
+        );
         let before = contents(&args);
         let baseline = (memory.used_bytes(), memory.retained_snapshot_nodes());
         for field in 0..12 {
@@ -399,7 +430,7 @@ fn numeric_product_input_coverage_nan_replay_caps_prior_output_cleanup_and_retry
                     11 => policy.execution.max_work = 0,
                     _ => unreachable!(),
                 }
-                let mut reference = vec![None; artifact.outputs().len()];
+                let mut reference = prior.clone();
                 let expected = ordinary.evaluate_into(&args, &mut reference, policy, &memory);
                 let mut output = prior.clone();
                 let (actual, _) = run(&native, &args, &mut output, policy, &memory, true);
@@ -427,12 +458,13 @@ fn numeric_product_input_coverage_nan_replay_caps_prior_output_cleanup_and_retry
         }
         let mut reference = vec![None; artifact.outputs().len()];
         ordinary
-            .evaluate_into(&args, &mut reference, mode.execution(), &memory)
+            .evaluate_into(&good, &mut reference, mode.execution(), &memory)
             .unwrap();
         let mut output = prior.clone();
-        let (result, counts) = run(&native, &args, &mut output, mode.execution(), &memory, true);
+        let (result, counts) = run(&native, &good, &mut output, mode.execution(), &memory, true);
         result.unwrap();
-        assert_eq!(counts.binary_product_cancellations.len(), 1);
+        assert_eq!(finish(&counts), 1);
+        assert!(counts.binary_product_cancellations.is_empty());
         assert_eq!(outputs(&output), outputs(&reference));
         assert_eq!(contents(&args), before);
         drop((output, reference, prior, args, good));
