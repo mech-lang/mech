@@ -354,3 +354,50 @@ fn numeric_selected_initialization_checked_failure_keeps_prior_results_private_t
         }
     }
 }
+
+#[test]
+fn numeric_masked_maps_checked_column_initializes_every_cell_before_validation() {
+    use mech_core::snapshot::F64Bits;
+    let source = super::numeric_masked_maps::VECTOR_SOURCE
+        .replace("[u64]", "[f64]")
+        .replace("$SHAPE", "4,1")
+        .replace("$TRANSPOSE", "'")
+        .replace("$SELECT", "i <= bound")
+        .replace("$YES", "data[5u64 - i] + 1.0")
+        .replace("$NO", "data[i]");
+    for artifact in artifacts(&source) {
+        let catalog = mech_stdlib::source_catalog();
+        let native = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let dense = JitProgramArtifact::compile_for_test(
+            &artifact,
+            &catalog,
+            OptimizationPass::MaskedMatrixMaps,
+        )
+        .unwrap();
+        let maps = super::numeric_masked_maps::replacements(&native);
+        assert_eq!(maps.len(), 1);
+        assert!(maps[0].1.source.finite_site().is_some());
+        let object = crate::native_artifact::emit_program_object(&artifact, &catalog).unwrap();
+        assert_eq!(emitted_masks(&object.metadata()), 1);
+        // A check of the complete column reads the identity complement
+        // even when the source and destination are the very same bank.
+        assert!(spans(&object.metadata()).is_empty());
+        for bound in [0, 2, 4] {
+            let memory = NativeProgramLimitMode::NoLimits.memory_budget();
+            let cells = [-0.0, 3.0, 5.0, f64::from_bits(1)]
+                .map(|n| Data::F64(F64Bits::from_f64(n)));
+            let args = super::numeric_maps::typed_arguments(
+                &artifact,
+                &memory,
+                &[
+                    ("input", Data::Matrix(cells.into()), &[4, 1]),
+                    ("bound", Data::U64(bound), &[]),
+                    ("rounds", Data::U64(3), &[]),
+                ],
+            );
+            check_success(&artifact, &native, &dense, &args, &memory, "checked column");
+            drop(args);
+            assert_eq!((memory.used_bytes(), memory.retained_nodes()), (0, 0));
+        }
+    }
+}

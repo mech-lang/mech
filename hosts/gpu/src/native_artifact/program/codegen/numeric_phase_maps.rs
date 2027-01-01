@@ -1295,6 +1295,9 @@ pub(super) fn emit(
         .as_ref()
         .map(|domain| domain.base())
         .or_else(|| mask.as_ref().map(|mask| mask.base()));
+    // The post-transpose check reads the entire result, including identity
+    // cells omitted by a mask. Seed those cells even for same-bank publication.
+    let selective_initialization = selective_initialization && source.finite_site().is_none();
     let mut whole_output_initialized = None;
     let old = if let Some(identity) = identity {
         // The source proof uses literal one-based coordinates. Check the
