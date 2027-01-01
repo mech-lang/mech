@@ -96,7 +96,7 @@ impl SizeChecks {
         } else if matches!(output, Some(Kind::Refinement(..))) {
             return Err("missing result interval".into());
         }
-        for (witness, target) in self.pairs().map_err(|_| missing)? {
+        for (witness, target) in self.pairs() {
             if !witness.in_scope(input, output) || !target.in_scope(input, output) {
                 return Err("out-of-scope extent witness".into());
             }
@@ -4126,7 +4126,7 @@ total := sequence/fold(step: add-item, values: [1u64 2u64], seed: 0)"#,
             r#"+> sequence
 keep(x<[f64]:1,3>, mask<[bool]:1,3>) => <[f64]:1,*k> :=
   [x[j] | j <- 1..=x_length, mask[j]].
-take(n<u64>, xs<[f64]:1,n>, other<[f64]:1,*m>) => <[f64]:1,n> := other.
+take(n<u64>, xs<[f64]:1,n>, other<[f64]:1,*m>, last<[f64]:1,n>) => <[f64]:1,n> := other.
 ~q<[bool]:1,3> := [true true true]
 ~n<u64> := 3
 ~> tick {
@@ -4135,7 +4135,7 @@ take(n<u64>, xs<[f64]:1,n>, other<[f64]:1,*m>) => <[f64]:1,n> := other.
 }
 a := keep([1 2 3],q)
 b := keep([4 5 6],q)
-out := take(n,a,b)"#,
+out := take(n,a,b,a)"#,
             &[],
         )
         .unwrap();
@@ -4150,7 +4150,7 @@ out := take(n,a,b)"#,
         let mut call = site.get().unwrap().clone();
         assert!(!call.sizes.inputs.is_empty(), "{:?}", call.sizes);
         assert!(!call.sizes.returns.is_empty(), "{:?}", call.sizes);
-        call.verify(3).unwrap();
+        call.verify(4).unwrap();
         drop(&mut call);
         *site = Site::at(&source);
         site.set(call).unwrap();
@@ -6261,22 +6261,34 @@ out := pick(width,j)"#,
     }
 
     #[test]
-    fn missing_input_witness() {
+    fn incomplete_extent_pairs_fail_at_the_call() {
         incomplete_call(
             |call| {
-                call.sizes.inputs.witnesses.pop().unwrap();
+                call.sizes.inputs.obligations.pop().unwrap();
             },
-            "missing input witness",
+            "inconsistent call extents",
+        );
+        incomplete_call(
+            |call| {
+                call.sizes.returns.obligations.pop().unwrap();
+            },
+            "inconsistent call extents",
         );
     }
 
     #[test]
-    fn missing_return_obligation() {
+    fn call_extent_obligations_reject_a_wrong_axis_or_reordering() {
         incomplete_call(
             |call| {
-                call.sizes.returns.targets.pop().unwrap();
+                call.sizes.inputs.obligations[0].target = Extent::InputAxis(1, MatrixAxis::new(&[], 0));
             },
-            "missing return obligation",
+            "inconsistent call extents",
+        );
+        incomplete_call(
+            |call| {
+                call.sizes.inputs.obligations.swap(0, 1);
+            },
+            "inconsistent call extents",
         );
     }
 
@@ -6292,12 +6304,11 @@ out := pick(width,j)"#,
                             &mut call.sizes.returns
                         };
                         if erase {
-                            checks.witnesses.clear();
-                            checks.targets.clear();
+                            checks.obligations.clear();
                         } else {
                             // The other argument has the same physical rank
                             // and type, but no relationship to n.
-                            checks.witnesses[0] = Extent::InputAxis(2, MatrixAxis::new(&[], 1));
+                            checks.obligations[0].witness = Extent::InputAxis(2, MatrixAxis::new(&[], 1));
                         }
                     },
                     "inconsistent call extents",
@@ -6310,7 +6321,7 @@ out := pick(width,j)"#,
     fn a_return_axis_cannot_prove_an_input() {
         incomplete_call(
             |call| {
-                call.sizes.inputs.witnesses[0] = Extent::ResultAxis(MatrixAxis::new(&[], 1));
+                call.sizes.inputs.obligations[0].witness = Extent::ResultAxis(MatrixAxis::new(&[], 1));
             },
             "out-of-scope extent witness",
         );

@@ -382,7 +382,7 @@ impl SemanticBuilder {
         syntax: &SyntaxNode,
     ) -> ShapeResult<Option<PendingValue>> {
         let get = |i| input(i).ok_or_else(|| shape_error(syntax, "missing size witness edge"));
-        for (a, b) in checks.pairs().map_err(|e| shape_error(syntax, e))? {
+        for (a, b) in checks.pairs() {
             // Compare the original edges before materializing a length
             // or tuple projection. A new node would hide this identity.
             // Computed sizes can overflow and always need evaluation.

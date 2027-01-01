@@ -616,13 +616,18 @@ impl Extent {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct ExtentCheck {
+    pub(super) witness: Extent,
+    pub(super) target: Extent,
+}
+
 /// Each required comparison has a measured axis (or a fixed value)
 /// and a witness selected by the checker. Keep the obligations when
 /// resolving their witnesses, so a lost proof cannot erase its own use.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct SizeChecks {
-    pub(super) targets: Vec<Extent>,
-    pub(super) witnesses: Vec<Extent>,
+    pub(super) obligations: Vec<ExtentCheck>,
     pub interval: Option<Box<CheckedInterval>>,
 }
 
@@ -632,19 +637,15 @@ impl SizeChecks {
     }
 
     pub(crate) fn require(&mut self, target: Extent, witness: Extent) {
-        self.targets.push(target);
-        self.witnesses.push(witness);
+        self.obligations.push(ExtentCheck { witness, target });
     }
 
     pub fn is_empty(&self) -> bool {
-        self.targets.is_empty() && self.witnesses.is_empty() && self.interval.is_none()
+        self.obligations.is_empty() && self.interval.is_none()
     }
 
-    pub fn pairs(&self) -> Result<impl ExactSizeIterator<Item = (&Extent, &Extent)>> {
-        if self.targets.len() != self.witnesses.len() {
-            return Err("incomplete extent checks".into());
-        }
-        Ok(self.witnesses.iter().zip(&self.targets))
+    pub fn pairs(&self) -> impl ExactSizeIterator<Item = (&Extent, &Extent)> {
+        self.obligations.iter().map(|check| (&check.witness, &check.target))
     }
 }
 
@@ -799,8 +800,8 @@ impl CallSizes {
         declared: &Signature,
         specialized: &Signature,
     ) -> Result<()> {
-        let mut inputs = self.inputs.pairs()?;
-        let mut returns = self.returns.pairs()?;
+        let mut inputs = self.inputs.pairs();
+        let mut returns = self.returns.pairs();
         let mut constants = self.constants.iter().peekable();
         let mut valid = true;
         Self::visit_extents(
