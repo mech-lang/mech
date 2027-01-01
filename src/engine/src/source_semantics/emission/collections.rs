@@ -2,7 +2,7 @@
 //! addressing and publication. Only the semantic kind of each cell is
 //! needed here to select its numeric conversion.
 use super::*;
-use crate::draft16::{Extent, MatrixAxis, SizeChecks};
+use crate::draft16::SizeChecks;
 
 type Result<T> = std::result::Result<T, SourceSemanticError>;
 
@@ -47,17 +47,7 @@ impl Emitter<'_> {
                 anchor: SourceSemanticAnchor::for_node(self.syntax),
             });
         }
-        let mut checks = SizeChecks::default();
-        for (axis, (from, to)) in actual.iter().zip(axes).enumerate() {
-            if let Size::Fixed(width) = to
-                && !matches!(from, Size::Fixed(_))
-            {
-                checks.require(
-                    Extent::InputAxis(0, MatrixAxis::new(&[], axis)),
-                    Extent::Constant(*width),
-                );
-            }
-        }
+        let checks = SizeChecks::fixed_receiver(actual, axes);
         let edge = if checks.is_empty() {
             edge
         } else {
@@ -724,16 +714,7 @@ impl<'g> Emitter<'g> {
             if a.len() != b.len() {
                 return Err(self.error("selector and update ranks differ"));
             }
-            let mut checks = SizeChecks::default();
-            for (i, (x, y)) in a.iter().zip(&b).enumerate() {
-                if !matches!((x, y), (Size::Fixed(m), Size::Fixed(n)) if m == n) {
-                    let axis = MatrixAxis::new(&[], i);
-                    checks.require(
-                        Extent::InputAxis(0, axis.clone()),
-                        Extent::InputAxis(1, axis),
-                    );
-                }
-            }
+            let checks = SizeChecks::scatter(&a, &b);
             let inputs = [index, right.edge()];
             self.builder
                 .require_extents(&checks, |i| inputs.get(i).copied(), None, self.syntax)?;

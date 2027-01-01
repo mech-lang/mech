@@ -632,6 +632,35 @@ pub(crate) struct SizeChecks {
 }
 
 impl SizeChecks {
+    /// Physical producer axes have already been checked for static conflicts.
+    pub(crate) fn fixed_receiver(actual: &[Size], receiver: &[Size]) -> Self {
+        let mut checks = Self::default();
+        for (axis, (from, to)) in actual.iter().zip(receiver).enumerate() {
+            if let Size::Fixed(width) = to
+                && !matches!(from, Size::Fixed(_))
+            {
+                checks.require(
+                    Extent::InputAxis(0, MatrixAxis::new(&[], axis)),
+                    Extent::Constant(*width),
+                );
+            }
+        }
+        checks
+    }
+
+    /// The update row supplies one value per selector occurrence. Each
+    /// unresolved axis compares two producer edges, even for repeated indices.
+    pub(crate) fn scatter(selector: &[Size], update: &[Size]) -> Self {
+        let mut checks = Self::default();
+        for (i, (x, y)) in selector.iter().zip(update).enumerate() {
+            if !matches!((x, y), (Size::Fixed(m), Size::Fixed(n)) if m == n) {
+                let axis = MatrixAxis::new(&[], i);
+                checks.require(Extent::InputAxis(0, axis.clone()), Extent::InputAxis(1, axis));
+            }
+        }
+        checks
+    }
+
     pub(crate) fn storage<'a>(&'a self, declared: &'a Kind) -> &'a Kind {
         self.interval.as_ref().map_or(declared, |v| &v.storage)
     }

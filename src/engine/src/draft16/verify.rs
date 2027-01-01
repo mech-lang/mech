@@ -6333,6 +6333,27 @@ out := pick(width,j)"#,
     }
 
     #[test]
+    fn fixed_receiver_and_scatter_keep_different_witnesses_in_axis_order() {
+        let live = [Size::Any, Size::Any];
+        let fixed = [Size::Fixed(2), Size::Fixed(3)];
+        let first = MatrixAxis::new(&[], 0);
+        let second = MatrixAxis::new(&[], 1);
+        let receiver = SizeChecks::fixed_receiver(&live, &fixed);
+        let scatter = SizeChecks::scatter(&live, &fixed);
+        assert!(receiver.pairs().eq([
+            (&Extent::Constant(2), &Extent::InputAxis(0, first.clone())),
+            (&Extent::Constant(3), &Extent::InputAxis(0, second.clone())),
+        ]));
+        assert!(scatter.pairs().eq([
+            (&Extent::InputAxis(1, first.clone()), &Extent::InputAxis(0, first)),
+            (&Extent::InputAxis(1, second.clone()), &Extent::InputAxis(0, second)),
+        ]));
+        assert!(SizeChecks::fixed_receiver(&fixed, &live).is_empty());
+        assert!(SizeChecks::scatter(&fixed, &fixed).is_empty());
+        assert_eq!(SizeChecks::scatter(&fixed, &live).pairs().len(), 2);
+    }
+
+    #[test]
     fn receiver_checks_keep_their_source() {
         missing_witness("row<[f64]:1,n> := [1 2]", "out-of-scope extent witness");
     }
