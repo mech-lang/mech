@@ -6,18 +6,18 @@
 
 **Tested compiler** · `9a4bbe41b0` · December 31, 2026 · local combined compiler checks
 
-**Now** · Finish the PolyBench review in [draft #1077](https://github.com/mech-lang/mech/pull/1077).
-The [first-layer checks](#polybench-review) use `e988f5e8f1` on January 1, 2027.
-Keep later [compiler changes](#selected-read-and-function-checks) on the
-combined branch. Compressor development is outside this phase.
+**Now** · The local [PolyBench review](#polybench-review) for
+[draft #1077](https://github.com/mech-lang/mech/pull/1077) is complete.
+The candidate at `418688507e` has four local changes after `e988f5e8f1`.
+Compressor development is outside this phase.
 
-**Local result** · All 150 release applications passed their entry and
-whole-application comparisons against PolyBench/C. The compiler checks
-passed 285 tests with two ignored. These results apply to the first layer.
+**Local result** · All 852 selected tests passed, including the 495
+tests added by #1001. All 300 native objects emitted from source and
+decoded inputs matched the 150 objects used for the January 1 measurements.
 
-**Next** · Preserve the measured commit and review the local evidence.
-The single coverage pass does not establish repeatable performance.
-Leave hosted validation to the final stage. Approval and landing remain open.
+**Next** · Check how the first layer combines with the reviewed native
+linking changes in a detached checkout. Keep hosted validation for the
+final stage. Publication of the four fixes, approval and landing remain open.
 
 **Language recheck** · [Independent clients and callback choices](#checked-addresses-and-independent-clients)
 passed the focused CPU runs. The conformance ledger still records 282 of
@@ -221,8 +221,13 @@ tests checked compiled frames and the budgets immediately below,
 at and above the required size. The local evidence archive
 `mech-1077-e988f5e8f1-local.zip` includes the journal, emitted objects,
 measurements, compiler patch and an independent record verifier.
-The coverage pass recorded one observation per case and path.
-The repeated timing schedule remains open.
+The first pass recorded one observation per case and path. A second
+pass reversed the order of Mech and C. All input and output hashes
+matched across orders. The geometric mean of the Mech to C time ratios
+was 0.5184 for entry and 0.4705 for whole calls. At entry Mech was
+faster in 140 of 150 cases. For whole calls it was faster in 140,
+tied in one and slower in nine. These are descriptive measurements
+on `e988f5e8f1` from one balanced block of the 24-block protocol.
 
 The local Rust selections passed 285 distinct tests. Two were ignored.
 The table excludes plan comparisons, the 300 C comparisons and the
@@ -243,6 +248,32 @@ The integration and MINI tests linked the checked-in Rust test sources
 against dependencies from the locked CLI test build. The two ignored
 cases require separate linked iteration and encoder setups. The
 inverse-transpose regression below passes on this PR head.
+
+#### Local candidate on January 1
+
+The expanded compiler selection at `e988f5e8f1` exposed three failures.
+The next four local commits replayed exactly on that base. The resulting
+tree is `8864d6931f6fc3b71e50a7e92d439f469ce054c3`.
+
+| Change | Independent check |
+| --- | --- |
+| `7362d00369` Ordered conditional folds | Linked strict and inclusive comparisons select different signed zeros on ties. A third computed value still prevents a fold. |
+| `0cfd8ac2ce` Masked map accounting | A linked map selects zero, one, three or four columns. It reports the published cells and bytes, preserves its old matrix and retries after a failed read. |
+| `a107bf3950` Worker stack accounting | Only a matching scoped dispatch may use the entry address. Direct calls, escaping addresses, wrong helpers or frames and missing evidence still fail. |
+| `418688507e` Program-only scheduling | Both `canonical-native` and `canonical-native-program` compile independently. |
+
+The candidate passed 852 distinct selected tests with zero failures or
+skips, including the composition diagnostic. This total replaces the
+earlier selection for this candidate. The suites overlap. The unsafe
+boundary audit also passed.
+
+All 30 sources at each size passed lowering in both forms. The compact
+emitter used the default limits. Its object bytes and compiler metadata
+matched the measured CLI objects, including code and stack sizes.
+The CLI sets the host result tier separately after emission. The
+candidate comparison did not rebuild or retime the full applications.
+The local archive `mech-1077-418688507e-review.zip` contains the patch,
+test mapping, both measurement orders and the verification script.
 
 ### Selected read and function checks
 
