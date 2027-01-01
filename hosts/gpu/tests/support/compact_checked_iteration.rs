@@ -301,6 +301,120 @@ fn linked_stored_and_framing_programs() {
 }
 
 #[test]
+fn rejected_two_loan_loop_reports_reachable_plan_families() {
+    use mech_engine::native_artifact::lower_native_program_artifact;
+
+    // A distinct borrowed prefix is legal. Break only the progress proof,
+    // keeping the two input roles and the very same loop body.
+    let valid = FRAME.replace(
+        "sequence/with-capacity(0u8, 0u64)",
+        "sequence/reserve(prefix<[u8]>, 0u64)",
+    );
+    let invalid = valid.replace("next := at + length", "next := at + 1u64");
+    let catalog = mech_stdlib::source_catalog();
+    let config = config();
+    let limits = NativeCompileLimits {
+        max_inputs: 2,
+        ..limits()
+    };
+    let mut previous = None;
+    let mut report = NativeCompilationReport::default();
+    for (control, artifact) in artifacts(&valid).0.iter().zip(artifacts(&invalid).0) {
+        emit_checked_compact_object(
+            control,
+            &catalog,
+            &config,
+            limits,
+            "two_loans",
+            Some(&mut report),
+        )
+        .expect("a borrowed prefix can seed a bounded traversal");
+        assert!(
+            report
+                .json(&serde_json::Value::Null)
+                .get("checked_admission_inventory")
+                .is_none()
+        );
+        let error = emit_checked_compact_object(
+            &artifact,
+            &catalog,
+            &config,
+            limits,
+            "two_loans",
+            Some(&mut report),
+        )
+        .err()
+        .expect("the cursor must advance by the certified chunk");
+        assert!(
+            matches!(&error, NativeCompileError::InvalidPlan { reason, .. }
+                if reason.contains("bounded latch must carry cursor plus certified chunk")),
+            "{error}"
+        );
+
+        let unobserved =
+            emit_checked_compact_object(&artifact, &catalog, &config, limits, "two_loans", None)
+                .err()
+                .expect("diagnostics must not affect admission");
+        assert_eq!(error.to_string(), unobserved.to_string());
+
+        let report = report.json(&serde_json::Value::Null);
+        let plans = &report["checked_admission_inventory"];
+        let plan = lower_native_program_artifact(&artifact, &catalog).unwrap();
+        let facts = plan.facts();
+        let reachable = (0..plan.blocks().len())
+            .filter(|&site| facts.is_reachable(site as u32).unwrap())
+            .count();
+        assert_eq!(plans["reachable_blocks"], reachable);
+        let operations = plans["reachable_operations"].as_object().unwrap();
+        assert_eq!(
+            operations
+                .values()
+                .map(|v| v.as_u64().unwrap())
+                .sum::<u64>(),
+            reachable as u64
+        );
+        let layouts = plans["reachable_value_layouts"].as_object().unwrap();
+        assert_eq!(
+            layouts
+                .values()
+                .map(|v| v[0].as_u64().unwrap())
+                .sum::<u64>(),
+            plans["reachable_values"]
+        );
+        let mut producers = 0;
+        for entry in layouts.values() {
+            let example = &entry[1];
+            let value = u32::try_from(example["value"].as_u64().unwrap()).unwrap();
+            for site in example["producer_sites"].as_array().unwrap() {
+                let site = u32::try_from(site.as_u64().unwrap()).unwrap();
+                assert!(facts.is_reachable(site).unwrap());
+                assert!(
+                    facts
+                        .definition_sites(value)
+                        .unwrap()
+                        .iter()
+                        .any(|d| d.site() == Some(site))
+                );
+                producers += 1;
+            }
+        }
+        assert!(producers > 0);
+        assert_eq!(plans["loops"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            plans["ownership"]["public_inputs"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(plans["generated_helpers"]["status"], "not assessed");
+        if let Some(prior) = previous.replace(plans.clone()) {
+            assert_eq!(prior, *plans);
+        }
+    }
+}
+
+#[test]
 fn unsupported_recurrences_and_accumulator_paths_are_refused() {
     let duplicate = "  twice := sequence/append-sublist(payload, input, at, length)\n";
     let failure = "  failure := 1u64 / (end - end)\n  final := sequence/append-le-bytes(twice, failure, 1u8)\n";
