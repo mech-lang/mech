@@ -333,6 +333,9 @@ fn shared_expressions_have_one_meaning_in_source_compiled_and_decoded_programs()
     let real = |x| F64(mech_core::snapshot::F64Bits::from_f64(x));
     for (source, expected) in [
         ("plain := 1 / 2", real(0.5)),
+        ("n<u32> := 5\nn / 2", mech_core::ValueDataDraft::U32(2)),
+        ("unit<m> := 1\nn<u32> := 5\nn / 2", mech_core::ValueDataDraft::U32(2)),
+        ("+> sequence\nunit<m> := 1\nplain := 1 / 2", real(0.5)),
         ("tag<u8> := 1\nplain := 1 / 2", real(0.5)),
         ("same := \"a\" == \"a\"", Bool(true)),
         (
@@ -365,6 +368,17 @@ fn shared_expressions_have_one_meaning_in_source_compiled_and_decoded_programs()
                     Some(product.artifact().revision())
                 );
                 let actual = loaded.initial_value;
+                if let Matrix(cells) = &expected {
+                    let v = actual.value();
+                    let schemas = v.schemas().unwrap();
+                    let mech_core::SchemaBody::Matrix { dimensions, .. } =
+                        schemas.get(v.schema()).unwrap().body()
+                    else { panic!("lost matrix axes for {source}") };
+                    let axes: Vec<_> = dimensions.iter()
+                        .map(|d| v.shape().resolve_dimension(d).unwrap())
+                        .collect();
+                    assert_eq!(axes, [1, cells.len() as u64], "{source}, {route}");
+                }
                 assert_eq!(
                     actual.value().canonical_data_draft().unwrap(),
                     expected,

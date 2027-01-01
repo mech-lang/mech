@@ -1367,6 +1367,15 @@ fn call_representations_survive_selection_and_forwarding() {
                 }
             }
         }
+        for prefix in ["", "d<m> := 1\n"] {
+            let live = format!("{prefix}f(x<m_f64>) => <m_f64> := x.\n~feet<ft_f64> := 5\n~> tick {{ feet = 10<ft_f64> }}\nf(feet)");
+            on_routes(ex, opt, &live, |rt| {
+                assert_eq!(output(rt), Data::F64(F64Bits::from_f64(1.524)));
+                rt.step_active_program().unwrap();
+                assert_eq!(output(rt), Data::F64(F64Bits::from_f64(3.048)));
+            });
+            rejects(opt, &live.replace("ft_f64", "ft_u64"), "cannot be passed losslessly");
+        }
         let f = "f(x<m_f64>) => <m_f64> := x.\nb<ft_u64> := 5";
         for call in ["f(5<ft>)", "meters<m_f64> := b\nf(meters)"] {
             on_routes(ex, opt, &format!("{f}\n{call}"), |rt| {
