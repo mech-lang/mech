@@ -7867,7 +7867,7 @@ impl SemanticBuilder {
         Ok(builtin_schema_for_body(&self.schema_draft(value)?.body))
     }
 
-    fn schema_draft(&self, value: PendingValue) -> Result<&SchemaDraft, SourceSemanticError> {
+    fn pending_schema(&self, value: PendingValue) -> Result<&PendingSchema, SourceSemanticError> {
         Ok(match value.resolved()? {
             PendingValue::Constant(index) => &self.constants[index].schema,
             PendingValue::Input(index) | PendingValue::LexicalInput(index) => {
@@ -7881,19 +7881,12 @@ impl SemanticBuilder {
         })
     }
 
+    fn schema_draft(&self, value: PendingValue) -> Result<&SchemaDraft, SourceSemanticError> {
+        Ok(self.pending_schema(value)?)
+    }
+
     fn schema_draft_of(&self, value: PendingValue) -> Result<PendingSchema, SourceSemanticError> {
-        Ok(match value.resolved()? {
-            PendingValue::Constant(index) => &self.constants[index].schema,
-            PendingValue::Input(index) | PendingValue::LexicalInput(index) => {
-                &self.inputs[index as usize].schema
-            }
-            PendingValue::State(index) => {
-                &self.nodes[self.states[index as usize].producer_node as usize].schema
-            }
-            PendingValue::Node(index) => &self.nodes[index as usize].schema,
-            PendingValue::UnresolvedEmpty(_) => unreachable!("resolved above"),
-        }
-        .clone())
+        self.pending_schema(value).cloned()
     }
 
     fn promote_operands(
@@ -11161,6 +11154,27 @@ mod tests {
                 "invalid source must fail before any graph values can be allocated"
             );
         }
+    }
+
+    #[test]
+    fn pending_schema_views_share_the_canonical_owner_and_unresolved_anchor() {
+        let anchor = SourceSemanticAnchor {
+            document: DocumentId(1),
+            revision: Revision(1),
+            range: TextRange::empty(mech_syntax::document::TextSize::ZERO),
+        };
+        let mut builder = SemanticBuilder::new(anchor);
+        let value = builder.constant(BuiltinSchema::U64, ValueDataDraft::U64(1));
+        let draft = builder.schema_draft(value).unwrap();
+        let handle = builder.schema_draft_of(value).unwrap();
+        assert!(std::ptr::eq(draft, &*handle));
+        assert_eq!(handle.finalize_ref(), draft.finalize_ref());
+        let empty = PendingValue::UnresolvedEmpty(anchor);
+        let borrowed = builder.schema_draft(empty).unwrap_err();
+        let owned = builder.schema_draft_of(empty).unwrap_err();
+        assert_eq!(borrowed.code, owned.code);
+        assert_eq!(borrowed.anchor, anchor);
+        assert_eq!(owned.anchor, anchor);
     }
 
     #[test]
