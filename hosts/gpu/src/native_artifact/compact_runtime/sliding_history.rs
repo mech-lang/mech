@@ -306,6 +306,10 @@ impl<'s, 'a> Consumer<'s, 'a> {
         let slot = self.pinned.as_ref()?;
         let records = slot.words.get(layout.words()..)?;
         let (&prepared_floor, index) = records.split_first()?;
+        #[cfg(test)]
+        if floor == 0 || prepared_floor != floor {
+            tests::observe(|audit| audit.floor_misses += 1);
+        }
         (floor != 0 && prepared_floor == floor).then(|| index.as_ptr())
     }
 
@@ -389,6 +393,8 @@ fn with_windows<R>(
         let mut start = || {
             let Some(storage) = pending.take() else { return };
             let Some(backing) = Storage::new(budget, page_storage + workers * scratch_words, layout.workers) else {
+                #[cfg(test)]
+                tests::observe(|audit| audit.storage_refusals += 1);
                 return;
             };
             let (pages, scratch) = storage.insert(backing).words.split_at_mut(page_storage);
@@ -411,6 +417,8 @@ fn with_windows<R>(
                 #[cfg(not(test))]
                 let spawn = spawn();
                 let Ok(handle) = spawn else {
+                    #[cfg(test)]
+                    tests::observe(|audit| audit.spawn_refusals += 1);
                     shared.publish(None);
                     return;
                 };
@@ -439,6 +447,8 @@ fn with_windows<R>(
             if let Err(error) = handle.join() {
                 std::panic::resume_unwind(error);
             }
+            #[cfg(test)]
+            tests::observe(|audit| audit.workers += 1);
         }
         Some(answer)
     })
@@ -846,12 +856,16 @@ pub unsafe extern "C" fn mech_compact_sliding_history_fill(
         let words = unsafe { &*input.cast::<[usize; PACKET_WORDS]>() };
         let data = reader.input;
         if unsafe { install_packet(reader, data, words) } {
+            #[cfg(test)]
+            tests::observe(|audit| audit.installed += 1);
             return NativeStatus {
                 status: 0,
                 origin: 0,
             };
         }
     }
+    #[cfg(test)]
+    tests::observe(|audit| audit.serial_fills += 1);
     unsafe { serial(heap, input, output) }
 }
 
@@ -964,7 +978,16 @@ pub unsafe extern "C" fn mech_compact_apply_prepared_matches(
     let consumer = unsafe { &*reader.cast::<Consumer<'_, '_>>() };
     let heap = unsafe { &*heap.cast::<Heap<'_>>() };
     let packet = unsafe { &*packet.cast::<[usize; MATCH_PACKET_WORDS]>() };
-    let Some(next) = (unsafe { apply_packet(heap, consumer, packet) }) else { return 0 };
+    let Some(next) = (unsafe { apply_packet(heap, consumer, packet) }) else {
+        #[cfg(test)]
+        tests::observe(|audit| audit.apply_refusals += 1);
+        return 0;
+    };
+    #[cfg(test)]
+    tests::observe(|audit| {
+        audit.applied += 1;
+        audit.tokens += next.tokens - packet[8];
+    });
     let result = [next.position as u64, next.tokens as u64, next.observations];
     unsafe { ptr::copy_nonoverlapping(result.as_ptr(), reply, result.len()) };
     1
