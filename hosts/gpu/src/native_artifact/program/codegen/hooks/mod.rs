@@ -30,7 +30,120 @@ pub(in crate::native_artifact) struct Hooks {
 
 #[cfg(all(test, feature = "canonical-native-program"))]
 mod tests;
+
+#[cfg(feature = "canonical-native-program")]
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact) struct ScopedEntry {
+    address: Value,
+    frame: Value,
+    helper: Value,
+    context: Value,
+    result: Value,
+    signature: SigRef,
+}
+
+#[cfg(feature = "canonical-native-program")]
+impl ScopedEntry {
+    /// After CFG cleanup, require every use of the entry address to be
+    /// argument zero of this function's ParallelRun hook. A call through the
+    /// address, another reference to the same symbol or an escape fails closed.
+    pub(in crate::native_artifact) fn only_dispatches(
+        self,
+        f: &cranelift_codegen::ir::Function,
+        id: cranelift_module::FuncId,
+    ) -> bool {
+        use crate::native_artifact::program::footprint::module_callee;
+        use cranelift_codegen::ir::{InstructionData, Opcode, ValueDef};
+        let dfg = &f.dfg;
+        let resolve = |v| dfg.resolve_aliases(v);
+        let entry = resolve(self.address);
+        let mut defined = false;
+        let mut dispatched = false;
+        for inst in f
+            .layout
+            .blocks()
+            .flat_map(|block| f.layout.block_insts(block))
+        {
+            match dfg.insts[inst] {
+                InstructionData::FuncAddr { func_ref, .. }
+                    if module_callee(f, func_ref) == Some(id) =>
+                {
+                    if defined || dfg.inst_results(inst) != [entry] {
+                        return false;
+                    }
+                    defined = true;
+                }
+                InstructionData::Call { func_ref, .. }
+                | InstructionData::TryCall { func_ref, .. }
+                    if module_callee(f, func_ref) == Some(id) =>
+                {
+                    return false;
+                }
+                _ => {}
+            }
+            let uses = dfg
+                .inst_values(inst)
+                .filter(|v| resolve(*v) == entry)
+                .count();
+            if uses == 0 {
+                continue;
+            }
+            let InstructionData::CallIndirect {
+                opcode: Opcode::CallIndirect,
+                sig_ref,
+                ..
+            } = dfg.insts[inst]
+            else {
+                return false;
+            };
+            let &[helper, context, _, op, address, frame, _, result] = dfg.inst_args(inst) else {
+                return false;
+            };
+            let ValueDef::Result(op, 0) = dfg.value_def(resolve(op)) else {
+                return false;
+            };
+            let InstructionData::UnaryImm {
+                opcode: Opcode::Iconst,
+                imm,
+                ..
+            } = dfg.insts[op]
+            else {
+                return false;
+            };
+            if uses != 1
+                || sig_ref != self.signature
+                || resolve(address) != entry
+                || resolve(helper) != resolve(self.helper)
+                || resolve(context) != resolve(self.context)
+                || resolve(frame) != resolve(self.frame)
+                || resolve(result) != resolve(self.result)
+                || imm.bits() as u64 != GlobalHelper::ParallelRun.raw()
+            {
+                return false;
+            }
+            dispatched = true;
+        }
+        defined && dispatched
+    }
+}
+
 impl Hooks {
+    #[cfg(feature = "canonical-native-program")]
+    pub(in crate::native_artifact) fn scoped_entry(
+        &self,
+        address: Value,
+        frame: Value,
+    ) -> ScopedEntry {
+        ScopedEntry {
+            address,
+            frame,
+            helper: self.function,
+            context: self.context,
+            result: self.result,
+            signature: self.signature,
+        }
+    }
+
     #[cfg(feature = "canonical-native-program")]
     pub(in crate::native_artifact) fn numeric_outline_arguments(
         &self,

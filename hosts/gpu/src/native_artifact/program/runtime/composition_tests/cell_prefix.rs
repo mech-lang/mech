@@ -446,20 +446,169 @@ fn compact_ordered_conditional_fold_requires_an_exact_update_and_one_stable_limi
     let config = NativeCompilerConfiguration::capture([]);
     for (label, text, expected) in [
         ("mixed horizontal and vertical reads", base.to_owned(), 1),
-        ("both inputs run along columns", base.replace("table[k + 1u64,j]", "table[j,k + 1u64]"), 1),
-        ("strict tie changes source select", base.replace("a >= b?", "a > b?"), 0),
-        ("inclusive final coordinate", base.replace("| k < j ->", "| k <= j ->"), 0),
-        ("induction skips a source point", base.replace("j, k + 1u64, most", "j, k + 2u64, most"), 0),
-        ("other fields change", base.replace(":Split(table, i, j, k + 1u64", ":Split(table, j, i, k + 1u64"), 0),
+        (
+            "both inputs run along columns",
+            base.replace("table[k + 1u64,j]", "table[j,k + 1u64]"),
+            1,
+        ),
+        (
+            "strict comparison preserves the selected arm",
+            base.replace("a >= b?", "a > b?"),
+            1,
+        ),
+        (
+            "one arm computes a third value instead of selecting an operand",
+            base.replace("false => b)", "false => b + 1.0)"),
+            0,
+        ),
+        (
+            "inclusive final coordinate",
+            base.replace("| k < j ->", "| k <= j ->"),
+            0,
+        ),
+        (
+            "induction skips a source point",
+            base.replace("j, k + 1u64, most", "j, k + 2u64, most"),
+            0,
+        ),
+        (
+            "other fields change",
+            base.replace(
+                ":Split(table, i, j, k + 1u64",
+                ":Split(table, j, i, k + 1u64",
+            ),
+            0,
+        ),
     ] {
         for artifact in artifacts(&text) {
             let (_, metadata) = emit_compact_closed_object_with_configuration_for_diagnostic(
                 &artifact, &catalog, &config, false, None,
-            ).unwrap();
-            let runs: usize = metadata["numeric_phases"].as_array().unwrap().iter()
-                .filter_map(|phase| phase["ordered_conditional_folds"].as_array())
-                .map(Vec::len).sum();
+            )
+            .unwrap();
+            let runs = ordered_conditional_folds(&metadata);
             assert_eq!(runs, expected, "{label}");
+        }
+    }
+}
+
+fn ordered_conditional_folds(metadata: &serde_json::Value) -> usize {
+    metadata["numeric_phases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|phase| phase["ordered_conditional_folds"].as_array())
+        .map(Vec::len)
+        .sum()
+}
+
+#[test]
+fn compact_conditional_fold_preserves_the_selected_zero_on_a_tie() {
+    use crate::native_artifact::{
+        NativeCompilerConfiguration, compact_numeric_runtime_sources,
+        emit_compact_closed_object_with_configuration_for_diagnostic,
+    };
+    use std::{fs, path::Path, process::Command};
+
+    // Only the Split selection changes. Leave the comparisons that initialize
+    // best inclusive, so both versions enter the fold with the same -0.0.
+    let base = include_str!("../../../../../tests/fixtures/polybench/nussinov.mec")
+        .replace("most(best,", "choose(best,");
+    let config = NativeCompilerConfiguration::capture([]);
+    let catalog = mech_stdlib::source_catalog();
+    for (op, expected) in [(">=", (-0.0_f64).to_bits()), (">", 0.0_f64.to_bits())] {
+        let text = format!(
+            "choose(a<f64>, b<f64>) => <f64> := (a {op} b? | true => a | false => b).\n{base}"
+        );
+        for artifact in artifacts(&text) {
+            let (object, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, false, None,
+            )
+            .unwrap();
+            assert_eq!(ordered_conditional_folds(&meta), 1, "{op}");
+            assert_eq!(meta["symbol"], "mech_compact_closed_v2");
+            assert_eq!(meta["input_words"], 13);
+            assert_eq!(meta["output_words"], 6);
+            let offset = |name: &str| {
+                meta["inputs"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|port| {
+                        mech_engine::decode_source_input_name(port["name"].as_str().unwrap())
+                            .as_deref()
+                            == Some(name)
+                    })
+                    .unwrap()["input_offset"]
+                    .as_u64()
+                    .unwrap()
+            };
+            // With n=3 only (1,3) has a split. It compares -0.0 with the
+            // sum of (1,2) and (3,3), both +0.0. The matrix is row-major.
+            let packets = format!(
+                r#"
+const INPUT_WORDS: usize = 13;
+const OUTPUT_WORDS: usize = 6;
+const SCALARS: &[(usize, u64)] = &[({}, 3)];
+const TABLE: [u64; 3600] = {{
+    let mut table = [0; 3600];
+    table[2] = (-0.0_f64).to_bits();
+    table
+}};
+const MATRICES: &[(usize, u64, u64, &[u64])] =
+    &[({}, 60, 60, &TABLE), ({}, 60, 1, &[0; 60])];
+const OUTPUTS: &[Output] = &[Output::Matrix(0, 60, 60)];
+const EXPECTED: &[u64] = &[0; 3600];
+"#,
+                offset("n"),
+                offset("table"),
+                offset("seq")
+            );
+            let temp = tempfile::tempdir().unwrap();
+            let dir = temp.path();
+            fs::write(dir.join("packets.rs"), packets).unwrap();
+            fs::write(dir.join("entry.o"), object).unwrap();
+            fs::copy(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../scripts/polybench_compact/worker.rs"),
+                dir.join("main.rs"),
+            )
+            .unwrap();
+            let runtime = dir.join("compact_runtime");
+            fs::create_dir(&runtime).unwrap();
+            for &(file, text) in compact_numeric_runtime_sources() {
+                fs::write(runtime.join(file), text).unwrap();
+            }
+            let worker = dir.join(format!("worker{}", std::env::consts::EXE_SUFFIX));
+            let link = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+                .current_dir(dir)
+                .args(["--edition=2024", "-C", "link-arg=entry.o", "main.rs", "-o"])
+                .arg(&worker)
+                .output()
+                .unwrap();
+            assert!(
+                link.status.success(),
+                "{}",
+                String::from_utf8_lossy(&link.stderr)
+            );
+            let run = Command::new(worker).arg("check").output().unwrap();
+            assert!(
+                run.status.success(),
+                "{}",
+                String::from_utf8_lossy(&run.stderr)
+            );
+            let output = String::from_utf8(run.stdout).unwrap();
+            let words: Vec<_> = output
+                .lines()
+                .filter_map(|s| s.strip_prefix("word "))
+                .map(|word| u64::from_str_radix(word, 16).unwrap())
+                .collect();
+            let mut matrix = vec![0; 3600];
+            matrix[2] = expected;
+            assert_eq!(words.len(), 2 * matrix.len());
+            for call in words.chunks_exact(matrix.len()) {
+                assert_eq!(call[2], expected, "{op} tie");
+                assert_eq!(call, matrix, "{op}");
+            }
         }
     }
 }
