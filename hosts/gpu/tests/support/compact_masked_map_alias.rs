@@ -23,6 +23,8 @@ fn main() {
     let mut heap = Heap::with_owner_storage(&mut storage);
     // On the final pass, the invalid read follows successful staging of column one.
     // Retry on the same heap after cleaning up the failed invocation.
+    #[cfg(source_work)]
+    let mut map_site = None;
     for (failure, selected) in [(true, 3), (false, 3), (false, 1), (false, 0), (false, 4)] {
         inputs[selection] = selected;
         inputs[fail_at] = if failure { 2 } else { 0 };
@@ -38,12 +40,29 @@ fn main() {
         #[cfg(not(source_work))]
         let status = { let mut invoke = invoke; invoke(&mut heap) };
         #[cfg(source_work)]
-        if !failure {
+        {
             assert_eq!(rows.values().map(|r| r.payload_requests).sum::<u64>(), heap.counters.payload_requests - before);
-            let updates = 3 * selected * inputs[passes];
-            // The first publication also copies the complete twelve-cell seed.
+            // The bounds miss is inside staging, before the selection
+            // observer. The first two passes have already published.
+            let completed = if failure {
+                inputs[fail_at]
+            } else {
+                inputs[passes]
+            };
+            let updates = 3 * selected * completed;
             let copied = 96 + 8 * updates;
-            assert!(rows.iter().any(|(site,r)| site.is_some() && r.materialized_cells == updates && r.emitted_copy_bytes == copied), "mask {selected}: {rows:?}");
+            let matching = rows
+                .iter()
+                .filter_map(|(site, r)| {
+                    (r.materialized_cells == updates && r.emitted_copy_bytes == copied)
+                        .then_some(*site)
+                        .flatten()
+                })
+                .collect::<Vec<_>>();
+            let [site] = matching.as_slice() else {
+                panic!("mask {selected}: {rows:?}")
+            };
+            assert_eq!(*map_site.get_or_insert(*site), *site);
             assert!(rows.iter().any(|(site,r)| site.is_some() && r.peak_while_active >= 192));
         }
         if failure {

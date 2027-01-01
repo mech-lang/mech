@@ -44,7 +44,19 @@ fn main() {
     let y: [f64; 40] = std::array::from_fn(|i| 8.0 + i as f64);
     let mut storage = OwnerStorage::default();
     let mut heap = Heap::with_owner_storage(&mut storage);
-    for (count, shared) in (0..=41).map(|n| (n, false)).chain([(3, true), (40, false)]) {
+    for (count, shared, overflow) in (0..=41).map(|n| (n, false, false)).chain([
+        (3, true, false),
+        (2, false, true),
+        (2, false, false),
+        (40, false, false),
+    ]) {
+        // A finite next coefficient overflows only in the reflected product.
+        // This must not write either the first cell or the endpoint.
+        let mut r = r;
+        if overflow {
+            r[0] = 1.5;
+            r[1] = f64::MAX;
+        }
         let mut input = [0; 13];
         let r_bits = r.map(f64::to_bits);
         let y_bits = y.map(f64::to_bits);
@@ -67,13 +79,22 @@ fn main() {
         let visits = rows
             .get(&Some(map as u32))
             .map_or(0, |row| row.materialized_cells);
-        let expected = (2..=count.min(40)).sum::<usize>() as u64;
+        let expected = if overflow {
+            0
+        } else {
+            (2..=count.min(40)).sum::<usize>() as u64
+        };
         assert_eq!(visits, expected, "selected cells at cutoff {count}");
         // The last, out-of-range pivot leaves the bounded prefix before
         // the dot. Ordinary replay builds its row and one-cell sum before
         // r[k] fails. Neither allocation belongs to the reflected writer.
         let replay = if count == 41 { 2 } else { 0 };
-        assert_eq!(rows.values().map(|r| r.payload_requests).sum::<u64>(), 1 + replay);
+        if !overflow {
+            assert_eq!(
+                rows.values().map(|r| r.payload_requests).sum::<u64>(),
+                1 + replay
+            );
+        }
         if let Some(writer) = rows.get(&Some(map as u32)) {
             assert_eq!(writer.payload_requests, 0);
             assert_eq!(writer.emitted_copy_bytes, 0);
@@ -81,7 +102,10 @@ fn main() {
         if count >= 2 {
             assert_eq!(rows[&Some(header as u32)].phase_calls, 1);
         }
-        if count == 41 {
+        if overflow {
+            assert_ne!(status.status, 0);
+            assert_eq!(output, [u64::MAX; 6]);
+        } else if count == 41 {
             assert_eq!(status.status, 0x19401);
             assert_eq!(output, [u64::MAX; 6]);
         } else {
