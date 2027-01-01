@@ -234,7 +234,7 @@ fn configured_catalog_census_rejects_unbound_names_before_arguments() {
         .collect::<BTreeSet<_>>();
     // Keep the historical census independently visible, and account for each
     // deliberate math, text/number, map, collection, reduction and word addition by exact name.
-    let additions = BTreeSet::from([
+    let mut additions = BTreeSet::from([
         "math/exp",
         "number/parse-u64",
         "number/format",
@@ -268,6 +268,38 @@ fn configured_catalog_census_rejects_unbound_names_before_arguments() {
         "bits/wrapping-sub",
         "bits/wrapping-mul",
     ]);
+    // A native host can enable sequence_buffers on the shared engine.
+    // Require its whole family to agree with the independent runtime catalog
+    // and check every module-only export with the unbound calls below.
+    let buffers = [
+        "sequence/with-capacity",
+        "sequence/reserve",
+        "sequence/append",
+        "sequence/append-le-bytes",
+        "sequence/append-sublist",
+        "sequence/clear",
+    ];
+    let runtime = mech_stdlib::runtime_catalog();
+    let has_factory = |name: &str| {
+        runtime
+            .runtime_entry(mech_core::RuntimeFunctionId::from_name(name))
+            .is_some()
+    };
+    let enabled = has_factory(buffers[0]);
+    for name in buffers {
+        assert_eq!(has_factory(name), enabled, "{name} runtime factory");
+        assert_eq!(names.contains(name), enabled, "{name} source export");
+        let operation = mech_core::OperationId::from_name(name);
+        assert_eq!(catalog.specializer(operation).is_some(), enabled, "{name}");
+        if enabled {
+            let (module, item) = name.split_once('/').unwrap();
+            let export = catalog.module_export(module, item).unwrap();
+            assert_eq!(export.operation, operation);
+            assert_eq!(export.exposure, FunctionExposure::ModuleOnly);
+            assert_eq!(catalog.exports_for_operation(operation).len(), 1);
+            assert!(additions.insert(name));
+        }
+    }
     assert!(additions.iter().all(|name| names.contains(*name)));
     assert_eq!(
         names
