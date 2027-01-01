@@ -42,15 +42,15 @@ pub(super) fn cases() -> Vec<(&'static str, Vec<Data>, Data)> {
             "f64",
             [
                 1 << 63,
-                0x7ff8_0000_0000_0037,
-                0x7ff0_0000_0000_0000,
-                0xfff0_0000_0000_0000,
+                0x37, // Positive subnormal
+                2.0_f64.to_bits(),
+                (-2.0_f64).to_bits(),
                 0,
                 0x3ff8_0000_0000_0000,
             ]
             .map(|b| Data::F64(F64Bits::from_bits(b)))
             .into(),
-            Data::F64(F64Bits::from_bits(0x7ff8_0000_0000_0091)),
+            Data::F64(F64Bits::from_f64(-1.25)),
         ),
     ]
 }
@@ -366,6 +366,115 @@ fn typed_numeric_phases_keep_finite_admission_atomic_outputs_and_recovery() {
                 (memory.used_bytes(), memory.retained_snapshot_nodes()),
                 (0, 0)
             );
+        }
+    }
+}
+
+#[test]
+fn typed_numeric_phases_reject_nonfinite_inputs_before_writing_or_taking_ownership() {
+    use crate::native_artifact::{NativeExecutionError, NativeValueError};
+    let (_, cells, marker) = cases().pop().unwrap();
+    let mode = NativeProgramLimitMode::NoLimits;
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in artifacts(&source("f64", true)) {
+        let jit = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let ordinary = JitProgramArtifact::compile_for_test(
+            &artifact,
+            &catalog,
+            OptimizationPass::ScalarLoops,
+        )
+        .unwrap();
+        for compiler in [&jit, &ordinary] {
+            for restored in [false, true] {
+                let memory = mode.memory_budget();
+                let valid = arguments(&artifact, &memory, &cells, marker.clone(), 1, 7);
+                let mut out = vec![None; artifact.outputs().len()];
+                run(
+                    compiler,
+                    &valid,
+                    &mut out,
+                    &memory,
+                    mode.execution(),
+                    restored,
+                )
+                .0
+                .unwrap();
+                let original = out.clone();
+                for (field, bad_bits) in [
+                    ("input", 0x7ff8_0000_0000_0037),
+                    ("input", f64::INFINITY.to_bits()),
+                    ("input", f64::NEG_INFINITY.to_bits()),
+                    ("marker", 0x7ff8_0000_0000_0091),
+                    ("marker", 0x7ff0_0000_0000_0091),
+                ] {
+                    let bad = Data::F64(F64Bits::from_bits(bad_bits));
+                    let mut matrix = cells.clone();
+                    let scalar = if field == "input" {
+                        matrix[5] = bad;
+                        marker.clone()
+                    } else {
+                        bad
+                    };
+                    let position = artifact
+                        .inputs()
+                        .iter()
+                        .position(|port| {
+                            mech_engine::decode_source_input_name(&port.name).as_deref()
+                                == Some(field)
+                        })
+                        .unwrap();
+                    // Even an empty loop must admit all incoming roots.
+                    for end in [1, 7] {
+                        let args = arguments(&artifact, &memory, &matrix, scalar.clone(), 1, end);
+                        let before = contents(&args);
+                        let retained = (memory.used_bytes(), memory.retained_snapshot_nodes());
+                        let (result, _) = run(
+                            compiler,
+                            &args,
+                            &mut out,
+                            &memory,
+                            mode.execution(),
+                            restored,
+                        );
+                        assert!(
+                            matches!(result,
+                                Err(NativeProgramExecutionError::Value(NativeValueError::Base(
+                                    NativeExecutionError::NonFiniteInput { input }
+                                ))) if input == position
+                            ),
+                            "{field} {result:?}"
+                        );
+                        assert_eq!(contents(&args), before);
+                        for (now, old) in out.iter().zip(&original) {
+                            assert!(
+                                now.as_ref()
+                                    .unwrap()
+                                    .shares_frozen_storage(old.as_ref().unwrap())
+                            );
+                        }
+                        assert_eq!(
+                            (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                            retained
+                        );
+                    }
+                }
+                run(
+                    compiler,
+                    &valid,
+                    &mut out,
+                    &memory,
+                    mode.execution(),
+                    restored,
+                )
+                .0
+                .unwrap();
+                assert_eq!(last(&out), last(&original));
+                drop((out, original, valid));
+                assert_eq!(
+                    (memory.used_bytes(), memory.retained_snapshot_nodes()),
+                    (0, 0)
+                );
+            }
         }
     }
 }
