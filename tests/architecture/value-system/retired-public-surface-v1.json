@@ -277,7 +277,7 @@
     "src/cli/commands/compact_numeric_host.rs": {
       "statement": "include!(\"layout.rs\");",
       "generator": "src/cli/commands/build_numeric_host.rs",
-      "sha256": "1315ba59565bb25e638dc7d5b0a86827ac38e3fcaf8e3f9d80933702cb80cab8"
+      "sha256": "6db8b048225de010b54c2773dd522bb84c0fe598d6ae6763351f41109ec8b9f3"
     },
     "hosts/gpu/src/native_artifact/program/thin/hosted_text_jit.rs": {
       "statement": "include!(concat!(env!(\"OUT_DIR\"), \"/thin_host/mod.rs\"));",
