@@ -84,6 +84,21 @@ while IFS= read -r line || [ -n "$line" ]; do
     fail "allowlist line $line_number names a directory: $path"
   [ -f "$repository_root/$path" ] ||
     fail "allowlisted file does not exist: $path"
+  # Historical benchmark drivers retain their measured native calls. A
+  # path alone never authorizes a changed copy, even in the same directory.
+  case "$path" in
+    hosts/gpu/tests/fixtures/polybench/qualification/*)
+      [ "$category" = "polybench-snapshot" ] ||
+        fail "qualification source needs an exact snapshot: $path"
+      if command -v sha256sum >/dev/null 2>&1; then
+        digest=$(sha256sum < "$repository_root/$path")
+      else
+        digest=$(shasum -a 256 < "$repository_root/$path")
+      fi
+      [ "$justification" = "archived benchmark driver sha256=${digest%% *}" ] ||
+        fail "qualification source changed, re-audit native calls: $path"
+      ;;
+  esac
   if grep -Fqx -- "$path" "$allowlisted_paths"; then
     fail "duplicate allowlist entry: $path"
   fi
