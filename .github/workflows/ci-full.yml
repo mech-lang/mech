@@ -1932,6 +1932,10 @@ jobs:
     name: Native generated applications (Windows)
     runs-on: windows-latest
     env:
+      # Some archived fixture paths exceed MAX_PATH before checkout.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: "true"
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
@@ -2993,6 +2997,10 @@ jobs:
     name: Windows runtime path contracts
     runs-on: windows-latest
     env:
+      # Some archived fixture paths exceed MAX_PATH before checkout.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: "true"
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: full
       CARGO_INCREMENTAL: 0
@@ -3026,6 +3034,10 @@ jobs:
     name: Windows CLI platform contracts
     runs-on: windows-latest
     env:
+      # Some archived fixture paths exceed MAX_PATH before checkout.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: "true"
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: full
       CARGO_INCREMENTAL: 0
@@ -3159,6 +3171,10 @@ jobs:
           - standard
           - full
     env:
+      # Some archived fixture paths exceed MAX_PATH before checkout.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: "true"
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_RELEASE_DEBUG: "0"
     steps:

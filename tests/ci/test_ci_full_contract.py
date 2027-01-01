@@ -1192,6 +1192,15 @@ class FullWorkflowContractTests(unittest.TestCase):
         self.assertIn("if: always()", native)
         self.assertIn("retention-days: 14", native)
 
+    def test_hosted_checkout_allows_for_the_full_qualification_history(self):
+        for job in ("canonical-hosted", "canonical-policy", "canonical-native-cli"):
+            with self.subTest(job=job):
+                checkout = job_steps(NATIVE, job)[0]
+                self.assertIn("uses: actions/checkout@", checkout)
+                self.assertIn("fetch-depth: 0", checkout)
+                self.assertIn("timeout-minutes: 8", checkout)
+        self.assertIn("fetch-depth: 1", job_steps(CI, "static-mutations")[0])
+
     def test_secured_canonical_hosted_target_is_required_by_the_existing_native_gate(self):
         native = job_block(NATIVE, "canonical-hosted")
         settings = native.split("    steps:\n", 1)[0]
@@ -1892,7 +1901,8 @@ class FullWorkflowContractTests(unittest.TestCase):
         self.assertIn('elif test "$GITHUB_EVENT_NAME" = workflow_dispatch', impact)
         self.assertIn('--representative-paths "$REPRESENTATIVE_PATHS"', impact)
         self.assertIn('--expected-revision "$EXPECTED_REVISION"', impact)
-        self.assertIn('cat /tmp/ci-impact.json >> "$GITHUB_STEP_SUMMARY"', impact)
+        self.assertEqual(impact.count("> /tmp/ci-impact.json"), 2)
+        self.assertNotIn('cat /tmp/ci-impact.json >> "$GITHUB_STEP_SUMMARY"', impact)
         classifier = next(step for step in job_steps(CI, "impact") if "id: classify" in step)
         self.assertIn("shell: bash", classifier)
         self.assertIn("set -euo pipefail", classifier)
@@ -1914,6 +1924,41 @@ class FullWorkflowContractTests(unittest.TestCase):
         self.assertIn('github.event.pull_request.number || github.run_id', CI)
         self.assertIn('group: ci-full-${{ github.run_id }}-', FULL)
         self.assertEqual(FULL.split("\nconcurrency:", 1)[0].count("default: '[\"all\"]'"), 2)
+
+    def test_large_impact_preserves_full_evidence_and_summarizes_only_the_selection(self):
+        steps = job_steps(CI, "impact")
+        render, = [step for step in steps if "Summarize the selected validation jobs" in step]
+        upload, = [step for step in steps if "uses: actions/upload-artifact@" in step]
+        self.assertIn("steps.classify.outcome == 'success'", upload)
+        self.assertIn("path: /tmp/ci-impact.json", upload)
+        self.assertIn("if-no-files-found: error", upload)
+        self.assertIn("name: ci-impact-${{ github.run_id }}-${{ github.run_attempt }}", upload)
+        script = textwrap.dedent(render.split("        run: |\n", 1)[1])
+        selection = json.loads(subprocess.check_output(
+            [sys.executable, "scripts/ci-impact.py", "--paths", ".github/workflows/ci.yml"],
+            cwd=ROOT, env={key: value for key, value in os.environ.items() if not key.startswith("GITHUB_")},
+        ))
+        # Both path lists can grow with a PR, even though the selected set is finite.
+        paths = [f"unowned/{index}/{'x' * 150}.mec" for index in range(4096)]
+        selection.update(paths=paths, unmatched_paths=paths)
+        payload = json.dumps(selection).encode()
+        self.assertGreater(len(payload), 1024 * 1024)
+        with tempfile.TemporaryDirectory() as directory:
+            report, summary = Path(directory) / "impact.json", Path(directory) / "summary"
+            report.write_bytes(payload)
+            subprocess.run(["/bin/bash", "-c", script.replace("/tmp/ci-impact.json", str(report))],
+                           cwd=ROOT, env=os.environ | {"GITHUB_STEP_SUMMARY": str(summary)},
+                           check=True, capture_output=True)
+            self.assertEqual(report.read_bytes(), payload)
+            self.assertLess(summary.stat().st_size, 4096)
+            text = summary.read_text(encoding="utf-8")
+            self.assertIn("4,096 changed paths, 4,096 unmatched", text)
+            self.assertIn("full validation", text)
+            self.assertIn("native validation", text)
+            self.assertIn(f"Owner shards ({len(selection['owner_shards'])})", text)
+            for name in selection["contract_families"] + selection["changed_owners"]:
+                self.assertIn(name, text)
+            self.assertNotIn("unowned/", text)
 
     def test_cancelled_impact_skips_aggregate_gates(self):
         guard = "if: always() && needs.impact.result != 'cancelled'"
@@ -2322,6 +2367,21 @@ class FullWorkflowContractTests(unittest.TestCase):
             "rich_browser_smoke_in_caller: ${{ needs.impact.outputs.browser_canary_required == 'true' }}",
             block,
         )
+
+    def test_windows_long_paths_are_enabled_during_checkout(self):
+        for workflow, job in (
+            (CI, "standard-windows"),
+            (FULL, "native-windows"),
+            (FULL, "windows-runtime-paths"),
+            (FULL, "windows-cli-contracts"),
+            (FULL, "release-package-dry-run"),
+        ):
+            with self.subTest(job=job):
+                settings = job_block(workflow, job).split("    steps:", 1)[0]
+                self.assertIn("windows-latest", settings)
+                self.assertIn('GIT_CONFIG_COUNT: "1"', settings)
+                self.assertIn("GIT_CONFIG_KEY_0: core.longpaths", settings)
+                self.assertIn('GIT_CONFIG_VALUE_0: "true"', settings)
 
     def test_windows_cache_never_skips_the_current_product_or_source_smoke(self):
         steps = job_steps(CI, "standard-windows")
