@@ -212,6 +212,7 @@ fn action(plan: &Plan, graph: &Graph, site: usize, env: &mut Env) -> Option<()> 
                 (Primitive::CompositePack(n), _) if usize::try_from(n).ok() == Some(args.len()) => {
                     Value::Tuple(args)
                 }
+                (_, [row @ Value::Array(_)]) if plan.array_copy(site).is_some() => row.clone(),
                 (Primitive::SequenceAppend, [Value::Array(length), _]) => {
                     Value::Array(Expr::add(length.clone(), Expr::word(1))?)
                 }

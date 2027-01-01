@@ -215,10 +215,16 @@ impl Graph {
                     output,
                 } => Some((
                     output.get(),
-                    Def::Library(
-                        template.primitive(),
-                        operands.iter().map(|v| v.get()).collect(),
-                    ),
+                    // Row opening preserves contents and extent. Only the
+                    // exact selected conversion may forward these facts.
+                    if let Some((source, _)) = plan.array_copy(site) {
+                        Def::Copy(Ref::value(source.get()))
+                    } else {
+                        Def::Library(
+                            template.primitive(),
+                            operands.iter().map(|v| v.get()).collect(),
+                        )
+                    },
                 )),
                 _ => None,
             };

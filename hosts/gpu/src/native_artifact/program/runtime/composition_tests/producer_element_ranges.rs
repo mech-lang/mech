@@ -127,6 +127,13 @@ fn producer_element_ranges_decline_unproved_versions_and_partial_successes() {
             "sequence/with-capacity(0u64, count))",
             "sequence/append(sequence/with-capacity(0u64, count), 99u64))",
         ),
+        // Opening the result to a general matrix preserves length and
+        // cannot hide an extra append on every successful iteration.
+        replace(
+            SOURCE,
+            "sequence/append(values, at)",
+            "sequence/append(sequence/append(values, at), at)",
+        ),
         // The zero-filled seed is a content fact; an arbitrary seed is not.
         replace(
             SOURCE,
