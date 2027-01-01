@@ -322,38 +322,11 @@ mod tests {
                 .collect::<Vec<_>>();
             let owners = OwnerFlow::derive(&plan, &layout, &flow, &actions).unwrap();
             let guards = Guards::derive(&plan, &flow, false);
-            let mut consuming = vec![false; actions.len()];
-            let mut results = vec![None; actions.len()];
-            let mut retirements = vec![Vec::new(); actions.len()];
-            for (site, action) in actions.iter().enumerate() {
-                let Recipe::Buffer {
-                    operands,
-                    output,
-                    operation,
-                } = action
-                else {
-                    continue;
-                };
-                let Some(source) = operands.first() else {
-                    continue;
-                };
-                if !matches!(layout.ty(source.get()).kind, LayoutKind::Array { .. }) {
-                    continue;
-                }
-                let from = layout.slot(source.get()) + super::super::layout::ARRAY_OWNER;
-                let to = layout.slot(output.get()) + super::super::layout::ARRAY_OWNER;
-                consuming[site] = !owners.live_after(site, from)
-                    || owners.last_use_with_guards(&flow, &guards, site, from);
-                results[site] = Some((
-                    from,
-                    to,
-                    consuming[site] && owners.can_finish_consumed_source(site, from),
-                ));
-                if *operation == P::MatrixIndexedReplace {
-                    retirements[site] =
-                        owners.retire_before_indexed_change(&flow, &guards, site, from);
-                }
-            }
+            let super::super::owner_flow::BufferPlan {
+                consuming,
+                buffer_results: results,
+                retire_before_change: retirements,
+            } = owners.plan_buffers(&layout, &flow, &guards, &actions);
             Self {
                 plan,
                 layout,

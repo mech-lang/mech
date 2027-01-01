@@ -723,79 +723,9 @@ fn define_entry<M: ResourceModule>(
     } else {
         vec![vec![]; actions.len()]
     };
-    let retire_before_change = actions
-        .iter()
-        .enumerate()
-        .map(|(site, action)| {
-            if let Recipe::Buffer {
-                operation:
-                    mech_engine::native_artifact::NativeCollectionPrimitive::MatrixIndexedReplace,
-                operands,
-                ..
-            } = action
-            {
-                let source = layout.slot(operands[0].get()) + super::layout::ARRAY_OWNER;
-                owner_flow.retire_before_indexed_change(&flow, &guards, site, source)
-            } else {
-                Vec::new()
-            }
-        })
-        .collect::<Vec<_>>();
-    let consuming = actions
-        .iter()
-        .enumerate()
-        .map(|(site, action)| {
-            let Recipe::Buffer { operands, .. } = action else {
-                return false;
-            };
-            let Some(source) = operands.first() else {
-                return false;
-            };
-            if !layout
-                .ty(source.get())
-                .owners
-                .contains(&super::layout::ARRAY_OWNER)
-            {
-                return false;
-            }
-            let slot = layout.slot(source.get()) + super::layout::ARRAY_OWNER;
-            !owner_flow.live_after(site, slot)
-                || owner_flow.last_use_with_guards(&flow, &guards, site, slot)
-        })
-        .collect::<Vec<_>>();
-    let buffer_results = actions
-        .iter()
-        .enumerate()
-        .map(|(site, action)| {
-            let Recipe::Buffer {
-                operands, output, ..
-            } = action
-            else {
-                return None;
-            };
-            let source = operands.first()?;
-            let same_backing_family = matches!(
-                (&layout.ty(source.get()).kind, &layout.ty(output.get()).kind),
-                (
-                    super::layout::LayoutKind::Array { .. },
-                    super::layout::LayoutKind::Array { .. }
-                ) | (
-                    super::layout::LayoutKind::SortedMap { .. },
-                    super::layout::LayoutKind::SortedMap { .. }
-                )
-            );
-            if !same_backing_family {
-                return None;
-            }
-            let from = layout.slot(source.get()) + super::layout::ARRAY_OWNER;
-            let to = layout.slot(output.get()) + super::layout::ARRAY_OWNER;
-            Some((
-                from,
-                to,
-                consuming[site] && owner_flow.can_finish_consumed_source(site, from),
-            ))
-        })
-        .collect::<Vec<_>>();
+    let super::owner_flow::BufferPlan {
+        retire_before_change, consuming, buffer_results,
+    } = owner_flow.plan_buffers(layout, flow, &guards, actions);
     let chains = if compiler_inputs
         .var_os("MECH_PRIVATE_INDEXED_CHAINS")
         .is_some()

@@ -22,9 +22,7 @@ impl OwnerFlow {
                         continue;
                     }
                     let source_slot = self.slots[source];
-                    if self.live_after(site, source_slot)
-                        && !self.last_use_with_guards(flow, guards, site, source_slot)
-                    {
+                    if !self.last_use(flow, guards, site, source_slot) {
                         continue;
                     }
                     sources.push(source);

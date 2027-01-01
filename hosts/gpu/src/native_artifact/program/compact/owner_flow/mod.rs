@@ -7,7 +7,7 @@
 use super::{
     flow::Flow,
     guards::{Guards, State},
-    layout::Layout,
+    layout::{ARRAY_OWNER, Layout, LayoutKind},
     recipes::Recipe,
 };
 use crate::native_artifact::{NativeCompileError, compiler::backend};
@@ -24,6 +24,12 @@ mod projected_owners;
 mod read_borrows;
 mod transfers;
 pub(super) use projected_owners::ProjectedOwners;
+
+pub(super) struct BufferPlan {
+    pub retire_before_change: Vec<Vec<usize>>,
+    pub consuming: Vec<bool>,
+    pub buffer_results: Vec<Option<(usize, usize, bool)>>,
+}
 
 pub(super) struct OwnerFlow {
     slots: Vec<usize>,
@@ -337,7 +343,7 @@ impl OwnerFlow {
     /// Retire only other homes that are dead on every continuation allowed
     /// by the current must-facts. Current reads, outputs and overwritten homes
     /// remain held. The actual buffer operation still checks exclusivity.
-    pub fn retire_before_indexed_change(
+    fn retire_before_indexed_change(
         &self,
         flow: &Flow,
         guards: &Guards,
@@ -384,6 +390,52 @@ impl OwnerFlow {
             .iter()
             .any(|&next| contains(&self.live_in[next], id))
     }
+    fn last_use(&self, flow: &Flow, guards: &Guards, site: usize, slot: usize) -> bool {
+        !self.live_after(site, slot) || self.last_use_with_guards(flow, guards, site, slot)
+    }
+
+    /// Plan each buffer once. A dead source may be consumed, but finishing
+    /// the reference additionally needs a compatible result and a held lane.
+    pub fn plan_buffers(
+        &self,
+        layout: &Layout,
+        flow: &Flow,
+        guards: &Guards,
+        actions: &[Recipe],
+    ) -> BufferPlan {
+        use mech_engine::native_artifact::NativeCollectionPrimitive::MatrixIndexedReplace;
+        let mut plan = BufferPlan {
+            retire_before_change: vec![Vec::new(); actions.len()],
+            consuming: vec![false; actions.len()],
+            buffer_results: vec![None; actions.len()],
+        };
+        for (site, action) in actions.iter().enumerate() {
+            let Recipe::Buffer { operation, operands, output, .. } = action else { continue };
+            let Some(source) = operands.first() else { continue };
+            let from = layout.slot(source.get()) + ARRAY_OWNER;
+            if matches!(operation, MatrixIndexedReplace) {
+                plan.retire_before_change[site] =
+                    self.retire_before_indexed_change(flow, guards, site, from);
+            }
+            let input = layout.ty(source.get());
+            let consuming = input.owners.contains(&ARRAY_OWNER)
+                && self.last_use(flow, guards, site, from);
+            plan.consuming[site] = consuming;
+            if matches!(
+                (&input.kind, &layout.ty(output.get()).kind),
+                (LayoutKind::Array { .. }, LayoutKind::Array { .. })
+                    | (LayoutKind::SortedMap { .. }, LayoutKind::SortedMap { .. })
+            ) {
+                plan.buffer_results[site] = Some((
+                    from,
+                    layout.slot(output.get()) + ARRAY_OWNER,
+                    consuming && self.can_finish_consumed_source(site, from),
+                ));
+            }
+        }
+        plan
+    }
+
     /// A pure copy may transport scalar metadata without another held array
     /// reference. This is the SAME owner-field liveness used for retirement.
     /// Same-site output ports remain observable uses. Fresh allocations and
@@ -408,7 +460,7 @@ impl OwnerFlow {
     /// operation. Any intervening predicate redefinition declines the proof.
     /// A new definition of this owner ends the old visit before its terminator.
     /// This grants a candidate only; the heap's current exclusivity gate stays.
-    pub fn last_use_with_guards(
+    fn last_use_with_guards(
         &self,
         flow: &Flow,
         guards: &Guards,
