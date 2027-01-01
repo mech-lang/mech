@@ -37,6 +37,37 @@ impl NativeUnsignedBufferCall {
     }
 }
 impl Plan {
+    /// Recover both homes from a checked copy or a selected row opening.
+    /// The latter preserves cells and geometry. Source liveness and current
+    /// ownership still have to be established at each use.
+    pub fn array_copy(&self, site: usize) -> Option<(Value, Value)> {
+        let values = self.values();
+        match self.blocks().get(site)?.action() {
+            Action::Scalar(Scalar::Copy { source, output })
+                if values[output.get() as usize].scalar_kind().is_none() =>
+            {
+                Some((*source, *output))
+            }
+            #[cfg(feature = "convert")]
+            Action::LibraryCall {
+                operands,
+                output,
+                template,
+            } => {
+                let [source] = operands.as_ref() else {
+                    return None;
+                };
+                template
+                    .opens_row(
+                        values[source.get() as usize].definition(),
+                        values[output.get() as usize].definition(),
+                    )
+                    .then_some((*source, *output))
+            }
+            _ => None,
+        }
+    }
+
     /// A fresh derived cache, not serialized ownership or source-site authority.
     pub fn unsigned_buffer_calls(&self) -> Vec<Option<NativeUnsignedBufferCall>> {
         self.facts().unsigned_buffer_calls()

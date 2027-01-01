@@ -10,8 +10,24 @@ use mech_core::{
     snapshot::{UnsignedMatrixBuffer, UnsignedMatrixOwnershipTransfer},
 };
 
+/// A private append can keep the carrier when the selected factory
+/// refines its result to one row. The operation itself checks that the
+/// source is a row before consumption. Both schemas must permit any column
+/// count, including the new length. No element conversion is allowed.
+fn append_storage(source: &mech_core::Schema, result: &mech_core::Schema) -> bool {
+    use super::super::super::native_collection_templates::free_row_target;
+    use mech_core::{DimensionExpr as D, SchemaBody as Body};
+    source == result
+        || (matches!(
+            (source.body(), result.body()),
+            (Body::Matrix { element: left, .. }, Body::Matrix { element: right, dimensions })
+                if left == right && matches!(dimensions.as_ref(), [D::Constant(1), D::Parameter(_)])
+        ) && free_row_target(source)
+            && free_row_target(result))
+}
+
 impl NativePreparedLibraryCall {
-    /// Same exact selected append factory and plain invariant row schema.
+    /// The selected append must preserve the private carrier storage.
     /// Runtime preparation still checks current geometry, admission and owners.
     pub fn supports_unsigned_matrix_append(&self) -> bool {
         let [matrix, incoming] = self.template.inputs() else {
@@ -25,7 +41,7 @@ impl NativePreparedLibraryCall {
             return false;
         };
         self.template.primitive() == P::SequenceAppend
-            && matrix == self.template.output()
+            && append_storage(matrix, self.template.output())
             && dimensions.len() == 2
             && element.as_ref() == incoming.body()
             && incoming.dimension_parameters().is_empty()
@@ -127,6 +143,7 @@ impl NativePreparedLibraryCall {
         coexistence: ResourceDemand,
     ) -> Result<Value, InvokeError> {
         self.unsigned_buffer_with(
+            None,
             source,
             argument,
             count,
@@ -154,7 +171,13 @@ impl NativePreparedLibraryCall {
         if !self.supports_unsigned_matrix_append() {
             return Err(InvokeError::InvalidInput);
         }
+        // The append preparation has already reserved the carrier's
+        // shape and identity. Keep that binding through a proved row
+        // refinement. The ordinary result still uses the declared output.
+        let carrier =
+            (&self.template.inputs()[0] != self.template.output()).then_some(source.schema());
         self.unsigned_buffer_with(
+            carrier,
             Some(source),
             argument,
             None,
@@ -184,6 +207,7 @@ impl NativePreparedLibraryCall {
             return Err(InvokeError::InvalidInput);
         }
         self.unsigned_buffer_with(
+            None,
             Some(source),
             word,
             Some(count),
@@ -198,6 +222,7 @@ impl NativePreparedLibraryCall {
 
     fn unsigned_buffer_with<T>(
         &self,
+        carrier: Option<mech_core::SchemaId>,
         source: Option<Value>,
         argument: u64,
         count: Option<u64>,
@@ -230,7 +255,11 @@ impl NativePreparedLibraryCall {
                 else {
                     return Err(InvokeError::InvalidInput);
                 };
-                let output_schema = contract.outputs[0].schema;
+                let output_schema = carrier.unwrap_or(contract.outputs[0].schema);
+                let destination = self
+                    .schemas
+                    .get(output_schema)
+                    .ok_or(InvokeError::InvalidInput)?;
                 let element = primitive::output_element(operation, self.template.output().body())
                     .ok_or(InvokeError::InvalidInput)?;
                 let width = primitive::width(element).ok_or(InvokeError::InvalidInput)?;
@@ -335,7 +364,7 @@ impl NativePreparedLibraryCall {
                     .ok_or(InvokeError::InvalidInput)?;
                 context.charge(metadata_work, 0)?;
                 let footprint = geometry
-                    .footprint(self.output_parameters)
+                    .footprint(destination.dimension_parameters().len())
                     .map_err(|_| InvokeError::InvalidInput)?;
                 let mut source = source;
                 let mut owned = None;
@@ -420,7 +449,7 @@ impl NativePreparedLibraryCall {
                 // No-growth ownership transfers need only a fresh metadata envelope.
                 let mut admission = memory.reserve_capacity(allocation)?;
                 let shape = mech_core::shape_for_resolved_extents(
-                    self.template.output(),
+                    destination,
                     &[1, geometry.length as u64],
                 )
                 .map_err(|_| InvokeError::InvalidInput)?;
@@ -560,4 +589,53 @@ fn mutate(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::append_storage;
+    use mech_core::{
+        DimensionExpr::{self, Constant, Parameter},
+        DimensionLifetime, DimensionParameterDeclaration, DimensionParameterId,
+        DimensionParameterOrigin, IntegerWidth, SchemaBody, SchemaDraft,
+    };
+
+    #[test]
+    fn private_appends_require_unchanged_cells_and_independent_unrestricted_extents() {
+        let matrix = |width, axes: [DimensionExpr; 2], n: u32, bound: Option<u64>| {
+            SchemaDraft {
+                dimension_parameters: (0..n)
+                    .map(|i| DimensionParameterDeclaration {
+                        id: DimensionParameterId::new(i),
+                        origin: DimensionParameterOrigin::Inferred,
+                        lifetime: DimensionLifetime::Turn,
+                        lower_bound: Constant(0),
+                        upper_bound: bound.map(Constant),
+                    })
+                    .collect(),
+                body: SchemaBody::Matrix {
+                    element: Box::new(SchemaBody::UnsignedInteger(width)),
+                    dimensions: Box::new(axes),
+                },
+            }
+            .finalize()
+            .unwrap()
+        };
+        let n = || Parameter(DimensionParameterId::new(0));
+        let m = || Parameter(DimensionParameterId::new(1));
+        let any = matrix(IntegerWidth::W64, [n(), m()], 2, None);
+        let row = matrix(IntegerWidth::W64, [Constant(1), n()], 1, None);
+        assert!(append_storage(&any, &any));
+        assert!(append_storage(&any, &row));
+        for bad in [
+            matrix(IntegerWidth::W64, [n(), n()], 1, None),
+            matrix(IntegerWidth::W64, [Constant(2), n()], 1, None),
+            matrix(IntegerWidth::W64, [Constant(1), Constant(0)], 0, None),
+            matrix(IntegerWidth::W64, [Constant(1), n()], 1, Some(3)),
+            matrix(IntegerWidth::W32, [Constant(1), n()], 1, None),
+        ] {
+            assert!(!append_storage(&bad, &row));
+            assert!(!append_storage(&any, &bad));
+        }
+    }
 }

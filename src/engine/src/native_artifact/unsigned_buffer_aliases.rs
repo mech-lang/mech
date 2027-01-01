@@ -100,7 +100,9 @@ pub(super) fn possible(facts: &Facts<'_>, source: Value) -> Result<Vec<Value>, &
                     pending.push((*source, fields));
                 }
                 Action::LibraryCall { output, .. } if *output == value => {
-                    if let Some((from, ordinal, _)) =
+                    if let Some((source, _)) = plan.array_copy(site as usize) {
+                        pending.push((source, path.clone()));
+                    } else if let Some((from, ordinal, _)) =
                         super::super::record_projection::constant_field(plan, action)
                     {
                         let fields = core::iter::once(ordinal)

@@ -532,10 +532,7 @@ fn pass(
                 state.insert((replacement.source.output, None), true);
             }
             Some(Operation::ArrayCopy) => {
-                let Action::Scalar(Scalar::Copy { source, output }) = plan.blocks()[site].action()
-                else {
-                    return Err("version copy lost action");
-                };
+                let (source, output) = plan.array_copy(site).ok_or("version copy lost action")?;
                 let current = fresh(&state, (source.get(), None));
                 state.insert((output.get(), None), current);
             }

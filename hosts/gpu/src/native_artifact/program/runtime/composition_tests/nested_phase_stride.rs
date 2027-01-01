@@ -102,10 +102,7 @@ fn nested_numeric_phase_checked_offset_and_constant_stride_stay_native() {
                     } else {
                         result.unwrap();
                         assert_eq!(counts.phases, 1);
-                        assert_eq!(
-                            counts.helpers.values().sum::<u64>(),
-                            if steps == 0 { 7 } else { 8 }
-                        );
+                        check_phase_helpers(&jit, &counts, steps);
                         let expected = std::iter::once(9)
                             .chain(
                                 (0..steps).map(|at| sum + at + if at % 2 == 0 { 0 } else { 100 }),

@@ -295,9 +295,9 @@ fn read_keys(
             }
         }
         Some(Operation::ArrayCopy) => {
-            let Action::Scalar(Scalar::Copy { source, .. }) = plan.blocks()[site].action() else {
-                return Err("numeric induction copy lost its source");
-            };
+            let (source, _) = plan
+                .array_copy(site)
+                .ok_or("numeric induction copy lost its source")?;
             add((source.get(), None));
         }
         Some(

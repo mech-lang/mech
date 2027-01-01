@@ -887,10 +887,9 @@ fn transfer(
             state.extend(copied);
         }
         Some(Operation::ArrayCopy) => {
-            let Action::Scalar(Scalar::Copy { source, output }) = plan.blocks()[site].action()
-            else {
-                return Err("tree array copy lost operands");
-            };
+            let (source, output) = plan
+                .array_copy(site)
+                .ok_or("tree array copy lost operands")?;
             let current = fresh(state, (source.get(), None));
             state.insert((output.get(), None), current);
         }
@@ -956,10 +955,7 @@ fn pass(
                 state.extend(copied);
             }
             Some(Operation::ArrayCopy) => {
-                let Action::Scalar(Scalar::Copy { source, output }) = plan.blocks()[site].action()
-                else {
-                    return Err("version copy lost action");
-                };
+                let (source, output) = plan.array_copy(site).ok_or("version copy lost action")?;
                 let current = fresh(&state, (source.get(), None));
                 state.insert((output.get(), None), current);
             }

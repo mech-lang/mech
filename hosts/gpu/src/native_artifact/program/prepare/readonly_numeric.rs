@@ -654,7 +654,8 @@ impl Provenance<'_, '_> {
                     }
                     _ => return None,
                 }
-            } else if let (Action::Scalar(Scalar::Copy { source, output }), None) = (action, field)
+            } else if let (Some((source, output)), None) =
+                (self.facts.plan().array_copy(site), field)
             {
                 if output.get() != value {
                     return None;
@@ -1202,6 +1203,14 @@ fn derive_inner(
                 return Err("numeric aggregate requires exact private flat scalar fields");
             }
             Operation::Aggregate
+        } else if let Some((source, output)) = plan.array_copy(site) {
+            let root = provenance
+                .array(source.get(), None)
+                .ok_or("array copy lacks a current numeric owner")?;
+            if provenance.array(output.get(), None) != Some(root) {
+                return Err("array copy changes the selected numeric owner");
+            }
+            Operation::ArrayCopy
         } else if let Action::LibraryCall {
             operands,
             output,
@@ -1278,13 +1287,6 @@ fn derive_inner(
                     if plan.values()[output.get() as usize].scalar_kind().is_some() =>
                 {
                     continue;
-                }
-                Action::Scalar(Scalar::Copy { source, output })
-                    if provenance.array(source.get(), None).is_some()
-                        && provenance.array(source.get(), None)
-                            == provenance.array(output.get(), None) =>
-                {
-                    Operation::ArrayCopy
                 }
                 _ => return Err("unsupported leaf action or managed escape"),
             }

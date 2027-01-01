@@ -137,10 +137,7 @@ fn nested_numeric_phase_keeps_aliases_current_arguments_and_failure_recovery() {
                             .flat_map(|p| &p.sites)
                             .any(|&s| s as u64 == site)
                     }));
-                    assert_eq!(
-                        counts.helpers.values().sum::<u64>(),
-                        if steps == 0 { 7 } else { 8 }
-                    );
+                    check_phase_helpers(&jit, &counts, steps);
                     let expected = if steps == 0 {
                         Data::Matrix([Data::U64(9)].into())
                     } else {
@@ -179,6 +176,64 @@ fn nested_numeric_phase_keeps_aliases_current_arguments_and_failure_recovery() {
             );
         }
     }
+}
+
+// The source calls reserve on a fixed row, then opens it for the scan.
+// Require that exact conversion once at the boundary. No converted row
+// may add a per-iteration callback, including on a restored descriptor.
+fn check_phase_helpers(jit: &JitProgramArtifact, counts: &observe::Counts, steps: u64) {
+    use mech_engine::native_artifact::{
+        NativeCollectionPrimitive as P, NativeControlLoop, NativeIterationAction as Action,
+    };
+    let plan = jit.descriptor().plan();
+    let NativeControlLoop::Tail(root) = &plan.iterations()[0] else {
+        panic!("missing outer loop")
+    };
+    let mut calls = Vec::new();
+    let mut other = Vec::new();
+    for (&(site, op), &visits) in &counts.helpers {
+        assert_eq!(visits, 1, "repeated helper at {site}");
+        let helper = GlobalHelper::decode(op);
+        if helper != GlobalHelper::Library {
+            other.push(helper);
+            continue;
+        }
+        assert!(site < u64::from(root.initialize()));
+        let Action::LibraryCall {
+            operands,
+            output,
+            template,
+        } = plan.blocks()[site as usize].action()
+        else {
+            panic!("unexpected library helper at {site}")
+        };
+        calls.push((template.primitive(), operands.as_ref(), *output, template));
+    }
+    let [
+        (P::SequenceReserve, _, reserved, _),
+        (P::MatrixConversion, [source], opened, conversion),
+        (P::CompositePack(9), fields, _, _),
+    ] = calls.as_slice()
+    else {
+        panic!(
+            "unexpected scan inputs: {:?}",
+            calls.iter().map(|call| call.0).collect::<Vec<_>>()
+        )
+    };
+    assert_eq!(source, reserved);
+    assert_eq!(fields[1], *opened);
+    assert!(conversion.opens_row(
+        plan.values()[source.get() as usize].definition(),
+        plan.values()[opened.get() as usize].definition(),
+    ));
+    use GlobalHelper::*;
+    let mut expected = vec![Move, ClosedTailBegin];
+    if steps > 0 {
+        expected.push(NumericWritePrepare);
+    }
+    // The counter is keyed by (site, raw opcode). The two exit helpers share a site.
+    expected.extend([AdmitMove, ClosedTailEnd, GlobalHelper::output(0).unwrap()]);
+    assert_eq!(other, expected);
 }
 
 fn qualify_nested_inventory(jit: &JitProgramArtifact) {
@@ -334,3 +389,54 @@ mod fallback;
 
 #[path = "nested_phase_stride.rs"]
 mod stride;
+
+#[test]
+fn nested_source_calls_preserve_the_checked_open_row_and_its_owner() {
+    use crate::native_artifact::program::prepare::readonly_numeric;
+    use mech_engine::native_artifact::{NativeControlLoop, NativeIterationAction};
+
+    for document in sources() {
+        for image in artifacts(&document) {
+            let jit = JitProgramArtifact::compile(&image, &mech_stdlib::source_catalog()).unwrap();
+            let m = jit.descriptor().metadata();
+            let plan = &m.plan;
+            let NativeControlLoop::Tail(root) = &plan.iterations()[0] else {
+                panic!("missing outer loop")
+            };
+            let mut conversions = Vec::new();
+            for (site, block) in plan.blocks().iter().enumerate() {
+                let NativeIterationAction::LibraryCall {
+                    operands,
+                    output,
+                    template,
+                } = block.action()
+                else {
+                    continue;
+                };
+                let [input] = operands.as_ref() else { continue };
+                let source = plan.values()[input.get() as usize].definition();
+                let target = plan.values()[output.get() as usize].definition();
+                if template.opens_row(source, target) {
+                    assert!(!template.opens_row(target, source));
+
+                    conversions.push(site);
+                }
+            }
+            assert!(!conversions.is_empty());
+            let proof = readonly_numeric::derive_complete_for_diagnostic(
+                plan,
+                root,
+                &m.buffer_frames,
+                &m.scalar_aggregates,
+                &m.calls,
+                &m.visits,
+            );
+            assert!(
+                proof.is_ok(),
+                "outer numeric phase rejected with opened rows {conversions:?}: {:?}",
+                proof.err()
+            );
+            qualify_nested_inventory(&jit);
+        }
+    }
+}

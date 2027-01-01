@@ -752,33 +752,37 @@ fn set_extent_conversion(inputs: &[Schema], output: &Schema) -> bool {
         || element(source).is_some_and(|body| element(output) == Some(body)))
 }
 
-// A row may drop its extent without changing a cell only when the
-// receiving axes are independent and unrestricted in the current turn.
-#[cfg(feature = "convert")]
-fn opens_row(source: &Schema, target: &Schema) -> bool {
-    use mech_core::{DimensionExpr as D, DimensionLifetime, SchemaBody as Body};
-    let (
-        Body::Matrix {
-            element: a,
-            dimensions: rows,
-        },
-        Body::Matrix {
-            element: b,
-            dimensions: axes,
-        },
-    ) = (source.body(), target.body())
-    else {
+/// A row can retain its first axis or bind both extents. Every free
+/// parameter must be independent and unrestricted in this turn.
+/// Consumers still have to prove row geometry and element identity.
+#[cfg(any(feature = "convert", feature = "sequence_buffers"))]
+pub(super) fn free_row_target(target: &Schema) -> bool {
+    use mech_core::{DimensionExpr as D, DimensionLifetime};
+    let SchemaBody::Matrix { dimensions, .. } = target.body() else {
         return false;
     };
-    a == b
-        && matches!(rows.as_ref(), [D::Constant(1), _])
-        && matches!(axes.as_ref(), [D::Parameter(m), D::Parameter(n)] if m != n)
-        && target.dimension_parameters().len() == 2
-        && target.dimension_parameters().iter().all(|axis| {
+    let parameters = target.dimension_parameters();
+    let independent = match (dimensions.as_ref(), parameters) {
+        ([D::Constant(1), D::Parameter(n)], [_]) => n.get() == 0,
+        ([D::Parameter(m), D::Parameter(n)], [_, _]) => m != n,
+        _ => false,
+    };
+    independent
+        && parameters.iter().all(|axis| {
             axis.lifetime() == DimensionLifetime::Turn
                 && axis.lower_bound() == &D::Constant(0)
                 && axis.upper_bound().is_none()
         })
+}
+
+#[cfg(feature = "convert")]
+fn opens_row(source: &Schema, target: &Schema) -> bool {
+    use mech_core::DimensionExpr as D;
+    matches!((source.body(), target.body()),
+        (SchemaBody::Matrix { element: a, dimensions },
+         SchemaBody::Matrix { element: b, .. })
+            if a == b && matches!(dimensions.as_ref(), [D::Constant(1), _]))
+        && free_row_target(target)
 }
 
 #[cfg(feature = "convert")]
@@ -1872,8 +1876,28 @@ mod tests {
                 output,
             )
         };
+        let columns = [Constant(1), open[0].clone()];
+        let open_row = matrix(original(), columns.clone(), 1, None);
         assert!(accepts(&row, &free));
+        assert!(accepts(&row, &open_row));
         assert!(!accepts(&free, &row));
+        assert!(!accepts(&open_row, &row));
+        assert!(!accepts(
+            &row,
+            &matrix(original(), columns.clone(), 1, Some(2))
+        ));
+        assert!(!accepts(
+            &row,
+            &matrix(field(IntegerWidth::W32), columns, 1, None)
+        ));
+        assert!(!accepts(
+            &row,
+            &matrix(original(), [Constant(2), open[0].clone()], 1, None)
+        ));
+        assert!(!accepts(
+            &matrix(original(), [Constant(2), Constant(3)], 0, None),
+            &open_row
+        ));
         assert!(!accepts(
             &row,
             &matrix(field(IntegerWidth::W32), open.clone(), 2, None)
