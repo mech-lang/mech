@@ -9,7 +9,7 @@ use crate::native_artifact::{
     program::{
         codegen::cfg_cleanup::{
             exact_integer, incoming_block_arguments, masked_integer_comparison, uniform_block_argument,
-            widened_integer_comparison,
+            unsigned_minimum, widened_integer_comparison,
         },
         compact::recipes::Recipe,
     },
@@ -272,7 +272,7 @@ impl CompactedRead {
             .ok_or_else(|| invalid("value compaction lost a certified read operand"))?;
         let f = &context.func;
         let VerifiedRead { address, guard, selector, .. } =
-            verify(context, control, self.access, ReadOperands::from_words(words), None)
+            verify(context, control, self.access, ReadOperands::from_words(words), None, None)
                 .map_err(|reason| {
                     eprintln!(
                         "compact-stage: lowered read at {} does not bind {words:?}: {} with {} ({reason})",
@@ -296,6 +296,7 @@ impl CompactedRead {
             bound_use,
             operands,
             index,
+            initialized: None,
         })
     }
 }
@@ -359,6 +360,9 @@ fn map_index_words(
         Operand::Constant(value) => Operand::Constant(*value),
         Operand::Add(left, right) => Operand::add(map_index_words(left, word)?, map_index_words(right, word)?),
         Operand::Difference(left, right) => Operand::difference(map_index_words(left, word)?, map_index_words(right, word)?),
+        Operand::Minimum(left, right) => {
+            Operand::minimum(map_index_words(left, word)?, map_index_words(right, word)?)
+        }
         Operand::Mask(value, mask) => Operand::mask(map_index_words(value, word)?, *mask),
         Operand::ShiftRight(value, amount) => {
             Operand::shift_right(map_index_words(value, word)?, i64::from(*amount))
@@ -413,7 +417,7 @@ impl CapturedRead {
             leaves.insert(key, context.observe_scoped_value(access.load, local));
         }
         let index = IndexFormula { expression: self.selector.clone(), words: leaves };
-        let VerifiedRead { address, guard, .. } = verify(context, control, access, words, Some(&index))
+        let VerifiedRead { address, guard, .. } = verify(context, control, access, words, Some(&index), None)
             .map_err(|reason| {
                 eprintln!("compact-stage: outlined indexed read at source site {}: {reason}", access.source.site);
                 invalid("outlined read changed its current row, width or bound")
@@ -425,7 +429,7 @@ impl CapturedRead {
         let operands = words.words().map(|value| context.observe_scoped_value(access.load, value));
         context.observe_pruning(access.load);
         context.observe_load_forwarding(access.load);
-        Ok(ObservedRead { access, address_use, bound_use, operands, index })
+        Ok(ObservedRead { access, address_use, bound_use, operands, index, initialized: None })
     }
 }
 
@@ -435,8 +439,8 @@ pub(in crate::native_artifact::program::compact) struct ObservedRead {
     bound_use: Option<(ir::Inst, usize)>,
     operands: [usize; 6],
     index: IndexFormula,
+    initialized: Option<IndexFormula>,
 }
-
 
 impl ObservedRead {
     // A join parameter can become a select during CFG cleanup, after
@@ -449,6 +453,20 @@ impl ObservedRead {
             {
                 *index = context.observe_scoped_value(self.access.load, word);
             }
+        }
+        // Cleanup can expose a nested minimum in the current row length.
+        // Capture its inputs before the egraph replaces the inner select
+        // with a union and emits umin for the comparison.
+        let Some(length) = context.observed_value(self.operands[2]) else { return };
+        if minimum_inputs(&context.func, length).is_some() {
+            if !context.cfg.is_valid() {
+                context.compute_cfg();
+            }
+            let mut operands = Operands {
+                f: &context.func, cfg: &context.cfg, roots: BTreeMap::new(),
+            };
+            self.initialized = operands.index_word(length, 12)
+                .and_then(|expression| IndexFormula::observe(context, self.access.load, expression));
         }
     }
 
@@ -530,7 +548,9 @@ impl ObservedRead {
             return None;
         };
         let words = ReadOperands { data, selector, length, rows, columns, physical };
-        let VerifiedRead { address, guard, division, .. } = match verify(context, control, self.access, words, Some(&self.index)) {
+        let VerifiedRead { address, guard, division, .. } = match verify(
+            context, control, self.access, words, Some(&self.index), self.initialized.as_ref(),
+        ) {
             Ok(proof) => proof,
             Err(reason) => {
                 if context.want_disasm {
@@ -578,6 +598,7 @@ fn verify(
     access: Access,
     words: ReadOperands,
     index: Option<&IndexFormula>,
+    initialized: Option<&IndexFormula>,
 ) -> Result<VerifiedRead, &'static str> {
     let f = &context.func;
     let selected = index.map(|index| (context, index));
@@ -616,7 +637,7 @@ fn verify(
         roots: BTreeMap::new(),
     };
     let data = operands.root(words.data).ok_or("lost its current row data")?;
-    let length = operands.index_word(words.length, 12)
+    let length = operands.read_index(words.length, initialized.map(|formula| (context, formula)))
         .ok_or("lost its current initialized length")?;
     let rows = operands.root(words.rows).ok_or("lost its current row count")?;
     let columns = operands.root(words.columns).ok_or("lost its current column count")?;
@@ -966,6 +987,18 @@ struct Operands<'a> {
     roots: BTreeMap<ir::Value, Operand>,
 }
 
+fn minimum_inputs(f: &ir::Function, value: ir::Value) -> Option<[ir::Value; 2]> {
+    match f.dfg.insts[producer(f, value)?] {
+        InstructionData::Binary { opcode: Opcode::Umin, args } => Some(args),
+        InstructionData::Ternary { opcode: Opcode::Select, args: [condition, yes, no] } => {
+            let bit = producer(f, condition).and_then(|inst| asserted_comparison(f, inst))
+                .map_or(condition, |(_, bit)| bit);
+            (unsigned_minimum(f, bit, yes, no) == Some(true)).then_some([yes, no])
+        }
+        _ => None,
+    }
+}
+
 impl Operands<'_> {
     fn root(&mut self, value: ir::Value) -> Option<Operand> {
         let value = self.f.dfg.try_resolve_aliases(value)?;
@@ -1037,11 +1070,15 @@ impl Operands<'_> {
                 opcode: Opcode::Ineg,
                 arg,
             }) => Operand::difference(Operand::Constant(0), self.index_word(arg, remaining)?),
-            Some(InstructionData::Ternary { opcode: Opcode::Select, .. }) => {
-                let Some(word) = selected_comparison(f, base) else {
+            Some(InstructionData::Binary { opcode: Opcode::Umin, .. }
+                | InstructionData::Ternary { opcode: Opcode::Select, .. }) => {
+                if let Some([a, b]) = minimum_inputs(f, base) {
+                    Operand::minimum(self.index_word(a, remaining)?, self.index_word(b, remaining)?)
+                } else if let Some(word) = selected_comparison(f, base) {
+                    self.index_word(word, remaining)?
+                } else {
                     return self.root(base);
-                };
-                self.index_word(word, remaining)?
+                }
             }
             Some(InstructionData::Binary { opcode: Opcode::Isub, args: [a, b] }) => {
                 Operand::difference(self.index_word(a, remaining)?, self.index_word(b, remaining)?)
@@ -1408,6 +1445,7 @@ mod tests {
         InclusiveBound(u64),
         InclusiveChoice(i64),
         MinimumLength(u64),
+        ClippedLength,
     }
 
     fn value(ordinal: u32) -> NativeMatchValue {
@@ -1630,6 +1668,17 @@ mod tests {
                 b.ins().iadd_imm(selector, 1),
                 b.ins().iconst(types::I64, 259),
             ),
+            Change::ClippedLength => {
+                let shorter = b.ins().icmp(IntCC::UnsignedLessThan, length, other_length);
+                let flag = b.ins().uextend(types::I64, shorter);
+                let shorter = b.ins().icmp_imm(IntCC::Equal, flag, 1);
+                let clipped = b.ins().select(shorter, length, other_length);
+                let shorter = b.ins().icmp(IntCC::UnsignedLessThan, clipped, other_selector);
+                let flag = b.ins().uextend(types::I64, shorter);
+                let one = b.ins().iconst(types::I64, 1);
+                let shorter = b.ins().icmp(IntCC::Equal, flag, one);
+                (selector, b.ins().select(shorter, clipped, other_selector))
+            }
             Change::MinimumLength(_) => (b.ins().iconst(types::I64, 8), length),
             Change::ShiftedLength => {
                 let one = b.ins().iconst(types::I64, 1);
@@ -2193,6 +2242,44 @@ mod tests {
                 safe,
                 "length >= {minimum}, bypass {bypass}"
             );
+        }
+    }
+
+    #[test]
+    fn selected_bound_keeps_both_inputs_of_each_unsigned_minimum() {
+        let mut flags = cranelift_codegen::settings::builder();
+        flags.set("opt_level", "speed").unwrap();
+        let isa = cranelift_native::builder().unwrap().finish(Flags::new(flags)).unwrap();
+        for width in [4, 8] {
+            let (context, anchor, entry) =
+                fixture(true, width, Change::ClippedLength, isa.default_call_conv());
+            let (mut context, mut read) = observe(context, anchor).unwrap();
+            read.observe_join_comparisons(&mut context);
+            context.optimize(isa.as_ref(), &mut Default::default()).unwrap();
+            let binds = |context: &Context| {
+                read.bind(context, &ReadControl::new(&context.func), read.selected_load()).is_some()
+            };
+            assert!(binds(&context), "{}", context.func.display());
+
+            let f = &context.func;
+            let (condition, _) = branch(f, read.access.guard).unwrap();
+            let compare = producer(f, condition).unwrap();
+            let limit = f.dfg.inst_args(compare)[1];
+            let outer = producer(f, limit).unwrap();
+            let inner = f.dfg.inst_args(outer).iter().find_map(|&arg| producer(f, arg)).unwrap();
+            let stale = f.dfg.block_params(entry)[1];
+            for inst in [outer, inner] {
+                assert_eq!(f.dfg.insts[inst].opcode(), Opcode::Umin);
+                for lane in [0, 1] {
+                    let mut changed = context.clone_for_recompile();
+                    changed.func.dfg.inst_args_mut(inst)[lane] = stale;
+                    assert!(!binds(&changed));
+                }
+                let mut signed = context.clone_for_recompile();
+                let &[a, b] = f.dfg.inst_args(inst) else { unreachable!() };
+                signed.func.dfg.replace(inst).smin(a, b);
+                assert!(!binds(&signed));
+            }
         }
     }
 
