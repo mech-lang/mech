@@ -522,7 +522,9 @@ def validate_import_resolution(documents: str, execution: str) -> list[str]:
         ),
     }, forbidden=(".plan_read(", ".read(", "activate_external(", ".source_resolver.resolve("),
        single=(".resolve_import(", "ImportCache::new("))
-    failures.extend(validate_source_routes(execution, "pub(super) fn check_source_modules("))
+    failures.extend(validate_source_routes(
+        execution, "pub(super) fn check_source_modules(", "pub fn compile_linked_artifact(", "fn emit_linked(",
+    ))
     failures.extend(validate_compiler_owners(execution, {
         "fn admitted_import(": (
             "matchcache.entry(request){",
@@ -631,11 +633,33 @@ def validate_import_resolution(documents: str, execution: str) -> list[str]:
             ".check_resolved_module_with_selectors(&doc.document(),name,LinkedModuleImports{imports:ModuleImports{named:&dependencies,files},nested:selectors},catalog,scope,&mutresolve)",
             "Interface::decode(&bytes)",
             "program.link(module)",
-            "letcatalog=Arc::clone(&self.function_catalog);",
-            ".compile_resolved_sources(&roots,documents.requested,&program,catalog,self.graph_options)",
+            "self.emit_linked(frontend,&roots,documents.requested,&program)",
         ),
     }, forbidden=(".plan_read(", ".read(", ".resolve_import(", ".resolve_documents("),
-       single=(".source_resolver.resolve(",)))
+       single=(".source_resolver.resolve(", ".emit_linked(")))
+    failures.extend(validate_compiler_owners(execution, {
+        "fn compile_linked_artifact(": (
+            "letview=self.view();",
+            "letroot=roots.iter().find(|(id,..)|*id==0)",
+            "letfrontend=view.frontend(root.2);",
+            "for&(id,name,doc)inroots{",
+            "enforce_source_byte_limit(view.max_source_bytes,u64::from(doc.source().byte_len().0))?;",
+            "doc.index_with_diagnostics()?;",
+            "ifview.ieee_for(doc)!=view.ieee_for(root.2){returnErr(",
+            "retained.push((id,name,doc.document()));",
+            "letgraph=view.emit_linked(&frontend,&retained,requested,program)?;",
+            "view.validate_canonical_planning_step_limit(&graph)?;",
+            "let(artifact,_)=view.finish_source_artifact(&graph,0,CanonicalGraphCompilation::new(None))?;",
+            "Ok(ProgramArtifactCompilationProduct::from_artifact(artifact))",
+        ),
+        "fn emit_linked(": (
+            "frontend.compile_resolved_sources(roots,requested,program,Arc::clone(&self.function_catalog),self.graph_options)",
+            ".map_err(source_compilation_error)",
+        ),
+    }, forbidden=(".plan_read(", ".read(", ".resolve_import(", ".resolve_documents(",
+                  ".source_resolver.", ".check_source_modules(", ".check_module", ".check_resolved_module",
+                  "Module::compile", ".compile_source_artifact(", ".link("),
+       single=(".compile_resolved_sources(", ".emit_linked(", ".finish_source_artifact(")))
     return failures
 
 

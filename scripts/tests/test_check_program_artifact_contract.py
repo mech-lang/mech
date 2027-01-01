@@ -195,6 +195,7 @@ class ProgramArtifactContractTests(unittest.TestCase):
         for owner, file in [
             ("fn compile_projection(", "compiler.rs"),
             ("fn check_source_modules(", "compiler_execution.rs"),
+            ("fn emit_linked(", "compiler_execution.rs"),
         ]:
             with self.subTest(owner=owner):
                 self.assert_owner_rejects(owner, "Arc::clone(&self.function_catalog)", "default_catalog()", file)
@@ -391,10 +392,26 @@ class ProgramArtifactContractTests(unittest.TestCase):
             ("fn check_source_modules(", "check_resolved_module"),
             ("fn check_source_modules(", "named: &dependencies"),
             ("fn check_source_modules(", "roots.push"),
-            ("fn check_source_modules(", "compile_resolved_sources"),
+            ("fn check_source_modules(", "emit_linked"),
+            ("fn emit_linked(", "compile_resolved_sources"),
+            ("fn emit_linked(", "self.graph_options"),
+            ("fn compile_linked_artifact(", "enforce_source_byte_limit"),
+            ("fn compile_linked_artifact(", "view.ieee_for(doc)"),
+            ("fn compile_linked_artifact(", "doc.index_with_diagnostics"),
+            ("fn compile_linked_artifact(", "requested, program"),
+            ("fn compile_linked_artifact(", "view.validate_canonical_planning_step_limit"),
+            ("fn compile_linked_artifact(", "view.finish_source_artifact"),
+            ("fn compile_linked_artifact(", "from_artifact(artifact)"),
         ):
             with self.subTest(owner=owner, token=token):
                 self.assert_owner_rejects(owner, token, "unchecked", "compiler_execution.rs")
+
+    def test_linked_emission_cannot_recheck_or_relink_the_client(self) -> None:
+        for owner, marker in (("fn compile_linked_artifact(", "let view = self.view();"),
+                              ("fn emit_linked(", "frontend")):
+            for extra in ("host.check_module()", "program.link(client)", "self.source_resolver.resolve(key)"):
+                with self.subTest(owner=owner, extra=extra):
+                    self.assert_owner_rejects(owner, marker, f"{extra}; {marker}", "compiler_execution.rs")
 
     def test_import_resolution_cannot_run_twice_or_touch_providers(self) -> None:
         owner = "fn resolve_documents("
