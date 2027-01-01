@@ -318,10 +318,23 @@ fn rejected_two_loan_loop_reports_reachable_plan_families() {
         ..limits()
     };
     let mut previous = None;
+    let mut report = NativeCompilationReport::default();
     for (control, artifact) in artifacts(&valid).0.iter().zip(artifacts(&invalid).0) {
-        emit_checked_compact_object(control, &catalog, &config, limits, "two_loans", None)
-            .expect("a borrowed prefix can seed a bounded traversal");
-        let mut report = NativeCompilationReport::default();
+        emit_checked_compact_object(
+            control,
+            &catalog,
+            &config,
+            limits,
+            "two_loans",
+            Some(&mut report),
+        )
+        .expect("a borrowed prefix can seed a bounded traversal");
+        assert!(
+            report
+                .json(&serde_json::Value::Null)
+                .get("checked_admission_inventory")
+                .is_none()
+        );
         let error = emit_checked_compact_object(
             &artifact,
             &catalog,
@@ -337,6 +350,12 @@ fn rejected_two_loan_loop_reports_reachable_plan_families() {
                 if reason.contains("bounded latch must carry cursor plus certified chunk")),
             "{error}"
         );
+
+        let unobserved =
+            emit_checked_compact_object(&artifact, &catalog, &config, limits, "two_loans", None)
+                .err()
+                .expect("diagnostics must not affect admission");
+        assert_eq!(error.to_string(), unobserved.to_string());
 
         let report = report.json(&serde_json::Value::Null);
         let plans = &report["checked_admission_inventory"];

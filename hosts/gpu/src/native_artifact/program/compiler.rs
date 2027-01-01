@@ -929,6 +929,7 @@ fn compile_compact(
     );
     let plan = lowered.plan();
     preflight_plan(plan, limits)?;
+    let mut pending_frames = None;
     let mut checked = if let Some((symbol, capacity_aware)) = symbol {
         let mut nested_tables = None;
         let facts = plan.facts();
@@ -948,6 +949,12 @@ fn compile_compact(
                 inventory["nested_byte_tables"] = tables;
             }
             report.admission_inventory = Some(inventory);
+        } else if measurements.0.is_some()
+            && checked.as_ref().is_ok_and(CheckedDefinition::pending_loop_proof)
+        {
+            // Keep the frame cache for a deferred refusal without computing
+            // a diagnostic inventory on the successful path.
+            pending_frames = Some(frames);
         }
         Some(checked?)
     } else {
@@ -1012,6 +1019,16 @@ fn compile_compact(
             checked.as_mut(),
         );
         measurements.finish_attempt(&result);
+        if let Err(NativeCompileError::InvalidPlan { .. }) = &result
+            && checked.as_ref().is_some_and(CheckedDefinition::pending_loop_proof)
+            && let Some(frames) = pending_frames.take()
+            && let Some(report) = measurements.0.as_deref_mut()
+        {
+            report.admission_inventory = Some(checked_entry::inventory::inspect(
+                &prepared.plan().facts(),
+                &frames,
+            ));
+        }
         if let Some(report) = measurements.0.as_deref_mut()
             && let Some(entry) = report.admission_inventory.as_mut()
                 .and_then(|inventory| inventory.pointer_mut("/nested_byte_tables/whole_entry"))
