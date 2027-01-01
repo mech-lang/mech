@@ -529,6 +529,16 @@ fn failure_cases(name: &str) -> Vec<FailureCase> {
             ),
         ],
         "filtered_children" => vec![
+            // The first child retires before the outer row is allocated.
+            // One byte below two live four-element rows, the next child
+            // cannot start. At the boundary it reaches its fifth push.
+            (
+                "second-child-allocation",
+                pair(vec![1, 5], (0..5).collect()),
+                Some((63, &[1, 5])),
+                ALLOCATION,
+                64,
+            ),
             (
                 "child-growth",
                 pair(vec![1, 5], (0..5).collect()),

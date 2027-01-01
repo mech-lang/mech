@@ -2,7 +2,7 @@ use mech_core::ManagedMemoryBudget;
 use mech_gpu::native_artifact::{
     CompactInput, CompactInvocationError, CompactInvocationLimits, CompactOutput,
     LinkedCompactProgram, NativeWorkMeter,
-    compact_runtime::{Owner, OwnerStorage},
+    compact_runtime::{Heap, Owner, OwnerStorage, mech_compact_allocate},
 };
 mod compact_backing_probe;
 use compact_backing_probe::{infrastructure, measured};
@@ -179,6 +179,34 @@ fn main() {
     linked_cases();
 }
 
+// OwnerStorage also contains space for paired F64 outputs. Its total size
+// cannot tell us whether a second, independent row needs a boxed descriptor.
+// Observe the charge separately from the generated code under test.
+fn second_owner_bytes(account: &ManagedMemoryBudget) -> usize {
+    let before = account.used_bytes();
+    let mut storage = OwnerStorage::default();
+    let mut heap = Heap::try_with_owner_storage_and_budget(&mut storage, account).unwrap();
+    let baseline = account.used_bytes();
+    let (_, backing) = measured(|| {
+        for _ in 0..2 {
+            let mut view = [0; 6];
+            // SAFETY: the heap and disjoint six-word output are live throughout
+            // the call. Both one-byte owners stay registered until heap drop.
+            assert_eq!(
+                unsafe { mech_compact_allocate(&mut heap, 1, 1, 1, 1, view.as_mut_ptr()) },
+                0
+            );
+        }
+    });
+    assert_eq!(backing.freed, 0);
+    assert_eq!(account.used_bytes() - baseline, backing.allocated as u64);
+    let descriptor = backing.allocated - 2;
+    assert!(descriptor == 0 || descriptor == size_of::<Owner>());
+    drop(heap);
+    assert_eq!(account.used_bytes(), before);
+    descriptor
+}
+
 fn failure(
     program: LinkedCompactProgram,
     program_name: &str,
@@ -214,14 +242,10 @@ fn failure(
     assert_eq!(original.0, expected);
     let capacity = (original.1 * original.2) as u64;
     assert_eq!(account.used_bytes(), capacity);
-    // Payload headroom excludes the fallback descriptor for the second
-    // simultaneous owner. The default storage lends only the first one.
-    let descriptor_room =
-        if label == "child-growth" && size_of::<OwnerStorage>() == size_of::<Owner>() {
-            size_of::<Owner>()
-        } else {
-            0
-        };
+    let descriptor_room = match label {
+        "second-child-allocation" | "child-growth" => second_owner_bytes(&account),
+        _ => 0,
+    };
     let pressure = allocation_retry.map(|(bytes, _)| {
         account
             .reserve_capacity(
@@ -239,9 +263,15 @@ fn failure(
     );
     assert_eq!(backing.allocated, backing.freed);
     if allocation_retry.is_some() {
+        // A refused initial allocation never creates the second descriptor.
+        let descriptors = if label == "child-growth" {
+            descriptor_room
+        } else {
+            0
+        };
         assert_eq!(
             backing.allocated,
-            infra as usize + minimum_payload + descriptor_room,
+            infra as usize + minimum_payload + descriptors,
             "{program_name}/{label}"
         );
     } else {
