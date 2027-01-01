@@ -253,6 +253,8 @@ impl Module {
         use crate::source_semantics::RetainedMember;
         use syntax::Form;
         let name = self.name.clone();
+        #[cfg(test)]
+        super::decision_probes::collecting(&self);
         // An embedding can supply the same decoded interface more than once.
         // Reject conflicting contracts before looking up any individual item.
         let mut interfaces = BTreeMap::new();

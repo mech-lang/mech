@@ -23,17 +23,10 @@ fn consuming_occurrences_are_distinct_writes_on_one_public_path() {
     }
 }
 
-use mech_core::{MResult, Value, ValueCell, ValueData};
-use mech_runtime::{
-    BasicCapability, CapabilityId, MechRuntime, RuntimeConsumeRequest, RuntimeConsumingParticipant,
-    RuntimeEffectId, RuntimeParticipantDecision, RuntimeParticipantRecovery,
-    RuntimeResourceProvider, RuntimeResourceReadRequest, RuntimeResourceWriteIntent,
-    RuntimeResourceWritePreflightRequest,
-};
-use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+#[path = "queue_host.rs"]
+mod host;
+use host::*;
 
-const BASE: &str = "feed://system/queue";
 const PROGRAM: &str = r#"@queue := feed://system/queue{:consume(next<u64>)}
 same(x<u64>) => <u64> := x.
 increment(x<u64>) => <u64> := x + 1u64.
@@ -48,105 +41,11 @@ increment(x<u64>) => <u64> := x + 1u64.
 }
 last"#;
 
-#[derive(Default, Debug)]
-struct State {
-    items: VecDeque<u64>,
-    floating_reply: Option<f64>,
-    wrong_reply: bool,
-    lose_abort: bool,
-    pending: VecDeque<(RuntimeEffectId, String)>,
-    prepared: Vec<(RuntimeEffectId, u64)>,
-    resolved: Vec<(RuntimeEffectId, String, RuntimeParticipantDecision)>,
-}
-#[derive(Clone, Default, Debug)]
-struct Queue {
-    state: Arc<Mutex<State>>,
-    unsupported: bool,
-}
-impl RuntimeResourceProvider for Queue {
-    fn scheme(&self) -> &str {
-        "feed"
-    }
-    fn base_uris(&self) -> Vec<String> {
-        vec![BASE.into()]
-    }
-    fn read(&self, _: RuntimeResourceReadRequest) -> MResult<Value> {
-        panic!("consumption must never read or sample the provider")
-    }
-    fn preflight_write(&self, req: RuntimeResourceWritePreflightRequest) -> MResult<()> {
-        assert_eq!(req.intent, RuntimeResourceWriteIntent::Consume);
-        assert_eq!(req.path, "next");
-        Ok(())
-    }
-    fn resident_consumer(&self) -> Option<&dyn RuntimeConsumingParticipant> {
-        (!self.unsupported).then_some(self)
-    }
-}
-impl RuntimeConsumingParticipant for Queue {
-    fn prepare_consume(&self, req: RuntimeConsumeRequest) -> MResult<Value> {
-        assert_eq!(req.source.path, "next");
-        let mut state = self.state.lock().unwrap();
-        let item = state.items[state.pending.len()];
-        state.prepared.push((req.id, item));
-        state.pending.push_back((req.id, req.idempotency_key));
-        if state.wrong_reply {
-            return ValueCell::from_exact(false)?.snapshot();
-        }
-        if let Some(value) = state.floating_reply {
-            return ValueCell::from_exact(value)?.snapshot();
-        }
-        ValueCell::from_exact(item)?.snapshot()
-    }
-}
-impl RuntimeParticipantRecovery for Queue {
-    fn resolve(
-        &self,
-        id: RuntimeEffectId,
-        key: &str,
-        decision: RuntimeParticipantDecision,
-    ) -> MResult<()> {
-        let mut state = self.state.lock().unwrap();
-        if decision == RuntimeParticipantDecision::Abort && std::mem::take(&mut state.lose_abort) {
-            return Err(mech_core::MechError::new(
-                mech_core::GenericError {
-                    msg: "abort interrupted".into(),
-                },
-                None,
-            ));
-        }
-        if let Some(previous) = state.resolved.iter().find(|r| r.0 == id) {
-            assert_eq!(previous, &(id, key.into(), decision));
-            return Ok(());
-        }
-        let item = match decision {
-            RuntimeParticipantDecision::Commit => {
-                state.items.pop_front().unwrap();
-                state.pending.pop_front()
-            }
-            RuntimeParticipantDecision::Abort => state.pending.pop_back(),
-        };
-        assert_eq!(item, Some((id, key.into())));
-        state.resolved.push((id, key.into(), decision));
-        Ok(())
-    }
-}
-
 fn builder(q: &Queue) -> RuntimeBuilder {
     RuntimeBuilder::new()
         .function_catalog(mech_stdlib::source_catalog())
         .resource_provider(Box::new(q.clone()))
 }
-fn grant(rt: &mut MechRuntime, mode: &str) {
-    let subject = rt.runtime_context().unwrap().subject().to_owned();
-    rt.grant_capability(Arc::new(BasicCapability::from_keys(
-        CapabilityId(93),
-        subject,
-        format!("{BASE}/next"),
-        [mode],
-    )))
-    .unwrap();
-}
-
 #[test]
 fn a_consuming_read_requires_a_participant_before_provider_access() {
     let q = Queue {
@@ -160,13 +59,6 @@ fn a_consuming_read_requires_a_participant_before_provider_access() {
     assert!(q.state.lock().unwrap().prepared.is_empty());
 }
 
-fn last(rt: &MechRuntime) -> u64 {
-    let v = rt.program_output_value().unwrap().unwrap();
-    let ValueData::U64(n) = v.value().data() else {
-        panic!("expected u64")
-    };
-    *n
-}
 fn routes(
     source: &str,
     check: impl Fn(&mut MechRuntime, &Queue, Arc<mech_engine::ProgramArtifact>),
@@ -262,114 +154,16 @@ last"#;
     });
 }
 
+thread_local! {
+    pub(crate) static ADAPTER: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+#[path = "queue_products.rs"]
+mod products;
+
 #[test]
 fn consumed_size_witness_precedes_the_call_and_commits_with_its_result() {
-    use RuntimeParticipantDecision::{Abort, Commit};
-    use mech_engine::draft16::Program;
-    const MODULE: &str = r#"measure(n<u64>, xs<[cm_f64]:1,n>) => <m_f64> := xs[2].
-<+ measure"#;
-    const CLIENT: &str = r#"+> meter/measure
-@queue := feed://system/queue{:consume(next<u64>)}
-same(x<u64>) => <u64> := x.
-increment(x<u64>) => <u64> := x + 1u64.
-<ticket!> ::= <{serial<u64>, distance<m_f64>}>
-advance(v<ticket!>, d<m_f64>) => <ticket> :=
-  ticket({serial: v.serial + 1u64, distance: v.distance + d}).
-total(v<ticket>) => <m_f64> := v.distance.
-serial(v<ticket>) => <u64> := v.serial.
-<+ same
-<+ increment
-~adjust<u64 => u64> := same
-~owner<ticket> := ticket({serial: 0u64, distance: 0<m>})
-~last<u64> := 0
-~distance<m_f64> := 0
-~steps<u64> := 0
-~> tick {
-  width := adjust(@queue/next)
-  word<u32> := 5
-  last += word / 2
-  owner = advance(owner, measure(xs: [50<cm> 125<cm>], n: width))
-  distance = total(owner)
-  steps = serial(owner)
-}
-last"#;
-    // Independent callers see only the public size and conversion contract.
-    let producer = Module::compile("meter", MODULE, &[]).unwrap();
-    let decoded = Interface::decode(&producer.interface().encode().unwrap()).unwrap();
-    for api in [producer.interface(), &decoded] {
-        let client = Module::compile("main", CLIENT, std::slice::from_ref(api)).unwrap();
-        let mut program = Program::default();
-        program.link(producer.clone()).unwrap();
-        program.link(client).unwrap();
-    }
-    let source_host = |q: &Queue| {
-        builder(q).source_resolver(
-            mech_runtime::InMemorySourceResolver::new().with_string("./meter.mec", MODULE),
-        )
-    };
-    let q = Queue::default();
-    let mut denied = source_host(&q).build().unwrap();
-    grant(&mut denied, "read");
-    let error = denied.load_source_program(CLIENT, Retained).unwrap_err();
-    assert!(
-        format!("{error:?}").contains("AuthorizationDenied"),
-        "{error:?}"
-    );
-    assert!(q.state.lock().unwrap().prepared.is_empty());
-
-    on_routes(CLIENT, source_host, |rt, q, _, executor, route, optimized| {
-        let published = |rt: &MechRuntime, turns: u64| {
-            assert_eq!(last(rt), 2 * turns);
-            let steps = rt.root_symbol_value("steps").unwrap();
-            assert!(matches!(steps.value().data(), ValueData::U64(n) if *n == turns));
-            let distance = rt.root_symbol_value("distance").unwrap();
-            assert_eq!(
-                distance.value().canonical_data_draft().unwrap(),
-                mech_core::ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(
-                    1.25 * turns as f64
-                ))
-            );
-        };
-        q.state.lock().unwrap().items = VecDeque::from([2, 1]);
-        rt.step_active_program().unwrap();
-        published(rt, 1);
-        let accepted = executor.stats();
-        assert_eq!(accepted.calls, [1, 0, 0, 0], "{accepted:?}");
-        for _ in 0..2 {
-            let error = rt.step_active_program().unwrap_err();
-            assert!(
-                format!("{error:?}").contains("LexicalIntegrity"),
-                "{error:?}"
-            );
-            published(rt, 1);
-            // An invalid width must stop before adding the measured distance.
-            assert_eq!(executor.stats(), accepted);
-            let state = q.state.lock().unwrap();
-            assert!(state.pending.is_empty());
-            assert_eq!(state.items, VecDeque::from([1]));
-        }
-        rt.select_callback("adjust", "main", "increment").unwrap();
-        rt.step_active_program().unwrap();
-        published(rt, 2);
-        let work = executor.stats();
-        assert_eq!(work.calls, [2, 0, 0, 0], "{work:?}");
-        let lanes = if executor.name() == "interpreter" { (2, 0) } else { (0, 2) };
-        assert_eq!((work.host_lanes, work.dispatched_lanes), lanes, "{work:?}");
-        eprintln!(
-            "C-0603 {} opt={optimized} {route} host={} dispatched={} kernels={} readbacks={}",
-            executor.name(), work.host_lanes, work.dispatched_lanes, work.dispatched_kernels, work.device_readbacks
-        );
-        let state = q.state.lock().unwrap();
-        assert!(state.pending.is_empty() && state.items.is_empty());
-        assert_eq!(
-            state.prepared.iter().map(|v| v.1).collect::<Vec<_>>(),
-            [2, 1, 1, 1]
-        );
-        assert_eq!(
-            state.resolved.iter().map(|v| v.2).collect::<Vec<_>>(),
-            [Commit, Abort, Abort, Commit]
-        );
-    });
+    products::run();
 }
 
 #[test]

@@ -55,6 +55,7 @@ fn hardware() -> Option<Box<dyn NumericBackend>> {
     match mech_gpu::draft16_gpu::GpuBackend::new() {
         Ok(gpu) => {
             eprintln!("Testing {}", gpu.adapter_name());
+            queue::ADAPTER.set(Some(gpu.adapter_name()));
             Some(Box::new(gpu))
         }
         Err(reason)

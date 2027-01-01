@@ -109,6 +109,38 @@ pub struct ExecutableProgram {
 }
 
 impl ProgramCompiler {
+    /// Emit a program already checked and linked against public interfaces.
+    /// The caller supplies dependency order and the retained source identities.
+    /// There is no planning snapshot: all provider schemas must be explicit.
+    /// Contract resolution and loader admission remain independent.
+    pub fn compile_linked_artifact(
+        &self,
+        roots: &[(usize, &str, &SourceDocument)],
+        requested: usize,
+        program: &Program,
+    ) -> MResult<ProgramArtifactCompilationProduct> {
+        let view = self.view();
+        let root = roots.iter().find(|(id, ..)| *id == 0)
+            .ok_or_else(|| canonical_compilation_error("missing requested source"))?;
+        let frontend = view.frontend(root.2);
+        let mut retained = Vec::with_capacity(roots.len());
+        for &(id, name, doc) in roots {
+            super::super::super::limits::enforce_source_byte_limit(
+                view.max_source_bytes,
+                u64::from(doc.source().byte_len().0),
+            )?;
+            doc.index_with_diagnostics()?;
+            if view.ieee_for(doc) != view.ieee_for(root.2) {
+                return Err(canonical_compilation_error("inconsistent float policy"));
+            }
+            retained.push((id, name, doc.document()));
+        }
+        let graph = view.emit_linked(&frontend, &retained, requested, program)?;
+        view.validate_canonical_planning_step_limit(&graph)?;
+        let (artifact, _) = view.finish_source_artifact(&graph, 0, CanonicalGraphCompilation::new(None))?;
+        Ok(ProgramArtifactCompilationProduct::from_artifact(artifact))
+    }
+
     /// Compile the same product as runtime source loading without activating it.
     pub fn compile_executable(
         &self,
@@ -600,13 +632,22 @@ impl ProgramCompilerView<'_> {
             }
             program.link(module).map_err(source_compilation_error)?;
         }
-        let catalog = Arc::clone(&self.function_catalog);
+        self.emit_linked(frontend, &roots, documents.requested, &program)
+    }
+
+    fn emit_linked(
+        &self,
+        frontend: &CanonicalSourceFrontend,
+        roots: &[(usize, &str, mech_syntax::document::DocumentSyntax)],
+        requested: usize,
+        program: &Program,
+    ) -> MResult<CanonicalSourceProgram> {
         frontend
             .compile_resolved_sources(
-                &roots,
-                documents.requested,
-                &program,
-                catalog,
+                roots,
+                requested,
+                program,
+                Arc::clone(&self.function_catalog),
                 self.graph_options,
             )
             .map_err(source_compilation_error)

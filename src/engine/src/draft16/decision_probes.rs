@@ -39,6 +39,7 @@ impl Instance {
 
 #[derive(Default)]
 struct Trace {
+    collections: BTreeMap<String, usize>,
     emitting: bool,
     selectors_bound: bool,
     late_selectors: usize,
@@ -60,6 +61,10 @@ fn tracing(f: impl FnOnce(&mut Trace)) {
             f(trace);
         }
     });
+}
+
+pub(super) fn collecting(module: &Module) {
+    tracing(|t| *t.collections.entry(module.name.clone()).or_default() += 1);
 }
 
 pub(crate) fn selectors_bound() {
@@ -893,5 +898,54 @@ fn tuple_row_stores_consume_the_checked_column_conversions() {
             found += 1;
         }
         assert_eq!(found, 1);
+    }
+}
+
+#[test]
+fn linked_clients_do_not_reenter_module_collection() {
+    let producer = syntax::parse_document(
+        "measure(n<u64>, xs<[cm_f64]:1,n>) => <m_f64> := xs[2].\n<+ measure",
+    )
+    .unwrap();
+    let client = syntax::parse_document("+> meter/measure\n~n<u64> := 2\n~> tick { n = 1u64 }\nout := measure(xs: [50<cm> 125<cm>], n: n)\nout").unwrap();
+    for wire in [false, true] {
+        TRACE.set(Some(Trace::default()));
+        let module = CanonicalSourceFrontend
+            .check_module(&producer, "meter", &[], None)
+            .unwrap();
+        let public = module.interface();
+        let decoded = Interface::decode(&public.encode().unwrap()).unwrap();
+        let api = if wire { &decoded } else { public };
+        let checked = CanonicalSourceFrontend
+            .check_module(&client, "main", std::slice::from_ref(api), None)
+            .unwrap();
+        let mut program = Program::default();
+        program.link(module.clone()).unwrap();
+        program.link(checked).unwrap();
+        let counts = || TRACE.with_borrow(|t| t.as_ref().unwrap().collections.clone());
+        let linked = counts();
+        assert!(linked.get("main").is_some_and(|n| *n > 0));
+        CanonicalSourceFrontend
+            .compile_resolved_sources(
+                &[(1, "meter", producer.clone()), (0, "main", client.clone())],
+                1,
+                &program,
+                Arc::new(mech_core::FunctionCatalog::empty()),
+                Default::default(),
+            )
+            .unwrap();
+        assert_eq!(linked, counts(), "post-link module check");
+        eprintln!(
+            "linked collections wire={wire}, at link={linked:?}, after emission={:?}",
+            counts()
+        );
+        CanonicalSourceFrontend
+            .check_module(&client, "main", std::slice::from_ref(api), None)
+            .unwrap();
+        assert!(
+            counts()["main"] > linked["main"],
+            "recheck escaped the probe"
+        );
+        TRACE.take();
     }
 }
