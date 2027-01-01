@@ -48,10 +48,11 @@ impl SemanticBuilder {
             .iter()
             .zip(arguments)
             .map(|((_, declared), argument)| {
-                if recursive && function_argument_shape::keeps_recursive_declaration(declared) {
-                    Ok(declared.clone())
+                let actual = self.schema_draft_of(*argument)?;
+                if recursive {
+                    Ok(function_argument_shape::recursive_field(declared, &actual).clone())
                 } else {
-                    Ok(self.schema_draft_of(*argument)?.into_owned())
+                    Ok(actual.into_owned())
                 }
             })
             .collect::<Result<Vec<_>, SourceSemanticError>>()?;

@@ -23,6 +23,39 @@ pub(super) fn keeps_recursive_declaration(schema: &SchemaDraft) -> bool {
         })
 }
 
+/// An already open row can grow without forgetting its single row axis.
+/// Keep the declared shape for concrete seeds, shared axes and constrained
+/// dimensions. Apply the same rule to the initial pack and recursive edges.
+pub(super) fn recursive_field<'a>(
+    declared: &'a SchemaDraft,
+    actual: &'a SchemaDraft,
+) -> &'a SchemaDraft {
+    if !keeps_recursive_declaration(declared) {
+        return actual;
+    }
+    let free = |p: &DimensionParameterDeclaration| {
+        p.lifetime == DimensionLifetime::Turn
+            && p.lower_bound == DimensionExpr::Constant(0)
+            && p.upper_bound.is_none()
+    };
+    if let (
+        SchemaBody::Matrix { element: expected, dimensions: axes },
+        SchemaBody::Matrix { element, dimensions },
+    ) = (&declared.body, &actual.body)
+        && expected == element
+        && let [DimensionExpr::Parameter(a), DimensionExpr::Parameter(b)] = axes.as_ref()
+        && a != b
+        && declared.dimension_parameters.len() == 2
+        && declared.dimension_parameters.iter().all(free)
+        && let [DimensionExpr::Constant(1), DimensionExpr::Parameter(width)] = dimensions.as_ref()
+        && let [parameter] = actual.dimension_parameters.as_ref()
+        && parameter.id == *width && free(parameter)
+    {
+        return actual;
+    }
+    declared
+}
+
 pub(super) fn tuple(
     fields: impl IntoIterator<Item = SchemaDraft>,
     anchor: SourceSemanticAnchor,
@@ -73,6 +106,36 @@ mod tests {
             },
         }
     }
+    #[test]
+    fn recursive_open_rows_keep_their_axis_without_freezing_fixed_seeds() {
+        use DimensionParameterOrigin::Inferred;
+        use DimensionExpr::{Constant, Parameter};
+        let declared = buffer(Inferred, false);
+        let mut row = declared.clone();
+        row.dimension_parameters = row.dimension_parameters[..1].to_vec().into_boxed_slice();
+        let SchemaBody::Matrix { dimensions, .. } = &mut row.body else { unreachable!() };
+        *dimensions = Box::new([Constant(1), Parameter(DimensionParameterId::new(0))]);
+        assert_eq!(recursive_field(&declared, &row), &row);
+        let repeated = buffer(Inferred, true);
+        assert_eq!(recursive_field(&repeated, &row), &repeated);
+
+        let mut constrained = declared.clone();
+        constrained.dimension_parameters[1].upper_bound = Some(Constant(10));
+        assert_eq!(recursive_field(&constrained, &row), &constrained);
+        let mut bounded = row.clone();
+        bounded.dimension_parameters[0].lower_bound = Constant(2);
+        assert_eq!(recursive_field(&declared, &bounded), &declared);
+        let mut persistent = row.clone();
+        persistent.dimension_parameters[0].lifetime = DimensionLifetime::Activation;
+        assert_eq!(recursive_field(&declared, &persistent), &declared);
+
+        let mut concrete = row.clone();
+        concrete.dimension_parameters = Box::new([]);
+        let SchemaBody::Matrix { dimensions, .. } = &mut concrete.body else { unreachable!() };
+        dimensions[1] = Constant(4);
+        assert_eq!(recursive_field(&declared, &concrete), &declared);
+    }
+
     fn carrier(
         second: DimensionParameterOrigin,
         repeated: bool,
