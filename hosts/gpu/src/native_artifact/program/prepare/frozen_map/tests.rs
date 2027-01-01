@@ -63,6 +63,7 @@ fn parts(
     .unwrap();
     let closed = crate::native_artifact::program::prepare::tail::Layout::derive(
         &plan.facts(),
+        &crate::native_artifact::program::prepare::numeric_maps::Layout::derive(&plan).unwrap(),
         &borrowed,
         &visits,
         &plan.scalar_aggregates(),

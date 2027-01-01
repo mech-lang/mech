@@ -76,6 +76,7 @@ pub(in crate::native_artifact) struct Layout {
 impl Layout {
     pub fn derive(
         facts: &NativeProgramFacts<'_>,
+        numeric_maps: &super::numeric_maps::Layout,
         borrowed: &program_borrowed_layout::Layout,
         visits: &[NativeIterationVisit],
         aggregates: &mech_engine::native_artifact::NativeScalarAggregates,
@@ -166,7 +167,7 @@ impl Layout {
             let candidate = (map.is_none())
                 .then(|| {
                     super::readonly_numeric::derive_with_facts(
-                        facts, tail, frames, aggregates, calls, visits, private_banks,
+                        facts, numeric_maps, tail, frames, aggregates, calls, visits, private_banks,
                     )
                     .ok()
                 })
@@ -778,6 +779,7 @@ pub(in crate::native_artifact) fn validate_image(
     }
     let proved = Layout::derive(
         &facts,
+        &numeric_maps,
         &borrowed,
         &visits,
         &aggregates,

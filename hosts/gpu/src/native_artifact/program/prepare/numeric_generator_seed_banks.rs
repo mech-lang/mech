@@ -224,6 +224,7 @@ fn overwritten_seed(
     let (site, index) = writes?;
     if !numeric_phase::overwrites_vector(
         facts,
+        &m.numeric_maps,
         &m.buffer_frames,
         &m.scalar_aggregates,
         &child.tail,

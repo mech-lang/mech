@@ -401,7 +401,7 @@ fn define_with_pool<M: ResourceModule>(
     if let Some(mut rows) = decisions {
         phases::complete_phase_diagnostics(prepared, &mut rows);
         if explain {
-            report["matrix_map_candidates"] = crate::native_artifact::program::prepare::numeric_phase::matrix_maps::diagnostics(plan);
+            report["matrix_map_candidates"] = crate::native_artifact::program::prepare::numeric_phase::matrix_maps::diagnostics(plan, &prepared.metadata().numeric_maps);
             phases::explain_lowering(&mut rows, &report);
         }
         if source_work {

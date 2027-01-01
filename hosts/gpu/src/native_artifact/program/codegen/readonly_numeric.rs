@@ -832,7 +832,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 return Err("append-capable arrays are unsupported");
             }
             let prefix = crate::native_artifact::program::prepare::numeric_phase::post_write::PostWrite::derive(
-                &program.metadata().plan.facts(), &program.metadata().buffer_frames,
+                &program.metadata().plan.facts(), &program.metadata().numeric_maps, &program.metadata().buffer_frames,
                 &program.metadata().scalar_aggregates, &region.tail, proof,
             );
             let paired = prefix.and_then(|prefix| {
@@ -894,12 +894,13 @@ pub(in crate::native_artifact) fn emit_entry(
             }
             let root = if let Some((post, _)) = &paired {
                 crate::native_artifact::program::prepare::numeric_transaction::derive_root_after_write(
-                    &program.metadata().plan.facts(), &program.metadata().buffer_frames,
+                    &program.metadata().plan.facts(), &program.metadata().numeric_maps, &program.metadata().buffer_frames,
                     &program.metadata().scalar_aggregates, &region.tail, post,
                 )
             } else {
                 crate::native_artifact::program::prepare::numeric_transaction::derive_root(
                     &program.metadata().plan.facts(),
+                    &program.metadata().numeric_maps,
                     &program.metadata().buffer_frames,
                     &program.metadata().scalar_aggregates,
                     &region.tail,

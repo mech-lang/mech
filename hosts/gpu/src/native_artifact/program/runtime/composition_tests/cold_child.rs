@@ -67,6 +67,7 @@ fn numeric_cold_child_preserves_post_write_state_errors_aliases_and_retry() {
                     "conditional scalar child must retain a native parent: {:?}",
                     crate::native_artifact::program::prepare::readonly_numeric::derive(
                         &metadata.plan,
+                        &metadata.numeric_maps,
                         tail,
                         &metadata.buffer_frames,
                         &metadata.scalar_aggregates,

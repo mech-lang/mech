@@ -180,6 +180,7 @@ fn check_write_fuel(source: &str, expected: ValueDataDraft, mixed: bool) {
                         Some(
                             crate::native_artifact::program::prepare::readonly_numeric::derive(
                                 &metadata.plan,
+                                &metadata.numeric_maps,
                                 tail,
                                 &metadata.buffer_frames,
                                 &metadata.scalar_aggregates,

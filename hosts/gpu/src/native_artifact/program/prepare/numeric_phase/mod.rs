@@ -296,37 +296,42 @@ impl Forest {
 
     pub(in crate::native_artifact) fn derive(
         facts: &NativeProgramFacts<'_>,
+        numeric_maps: &super::numeric_maps::Layout,
         root: &NativeTailLoop,
     ) -> Result<Self, &'static str> {
-        Self::derive_inventory(facts, root, None, Coverage::Complete, false)
+        Self::derive_inventory(facts, numeric_maps, root, None, Coverage::Complete, false)
     }
 
     pub(in crate::native_artifact) fn with_cold_children(
         facts: &NativeProgramFacts<'_>,
+        numeric_maps: &super::numeric_maps::Layout,
         root: &NativeTailLoop,
     ) -> Result<Self, &'static str> {
-        Self::derive_inventory(facts, root, None, Coverage::ScalarCold, false)
+        Self::derive_inventory(facts, numeric_maps, root, None, Coverage::ScalarCold, false)
     }
 
     pub(in crate::native_artifact) fn intervals(
         facts: &NativeProgramFacts<'_>,
+        numeric_maps: &super::numeric_maps::Layout,
         root: &NativeTailLoop,
     ) -> Result<Self, &'static str> {
-        Self::derive_inventory(facts, root, None, Coverage::Intervals, false)
+        Self::derive_inventory(facts, numeric_maps, root, None, Coverage::Intervals, false)
     }
 
     pub(in crate::native_artifact) fn fueled(
         facts: &NativeProgramFacts<'_>,
+        numeric_maps: &super::numeric_maps::Layout,
         root: &NativeTailLoop,
     ) -> Result<Self, &'static str> {
-        Self::derive_inventory(facts, root, None, Coverage::Fueled, false)
+        Self::derive_inventory(facts, numeric_maps, root, None, Coverage::Fueled, false)
     }
 
     pub(in crate::native_artifact) fn hybrid(
         facts: &NativeProgramFacts<'_>,
+        numeric_maps: &super::numeric_maps::Layout,
         root: &NativeTailLoop,
     ) -> Result<Self, &'static str> {
-        Self::derive_inventory(facts, root, None, Coverage::Hybrid, false)
+        Self::derive_inventory(facts, numeric_maps, root, None, Coverage::Hybrid, false)
     }
 
     pub fn successors(&self, plan: &Plan, site: usize) -> Vec<usize> {
@@ -344,15 +349,16 @@ impl Forest {
     /// Exact synchronous source stops supplied by another same-plan proof.
     pub(super) fn guarded_intervals(
         facts: &NativeProgramFacts<'_>,
+        numeric_maps: &super::numeric_maps::Layout,
         root: &NativeTailLoop,
         stops: BTreeSet<usize>,
     ) -> Result<Self, &'static str> {
         if stops.is_empty() {
             // A closed FSM may cover every state. Keep complete reachability,
             // finish/backedge validation and ordinary child inventory intact.
-            Self::derive_inventory(facts, root, None, Coverage::Complete, true)
+            Self::derive_inventory(facts, numeric_maps, root, None, Coverage::Complete, true)
         } else {
-            Self::derive_inventory(facts, root, Some(stops), Coverage::Intervals, false)
+            Self::derive_inventory(facts, numeric_maps, root, Some(stops), Coverage::Intervals, false)
         }
     }
 
@@ -360,17 +366,19 @@ impl Forest {
     /// constructors. No descendant map/fold becomes an unproved cold child.
     pub(super) fn terminal_constructors(
         facts: &NativeProgramFacts<'_>,
+        numeric_maps: &super::numeric_maps::Layout,
         root: &NativeTailLoop,
         stops: BTreeSet<usize>,
     ) -> Result<Self, &'static str> {
         if stops.is_empty() {
             return Err("terminal phase lacks an exact constructor stop");
         }
-        Self::derive_inventory(facts, root, Some(stops), Coverage::Complete, true)
+        Self::derive_inventory(facts, numeric_maps, root, Some(stops), Coverage::Complete, true)
     }
 
     fn derive_inventory(
         facts: &NativeProgramFacts<'_>,
+        numeric_maps: &super::numeric_maps::Layout,
         root: &NativeTailLoop,
         guarded_stops: Option<BTreeSet<usize>>,
         mode: Coverage,
@@ -393,7 +401,7 @@ impl Forest {
             Coverage::Complete | Coverage::Fueled | Coverage::Hybrid
         ) {
             // Both kinds of child belong to the same validated source inventory.
-            for region in super::numeric_maps::Layout::derive_with_facts(facts)?.regions {
+            for region in &numeric_maps.regions {
                 if region.reduction.is_some() {
                     candidates.extend(Reduction::from_region(plan, region));
                 } else {

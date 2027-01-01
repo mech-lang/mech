@@ -39,6 +39,7 @@ impl PostWrite {
     pub fn continuation(
         self,
         facts: &NativeProgramFacts<'_>,
+        numeric_maps: &super::super::numeric_maps::Layout,
         frames: &NativeBufferFrames,
         aggregates: &NativeScalarAggregates,
         tail: &NativeTailLoop,
@@ -51,7 +52,7 @@ impl PostWrite {
         map_cutoff: u32,
     ) -> Option<Continuation> {
         let plan = facts.plan();
-        let forest = Forest::derive(facts, tail).ok()?;
+        let forest = Forest::derive(facts, numeric_maps, tail).ok()?;
         let root = forest.loops.first()?;
         let [definition] = facts.definition_sites(cutoff).ok()? else {
             return None;
@@ -158,6 +159,7 @@ impl PostWrite {
 
     pub fn derive(
         facts: &NativeProgramFacts<'_>,
+        numeric_maps: &super::super::numeric_maps::Layout,
         frames: &NativeBufferFrames,
         aggregates: &NativeScalarAggregates,
         tail: &NativeTailLoop,
@@ -167,7 +169,7 @@ impl PostWrite {
         if phase.checked_children || phase.loops.len() != 1 || !proof.map_banks.is_empty() {
             return None;
         }
-        let forest = Forest::derive(facts, tail).ok()?;
+        let forest = Forest::derive(facts, numeric_maps, tail).ok()?;
         let root = forest.loops.first()?;
         let flow = Flow {
             plan: facts.plan(),

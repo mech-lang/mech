@@ -690,6 +690,7 @@ impl Provenance<'_, '_> {
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) fn derive_complete_for_diagnostic(
     plan: &Plan,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -702,13 +703,14 @@ pub(in crate::native_artifact) fn derive_complete_for_diagnostic(
         tail,
         frames,
         aggregates,
-        super::phase_numeric::derive_complete(&facts, tail, frames, aggregates, calls, visits)?,
+        super::phase_numeric::derive_complete(&facts, numeric_maps, tail, frames, aggregates, calls, visits)?,
     )
 }
 
 #[cfg(any(test, feature = "canonical-native-program"))]
 pub(in crate::native_artifact) fn derive(
     plan: &Plan,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -716,11 +718,12 @@ pub(in crate::native_artifact) fn derive(
     visits: &[crate::native_artifact::iteration_abi::NativeIterationVisit],
 ) -> Result<Proof, &'static str> {
     let facts = plan.facts();
-    derive_with_facts(&facts, tail, frames, aggregates, calls, visits, false)
+    derive_with_facts(&facts, numeric_maps, tail, frames, aggregates, calls, visits, false)
 }
 
 pub(in crate::native_artifact) fn derive_with_facts(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -729,15 +732,16 @@ pub(in crate::native_artifact) fn derive_with_facts(
     private_banks: bool,
 ) -> Result<Proof, &'static str> {
     let plan = facts.plan();
-    super::phase_numeric::derive(facts, tail, frames, aggregates, calls, visits)
+    super::phase_numeric::derive(facts, numeric_maps, tail, frames, aggregates, calls, visits)
         .and_then(|phase| from_phase(plan, tail, frames, aggregates, phase))
         .or_else(|_| derive_leaf(facts, tail, frames, aggregates, calls))
-        .or_else(|_| tagged::derive(facts, tail, frames, aggregates, calls, visits, private_banks))
+        .or_else(|_| tagged::derive(facts, numeric_maps, tail, frames, aggregates, calls, visits, private_banks))
 }
 
 #[cfg(test)]
 pub(in crate::native_artifact) fn derive_fueled(
     plan: &Plan,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -750,12 +754,13 @@ pub(in crate::native_artifact) fn derive_fueled(
         tail,
         frames,
         aggregates,
-        super::phase_numeric::derive_fueled(&facts, tail, frames, aggregates, calls, visits)?,
+        super::phase_numeric::derive_fueled(&facts, numeric_maps, tail, frames, aggregates, calls, visits)?,
     )
 }
 #[cfg(test)]
 pub(in crate::native_artifact) fn derive_hybrid(
     plan: &Plan,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -768,12 +773,13 @@ pub(in crate::native_artifact) fn derive_hybrid(
         tail,
         frames,
         aggregates,
-        super::phase_numeric::derive_hybrid(&facts, tail, frames, aggregates, calls, visits)?,
+        super::phase_numeric::derive_hybrid(&facts, numeric_maps, tail, frames, aggregates, calls, visits)?,
     )
 }
 #[cfg(test)]
 pub(in crate::native_artifact) fn derive_interval(
     plan: &Plan,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -786,7 +792,7 @@ pub(in crate::native_artifact) fn derive_interval(
         tail,
         frames,
         aggregates,
-        super::phase_numeric::derive_interval(&facts, tail, frames, aggregates, calls, visits)?,
+        super::phase_numeric::derive_interval(&facts, numeric_maps, tail, frames, aggregates, calls, visits)?,
     )
 }
 

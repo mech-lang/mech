@@ -12,6 +12,7 @@ fn complete_proof_refusal(
     let meta = prepared.metadata();
     readonly_numeric::derive_complete_for_diagnostic(
         prepared.plan(),
+        &prepared.metadata().numeric_maps,
         tail,
         &meta.buffer_frames,
         &meta.scalar_aggregates,
@@ -27,7 +28,7 @@ fn prefix_refusal(
 ) -> Option<&'static str> {
     let meta = prepared.metadata();
     numeric_prefix::derive(
-        &prepared.plan().facts(), tail, &meta.buffer_frames, &meta.scalar_aggregates,
+        &prepared.plan().facts(), &meta.numeric_maps, tail, &meta.buffer_frames, &meta.scalar_aggregates,
         &meta.calls, &meta.visits,
     )
     .err()

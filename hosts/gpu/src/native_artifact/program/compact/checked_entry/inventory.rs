@@ -262,6 +262,7 @@ pub(in crate::native_artifact::program) fn inspect(
             Err(reason) => count(&mut families, format!("{label}: {reason}"), origin),
         }
     }
+    let maps = std::cell::OnceCell::new();
     let mut loops = Vec::new();
     let mut loop_gaps = BTreeMap::new();
     let mut nested = 0;
@@ -287,7 +288,9 @@ pub(in crate::native_artifact::program) fn inspect(
         nested += usize::from(depth > 0);
         let proof = match (frames, l) {
             (Ok(frames), Loop::Tail(_)) => {
-                ClippedProgress::derive_roles(facts, frames, facts.scalar_aggregates(), id as u32)
+                maps.get_or_init(|| crate::native_artifact::program::prepare::numeric_maps::Layout::derive_with_facts(facts))
+                    .as_ref().map_err(|why| (h, *why))
+                    .and_then(|layout| ClippedProgress::derive_roles(facts, layout, frames, facts.scalar_aggregates(), id as u32))
                     .map(|p| json!({
                         "status":"established", "input_port":p.input_port, "K":p.chunk, "cursor_field":p.cursor_field, "guard":p.guard
                     }))

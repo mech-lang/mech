@@ -1,4 +1,5 @@
 use super::*;
+use crate::native_artifact::program::prepare::numeric_maps;
 use crate::native_artifact::program::prepare::collection_progress::CollectionProgress;
 use mech_core::ValueData;
 use mech_engine::native_artifact::{
@@ -10,6 +11,7 @@ pub(super) type Site = u32;
 pub(super) struct Shape<'a, 'p> {
     pub facts: &'a Facts<'p>,
     pub frames: Option<&'a NativeBufferFrames>,
+    maps: std::cell::OnceCell<Option<numeric_maps::Layout>>,
     literals: BTreeMap<u32, &'p ValueData>,
     backedges: BTreeSet<(Site, Site)>,
     local_definitions: std::cell::RefCell<BTreeMap<(Site, Site), bool>>,
@@ -42,6 +44,7 @@ impl<'a, 'p> Shape<'a, 'p> {
         Self {
             facts,
             frames,
+            maps: std::cell::OnceCell::new(),
             local_definitions: std::cell::RefCell::default(),
             backedges: facts
                 .plan()
@@ -59,6 +62,12 @@ impl<'a, 'p> Shape<'a, 'p> {
                 .map(|c| (c.value().get(), c.constant().data()))
                 .collect(),
         }
+    }
+    // Source-only admission has no prepared metadata. Share evidence across its paths.
+    pub(super) fn source_maps(&self) -> Option<&numeric_maps::Layout> {
+        self.maps
+            .get_or_init(|| numeric_maps::Layout::derive_with_facts(self.facts).ok())
+            .as_ref()
     }
     pub(super) fn plan(&self) -> &'p Plan {
         self.facts.plan()

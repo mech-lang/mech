@@ -6,6 +6,7 @@ fn layout(jit: &JitProgramArtifact) -> numeric_generators::Layout {
     let m = jit.descriptor().metadata();
     numeric_generators::Layout::derive(
         &m.plan.facts(),
+        &m.numeric_maps,
         &m.buffer_frames,
         &m.scalar_aggregates,
         &m.closed_tails,

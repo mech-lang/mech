@@ -2375,7 +2375,7 @@ fn clipped(
     id: u32,
 ) -> Option<Visits> {
     let facts = shape.facts;
-    let proof = ClippedProgress::derive_roles(facts, frames, facts.scalar_aggregates(), id).ok()?;
+    let proof = ClippedProgress::derive_roles(facts, shape.source_maps()?, frames, facts.scalar_aggregates(), id).ok()?;
     if proof.input_port != bounds.extents.input_port {
         return None;
     }

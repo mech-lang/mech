@@ -624,9 +624,21 @@ fn decode_inner<
 
     // Reconstruct generator source closure and the original header fee even
     // on the verified Object path. No serialized generator grants authority.
+    // Object metadata cannot vouch for a generator's source closure.
+    let source_maps;
+    let generator_maps = if OBJECT_BOUND && plan.collections().iter().any(|c| {
+        matches!(c.kind(), mech_engine::ComprehensionKind::MatrixHorizontalBlocks { .. })
+    }) {
+        source_maps = native::program::prepare::numeric_maps::Layout::derive_with_facts(&facts)
+            .map_err(str::to_owned)?;
+        &source_maps
+    } else {
+        &numeric_maps
+    };
     let numeric_generator_candidates =
         native::program::prepare::numeric_generators::Layout::derive(
             &facts,
+            generator_maps,
             &buffer_frames,
             &w.scalar_aggregates,
             &closed_tails,

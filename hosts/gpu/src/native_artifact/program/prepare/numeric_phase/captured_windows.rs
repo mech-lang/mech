@@ -20,6 +20,7 @@ pub(in crate::native_artifact) struct Coordinates {
 
 pub(in crate::native_artifact) fn derive(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::super::numeric_maps::Layout,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
     tail: &NativeTailLoop,
@@ -29,7 +30,7 @@ pub(in crate::native_artifact) fn derive(
     if reads.len() < 2 {
         return None;
     }
-    let forest = Forest::derive(facts, tail).ok()?;
+    let forest = Forest::derive(facts, numeric_maps, tail).ok()?;
     let root = forest.loops.first()?;
     let resolver = Resolver {
         plan,

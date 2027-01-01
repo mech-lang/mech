@@ -99,11 +99,11 @@ fn range(
 
 pub(in crate::native_artifact) const SCRATCH_LIMIT: u64 = 65_536;
 
-pub(super) fn candidate(facts: &NativeProgramFacts<'_>, region: Region, guarded: bool) -> Option<MatrixMap> {
+pub(super) fn candidate(facts: &NativeProgramFacts<'_>, region: &Region, guarded: bool) -> Option<MatrixMap> {
     inspect(facts, region, guarded, |_, _| {})
 }
 
-fn inspect(facts: &NativeProgramFacts<'_>, mut region: Region, guarded: bool, mut geometry: impl FnMut([u64; 2], u64)) -> Option<MatrixMap> {
+fn inspect(facts: &NativeProgramFacts<'_>, region: &Region, guarded: bool, mut geometry: impl FnMut([u64; 2], u64)) -> Option<MatrixMap> {
     let plan = facts.plan();
     if !region.range || region.reduction.is_some() {
         return None;
@@ -138,6 +138,8 @@ fn inspect(facts: &NativeProgramFacts<'_>, mut region: Region, guarded: bool, mu
     let [_, _, count] = range(
         plan, first.get(), last.get(), inclusive, declared.map(|shape| shape[1]), &mut shape_guards,
     )?;
+    // Endpoints and completion are specialized only on the candidate.
+    let mut region = region.clone();
     let rows = if let Some(rectangle) = &mut region.rectangle {
         match rectangle.bounds {
             RectangleBounds::Fixed { rows, .. } => rows,
@@ -271,13 +273,11 @@ fn inspect(facts: &NativeProgramFacts<'_>, mut region: Region, guarded: bool, mu
     })
 }
 
-pub(in crate::native_artifact) fn inventory(plan: &Plan) -> Result<Vec<MatrixMap>, &'static str> {
-    let facts = plan.facts();
-    Ok(Layout::derive_with_facts(&facts)?
-        .regions
-        .into_iter()
-        .filter_map(|r| candidate(&facts, r, false))
-        .collect())
+pub(in crate::native_artifact) fn from_layout(
+    facts: &NativeProgramFacts<'_>,
+    layout: &Layout,
+) -> Vec<MatrixMap> {
+    layout.regions.iter().filter_map(|r| candidate(facts, r, false)).collect()
 }
 
 /// Reconstruct destination identities from the canonical next-state fields.
@@ -430,11 +430,10 @@ pub(in crate::native_artifact) struct Replacement {
 /// Revisit immutable source recipes only. This inventory does not grant
 /// storage or assert that a candidate made it into the emitted function.
 #[cfg(feature = "canonical-native-program")]
-pub(in crate::native_artifact) fn diagnostics(plan: &Plan) -> serde_json::Value {
+pub(in crate::native_artifact) fn diagnostics(plan: &Plan, layout: &Layout) -> serde_json::Value {
     use serde_json::json;
     let facts = plan.facts();
-    let Ok(layout) = Layout::derive_with_facts(&facts) else { return json!({"failure":"unproved map inventory"}); };
-    let candidates = layout.regions.into_iter().filter(|r| r.range && r.reduction.is_none()).map(|r| {
+    let candidates = layout.regions.iter().filter(|r| r.range && r.reduction.is_none()).map(|r| {
         let mut row = json!({"candidate":"phase matrix map", "iteration": r.iteration,
             "body_sites":r.body.len(), "nested":r.nested.len(), "scratch_limit":SCRATCH_LIMIT});
         let mut geometry = None;

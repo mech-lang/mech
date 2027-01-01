@@ -25,6 +25,7 @@ impl Variant {
 
 pub(super) fn derive(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -33,7 +34,7 @@ pub(super) fn derive(
     private_banks: bool,
 ) -> Result<Proof, &'static str> {
     let prefix =
-        super::super::numeric_prefix::derive(facts, tail, frames, aggregates, calls, visits)
+        super::super::numeric_prefix::derive(facts, numeric_maps, tail, frames, aggregates, calls, visits)
             .ok()
             .filter(|proof| private_banks || proof.actions.iter().all(|(_, action)| {
                 !matches!(action, Operation::Map { replacement } if replacement.source.requires_private_bank())
@@ -52,6 +53,7 @@ pub(super) fn derive(
     for ordinal in 0..count {
         if let Ok(proof) = candidate(
             facts,
+            numeric_maps,
             tail,
             frames,
             aggregates,
@@ -192,6 +194,7 @@ fn recurrent_sites(plan: &Plan, tail: &NativeTailLoop, proof: &Proof) -> BTreeSe
 
 pub(in crate::native_artifact) fn candidate(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     original: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -260,7 +263,7 @@ pub(in crate::native_artifact) fn candidate(
         return Err("guarded phase lacks a cold transition");
     }
     let phase = super::super::phase_numeric::derive_guarded(
-        facts, tail, &projected, aggregates, calls, visits, stops,
+        facts, numeric_maps, tail, &projected, aggregates, calls, visits, stops,
     )?;
     let sites = phase.sites.iter().copied().collect::<BTreeSet<_>>();
     let native = |site| {

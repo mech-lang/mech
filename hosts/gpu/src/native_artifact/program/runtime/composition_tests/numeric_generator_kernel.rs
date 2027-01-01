@@ -73,6 +73,7 @@ fn compile(
     let m = prepared.metadata();
     let inventory = numeric_generators::Layout::derive(
         &m.plan.facts(),
+        &m.numeric_maps,
         &m.buffer_frames,
         &m.scalar_aggregates,
         &m.closed_tails,

@@ -182,6 +182,7 @@ fn assert_admitted_root(jit: &JitProgramArtifact) {
                 && proof.map_banks.len() == 5
                 && derive_root(
                     &metadata.plan.facts(),
+                    &metadata.numeric_maps,
                     &metadata.buffer_frames,
                     &metadata.scalar_aggregates,
                     &region.tail,
@@ -206,6 +207,7 @@ fn transactional_numeric_phases_entry_funding_requires_the_exact_paid_root_and_b
                 let phase = region.numeric.as_ref()?.phase.as_ref()?;
                 let root = derive_root(
                     &m.plan.facts(),
+                    &m.numeric_maps,
                     &m.buffer_frames,
                     &m.scalar_aggregates,
                     &region.tail,
@@ -421,6 +423,7 @@ fn transactional_numeric_phases_reject_nonunit_mutable_limit_and_cross_cell_proo
                     region.numeric.is_none()
                         || derive_root(
                             &metadata.plan.facts(),
+                            &metadata.numeric_maps,
                             &metadata.buffer_frames,
                             &metadata.scalar_aggregates,
                             &region.tail,
@@ -449,7 +452,7 @@ fn transactional_numeric_phases_reject_nonunit_mutable_limit_and_cross_cell_proo
                     .buffer_frames
                     .numeric_prefix_projection(&metadata.plan, tail.carrier())
                     .unwrap();
-                let maps = matrix_maps::inventory(&metadata.plan).unwrap();
+                let maps = matrix_maps::from_layout(&metadata.plan.facts(), &metadata.numeric_maps);
                 assert!(
                     matrix_maps::destinations(
                         &metadata.plan.facts(),
@@ -878,6 +881,7 @@ fn transactional_numeric_phases_post_write_recurrence_keeps_paid_prefix_and_alia
             let derive = |p| {
                 PostWrite::derive(
                     &m.plan.facts(),
+                    &m.numeric_maps,
                     &m.buffer_frames,
                     &m.scalar_aggregates,
                     &r.tail,

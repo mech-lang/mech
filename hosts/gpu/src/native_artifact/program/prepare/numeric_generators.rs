@@ -125,6 +125,7 @@ fn read_inside(role: Read, sites: &BTreeSet<u32>, iterations: &BTreeSet<u32>) ->
 impl Layout {
     pub fn derive(
         facts: &Facts<'_>,
+        numeric_maps: &super::numeric_maps::Layout,
         frames: &NativeBufferFrames,
         aggregates: &NativeScalarAggregates,
         tails: &tail::Layout,
@@ -148,10 +149,10 @@ impl Layout {
             return Ok(Self::default());
         }
         facts.validate_current_visits()?;
-        let maps = numeric_phase::matrix_maps::inventory(plan)?;
+        let maps = numeric_phase::matrix_maps::from_layout(facts, numeric_maps);
         let mut result = Self::default();
         for (id, _) in roots {
-            match candidate(facts, frames, aggregates, tails, &maps, binary, id as u32) {
+            match candidate(facts, numeric_maps, frames, aggregates, tails, &maps, binary, id as u32) {
                 Ok(region) => result.regions.push(region),
                 Err(reason) => result.declined.push((id as u32, reason)),
             }
@@ -162,6 +163,7 @@ impl Layout {
 
 fn candidate(
     facts: &Facts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
     tails: &tail::Layout,
@@ -289,7 +291,7 @@ fn candidate(
                 {
                     return Err("numeric generator child is not a complete fixed matrix phase");
                 }
-                let trips = numeric_phase::fixed_state_trips(facts, frames, aggregates, child)?;
+                let trips = numeric_phase::fixed_state_trips(facts, numeric_maps, frames, aggregates, child)?;
                 children.push(Child { region, trips });
             }
             Loop::Collection(child) => {

@@ -37,6 +37,7 @@ fn proof(jit: &JitProgramArtifact) -> Result<StateTrips, &'static str> {
     assert_eq!(tails.len(), 1);
     fixed_state_trips(
         &m.plan.facts(),
+        &m.numeric_maps,
         &m.buffer_frames,
         &m.scalar_aggregates,
         tails[0],
@@ -179,6 +180,7 @@ fn numeric_fsm_trip_proof_bounds_all_complete_optimization_fixture_children() {
                 Some(
                     fixed_state_trips(
                         &m.plan.facts(),
+                        &m.numeric_maps,
                         &m.buffer_frames,
                         &m.scalar_aggregates,
                         tail,

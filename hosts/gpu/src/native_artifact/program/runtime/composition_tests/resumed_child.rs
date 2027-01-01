@@ -46,6 +46,7 @@ fn ordinary_suffix_reenters_its_complete_numeric_child() {
                 }
                 let proof = crate::native_artifact::program::prepare::readonly_numeric::derive(
                     &metadata.plan,
+                    &metadata.numeric_maps,
                     tail,
                     &metadata.buffer_frames,
                     &metadata.scalar_aggregates,

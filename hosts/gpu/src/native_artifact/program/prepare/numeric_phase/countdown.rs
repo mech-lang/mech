@@ -7,6 +7,7 @@ use super::{
 
 pub(in crate::native_artifact) fn unit_append_countdown(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -21,7 +22,7 @@ pub(in crate::native_artifact) fn unit_append_countdown(
     ) {
         return None;
     }
-    let forest = Forest::derive(facts, tail).ok()?;
+    let forest = Forest::derive(facts, numeric_maps, tail).ok()?;
     let root = forest
         .loops
         .iter()

@@ -5,7 +5,7 @@ use super::*;
 #[ignore = "explicit source-plan diagnostic; requires an output directory"]
 fn diagnose_numeric_child_composition() {
     use crate::native_artifact::program::prepare::{
-        numeric_maps, numeric_phase::matrix_maps, readonly_numeric,
+        numeric_phase::matrix_maps, readonly_numeric,
     };
     use mech_engine::native_artifact::{NativeControlLoop, NativeIterationAction};
     use serde_json::json;
@@ -33,12 +33,12 @@ fn diagnose_numeric_child_composition() {
     }).collect::<Vec<_>>();
     let tails = m.plan.iterations().iter().enumerate().filter_map(|(id, control)| {
         let NativeControlLoop::Tail(tail)=control else{return None};
-        let result=readonly_numeric::derive(&m.plan,tail,&m.buffer_frames,&m.scalar_aggregates,&m.calls,&m.visits);
-        let complete=readonly_numeric::derive_complete_for_diagnostic(&m.plan,tail,&m.buffer_frames,&m.scalar_aggregates,&m.calls,&m.visits);
-        let prefix=crate::native_artifact::program::prepare::numeric_prefix::derive(&m.plan.facts(),tail,&m.buffer_frames,&m.scalar_aggregates,&m.calls,&m.visits);
+        let result=readonly_numeric::derive(&m.plan,&m.numeric_maps,tail,&m.buffer_frames,&m.scalar_aggregates,&m.calls,&m.visits);
+        let complete=readonly_numeric::derive_complete_for_diagnostic(&m.plan,&m.numeric_maps,tail,&m.buffer_frames,&m.scalar_aggregates,&m.calls,&m.visits);
+        let prefix=crate::native_artifact::program::prepare::numeric_prefix::derive(&m.plan.facts(),&m.numeric_maps,tail,&m.buffer_frames,&m.scalar_aggregates,&m.calls,&m.visits);
         Some(json!({"iteration":id,"header":tail.header(),"parent":tail.parent(),"carrier":tail.carrier().get(),
             "prefix_rejection":prefix.as_ref().err(),
-            "fixed_trips":crate::native_artifact::program::prepare::numeric_phase::fixed_state_trips(&m.plan.facts(),&m.buffer_frames,&m.scalar_aggregates,tail).map_err(str::to_owned),
+            "fixed_trips":crate::native_artifact::program::prepare::numeric_phase::fixed_state_trips(&m.plan.facts(),&m.numeric_maps,&m.buffer_frames,&m.scalar_aggregates,tail).map_err(str::to_owned),
             "prefix_proof":prefix.as_ref().ok().map(|p|json!({"arrays":p.arrays,"sites":p.sites,"phase":p.phase,"exits":p.exits,"result":p.result,"tagged":p.tagged})),
             "proof_rejection":result.as_ref().err(),"complete_rejection":complete.as_ref().err(),
             "selected":m.closed_tails.regions.iter().any(|r|r.iteration as usize==id&&r.numeric.is_some()),
@@ -56,10 +56,10 @@ fn diagnose_numeric_child_composition() {
     let report = json!({"scope":"optimization-set Deriche compiler inventory only; no runtime/performance measurement",
         "blocks":blocks,"values":values,"tails":tails,"collections":collections,
         "iterations":m.plan.iterations().iter().map(|v|format!("{v:?}")).collect::<Vec<_>>(),
-        "numeric_maps":numeric_maps::Layout::derive(&m.plan).unwrap(),
-        "numeric_generators":crate::native_artifact::program::prepare::numeric_generators::Layout::derive(&m.plan.facts(),&m.buffer_frames,&m.scalar_aggregates,&m.closed_tails,&m.numeric_binary).unwrap(),
+        "numeric_maps":&m.numeric_maps,
+        "numeric_generators":crate::native_artifact::program::prepare::numeric_generators::Layout::derive(&m.plan.facts(),&m.numeric_maps,&m.buffer_frames,&m.scalar_aggregates,&m.closed_tails,&m.numeric_binary).unwrap(),
         "funded_numeric_generators": &m.numeric_generators,
-        "phase_maps":matrix_maps::inventory(&m.plan).unwrap(),
+        "phase_maps":matrix_maps::from_layout(&m.plan.facts(), &m.numeric_maps),
         "selected_numeric_regions":m.closed_tails.regions.iter().filter(|r|r.numeric.is_some()).map(|r|r.iteration).collect::<Vec<_>>()});
     std::fs::write(
         folder.join("deriche-plan.json"),

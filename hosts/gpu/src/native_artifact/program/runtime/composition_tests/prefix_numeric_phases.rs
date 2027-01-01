@@ -51,6 +51,7 @@ fn prefix_numeric_phases_span_alternating_tags_keep_bits_aliases_and_source_erro
                         let reason =
                             crate::native_artifact::program::prepare::numeric_prefix::derive(
                                 &metadata.plan.facts(),
+                                &metadata.numeric_maps,
                                 tail,
                                 &metadata.buffer_frames,
                                 &metadata.scalar_aggregates,
@@ -713,6 +714,7 @@ fn prefix_numeric_phases_close_fixed_array_results_without_losing_recurrent_nume
         );
         crate::native_artifact::program::prepare::numeric_prefix::derive(
             &metadata.plan.facts(),
+            &metadata.numeric_maps,
             &region.tail,
             &metadata.buffer_frames,
             &metadata.scalar_aggregates,
@@ -732,6 +734,7 @@ fn prefix_numeric_phases_close_fixed_array_results_without_losing_recurrent_nume
         );
         let narrow = crate::native_artifact::program::prepare::readonly_numeric::tagged::candidate(
             &metadata.plan.facts(),
+            &metadata.numeric_maps,
             &region.tail,
             &metadata.buffer_frames,
             &metadata.scalar_aggregates,
@@ -845,6 +848,7 @@ fn prefix_numeric_phases_cover_recurring_scalar_transition_states() {
         let metadata = jit.descriptor().metadata();
         let narrow = crate::native_artifact::program::prepare::readonly_numeric::tagged::candidate(
             &metadata.plan.facts(),
+            &metadata.numeric_maps,
             &region.tail,
             &metadata.buffer_frames,
             &metadata.scalar_aggregates,

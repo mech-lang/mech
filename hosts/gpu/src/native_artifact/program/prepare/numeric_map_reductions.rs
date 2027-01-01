@@ -186,9 +186,9 @@ fn candidate(plan: &Plan, facts: &Facts<'_>, region: &Region) -> Option<Reductio
         elided_values: elided.into_iter().collect(),
     })
 }
-pub(super) fn extend(plan: &Plan, layout: &mut Layout) {
-    let facts = plan.facts();
+pub(super) fn extend(facts: &Facts<'_>, layout: &mut Layout) {
+    let plan = facts.plan();
     for region in &mut layout.regions {
-        region.reduction = candidate(plan, &facts, region);
+        region.reduction = candidate(plan, facts, region);
     }
 }

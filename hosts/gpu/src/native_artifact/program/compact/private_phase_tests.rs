@@ -61,7 +61,7 @@ fn private_fixed_nested_contract_leaves_ordinary_funding_refusal_intact() {
             .unwrap();
         let proof = region.numeric.as_ref().unwrap();
         let refusal = crate::native_artifact::program::prepare::readonly_numeric::derive_complete_for_diagnostic(
-            &metadata.plan, &region.tail, &metadata.buffer_frames,
+            &metadata.plan, &metadata.numeric_maps, &region.tail, &metadata.buffer_frames,
             &metadata.scalar_aggregates, &metadata.calls, &metadata.visits,
         ).unwrap_err();
         assert_eq!(

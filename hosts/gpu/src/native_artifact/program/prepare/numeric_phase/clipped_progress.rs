@@ -245,11 +245,12 @@ impl Traversal<'_, '_> {
 impl ClippedProgress {
     pub(in crate::native_artifact) fn derive(
         facts: &NativeProgramFacts<'_>,
+        numeric_maps: &super::super::numeric_maps::Layout,
         frames: &NativeBufferFrames,
         aggregates: &NativeScalarAggregates,
         iteration: u32,
     ) -> Result<Self, Refusal> {
-        let proof = Self::derive_roles(facts, frames, aggregates, iteration)?;
+        let proof = Self::derive_roles(facts, numeric_maps, frames, aggregates, iteration)?;
         if facts.plan().inputs().len() != 1 || proof.input_port != 0 {
             return Err((
                 proof.header,
@@ -261,6 +262,7 @@ impl ClippedProgress {
 
     pub(in crate::native_artifact) fn derive_roles(
         facts: &NativeProgramFacts<'_>,
+        numeric_maps: &super::super::numeric_maps::Layout,
         frames: &NativeBufferFrames,
         aggregates: &NativeScalarAggregates,
         iteration: u32,
@@ -273,7 +275,7 @@ impl ClippedProgress {
             ));
         };
         let header = tail.header() as usize;
-        let forest = Forest::derive(facts, tail).map_err(|why| (header, why))?;
+        let forest = Forest::derive(facts, numeric_maps, tail).map_err(|why| (header, why))?;
         let [l] = forest.loops.as_slice() else {
             return Err((header, "bounded iteration excludes nested Tail loops"));
         };

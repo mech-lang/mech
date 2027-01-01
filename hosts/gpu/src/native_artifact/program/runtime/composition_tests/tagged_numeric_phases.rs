@@ -68,7 +68,7 @@ fn tagged_numeric_phases_keep_exact_payloads_aliases_cold_transitions_and_bounds
                 for control in metadata.plan.iterations() {
                     if let mech_engine::native_artifact::NativeControlLoop::Tail(tail) = control {
                         let reason=crate::native_artifact::program::prepare::readonly_numeric::tagged::candidate(
-                            &facts,tail,&metadata.buffer_frames,&metadata.scalar_aggregates,&metadata.calls,&metadata.visits,0).err();
+                            &facts,&metadata.numeric_maps,tail,&metadata.buffer_frames,&metadata.scalar_aggregates,&metadata.calls,&metadata.visits,0).err();
                         eprintln!("{kind} guarded candidate: {reason:?}");
                     }
                 }

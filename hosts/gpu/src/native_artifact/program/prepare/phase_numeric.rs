@@ -195,6 +195,7 @@ impl Provenance<'_, '_> {
 
 pub(in crate::native_artifact) fn derive(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -204,6 +205,7 @@ pub(in crate::native_artifact) fn derive(
     let plan = facts.plan();
     derive_with_children(
         facts,
+        numeric_maps,
         tail,
         frames,
         aggregates,
@@ -212,9 +214,12 @@ pub(in crate::native_artifact) fn derive(
         Coverage::Complete,
     )
     .or_else(|reason| {
+        #[cfg(test)]
+        super::numeric_maps::ANALYSIS.with_borrow_mut(|count| count.refusals.push(reason));
         let cold = || {
             derive_with_children(
                 facts,
+                numeric_maps,
                 tail,
                 frames,
                 aggregates,
@@ -223,7 +228,7 @@ pub(in crate::native_artifact) fn derive(
                 Coverage::ScalarCold,
             )
         };
-        let fueled = || derive_fueled(facts, tail, frames, aggregates, calls, visits);
+        let fueled = || derive_fueled(facts, numeric_maps, tail, frames, aggregates, calls, visits);
         // A scalar enum state carries no buffer owner for a standalone numeric
         // leaf. Keep its captured reads in the enclosing phase when exact
         // per-visit funding can replace a missing static trip envelope. Other
@@ -244,14 +249,15 @@ pub(in crate::native_artifact) fn derive(
             cold().or_else(|_| fueled())
         };
         selected
-            .or_else(|_| derive_hybrid(facts, tail, frames, aggregates, calls, visits))
-            .or_else(|_| derive_interval(facts, tail, frames, aggregates, calls, visits))
+            .or_else(|_| derive_hybrid(facts, numeric_maps, tail, frames, aggregates, calls, visits))
+            .or_else(|_| derive_interval(facts, numeric_maps, tail, frames, aggregates, calls, visits))
             .map_err(|_| reason)
     })
 }
 
 pub(in crate::native_artifact) fn derive_fueled(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -260,6 +266,7 @@ pub(in crate::native_artifact) fn derive_fueled(
 ) -> Result<Proof, &'static str> {
     derive_with_children(
         facts,
+        numeric_maps,
         tail,
         frames,
         aggregates,
@@ -271,6 +278,7 @@ pub(in crate::native_artifact) fn derive_fueled(
 
 pub(in crate::native_artifact) fn derive_hybrid(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -279,6 +287,7 @@ pub(in crate::native_artifact) fn derive_hybrid(
 ) -> Result<Proof, &'static str> {
     derive_with_children(
         facts,
+        numeric_maps,
         tail,
         frames,
         aggregates,
@@ -290,6 +299,7 @@ pub(in crate::native_artifact) fn derive_hybrid(
 
 pub(in crate::native_artifact) fn derive_interval(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -298,6 +308,7 @@ pub(in crate::native_artifact) fn derive_interval(
 ) -> Result<Proof, &'static str> {
     derive_with_children(
         facts,
+        numeric_maps,
         tail,
         frames,
         aggregates,
@@ -310,6 +321,7 @@ pub(in crate::native_artifact) fn derive_interval(
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) fn derive_complete(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -318,6 +330,7 @@ pub(in crate::native_artifact) fn derive_complete(
 ) -> Result<Proof, &'static str> {
     derive_with_children(
         facts,
+        numeric_maps,
         tail,
         frames,
         aggregates,
@@ -329,6 +342,7 @@ pub(in crate::native_artifact) fn derive_complete(
 
 pub(super) fn derive_terminal_constructors(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -338,6 +352,7 @@ pub(super) fn derive_terminal_constructors(
 ) -> Result<Proof, &'static str> {
     derive_inventory(
         facts,
+        numeric_maps,
         tail,
         frames,
         aggregates,
@@ -350,6 +365,7 @@ pub(super) fn derive_terminal_constructors(
 
 pub(super) fn derive_guarded(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -359,6 +375,7 @@ pub(super) fn derive_guarded(
 ) -> Result<Proof, &'static str> {
     derive_inventory(
         facts,
+        numeric_maps,
         tail,
         frames,
         aggregates,
@@ -371,6 +388,7 @@ pub(super) fn derive_guarded(
 
 fn derive_with_children(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -378,11 +396,12 @@ fn derive_with_children(
     visits: &[crate::native_artifact::iteration_abi::NativeIterationVisit],
     mode: Coverage,
 ) -> Result<Proof, &'static str> {
-    derive_inventory(facts, tail, frames, aggregates, calls, visits, mode, None)
+    derive_inventory(facts, numeric_maps, tail, frames, aggregates, calls, visits, mode, None)
 }
 
 fn derive_inventory(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -407,17 +426,17 @@ fn derive_inventory(
     }
     let forest = if let Some(stops) = stops {
         if mode == Coverage::Complete {
-            super::numeric_phase::Forest::terminal_constructors(facts, tail, stops)?
+            super::numeric_phase::Forest::terminal_constructors(facts, numeric_maps, tail, stops)?
         } else {
-            super::numeric_phase::Forest::guarded_intervals(facts, tail, stops)?
+            super::numeric_phase::Forest::guarded_intervals(facts, numeric_maps, tail, stops)?
         }
     } else {
         match mode {
-            Coverage::Complete => super::numeric_phase::Forest::derive(facts, tail)?,
-            Coverage::ScalarCold => super::numeric_phase::Forest::with_cold_children(facts, tail)?,
-            Coverage::Intervals => super::numeric_phase::Forest::intervals(facts, tail)?,
-            Coverage::Fueled => super::numeric_phase::Forest::fueled(facts, tail)?,
-            Coverage::Hybrid => super::numeric_phase::Forest::hybrid(facts, tail)?,
+            Coverage::Complete => super::numeric_phase::Forest::derive(facts, numeric_maps, tail)?,
+            Coverage::ScalarCold => super::numeric_phase::Forest::with_cold_children(facts, numeric_maps, tail)?,
+            Coverage::Intervals => super::numeric_phase::Forest::intervals(facts, numeric_maps, tail)?,
+            Coverage::Fueled => super::numeric_phase::Forest::fueled(facts, numeric_maps, tail)?,
+            Coverage::Hybrid => super::numeric_phase::Forest::hybrid(facts, numeric_maps, tail)?,
         }
     };
     if mode == Coverage::Fueled && forest.loops.len() < 2 {

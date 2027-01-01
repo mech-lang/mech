@@ -251,11 +251,12 @@ impl<'a, 'p> Source<'a, 'p> {
 /// independently proved nested trip expressions; this does not replace them.
 pub(in crate::native_artifact) fn fixed_state_trips(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::super::numeric_maps::Layout,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
     tail: &NativeTailLoop,
 ) -> Result<StateTrips, &'static str> {
-    prove_traversal(facts, frames, aggregates, tail, None)
+    prove_traversal(facts, numeric_maps, frames, aggregates, tail, None)
 }
 
 #[derive(Clone, Copy)]
@@ -268,23 +269,25 @@ pub(in crate::native_artifact) struct VectorWrite {
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) fn overwrites_vector(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::super::numeric_maps::Layout,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
     tail: &NativeTailLoop,
     write: VectorWrite,
 ) -> bool {
-    prove_traversal(facts, frames, aggregates, tail, Some(write)).is_ok()
+    prove_traversal(facts, numeric_maps, frames, aggregates, tail, Some(write)).is_ok()
 }
 
 fn prove_traversal(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::super::numeric_maps::Layout,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
     tail: &NativeTailLoop,
     write: Option<VectorWrite>,
 ) -> Result<StateTrips, &'static str> {
     let plan = facts.plan();
-    let forest = Forest::derive(facts, tail)?;
+    let forest = Forest::derive(facts, numeric_maps, tail)?;
     if forest.loops.len() != 1
         || !forest.reductions.is_empty()
         || !forest.maps.is_empty()

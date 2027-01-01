@@ -184,6 +184,7 @@ impl NoGrowth {
         }
         let field = crate::native_artifact::program::prepare::numeric_phase::unit_append_countdown(
             facts,
+            &prepared.metadata().numeric_maps,
             &region.tail,
             &prepared.metadata().buffer_frames,
             &prepared.metadata().scalar_aggregates,

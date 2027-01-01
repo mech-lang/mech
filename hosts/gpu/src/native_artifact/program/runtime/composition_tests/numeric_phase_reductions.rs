@@ -61,6 +61,7 @@ fn numeric_phase_reductions_keep_current_versions_order_bits_cold_errors_and_ret
                         "fold phase {:?}",
                         crate::native_artifact::program::prepare::numeric_prefix::derive(
                             &m.plan.facts(),
+                            &m.numeric_maps,
                             tail,
                             &m.buffer_frames,
                             &m.scalar_aggregates,
@@ -205,6 +206,7 @@ fn numeric_phase_reductions_select_the_existing_cholesky_source_without_rewritin
                         "cholesky prefix {:?}",
                         crate::native_artifact::program::prepare::numeric_prefix::derive(
                             &m.plan.facts(),
+                            &m.numeric_maps,
                             tail,
                             &m.buffer_frames,
                             &m.scalar_aggregates,

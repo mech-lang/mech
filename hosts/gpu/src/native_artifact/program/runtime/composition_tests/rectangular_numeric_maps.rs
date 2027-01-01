@@ -926,8 +926,7 @@ fn rectangular_numeric_maps_current_bounds_cannot_become_fixed_phase_banks() {
             1
         );
         assert!(
-            matrix_maps::inventory(&metadata.plan)
-                .unwrap()
+            matrix_maps::from_layout(&metadata.plan.facts(), &metadata.numeric_maps)
                 .iter()
                 .all(|map| map
                     .region

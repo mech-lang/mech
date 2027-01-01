@@ -26,7 +26,7 @@ fn numeric_phase_map_source_proof_keeps_exact_shapes_and_cold_range_boundaries()
             )
             .unwrap();
             let m = jit.descriptor().metadata();
-            let maps = matrix_maps::inventory(&m.plan).unwrap();
+            let maps = matrix_maps::from_layout(&m.plan.facts(), &m.numeric_maps);
             assert_eq!(
                 maps.len(),
                 usize::from(expected.is_some()),
@@ -75,7 +75,7 @@ fn numeric_phase_map_source_proof_binds_training_map_to_its_exact_state_field() 
         )
         .unwrap();
         let m = jit.descriptor().metadata();
-        let maps = matrix_maps::inventory(&m.plan).unwrap();
+        let maps = matrix_maps::from_layout(&m.plan.facts(), &m.numeric_maps);
         assert_eq!(maps.len(), 1);
         assert_eq!(maps[0].count, 40);
         assert_eq!(maps[0].extents, [40, 1]);
@@ -93,10 +93,7 @@ fn numeric_phase_map_source_proof_binds_training_map_to_its_exact_state_field() 
     }
 }
 
-#[test]
-fn numeric_phase_map_source_proof_rejects_state_swaps_and_conflicting_destinations() {
-    use crate::native_artifact::program::prepare::numeric_phase::matrix_maps;
-    const SOURCE: &str = r#"#Swap(left<[f64]:4,1>, right<[f64]:4,1>, rounds<u64>) => <[f64]:4,1>
+const SWAP: &str = r#"#Swap(left<[f64]:4,1>, right<[f64]:4,1>, rounds<u64>) => <[f64]:4,1>
   | :Step(a<[f64]:4,1>, b<[f64]:4,1>, pass<u64>)
   | :Done(a<[f64]:4,1>, b<[f64]:4,1>).
 #Swap(left, right, rounds) -> :Step(left, right, 0u64)
@@ -109,12 +106,50 @@ fn numeric_phase_map_source_proof_rejects_state_swaps_and_conflicting_destinatio
 answer := #Swap(left<[f64]:4,1>, right<[f64]:4,1>, rounds<u64>)
 answer
 "#;
+#[test]
+fn numeric_phase_maps_share_one_inventory_across_tails_and_failed_coverage() {
+    use crate::native_artifact::program::prepare::{PreparedNativeProgram, numeric_maps::ANALYSIS};
+    let source = SWAP
+        .replace("NEXT_STATE", ":Step(b,next,pass + 1u64)")
+        .replace("\nanswer\n", "\nother := #Swap(answer, right<[f64]:4,1>, rounds<u64>)\n(answer,other)\n");
+    let catalog = mech_stdlib::source_catalog();
+    let mut previous = None;
+    for artifact in artifacts(&source) {
+        let jit = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let m = jit.descriptor().metadata();
+        assert!(m.plan.iterations().iter().filter(|it| matches!(it,
+            mech_engine::native_artifact::NativeControlLoop::Tail(_))).count() >= 2);
+        for _ in 0..2 {
+            ANALYSIS.take();
+            let prepared = PreparedNativeProgram::prepare(&artifact, &catalog, m.plan.clone()).unwrap();
+            let count = ANALYSIS.take();
+            let actual = prepared.metadata();
+            let sites = actual.numeric_maps.regions.iter().map(|r| r.header).collect::<Vec<_>>();
+            let charges = actual.visits.iter().map(|v| v.work).collect::<Vec<_>>();
+            eprintln!("map analysis {count:?}, sites {sites:?}, work {charges:?}");
+            assert_eq!(count.layouts, 1);
+            assert!(!count.refusals.is_empty());
+            assert_eq!(sites.len(), 2);
+            assert_eq!(serde_json::to_vec(&actual.closed_tails).unwrap(),
+                serde_json::to_vec(&m.closed_tails).unwrap());
+            let current = (count, sites, charges);
+            if let Some(prior) = &previous {
+                assert_eq!(&current, prior);
+            }
+            previous = Some(current);
+        }
+    }
+}
+
+#[test]
+fn numeric_phase_map_source_proof_rejects_state_swaps_and_conflicting_destinations() {
+    use crate::native_artifact::program::prepare::numeric_phase::matrix_maps;
     for (next, valid) in [
         (":Step(next,b,pass + 1u64)", true),
         (":Step(b,next,pass + 1u64)", false),
         (":Step(next,next,pass + 1u64)", false),
     ] {
-        for artifact in artifacts(&SOURCE.replace("NEXT_STATE", next)) {
+        for artifact in artifacts(&SWAP.replace("NEXT_STATE", next)) {
             let catalog = mech_stdlib::source_catalog();
             let jit = JitProgramArtifact::compile_with_limits(
                 &artifact,
@@ -123,7 +158,7 @@ answer
             )
             .unwrap();
             let m = jit.descriptor().metadata();
-            let maps = matrix_maps::inventory(&m.plan).unwrap();
+            let maps = matrix_maps::from_layout(&m.plan.facts(), &m.numeric_maps);
             assert_eq!(maps.len(), 1);
             let mech_engine::native_artifact::NativeControlLoop::Tail(tail) =
                 &m.plan.iterations()[0]
@@ -156,7 +191,7 @@ fn numeric_phase_map_source_proof_funds_original_factories_and_rejects_missing_s
         )
         .unwrap();
         let m = jit.descriptor().metadata();
-        let maps = matrix_maps::inventory(&m.plan).unwrap();
+        let maps = matrix_maps::from_layout(&m.plan.facts(), &m.numeric_maps);
         let map = &maps[0];
         let bound = map.budget(&m.plan, &m.calls, &m.visits).unwrap();
         assert_eq!(bound.schema_bytes, m.observation_schema_bytes);
@@ -238,6 +273,7 @@ fn numeric_phase_maps_preserve_simultaneous_reads_aliases_lazy_errors_and_retry(
                         "map phase reason {:?}",
                         crate::native_artifact::program::prepare::numeric_prefix::derive(
                             &m.plan.facts(),
+                            &m.numeric_maps,
                             tail,
                             &m.buffer_frames,
                             &m.scalar_aggregates,
@@ -958,7 +994,7 @@ fn numeric_phase_map_source_proof_keeps_rectangles_nested_folds_and_complete_out
         )
         .unwrap();
         let m = jit.descriptor().metadata();
-        let maps = matrix_maps::inventory(&m.plan).unwrap();
+        let maps = matrix_maps::from_layout(&m.plan.facts(), &m.numeric_maps);
         let maps = maps
             .iter()
             .filter(|r| {

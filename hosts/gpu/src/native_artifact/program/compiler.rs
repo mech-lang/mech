@@ -411,7 +411,7 @@ impl NativeProgramObject {
         metadata["readonly_numeric_candidates"] = serde_json::json!(prepared.plan.iterations().iter().enumerate().filter_map(|(iteration, control)| {
             let mech_engine::native_artifact::NativeControlLoop::Tail(tail) = control else { return None };
             if prepared.buffer_frames.fields(tail.carrier()).is_none() { return None }
-            let result = crate::native_artifact::program::prepare::readonly_numeric::derive(&prepared.plan, tail, &prepared.buffer_frames, &prepared.scalar_aggregates, &prepared.calls, &prepared.visits);
+            let result = crate::native_artifact::program::prepare::readonly_numeric::derive(&prepared.plan, &prepared.numeric_maps, tail, &prepared.buffer_frames, &prepared.scalar_aggregates, &prepared.calls, &prepared.visits);
             Some(serde_json::json!({"iteration":iteration,"header":tail.header(),"parent":tail.parent(),"origin":tail.origin(),"proof_eligible":result.is_ok(),"selected":prepared.closed_tails.regions.iter().any(|region| region.iteration as usize == iteration && region.numeric.is_some()),"rejection":result.err()}))
         }).collect::<Vec<_>>());
         metadata["captured_numeric_candidates"] = serde_json::json!(prepared.plan.iterations().iter().enumerate().filter_map(|(iteration, control)| {
@@ -696,10 +696,10 @@ pub fn compact_native_layout_for_diagnostic(
         let rows = meta.plan.iterations().iter().enumerate().filter_map(|(iteration, control)| {
             let mech_engine::native_artifact::NativeControlLoop::Tail(tail) = control else { return None };
             let result = crate::native_artifact::program::prepare::readonly_numeric::derive(
-                &meta.plan, tail, &meta.buffer_frames, &meta.scalar_aggregates, &meta.calls, &meta.visits);
+                &meta.plan, &meta.numeric_maps, tail, &meta.buffer_frames, &meta.scalar_aggregates, &meta.calls, &meta.visits);
             let complete_rejection = complete_headers.contains(&tail.header()).then(||
                 crate::native_artifact::program::prepare::readonly_numeric::derive_complete_for_diagnostic(
-                    &meta.plan, tail, &meta.buffer_frames, &meta.scalar_aggregates, &meta.calls, &meta.visits).err());
+                    &meta.plan, &meta.numeric_maps, tail, &meta.buffer_frames, &meta.scalar_aggregates, &meta.calls, &meta.visits).err());
             Some(serde_json::json!({"complete_rejection":complete_rejection,"iteration":iteration,"header":tail.header(),"parent":tail.parent(),
                 "origin":tail.origin(),"proof_eligible":result.is_ok(),"rejection":result.as_ref().err(),
                 "selected_closed_region":meta.closed_tails.regions.iter().any(|v|v.iteration as usize==iteration && v.numeric.is_some()),

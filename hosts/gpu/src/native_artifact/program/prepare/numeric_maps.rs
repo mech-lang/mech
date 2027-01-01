@@ -288,18 +288,21 @@ impl Layout {
     }
 
     pub fn derive_with_facts(facts: &Facts<'_>) -> Result<Self, &'static str> {
+        #[cfg(test)]
+        ANALYSIS.with_borrow_mut(|count| count.layouts += 1);
         facts.validate_current_visits()?;
         let plan = facts.plan();
         let flat = Self::derive_with(facts, &[], None)?;
         let summaries = flat
             .regions
             .iter()
-            .cloned()
             .filter_map(|r| super::numeric_phase::Reduction::from_region(plan, r))
             .collect::<Vec<_>>();
         if summaries.is_empty() {
             return Ok(flat);
         }
+        #[cfg(test)]
+        ANALYSIS.with_borrow_mut(|count| count.refinements += 1);
         Self::derive_with(facts, &summaries, None)
     }
     /// Reuse the same closed-body proof for longer standalone maps. These
@@ -707,9 +710,23 @@ impl Layout {
         if additional.is_some() {
             return Ok(result);
         }
-        rectangles::extend(plan, &mut result)?;
-        reductions::extend(plan, &mut result);
-        transposes::extend(plan, &mut result);
+        rectangles::extend(facts, &mut result)?;
+        reductions::extend(facts, &mut result);
+        transposes::extend(facts, &mut result);
         Ok(result)
     }
+}
+
+#[cfg(test)]
+#[derive(Default, Debug, PartialEq, Eq)]
+pub(in crate::native_artifact) struct Analysis {
+    pub layouts: usize,
+    pub refinements: usize,
+    pub refusals: Vec<&'static str>,
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(in crate::native_artifact) static ANALYSIS: std::cell::RefCell<Analysis> =
+        std::cell::RefCell::default();
 }

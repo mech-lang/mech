@@ -259,6 +259,7 @@ impl Bounded {
         };
         let proof = derive(
             &facts,
+            &meta.numeric_maps,
             &meta.buffer_frames,
             &meta.scalar_aggregates,
             iteration,

@@ -53,6 +53,7 @@ fn numeric_interval_collection_receives_current_writes_and_recovers() {
                     "native rebase interval missing: {:?}",
                     crate::native_artifact::program::prepare::readonly_numeric::derive_interval(
                         &metadata.plan,
+                        &metadata.numeric_maps,
                         tail,
                         &metadata.buffer_frames,
                         &metadata.scalar_aggregates,

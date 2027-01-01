@@ -50,6 +50,7 @@ fn diagnose(jit: &JitProgramArtifact) {
                 "owned phase {id}: {:?}",
                 crate::native_artifact::program::prepare::numeric_prefix::derive(
                     &m.plan.facts(),
+                    &m.numeric_maps,
                     tail,
                     &m.buffer_frames,
                     &m.scalar_aggregates,

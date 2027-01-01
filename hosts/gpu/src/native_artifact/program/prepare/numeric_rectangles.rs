@@ -374,10 +374,10 @@ fn candidate(plan: &Plan, facts: &Facts<'_>, layout: &Layout, id: usize) -> Opti
     });
     Some(region)
 }
-pub(super) fn extend(plan: &Plan, layout: &mut Layout) -> Result<(), &'static str> {
-    let facts = plan.facts();
+pub(super) fn extend(facts: &Facts<'_>, layout: &mut Layout) -> Result<(), &'static str> {
+    let plan = facts.plan();
     let regions = (0..plan.collections().len())
-        .filter_map(|id| candidate(plan, &facts, layout, id))
+        .filter_map(|id| candidate(plan, facts, layout, id))
         .collect::<Vec<_>>();
     for region in regions {
         if layout.regions.len() == 256 {

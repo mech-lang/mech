@@ -395,6 +395,7 @@ impl PreparedNativeProgram {
         .map_err(str::to_owned)?;
         let closed_tails = native::program::prepare::tail::Layout::derive(
             &facts,
+            &numeric_maps,
             &borrowed_strings,
             &analysis_visits,
             &scalar_aggregates,
@@ -406,6 +407,7 @@ impl PreparedNativeProgram {
         )?;
         let numeric_generator_candidates = numeric_generators::Layout::derive(
             &facts,
+            &numeric_maps,
             &buffer_frames,
             &scalar_aggregates,
             &closed_tails,

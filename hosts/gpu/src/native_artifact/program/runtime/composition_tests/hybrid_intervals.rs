@@ -89,7 +89,7 @@ fn nested_cold_edges_preserve_current_buffers_publication_and_recovery() {
                 let reasons = metadata.plan.iterations().iter().filter_map(|loop_| {
                     let mech_engine::native_artifact::NativeControlLoop::Tail(tail) = loop_ else { return None; };
                     tail.parent().is_none().then(|| crate::native_artifact::program::prepare::readonly_numeric::derive_hybrid(
-                        &metadata.plan, tail, &metadata.buffer_frames, &metadata.scalar_aggregates, &metadata.calls, &metadata.visits,
+                        &metadata.plan, &metadata.numeric_maps, tail, &metadata.buffer_frames, &metadata.scalar_aggregates, &metadata.calls, &metadata.visits,
                     ).map(|_| ()).err())
                 }).collect::<Vec<_>>();
                 panic!("nested cold root missing: {reasons:?}")

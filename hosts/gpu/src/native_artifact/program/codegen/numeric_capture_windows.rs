@@ -56,6 +56,7 @@ pub(super) fn derive(
                 .collect::<Vec<_>>();
             let current = coordinates::derive(
                 &plan_facts,
+                &program.metadata().numeric_maps,
                 &program.metadata().buffer_frames,
                 &program.metadata().scalar_aggregates,
                 tail,

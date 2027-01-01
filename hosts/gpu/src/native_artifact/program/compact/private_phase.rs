@@ -118,7 +118,7 @@ impl PrivatePhase {
         if !proof.arrays.iter().all(|v| v.width == 8) {
             return None;
         }
-        let post = PostWrite::derive(&prepared.plan().facts(), &prepared.metadata().buffer_frames,
+        let post = PostWrite::derive(&prepared.plan().facts(), &prepared.metadata().numeric_maps, &prepared.metadata().buffer_frames,
             &prepared.metadata().scalar_aggregates, &region.tail, proof)?;
         let Operation::Map { replacement } = proof.action(post.map_site)? else { return None };
         let recipe = Recipe::derive(prepared.plan(), proof, replacement)?;
@@ -133,6 +133,7 @@ impl PrivatePhase {
             let (site, cutoff, capture, cells, max_terms) = prefix.continuation_span();
             post.continuation(
                 &prepared.plan().facts(),
+                &prepared.metadata().numeric_maps,
                 &prepared.metadata().buffer_frames,
                 &prepared.metadata().scalar_aggregates,
                 &region.tail, proof, site, cutoff, capture, cells, max_terms, recipe.cutoff,

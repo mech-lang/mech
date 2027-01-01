@@ -243,7 +243,7 @@ fn qualify_nested_inventory(jit: &JitProgramArtifact) {
     let NativeControlLoop::Tail(root) = &plan.iterations()[0] else {
         panic!("nested phase must have a Tail root")
     };
-    let forest = Forest::derive(&plan.facts(), root).unwrap();
+    let forest = Forest::derive(&plan.facts(), &jit.descriptor().metadata().numeric_maps, root).unwrap();
     let regions = jit
         .descriptor()
         .metadata()
@@ -425,6 +425,7 @@ fn nested_source_calls_preserve_the_checked_open_row_and_its_owner() {
             assert!(!conversions.is_empty());
             let proof = readonly_numeric::derive_complete_for_diagnostic(
                 plan,
+                &m.numeric_maps,
                 root,
                 &m.buffer_frames,
                 &m.scalar_aggregates,

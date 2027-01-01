@@ -73,7 +73,7 @@ fn row_shapes(schema: &Schema, maximum: u64, constant_count: bool) -> bool {
     }
     used.len() == schema.dimension_parameters().len()
 }
-fn candidate(plan: &Plan, region: Region) -> Option<Reduction> {
+fn candidate(plan: &Plan, region: &Region) -> Option<Reduction> {
     let sum = region.reduction.as_ref()?;
     if region.rectangle.is_some() || !region.range || !region.nested.is_empty() {
         return None;
@@ -199,11 +199,11 @@ fn candidate(plan: &Plan, region: Region) -> Option<Reduction> {
         maximum,
         constant_count,
         prefix,
-        region,
+        region: region.clone(),
     })
 }
 impl Reduction {
-    pub(in crate::native_artifact) fn from_region(plan: &Plan, region: Region) -> Option<Self> {
+    pub(in crate::native_artifact) fn from_region(plan: &Plan, region: &Region) -> Option<Self> {
         candidate(plan, region)
     }
     #[cfg(feature = "canonical-native-program")]

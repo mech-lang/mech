@@ -27,6 +27,7 @@ pub(in crate::native_artifact) struct CompleteColumns {
 impl CompleteColumns {
     pub fn derive(
         facts: &NativeProgramFacts<'_>,
+        numeric_maps: &super::super::numeric_maps::Layout,
         frames: &NativeBufferFrames,
         aggregates: &NativeScalarAggregates,
         tail: &NativeTailLoop,
@@ -68,7 +69,7 @@ impl CompleteColumns {
             return None;
         }
 
-        let forest = Forest::derive(facts, tail).ok()?;
+        let forest = Forest::derive(facts, numeric_maps, tail).ok()?;
         let [loop_] = forest.loops.as_slice() else { return None };
         let source = Source { facts, frames, tail, iteration: loop_.iteration };
         let flow = Flow { plan, facts, frames, aggregates, forest: &forest, loop_ };

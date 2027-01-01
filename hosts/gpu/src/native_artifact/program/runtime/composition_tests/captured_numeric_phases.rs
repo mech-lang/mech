@@ -106,7 +106,7 @@ fn captured_numeric_phases_use_real_guarded_loans_and_keep_immutable_aliases_for
                         if let mech_engine::native_artifact::NativeControlLoop::Tail(tail) = control
                         {
                             eprintln!("{kind} cell={cell} capture candidate: {:?}", crate::native_artifact::program::prepare::readonly_numeric::tagged::candidate(
-                                &facts,tail,&metadata.buffer_frames,&metadata.scalar_aggregates,&metadata.calls,&metadata.visits,0).err());
+                                &facts,&metadata.numeric_maps,tail,&metadata.buffer_frames,&metadata.scalar_aggregates,&metadata.calls,&metadata.visits,0).err());
                         }
                     }
                     panic!("actual guarded capture phase {kind} cell={cell}");

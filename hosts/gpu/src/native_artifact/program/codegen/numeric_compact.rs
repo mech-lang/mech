@@ -672,7 +672,7 @@ pub(in crate::native_artifact::program) fn emit(
             _ => None,
         };
         CompleteColumns::derive(
-            &facts, &program.metadata().buffer_frames, &program.metadata().scalar_aggregates,
+            &facts, &program.metadata().numeric_maps, &program.metadata().buffer_frames, &program.metadata().scalar_aggregates,
             &region.tail, proof, group, column.copy, column.output, phase.terminal, residual_fold,
         )
     })();

@@ -79,32 +79,35 @@ fn immutable_limit(
 /// source order and work/payment certificates are separate prerequisites.
 pub(in crate::native_artifact) fn derive_root(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
     tail: &NativeTailLoop,
 ) -> Result<RootBound, &'static str> {
-    derive_root_from(facts, frames, aggregates, tail, None)
+    derive_root_from(facts, numeric_maps, frames, aggregates, tail, None)
 }
 
 pub(in crate::native_artifact) fn derive_root_after_write(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
     tail: &NativeTailLoop,
     prefix: &super::numeric_phase::post_write::PostWrite,
 ) -> Result<RootBound, &'static str> {
-    derive_root_from(facts, frames, aggregates, tail, Some(prefix))
+    derive_root_from(facts, numeric_maps, frames, aggregates, tail, Some(prefix))
 }
 
 fn derive_root_from(
     facts: &NativeProgramFacts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
     tail: &NativeTailLoop,
     prefix: Option<&super::numeric_phase::post_write::PostWrite>,
 ) -> Result<RootBound, &'static str> {
     let plan = facts.plan();
-    let forest = Forest::derive(facts, tail)?;
+    let forest = Forest::derive(facts, numeric_maps, tail)?;
     let loop_ = forest
         .loops
         .first()

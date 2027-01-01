@@ -55,13 +55,14 @@ fn schema(plan: &Plan, value: NativeMatchValue, root: mech_core::SchemaId) -> bo
 /// every constructor is still checked against its actual selected factory.
 fn tag_flow(
     facts: &Facts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     frames: &NativeBufferFrames,
     count: usize,
 ) -> Result<u64, &'static str> {
     let plan = facts.plan();
     let root = plan.values()[tail.carrier().get() as usize].schema();
-    let forest = super::numeric_phase::Forest::guarded_intervals(facts, tail, BTreeSet::new())?;
+    let forest = super::numeric_phase::Forest::guarded_intervals(facts, numeric_maps, tail, BTreeSet::new())?;
     if forest.loops.len() != 1 || !forest.stops.is_empty() {
         return Err("prefix phase is not one complete Tail");
     }
@@ -273,6 +274,7 @@ fn terminal_constructors(
 
 pub(in crate::native_artifact) fn derive(
     facts: &Facts<'_>,
+    numeric_maps: &super::numeric_maps::Layout,
     tail: &NativeTailLoop,
     original: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
@@ -289,7 +291,7 @@ pub(in crate::native_artifact) fn derive(
     let Lane::Tagged { count, .. } = root.lane() else {
         return Err("prefix carrier lacks tag");
     };
-    let recurrent_tags = tag_flow(facts, tail, original, count)?;
+    let recurrent_tags = tag_flow(facts, numeric_maps, tail, original, count)?;
     let (projected, longest, retired_managed_tags) = original
         .numeric_prefix_projection_with_terminals(plan, tail.carrier(), !recurrent_tags)
         .ok_or("enum payloads lack a numeric common prefix")?;
@@ -311,6 +313,7 @@ pub(in crate::native_artifact) fn derive(
     let terminal = terminal_constructors(plan, tail, &projected, calls);
     let phase = super::phase_numeric::derive_guarded(
         facts,
+        numeric_maps,
         tail,
         &projected,
         aggregates,
@@ -324,6 +327,7 @@ pub(in crate::native_artifact) fn derive(
         } else {
             super::phase_numeric::derive_terminal_constructors(
                 facts,
+                numeric_maps,
                 tail,
                 &projected,
                 aggregates,
