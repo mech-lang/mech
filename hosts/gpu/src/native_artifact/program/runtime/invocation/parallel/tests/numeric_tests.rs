@@ -382,3 +382,49 @@ fn compact_report_retains_native_worker_entries() {
     assert_eq!(json["compile_workers"], 0);
     assert_eq!(json["selection"]["native_worker_entries"], *workers);
 }
+
+#[test]
+fn worker_layout_once_per_preparation_and_independent_load() {
+    use crate::native_artifact::program::prepare::{numeric_maps::ANALYSIS, parallel::DERIVATIONS};
+    let counts = || (DERIVATIONS.take(), ANALYSIS.take().layouts);
+    let original = crate::native_artifact::program::runtime::tests::artifact_source(NUMERIC);
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(
+        &mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap(),
+    )
+    .unwrap();
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in [original, decoded] {
+        counts();
+        let object = crate::native_artifact::emit_program_object(&artifact, &catalog).unwrap();
+        let source = counts();
+        let image = object.descriptor().encode_build_owned_image().unwrap();
+        // SAFETY: both loads retain their original build owner.
+        let restored =
+            unsafe { NativeProgramDescriptor::decode_build_owned_image(&image, &catalog) }.unwrap();
+        let independent = counts();
+        let bound = unsafe {
+            NativeProgramDescriptor::decode_object_bound_image(
+                &image,
+                &catalog,
+                object.identity().bytes(),
+                object.image_binding().bytes(),
+            )
+        }
+        .unwrap();
+        let object_bound = counts();
+        eprintln!("(worker, maps) {source:?} {independent:?} {object_bound:?}");
+        assert_eq!(restored.encode_build_owned_image().unwrap(), image);
+        assert_eq!(bound.encode_build_owned_image().unwrap(), image);
+        assert_eq!(restored.typed_ir_sha256(), bound.typed_ir_sha256());
+        let mut changed: serde_json::Value = serde_json::from_slice(&image).unwrap();
+        let captures = changed["descriptor"]["parallel"]["regions"][0]["captures"]
+            .as_array_mut()
+            .unwrap();
+        assert!(captures.pop().is_some());
+        let bytes = serde_json::to_vec(&changed).unwrap();
+        // SAFETY: construction only. No generated entry is invoked.
+        let result = unsafe { NativeProgramDescriptor::decode_build_owned_image(&bytes, &catalog) };
+        assert!(matches!(result, Err(e) if e.contains("worker import recipe")));
+        assert_eq!([source.0, independent.0, object_bound.0], [1; 3]);
+    }
+}

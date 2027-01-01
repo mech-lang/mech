@@ -9,7 +9,7 @@ use mech_engine::native_artifact::{
 };
 use std::collections::BTreeSet;
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields, rename = "mech.native.image.Region")]
 pub(in crate::native_artifact) struct Region {
     pub collection: u32,
@@ -35,7 +35,7 @@ impl Region {
     }
 }
 
-#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields, rename = "mech.native.image.Layout")]
 pub(in crate::native_artifact) struct Layout {
     pub regions: Box<[Region]>,
@@ -46,6 +46,8 @@ impl Layout {
         facts: &mech_engine::native_artifact::NativeProgramFacts<'_>,
         aggregates: &mech_engine::native_artifact::NativeScalarAggregates,
     ) -> Result<Self, &'static str> {
+        #[cfg(test)]
+        DERIVATIONS.set(DERIVATIONS.get() + 1);
         let plan = facts.plan();
         facts.validate_current_visits()?;
         // A worker body must initialize a nested fold or tail loop. A plan
@@ -408,3 +410,8 @@ const _: fn() = || {
     check::<crate::native_artifact::NativeProgramDescriptor>();
     check::<crate::native_artifact::NativeProgramExecutionError>();
 };
+
+#[cfg(test)]
+thread_local! {
+    pub(in crate::native_artifact) static DERIVATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}

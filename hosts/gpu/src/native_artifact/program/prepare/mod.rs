@@ -539,17 +539,10 @@ impl PreparedNativeProgram {
             &calls,
             &borrowed_map_keys,
         );
-        let mut constant_scalar_claims = constant_owners::scalar_claims(&facts, &call_routes)?;
-        let mut constant_index_claims =
-            constant_owners::index_claims(&facts, &call_routes, &buffer_frames, &calls)?;
-        constant_owners::retain_uncaptured(
-            &facts,
-            &parallel,
-            &mut constant_scalar_claims,
-            &mut constant_index_claims,
+        let claims = constant_owners::claims(
+            &facts, &call_routes, &buffer_frames, &calls, &constant_bytes,
+            facts.scalar_aggregates(), Some(&parallel),
         )?;
-        let constant_scalar_runs =
-            constant_owners::scalar_runs(&facts, &constant_bytes, &constant_scalar_claims);
         let call_cache = call_cache::Layout::derive(&plan, &calls)?;
         let numeric_generators = numeric_generators::funding::Layout::derive(
             numeric_generator_candidates,
@@ -576,9 +569,9 @@ impl PreparedNativeProgram {
             setup_geometry: None,
             retirements,
             constant_bytes,
-            constant_scalar_claims,
-            constant_scalar_runs,
-            constant_index_claims,
+            constant_scalar_claims: claims.scalar,
+            constant_scalar_runs: claims.runs,
+            constant_index_claims: claims.indices,
             constant_admission_bytes,
             scalar_bytes,
             observation_schema_bytes,
@@ -617,11 +610,7 @@ impl PreparedNativeProgram {
             line_matrices,
             prefix,
         };
-        metadata.derive_empty_activation();
-        metadata.setup_geometry = super::runtime::SetupGeometry::derive(&metadata).ok();
-        metadata.product_geometries = super::runtime::ProductGeometries::derive(&metadata);
-        utf8_reads::derive_replay_facts(&mut metadata).map_err(str::to_owned)?;
-        metadata.worker_value_slots = worker_values::derive(&metadata)?;
+        metadata.finalize()?;
         Ok(Self {
             metadata,
             complete_frontiers: line_retention_frontiers.into_boxed_slice(),
@@ -835,8 +824,13 @@ pub(in crate::native_artifact) fn frame_prefix_words(
         .and_then(|n| n.checked_add(closed.words))
 }
 impl ProgramMetadata {
-    pub(in crate::native_artifact) fn derive_empty_activation(&mut self) {
+    pub(in crate::native_artifact) fn finalize(&mut self) -> Result<(), String> {
         self.empty_activation_words = empty_activation::literal_words(self);
+        self.setup_geometry = super::runtime::SetupGeometry::derive(self).ok();
+        self.product_geometries = super::runtime::ProductGeometries::derive(self);
+        utf8_reads::derive_replay_facts(self).map_err(str::to_owned)?;
+        self.worker_value_slots = worker_values::derive(self)?;
+        Ok(())
     }
 
     pub(in crate::native_artifact) fn local_words(&self) -> Result<usize, &'static str> {

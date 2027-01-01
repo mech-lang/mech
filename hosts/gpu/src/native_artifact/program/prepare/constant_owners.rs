@@ -149,7 +149,7 @@ pub(in crate::native_artifact) struct ScalarRun {
     pub work: u64,
 }
 
-pub(in crate::native_artifact) fn scalar_runs(
+fn scalar_runs(
     facts: &NativeProgramFacts<'_>,
     bounds: &[u64],
     claims: &[Option<mech_core::snapshot::ScalarSnapshotImportWitness>],
@@ -272,7 +272,7 @@ pub(in crate::native_artifact) fn index_claims(
 /// Worker capture handoff is a separate canonical reader from source actions.
 /// Only a capture inventory derived from the genuine source may remove claims;
 /// serialized execution permissions must never suppress this exclusion.
-pub(in crate::native_artifact) fn retain_uncaptured(
+fn retain_uncaptured(
     facts: &NativeProgramFacts<'_>,
     parallel: &super::parallel::Layout,
     words: &mut Box<[Option<mech_core::snapshot::ScalarSnapshotImportWitness>]>,
@@ -298,4 +298,35 @@ pub(in crate::native_artifact) fn retain_uncaptured(
         *indices = Box::default();
     }
     Ok(())
+}
+
+pub(in crate::native_artifact) struct Claims {
+    pub scalar: Box<[Option<mech_core::snapshot::ScalarSnapshotImportWitness>]>,
+    pub indices: Box<[Option<mech_core::snapshot::ScalarSnapshotImportWitness>]>,
+    pub runs: Box<[ScalarRun]>,
+}
+
+/// Only a source-derived capture inventory can prune literal imports. For a
+/// bound image derive it after the scalar and index checks, in diagnostic order.
+pub(in crate::native_artifact) fn claims(
+    facts: &NativeProgramFacts<'_>,
+    routes: &[super::call_routes::LibraryCallRoute],
+    frames: &mech_engine::native_artifact::NativeBufferFrames,
+    calls: &[Option<mech_engine::native_artifact::NativePreparedLibraryCall>],
+    bounds: &[u64],
+    aggregates: &mech_engine::native_artifact::NativeScalarAggregates,
+    source_parallel: Option<&super::parallel::Layout>,
+) -> Result<Claims, String> {
+    let mut scalar = scalar_claims(facts, routes)?;
+    let mut indices = index_claims(facts, routes, frames, calls)?;
+    let derived;
+    let captures = if let Some(layout) = source_parallel {
+        layout
+    } else {
+        derived = super::parallel::Layout::derive(facts, aggregates).map_err(str::to_owned)?;
+        &derived
+    };
+    retain_uncaptured(facts, captures, &mut scalar, &mut indices)?;
+    let runs = scalar_runs(facts, bounds, &scalar);
+    Ok(Claims { scalar, indices, runs })
 }

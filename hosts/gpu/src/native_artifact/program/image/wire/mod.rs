@@ -904,16 +904,17 @@ fn decode_inner<
     }
     // Independent images cannot invent or suppress a worker import. This also
     // rechecks all region sites/captures, including branches and cold exits.
-    if !OBJECT_BOUND {
+    let source_parallel = if OBJECT_BOUND {
+        None
+    } else {
         let derived =
             native::program::prepare::parallel::Layout::derive(&facts, &w.scalar_aggregates)
                 .map_err(str::to_owned)?;
-        if serde_json::to_value(&derived).map_err(|e| e.to_string())?
-            != serde_json::to_value(&w.parallel).map_err(|e| e.to_string())?
-        {
+        if derived != w.parallel {
             return Err("worker import recipe differs from source capture proof".into());
         }
-    }
+        Some(derived)
+    };
     // These funds are not a serialized grant, including on the verified Object
     // path. Rebuild them from this exact source, calls and final visit prices.
     let nested_numeric = native::program::prepare::numeric_maps::nested::Funding::derive(
@@ -931,30 +932,10 @@ fn decode_inner<
         w.scalar_bytes,
         w.observation_schema_bytes,
     );
-    let mut constant_scalar_claims =
-        native::program::prepare::constant_owners::scalar_claims(&facts, &call_routes)?;
-    let mut constant_index_claims = native::program::prepare::constant_owners::index_claims(
-        &facts,
-        &call_routes,
-        &buffer_frames,
-        &calls,
+    let claims = native::program::prepare::constant_owners::claims(
+        &facts, &call_routes, &buffer_frames, &calls, &w.constant_bytes,
+        &w.scalar_aggregates, source_parallel.as_ref(),
     )?;
-    // Even verified build-owned images rederive the canonical capture reader
-    // for literal claims; a serialized capture list grants no omission right.
-    let literal_captures =
-        native::program::prepare::parallel::Layout::derive(&facts, &w.scalar_aggregates)
-            .map_err(str::to_owned)?;
-    native::program::prepare::constant_owners::retain_uncaptured(
-        &facts,
-        &literal_captures,
-        &mut constant_scalar_claims,
-        &mut constant_index_claims,
-    )?;
-    let constant_scalar_runs = native::program::prepare::constant_owners::scalar_runs(
-        &facts,
-        &w.constant_bytes,
-        &constant_scalar_claims,
-    );
     drop(facts);
     let mut descriptor = NativeProgramDescriptor {
         metadata: native::program::prepare::ProgramMetadata {
@@ -976,9 +957,9 @@ fn decode_inner<
                     &w.constant_bytes,
                 )?,
             constant_bytes: w.constant_bytes,
-            constant_scalar_claims,
-            constant_scalar_runs,
-            constant_index_claims,
+            constant_scalar_claims: claims.scalar,
+            constant_scalar_runs: claims.runs,
+            constant_index_claims: claims.indices,
             scalar_bytes: w.scalar_bytes,
             observation_schema_bytes: w.observation_schema_bytes,
             max_library_inputs: w.max_library_inputs,
@@ -1022,15 +1003,7 @@ fn decode_inner<
         },
         identity: w.identity,
     };
-    descriptor.metadata.derive_empty_activation();
-    descriptor.metadata.setup_geometry =
-        native::program::runtime::SetupGeometry::derive(&descriptor.metadata).ok();
-    descriptor.metadata.product_geometries =
-        native::program::runtime::ProductGeometries::derive(&descriptor.metadata);
-    native::program::prepare::utf8_reads::derive_replay_facts(&mut descriptor.metadata)
-        .map_err(str::to_owned)?;
-    descriptor.metadata.worker_value_slots =
-        native::program::prepare::worker_values::derive(&descriptor.metadata)?;
+    descriptor.metadata.finalize()?;
     // Wire shape, canonical schemas and actual factories were checked above.
     // Full round-trip fidelity is tested at build time; re-encoding here would
     // retain compiler-side serializers without proving source/Object provenance.
