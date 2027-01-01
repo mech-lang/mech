@@ -48,14 +48,8 @@ impl<'a> StackMap<'a> {
         {
             return None;
         }
-        let last = *src.completion.last()?;
-        let Action::LibraryCall {
-            template, output, ..
-        } = plan.blocks()[last as usize].action()
-        else {
-            return None;
-        };
-        if template.primitive() != Primitive::MatrixTranspose || output.get() != normalized {
+        let output = region.transpose.as_ref()?.result(plan)?;
+        if output.get() != normalized {
             return None;
         }
         let at = src.entry as usize;
@@ -89,7 +83,7 @@ impl<'a> StackMap<'a> {
             return None;
         }
         let facts = plan.facts();
-        let roles = facts.read_roles(*output).ok()?;
+        let roles = facts.read_roles(output).ok()?;
         if roles.is_empty() || !roles.iter().all(|role| {
             let Read::Action(site) = *role else { return false; };
             consumers.contains(&(site as usize))
@@ -98,7 +92,7 @@ impl<'a> StackMap<'a> {
                     if plan.values()[cell.get() as usize].scalar_kind() == Some(NativeScalarKind::F64)
                         && operands.iter().skip(1).all(|index| plan.values()[index.get() as usize].scalar_kind() == Some(NativeScalarKind::U64))
                         && matches!(template.primitive(), Primitive::MatrixScalarAccess | Primitive::MatrixCellAccess)
-                        && operands.first() == Some(output))
+                        && operands.first() == Some(&output))
         }) {
             return None;
         }
@@ -177,6 +171,9 @@ impl<'a> StackMap<'a> {
             None,
             ordinary,
         )?;
+        if src.finite_site().is_some() {
+            crate::native_artifact::program::codegen::require_finite_bank(b, backing, src.elements, ordinary);
+        }
         let zero = b.ins().iconst(types::I64, 0);
         let one = b.ins().iconst(types::I64, 1);
         // The transpose of one populated row preserves physical cell order.

@@ -176,7 +176,52 @@ pub(super) fn emit_private(
             });
         }
     }
-    emit_body(b, recipe, base, cutoff, elements, &captures, dot.as_ref(), stores)
+    // A reflected update has no disjoint result bank. Validate the complete
+    // result against the old bank before the first irreversible pair store.
+    // The identity suffix is part of the checked matrix too.
+    let mut bounds = Vec::new();
+    if recipe.checked {
+        let head = b.create_block();
+        let active = b.create_block();
+        let other = b.create_block();
+        let join = b.create_block();
+        let done = b.create_block();
+        b.append_block_param(head, types::I64);
+        b.append_block_param(join, types::F64);
+        let one = b.ins().iconst(types::I64, 1);
+        b.ins().jump(head, &[one.into()]);
+        b.switch_to_block(head);
+        let at = b.block_params(head)[0];
+        let pointer = address(b, base, at);
+        let old = b.ins().load(types::F64, MemFlags::new(), pointer, 0);
+        let before = b.ins().icmp(IntCC::UnsignedLessThan, at, cutoff);
+        b.ins().brif(before, active, &[], other, &[]);
+        b.switch_to_block(active);
+        let opposite = b.ins().isub(cutoff, at);
+        let pointer = address(b, base, opposite);
+        let reflected = b.ins().load(types::F64, MemFlags::new(), pointer, 0);
+        let value = expression(b, &recipe.active, &recipe.reads, &captures, old, reflected)?;
+        b.ins().jump(join, &[value.into()]);
+        b.switch_to_block(other);
+        let endpoint = expression(b, &recipe.endpoint, &[], &captures, old, old)?;
+        let at_end = b.ins().icmp(IntCC::Equal, at, cutoff);
+        let value = b.ins().select(at_end, endpoint, old);
+        b.ins().jump(join, &[value.into()]);
+        b.switch_to_block(join);
+        let result = b.block_params(join)[0];
+        super::numeric_product_epilogues::finite(b, result, false, miss);
+        let next = b.ins().iadd_imm(at, 1);
+        let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, at, elements as i64);
+        bounds.push(LoopBound {
+            header: head,
+            latches: [b.current_block().unwrap()].into_iter().collect(),
+            maximum: elements,
+        });
+        b.ins().brif(more, head, &[next.into()], done, &[]);
+        b.switch_to_block(done);
+    }
+    bounds.extend(emit_body(b, recipe, base, cutoff, elements, &captures, dot.as_ref(), stores)?);
+    Ok(bounds)
 }
 
 fn emit_body(

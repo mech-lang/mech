@@ -397,6 +397,9 @@ pub(super) fn emit_private_bank(
         )?;
         DirectMap::Complete
     };
+    if source.finite_site().is_some() {
+        super::projection_schedule::require_finite_bank(b, destination, source.elements, miss);
+    }
     words.write(b, shadow + proof.view(target), destination);
     let initialized = b.ins().iconst(types::I64, 1);
     words.write(b, shadow + proof.private_flag(target), initialized);
@@ -1399,6 +1402,11 @@ pub(super) fn emit(
         MapWork::DenseCells(source.elements as i64),
         |selection| MapWork::SelectedCells(selection.count()),
     ));
+    if source.finite_site().is_some() {
+        loop_bounds.extend(super::projection_schedule::checked_bank_loop(
+            b, scratch, source.elements, miss,
+        ));
+    }
     // The complete checked map succeeded. No fallible source operation or
     // helper occurs after the first destination store, so reverse/overlapping
     // source reads observe the entire old vector and failures publish nothing.

@@ -172,6 +172,7 @@ fn numeric_phase_map_source_proof_funds_original_factories_and_rejects_missing_s
         for site in [
             map.region.reads[0].site,
             map.region.transpose.as_ref().unwrap().transpose,
+            map.finite_site().unwrap(),
         ] {
             assert!(
                 map.budget(&m.plan, &m.calls[..site as usize], &m.visits)
@@ -387,7 +388,11 @@ data := input<[K]:SHAPE>
 answer := #Flip(data,marker<K>,rounds<u64>)
 (answer,data)
 "#;
-    for (kind, cells, marker) in super::typed_numeric_phases::cases() {
+    let float = |n: u64| Data::F64(mech_core::snapshot::F64Bits::from_f64(n as f64));
+    let sequence = (1..=6).map(float).collect::<Vec<_>>();
+    let mut cases = super::typed_numeric_phases::cases();
+    cases.push(("f64", sequence.clone(), float(9)));
+    for (kind, cells, marker) in cases {
         for (shape, transpose, extents) in [("1,6", "", [1, 6]), ("6,1", "'", [6, 1])] {
             let source = SOURCE
                 .replace("SHAPE", shape)
@@ -409,6 +414,9 @@ answer := #Flip(data,marker<K>,rounds<u64>)
                     )
                     .unwrap();
                     assert_eq!(replacements(&jit).len(), 1, "{kind} {shape}");
+                    let source = &replacements(&jit)[0].source;
+                    assert_eq!(source.extents, extents);
+                    assert_eq!(source.finite_site().is_some(), kind == "f64" && shape == "6,1");
                     let ordinary = JitProgramArtifact::compile_for_test(
                         &artifact,
                         &catalog,
@@ -454,6 +462,16 @@ answer := #Flip(data,marker<K>,rounds<u64>)
                             );
                             assert_eq!(contents(&args), before);
                             assert_eq!(contents(&aliases), before);
+                            if cells == sequence && scalar_producer && rounds == 1 {
+                                let reversed = [6, 5, 4, 3, 2, 9].map(float);
+                                assert_eq!(
+                                    fast[0].as_ref().unwrap().canonical_data_draft().unwrap(),
+                                    Data::Tuple(vec![
+                                        Data::Matrix(reversed.into()),
+                                        Data::Matrix(sequence.clone().into()),
+                                    ].into()),
+                                );
+                            }
                             if rounds > 0 {
                                 for map in replacements(&jit) {
                                     assert_eq!(
@@ -524,6 +542,9 @@ fn numeric_phase_maps_images_rederive_destinations_views_source_and_all_funding(
             "source/extents/0",
             "source/prefix/0",
             "source/completion/0",
+            "source/region/transpose/transpose",
+            "source/region/transpose/output",
+            "source/region/transpose/continuation/1",
             "source/region/matrices/0/value",
             "source/region/matrices/0/witness",
             "budget/schema_bytes",

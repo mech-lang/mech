@@ -517,12 +517,7 @@ fn derive_inventory(
             NativeIterationValueScope as Scope, NativeProgramReadRole as Read,
         };
         let sealed = if let Some(transpose) = &map.region.transpose {
-            let Action::LibraryCall { output, .. } =
-                plan.blocks()[transpose.transpose as usize].action()
-            else {
-                return Err("local map lost its selected source output");
-            };
-            *output
+            transpose.result(plan).ok_or("local map lost its selected source output")?
         } else {
             plan.collections()[map.region.collection as usize].output()
         };

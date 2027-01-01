@@ -16,6 +16,7 @@ pub(in crate::native_artifact) enum Read {
 }
 pub(in crate::native_artifact) struct Recipe {
     pub cutoff: u32,
+    pub checked: bool,
     pub active: CellPath,
     pub endpoint: CellPath,
     pub reads: Vec<Read>,
@@ -170,6 +171,7 @@ impl Recipe {
             .collect::<Option<Vec<_>>>()?;
         reads.contains(&Read::Reflected).then(|| Self {
             cutoff,
+            checked: source.finite_site().is_some(),
             active: active.clone(),
             endpoint: endpoint.clone(),
             reads,

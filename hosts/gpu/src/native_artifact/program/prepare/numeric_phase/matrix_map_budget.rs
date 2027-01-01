@@ -58,6 +58,11 @@ impl MatrixMap {
         let mut binding_work = range
             .binding_work()
             .checked_add(transpose.map_or(0, |call| call.binding_work()))?;
+        if let Some(site) = self.finite_site() {
+            let guard = calls.get(site as usize)?.as_ref()?;
+            binding_bytes = binding_bytes.checked_add(guard.binding_metadata_bytes())?;
+            binding_work = binding_work.checked_add(guard.binding_work())?;
+        }
         if let Some(rectangle) = &self.region.rectangle {
             let [start, end, rows] = rectangle.fixed()?;
             let NativeControlLoop::Collection(inner) =

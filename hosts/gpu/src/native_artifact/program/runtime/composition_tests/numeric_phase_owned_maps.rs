@@ -109,7 +109,17 @@ fn no_map_callbacks(jit: &JitProgramArtifact, counts: &observe::Counts) {
 #[test]
 fn numeric_phase_owned_rectangles_keep_all_scalar_bits_local_lifetimes_and_input_aliases() {
     for (kind, cells, _) in super::super::typed_numeric_phases::cases() {
-        for artifact in artifacts(&RECTANGLE.replace('K', kind)) {
+        let tall = RECTANGLE
+            .replace("2,3", "3,2")
+            .replace("3u64 - i", "4u64 - i")
+            .replace("j <- 1u64..=3u64", "j <- 1u64..=2u64")
+            .replace("i <- 1u64..=2u64", "i <- 1u64..=3u64");
+        for (shape, artifact) in [([2, 3], RECTANGLE), ([3, 2], tall.as_str())]
+            .into_iter()
+            .flat_map(|(shape, source)| {
+                artifacts(&source.replace('K', kind)).into_iter().map(move |a| (shape, a))
+            })
+        {
             let mode = NativeProgramLimitMode::NoLimits;
             let catalog = mech_stdlib::source_catalog();
             let jit =
@@ -120,6 +130,10 @@ fn numeric_phase_owned_rectangles_keep_all_scalar_bits_local_lifetimes_and_input
             }
             assert_eq!(replacements(&jit).len(), 2, "{kind}");
             assert_eq!(owned_bank_count(&jit), 2, "{kind}");
+            let maps = replacements(&jit);
+            assert_eq!(maps[0].source.extents, [shape[0], 1]);
+            assert_eq!(maps[1].source.extents, shape);
+            assert_ne!(maps[0].target, maps[1].target);
             let ordinary = JitProgramArtifact::compile_for_test(
                 &artifact,
                 &catalog,
@@ -136,7 +150,7 @@ fn numeric_phase_owned_rectangles_keep_all_scalar_bits_local_lifetimes_and_input
                         &artifact,
                         &memory,
                         &[
-                            ("input", Data::Matrix(cells.clone().into()), &[2, 3]),
+                            ("input", Data::Matrix(cells.clone().into()), &shape),
                             ("rounds", Data::U64(rounds), &[]),
                         ],
                     );

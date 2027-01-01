@@ -11,6 +11,74 @@ pub(in crate::native_artifact) struct Transpose {
     pub output: u32,
     pub elided_values: Vec<u32>,
 }
+impl Transpose {
+    /// A standalone transpose stops at its raw result. Only a complete phase
+    /// can take responsibility for the following fallible source operation.
+    pub fn checked_completion(&mut self, facts: &Facts<'_>) -> Option<()> {
+        let plan = facts.plan();
+        let block = plan.blocks().get(self.transpose as usize)?;
+        let Action::LibraryCall { template, output: raw, .. } = block.action() else {
+            return None;
+        };
+        let schema = template.output();
+        if kind(schema.body())? != NativeScalarKind::F64
+            || raw.get() != self.output
+            || plan.values()[raw.get() as usize].definition() != schema
+            || facts.definition_sites(raw.get()).ok()?.len() != 1
+        {
+            return None;
+        }
+        let mut copies = BTreeSet::new();
+        let mut intermediate = BTreeSet::new();
+        let check = reductions::sole_user(plan, facts, *raw, &mut copies, &mut intermediate)?;
+        let Action::LibraryCall { template, operands, output } = plan.blocks()[check as usize].action()
+        else {
+            return None;
+        };
+        if template.primitive() != Primitive::MatrixRequireFinite
+            || template.inputs() != std::slice::from_ref(schema)
+            || template.output() != schema
+            || operands.len() != 1
+            || !intermediate.contains(&operands[0].get())
+            || plan.values()[output.get() as usize].definition() != schema
+            || facts.definition_sites(output.get()).ok()?.len() != 1
+        {
+            return None;
+        }
+        let Terminator::Scalar(Term::Jump(next)) = block.terminator() else {
+            return None;
+        };
+        let path = reductions::path(plan, next, check, &copies, block.iteration())?;
+        let mut previous = self.transpose;
+        for &site in &path {
+            if facts.predecessors(site).ok()? != [previous] {
+                return None;
+            }
+            copies.remove(&site);
+            previous = site;
+        }
+        if !copies.is_empty() {
+            return None;
+        }
+        self.continuation.extend(path);
+        self.elided_values.extend(intermediate);
+        self.output = output.get();
+        Some(())
+    }
+
+    pub fn finite_site(&self) -> Option<u32> {
+        self.continuation.last().copied().filter(|&site| site != self.transpose)
+    }
+
+    pub fn result(&self, plan: &Plan) -> Option<Value> {
+        let site = *self.continuation.last()?;
+        let Action::LibraryCall { output, .. } = plan.blocks().get(site as usize)?.action() else {
+            return None;
+        };
+        (output.get() == self.output).then_some(*output)
+    }
+}
+
 fn kind(body: &SchemaBody) -> Option<NativeScalarKind> {
     let SchemaBody::Matrix {
         element,

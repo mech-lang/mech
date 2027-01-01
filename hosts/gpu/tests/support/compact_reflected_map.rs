@@ -69,7 +69,15 @@ fn main() {
             .map_or(0, |row| row.materialized_cells);
         let expected = (2..=count.min(40)).sum::<usize>() as u64;
         assert_eq!(visits, expected, "selected cells at cutoff {count}");
-        assert_eq!(rows.values().map(|r| r.payload_requests).sum::<u64>(), 1);
+        // The last, out-of-range pivot leaves the bounded prefix before
+        // the dot. Ordinary replay builds its row and one-cell sum before
+        // r[k] fails. Neither allocation belongs to the reflected writer.
+        let replay = if count == 41 { 2 } else { 0 };
+        assert_eq!(rows.values().map(|r| r.payload_requests).sum::<u64>(), 1 + replay);
+        if let Some(writer) = rows.get(&Some(map as u32)) {
+            assert_eq!(writer.payload_requests, 0);
+            assert_eq!(writer.emitted_copy_bytes, 0);
+        }
         if count >= 2 {
             assert_eq!(rows[&Some(header as u32)].phase_calls, 1);
         }

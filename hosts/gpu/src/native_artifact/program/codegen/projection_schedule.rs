@@ -43,6 +43,16 @@ pub(in crate::native_artifact::program) fn require_finite_bank(
     elements: u64,
     miss: Block,
 ) {
+    let _ = checked_bank_loop(b, base, elements, miss);
+}
+
+pub(super) fn checked_bank_loop(
+    b: &mut FunctionBuilder<'_>,
+    base: Value,
+    elements: u64,
+    miss: Block,
+) -> Option<LoopBound> {
+    let mut bound = None;
     let pairs = elements / 2;
     if pairs != 0 {
         let body = b.create_block();
@@ -57,6 +67,11 @@ pub(in crate::native_artifact::program) fn require_finite_bank(
         finite(b, cells, true, miss);
         let next = b.ins().iadd_imm(pointer, 16);
         let fewer = b.ins().iadd_imm(remaining, -1);
+        bound = Some(LoopBound {
+            header: body,
+            latches: BTreeSet::from([b.current_block().unwrap()]),
+            maximum: pairs,
+        });
         b.ins().brif(fewer, body, &[next.into(), fewer.into()], done, &[]);
         b.switch_to_block(done);
     }
@@ -65,6 +80,7 @@ pub(in crate::native_artifact::program) fn require_finite_bank(
         let cell = b.ins().load(types::F64, MemFlags::new(), last, 0);
         finite(b, cell, false, miss);
     }
+    bound
 }
 
 #[derive(Clone, Copy)]
