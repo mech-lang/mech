@@ -546,7 +546,8 @@ impl PreparedNativeProgram {
         let call_cache = call_cache::Layout::derive(&plan, &calls)?;
         let numeric_generators = numeric_generators::funding::Layout::derive(
             numeric_generator_candidates,
-            &plan,
+            &facts,
+            &numeric_binary,
             &closed_tails,
             &calls,
             &visits,

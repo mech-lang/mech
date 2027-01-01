@@ -27,10 +27,12 @@ pub(in crate::native_artifact) struct Layout {
 }
 impl Layout {
     pub fn derive(
-        plan: &Plan,
+        facts: &Facts<'_>,
+        binary: &numeric_binary::Layout,
         region: &Region,
         tails: &tail::Layout,
     ) -> Result<Self, &'static str> {
+        let plan = facts.plan();
         region
             .count
             .checked_add(1)
@@ -84,7 +86,6 @@ impl Layout {
             }
             out.loops.push(child.trips.iteration);
         }
-        let binary = numeric_binary::Layout::derive(plan)?;
         for &site in &region.order {
             let Action::LibraryCall {
                 template, output, ..
@@ -102,7 +103,6 @@ impl Layout {
             }
         }
         let local = region.local_values.iter().copied().collect::<BTreeSet<_>>();
-        let facts = plan.facts();
         let mut reads = BTreeMap::new();
         for &site in &region.sites {
             facts.parallel_action_reads(site, &mut |value| {

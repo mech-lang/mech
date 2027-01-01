@@ -64,7 +64,8 @@ impl Layout {
     }
     pub fn derive(
         inventory: super::Layout,
-        plan: &Plan,
+        facts: &Facts<'_>,
+        binary: &numeric_binary::Layout,
         tails: &tail::Layout,
         calls: &[Option<NativePreparedLibraryCall>],
         visits: &[NativeIterationVisit],
@@ -77,9 +78,9 @@ impl Layout {
             compact_only: Vec::new(),
         };
         for region in inventory.regions {
-            let result = banks::Layout::derive(plan, &region, tails).and_then(|banks| {
+            let result = banks::Layout::derive(facts, binary, &region, tails).and_then(|banks| {
                 budget(
-                    plan,
+                    facts.plan(),
                     &region,
                     &banks,
                     tails,

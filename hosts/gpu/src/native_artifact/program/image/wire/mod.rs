@@ -929,7 +929,8 @@ fn decode_inner<
     );
     let numeric_generators = native::program::prepare::numeric_generators::funding::Layout::derive(
         numeric_generator_candidates,
-        &plan,
+        &facts,
+        &numeric_binary,
         &closed_tails,
         &calls,
         &visits,

@@ -64,12 +64,16 @@ fn compile(
 ) {
     let catalog = mech_stdlib::source_catalog();
     let jit = JitProgramArtifact::compile(artifact, &catalog).unwrap();
+    use crate::native_artifact::program::prepare::numeric_binary::DERIVATIONS;
+    DERIVATIONS.set(0);
     let prepared = PreparedNativeProgram::prepare(
         artifact,
         &catalog,
         jit.descriptor().metadata().plan.clone(),
     )
     .unwrap();
+    let scans = DERIVATIONS.take();
+    assert_eq!(scans, 1, "generator banks must use the prepared binary layout");
     let m = prepared.metadata();
     let inventory = numeric_generators::Layout::derive(
         &m.plan.facts(),
@@ -81,7 +85,7 @@ fn compile(
     )
     .unwrap();
     let region = inventory.regions[region].clone();
-    let banks = banks::Layout::derive(&m.plan, &region, &m.closed_tails).unwrap();
+    let banks = banks::Layout::derive(&m.plan.facts(), &m.numeric_binary, &region, &m.closed_tails).unwrap();
     let pairing = paired.then(|| {
         numeric_generators::paired_rows::prove(&prepared, &region, &banks)
             .expect("admitted independent rows")

@@ -2,7 +2,7 @@
 use super::numeric_product_packs::{Candidate as ProductPack, ObservedGeometry};
 use super::numeric_product_shape::OutputShape;
 use mech_engine::native_artifact::{
-    NativeIterationAction as Action, NativeProgramArtifactPlan as Plan, NativeProgramFacts as Facts,
+    NativeIterationAction as Action, NativeProgramFacts as Facts,
     NativeScalarOp,
 };
 pub(in crate::native_artifact) const HEADER_WORK: u64 = 32768;
@@ -57,12 +57,15 @@ fn constant_axes(
         _ => None,
     }))
 }
-impl Layout {
-    pub fn derive(plan: &Plan) -> Result<Self, &'static str> {
-        Self::derive_with_facts(&plan.facts())
-    }
+#[cfg(test)]
+thread_local! {
+    pub(in crate::native_artifact) static DERIVATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
+impl Layout {
     pub fn derive_with_facts(facts: &Facts<'_>) -> Result<Self, &'static str> {
+        #[cfg(test)]
+        DERIVATIONS.set(DERIVATIONS.get() + 1);
         facts.validate_current_visits()?;
         let plan = facts.plan();
         let sites = plan
