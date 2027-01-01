@@ -163,7 +163,10 @@ fn generate_host(
     {
         ("mech_compact_borrowed_f64_packet_v1", "u64")
     } else {
-        ("mech_compact_closed_v2", "u64")
+        match metadata["symbol"].as_str() {
+            Some(symbol @ ("mech_compact_closed_v1" | "mech_compact_closed_v2")) => (symbol, "u64"),
+            _ => return build_error("missing or unsupported compact entry ABI"),
+        }
     };
     let mut layout = format!(
         "const INPUT_WORDS: usize = {};\nconst OUTPUT_WORDS: usize = {};\n\
@@ -174,10 +177,21 @@ fn generate_host(
         inputs.join(", "),
         leaves.join(", ")
     );
-    layout.push_str(&format!(
-        "unsafe extern \"C\" {{ #[link_name = {symbol:?}]\n\
-         fn active_entry(heap: *mut c_void, input: *const {word}, output: *mut u64) -> NativeStatus; }}\n"
-    ));
+    // Only the memory-bearing entry takes a heap. Bind the actual signature
+    // so the first input and output pointers occupy the correct ABI slots.
+    if symbol == "mech_compact_closed_v1" {
+        layout.push_str(
+            "unsafe extern \"C\" {\n\
+             fn mech_compact_closed_v1(input: *const u64, output: *mut u64) -> NativeStatus; }\n\
+             unsafe fn active_entry(_: *mut c_void, input: *const u64, output: *mut u64) -> NativeStatus {\n\
+             unsafe { mech_compact_closed_v1(input, output) } }\n",
+        );
+    } else {
+        layout.push_str(&format!(
+            "unsafe extern \"C\" {{ #[link_name = {symbol:?}]\n\
+             fn active_entry(heap: *mut c_void, input: *const {word}, output: *mut u64) -> NativeStatus; }}\n"
+        ));
+    }
     layout.push_str(if word == "u64" {
         "use bind_words as bind;\n"
     } else {

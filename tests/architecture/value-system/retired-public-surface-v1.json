@@ -265,7 +265,7 @@
     "src/cli/commands/compact_numeric_host.rs": {
       "statement": "include!(\"layout.rs\");",
       "generator": "src/cli/commands/build_compact.rs",
-      "sha256": "770179c5be4e7d5d61f15bd65f966fa44f8181afd08c2518f6d133f88ae992a1"
+      "sha256": "c6acb2d84bdfc7858e9915351afd2625976bd2b0c41479b256b174ac8cc8cd74"
     }
   },
   "generated_include_sources": [
