@@ -23,6 +23,15 @@ cargo +nightly-2026-03-03 \
   "$@"
 }
 
+# Each provider has its own workspace. Start from the versions fetched by
+# the locked root build, then let Cargo reconcile only the external copy.
+prepare_provider_lock() {
+local lockfile="$1"
+local manifest="$2"
+cp "${REPO_ROOT}/Cargo.lock" "${lockfile}"
+external_cargo "${lockfile}" metadata --offline --format-version 1 --manifest-path "${manifest}" >/dev/null
+}
+
 export CARGO_HTTP_MULTIPLEXING=false
 
 case "$(uname -s)" in
@@ -66,22 +75,21 @@ echo "checking the supported distribution with dynamic modules enabled"
 cargo +nightly-2026-03-03 check --locked --no-default-features --features "${ROOT_FEATURES}"
 
 echo "testing math dynamic provider"
-external_cargo "${MATH_LOCKFILE}" generate-lockfile --offline --manifest-path machines/math/Cargo.toml
+prepare_provider_lock "${MATH_LOCKFILE}" machines/math/Cargo.toml
 external_cargo "${MATH_LOCKFILE}" test --locked --offline --manifest-path machines/math/Cargo.toml --no-default-features --features "dynamic-module" --target-dir "${TARGET_DIR}"
 
 echo "building math dynamic provider"
 external_cargo "${MATH_LOCKFILE}" build --locked --offline --manifest-path machines/math/Cargo.toml --no-default-features --features "dynamic-module" --target-dir "${TARGET_DIR}"
 
 echo "testing combinatorics dynamic provider"
-external_cargo "${COMBINATORICS_LOCKFILE}" generate-lockfile --offline --manifest-path machines/combinatorics/Cargo.toml
+prepare_provider_lock "${COMBINATORICS_LOCKFILE}" machines/combinatorics/Cargo.toml
 external_cargo "${COMBINATORICS_LOCKFILE}" test --locked --offline --manifest-path machines/combinatorics/Cargo.toml --no-default-features --features "dynamic-module" --target-dir "${TARGET_DIR}"
 
 echo "building combinatorics dynamic provider"
 external_cargo "${COMBINATORICS_LOCKFILE}" build --locked --offline --manifest-path machines/combinatorics/Cargo.toml --no-default-features --features "dynamic-module" --target-dir "${TARGET_DIR}"
 
 echo "building dynamic status test provider"
-external_cargo "${STATUS_LOCKFILE}" generate-lockfile --offline \
-  --manifest-path tests/fixtures/dynamic-status-module/Cargo.toml
+prepare_provider_lock "${STATUS_LOCKFILE}" tests/fixtures/dynamic-status-module/Cargo.toml
 external_cargo "${STATUS_LOCKFILE}" build --locked --offline \
   --manifest-path tests/fixtures/dynamic-status-module/Cargo.toml \
   --target-dir "${TARGET_DIR}"
