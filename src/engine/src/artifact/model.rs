@@ -867,6 +867,7 @@ impl ProgramArtifact {
         Ok(artifact)
     }
 
+    #[cfg(feature = "resident-artifact")]
     pub(crate) fn observation_request(
         &self,
         slot: CellSlotId,
