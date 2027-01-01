@@ -25,6 +25,46 @@ pub(crate) const VERSION: u64 = 1;
 pub(crate) const BASELINE: u64 = 1;
 pub(crate) const WORK_POLICY: u64 = 1;
 
+enum Header {
+    Fixed(usize),
+    Composition,
+    Production,
+}
+
+pub(crate) struct Format {
+    pub magic: &'static [u8; 8],
+    pub policy: u64,
+    header: Header,
+}
+
+impl Format {
+    pub(crate) fn for_version(version: u64) -> Option<Self> {
+        use Header::*;
+        let (magic, policy, header) = match version {
+            VERSION => (MAGIC, WORK_POLICY, Fixed(HEADER)),
+            2 => (MAGIC_V2, 2, Fixed(ITERATION_HEADER)),
+            3 => (MAGIC_V3, 3, Fixed(DESTINATION_HEADER)),
+            4 => (MAGIC_V4, 4, Fixed(COLLECTION_HEADER)),
+            5 => (MAGIC_V5, 5, Fixed(COLLECTION_HEADER)),
+            6 => (MAGIC_V6, 6, Composition),
+            7 => (MAGIC_V7, 7, Composition),
+            8 => (MAGIC_V8, 8, Composition),
+            9 => (MAGIC_V9, 9, Production),
+            _ => return None,
+        };
+        Some(Self { magic, policy, header })
+    }
+
+    pub(crate) fn port_offset(&self, bytes: &[u8]) -> Option<usize> {
+        let offset = match self.header {
+            Header::Fixed(length) => length,
+            Header::Composition => composition_work::port_offset(bytes)?,
+            Header::Production => production_work::port_offset(bytes)?,
+        };
+        (offset <= bytes.len()).then_some(offset)
+    }
+}
+
 pub(crate) fn wrapper_work(ports: u64, heap: bool) -> Option<u64> {
     let setup = if heap { 512 * (25 + 2) } else { 0 };
     ports.checked_mul(16)?.checked_add(64 + setup)
@@ -174,6 +214,7 @@ pub(crate) fn digest(bytes: &[u8], version: u64) -> [u8; 32] {
 #[derive(Clone, Copy)]
 pub struct CompactContract<'a> {
     bytes: &'a [u8],
+    header: usize,
 }
 impl<'a> CompactContract<'a> {
     pub(crate) fn parse(bytes: &'a [u8]) -> Result<Self, CompactLinkError> {
@@ -214,26 +255,11 @@ impl<'a> CompactContract<'a> {
             return Err(E::Contract);
         }
         let policy = word(bytes, 64);
-        let header = match (&bytes[..8], word(bytes, 8), policy) {
-            (magic, VERSION, WORK_POLICY) if magic == MAGIC => HEADER,
-            (magic, 2, 2) if magic == MAGIC_V2 => ITERATION_HEADER,
-            (magic, 3, 3) if magic == MAGIC_V3 => DESTINATION_HEADER,
-            (magic, 4, 4) if magic == MAGIC_V4 => COLLECTION_HEADER,
-            (magic, 5, 5) if magic == MAGIC_V5 => COLLECTION_HEADER,
-            (magic, 6, 6) if magic == MAGIC_V6 => {
-                composition_work::port_offset(bytes).ok_or(E::Contract)?
-            }
-            (magic, 7, 7) if magic == MAGIC_V7 => {
-                composition_work::port_offset(bytes).ok_or(E::Contract)?
-            }
-            (magic, 8, 8) if magic == MAGIC_V8 => {
-                composition_work::port_offset(bytes).ok_or(E::Contract)?
-            }
-            (magic, 9, 9) if magic == MAGIC_V9 => {
-                production_work::port_offset(bytes).ok_or(E::Contract)?
-            }
-            _ => return Err(E::Contract),
-        };
+        let format = Format::for_version(word(bytes, 8)).ok_or(E::Contract)?;
+        if &bytes[..8] != format.magic || policy != format.policy {
+            return Err(E::Contract);
+        }
+        let header = format.port_offset(bytes).ok_or(E::Contract)?;
         let target = host_target_tag().ok_or(E::Target)?;
         if bytes[16..24] != target || word(bytes, 56) != BASELINE {
             return Err(E::Target);
@@ -266,7 +292,7 @@ impl<'a> CompactContract<'a> {
             }
             offset = offset.checked_add(port.kind.words()).ok_or(E::Contract)?;
         }
-        let view = Self { bytes };
+        let view = Self { bytes, header };
         if offset != word(bytes, 88)
             || output.word_offset != 0
             || output.kind.words() != word(bytes, 96)
@@ -343,17 +369,6 @@ impl<'a> CompactContract<'a> {
     pub fn work_policy_version(self) -> u64 {
         word(self.bytes, 64)
     }
-    fn header(self) -> usize {
-        match self.format_version() {
-            1 => HEADER,
-            2 => ITERATION_HEADER,
-            3 => DESTINATION_HEADER,
-            4 | 5 => COLLECTION_HEADER,
-            6..=8 => composition_work::port_offset(self.bytes).unwrap(),
-            9 => production_work::port_offset(self.bytes).unwrap(),
-            _ => unreachable!("validated compact contract version"),
-        }
-    }
     pub(super) fn iteration_work(self) -> Option<super::iteration_work::IterationWork> {
         let (chunk, outside, growth) = match self.format_version() {
             1 | 4..=9 => return None,
@@ -415,7 +430,7 @@ impl<'a> CompactContract<'a> {
         word(self.bytes, 80) as usize
     }
     pub fn inputs(self) -> impl ExactSizeIterator<Item = CompactPort> + 'a {
-        self.bytes[self.header()..self.bytes.len() - PORT]
+        self.bytes[self.header..self.bytes.len() - PORT]
             .chunks_exact(PORT)
             .map(move |r| CompactPort::decode(r, self.format_version()).unwrap())
     }
@@ -423,7 +438,7 @@ impl<'a> CompactContract<'a> {
         if index >= self.input_count() {
             return None;
         }
-        let offset = self.header() + index * PORT;
+        let offset = self.header + index * PORT;
         CompactPort::decode(&self.bytes[offset..offset + PORT], self.format_version())
     }
     pub fn output(self) -> CompactPort {
@@ -448,5 +463,38 @@ impl<'a> CompactContract<'a> {
     }
     pub fn generated_code_bytes(self) -> u64 {
         word(self.bytes, 128)
+    }
+}
+
+
+#[cfg(test)]
+#[test]
+fn compact_format_binds_version_magic_policy_and_first_port() {
+    // Original wire offsets. Two loops and one builder for V6-V8,
+    // one node and a zero-based root for V9.
+    for (index, offset) in [136, 184, 200, 200, 200, 336, 336, 336, 184].into_iter().enumerate() {
+        let version = index as u64 + 1;
+        let mut bytes = vec![0; offset];
+        bytes[..8].copy_from_slice(format!("MCCTRT{version:02}").as_bytes());
+        bytes[8..16].copy_from_slice(&version.to_le_bytes());
+        bytes[64..72].copy_from_slice(&version.to_le_bytes());
+        if (6..=8).contains(&version) {
+            bytes[136..144].copy_from_slice(&2u64.to_le_bytes());
+            bytes[144..152].copy_from_slice(&1u64.to_le_bytes());
+        } else if version == 9 {
+            bytes[136..144].copy_from_slice(&1u64.to_le_bytes());
+        }
+        let format = Format::for_version(version).unwrap();
+        assert_eq!(format.magic, &bytes[..8]);
+        assert_eq!(format.policy, version);
+        assert_eq!(format.port_offset(&bytes), Some(offset));
+        assert_eq!(format.port_offset(&bytes[..offset - 1]), None);
+        if version >= 6 {
+            bytes[136..144].copy_from_slice(&u64::MAX.to_le_bytes());
+            assert_eq!(format.port_offset(&bytes), None);
+        }
+    }
+    for bad in [0, 10, u64::MAX] {
+        assert!(Format::for_version(bad).is_none());
     }
 }

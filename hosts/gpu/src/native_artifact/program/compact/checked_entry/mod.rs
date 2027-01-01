@@ -414,27 +414,24 @@ impl CheckedDefinition {
             _ => None,
         };
         let loop_plan = self.loop_plan.as_ref();
-        let (magic, policy) = match loop_plan {
-            Some(CheckedLoop::Tail(b)) if b.prefix_port.is_some() => (contract::MAGIC_V3, 3),
-            Some(CheckedLoop::Tail(_)) => (contract::MAGIC_V2, 2),
-            Some(CheckedLoop::Collection(c)) if c.sites.typed_width().is_some() => {
-                (contract::MAGIC_V5, 5)
-            }
-            Some(CheckedLoop::Collection(_)) => (contract::MAGIC_V4, 4),
-            Some(CheckedLoop::Composition(forest)) if forest.is_scan_composition() => {
-                (contract::MAGIC_V8, 8)
-            }
-            Some(CheckedLoop::Composition(forest)) if !forest.countdowns().is_empty() => {
-                (contract::MAGIC_V7, 7)
-            }
-            Some(CheckedLoop::Composition(_)) => (contract::MAGIC_V6, 6),
-            Some(CheckedLoop::Production(..)) => (contract::MAGIC_V9, 9),
-            Some(CheckedLoop::FixedByteTables(_)) | None => (contract::MAGIC, contract::WORK_POLICY),
+        let version = match loop_plan {
+            Some(CheckedLoop::Tail(b)) if b.prefix_port.is_some() => 3,
+            Some(CheckedLoop::Tail(_)) => 2,
+            Some(CheckedLoop::Collection(c)) if c.sites.typed_width().is_some() => 5,
+            Some(CheckedLoop::Collection(_)) => 4,
+            Some(CheckedLoop::Composition(forest)) if forest.is_scan_composition() => 8,
+            Some(CheckedLoop::Composition(forest)) if !forest.countdowns().is_empty() => 7,
+            Some(CheckedLoop::Composition(_)) => 6,
+            Some(CheckedLoop::Production(..)) => 9,
+            Some(CheckedLoop::FixedByteTables(_)) | None => contract::VERSION,
         };
+        let format = contract::Format::for_version(version)
+            .ok_or_else(|| invalid("unsupported compact contract version"))?;
+        let policy = format.policy;
         let target = host_target_tag().ok_or(NativeCompileError::UnsupportedHost)?;
         let mut bytes = Vec::new();
-        bytes.extend(magic);
-        bytes.extend(policy.to_le_bytes());
+        bytes.extend(format.magic);
+        bytes.extend(version.to_le_bytes());
         bytes.extend(target);
         let fingerprint = if self.capacity_aware {
             invocation_abi::fingerprint_for(
@@ -542,6 +539,9 @@ impl CheckedDefinition {
         }
         if let Some((_, records)) = production_work {
             bytes.extend(records);
+        }
+        if format.port_offset(&bytes) != Some(bytes.len()) {
+            return Err(invalid("compact work records differ from the port offset"));
         }
         for &CompactPort {
             kind,
