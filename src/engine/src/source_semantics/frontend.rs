@@ -11410,6 +11410,20 @@ impl SemanticBuilder {
         if *identity == candidate || body.specialize_tail_recur_result(expected, syntax) {
             return Ok(());
         }
+        // Where the declared recursive frame already accepts a row,
+        // keep its open field on both the seed and the returning edge.
+        // The arm still constructs and checks the narrower row first.
+        if !activation
+            && prior.iter().all(|arm| arm.body.tail_recur_result())
+            && let (SchemaBody::Tuple(actual), SchemaBody::Tuple(target)) =
+                (&schema.body, &expected.body)
+            && selected_matrix_result::admits(&schema, expected)
+            && actual.iter().zip(target).any(|(src, dst)|
+                selected_matrix_result::row_opening(src, expected, dst).is_some())
+        {
+            self.reify_selected_result(body, expected, syntax)?;
+            return Ok(());
+        }
         if prior.iter().all(|arm| arm.body.tail_recur_result())
             && prior
                 .iter_mut()
@@ -11502,7 +11516,32 @@ impl SemanticBuilder {
                 }
                 _ => return Err(mismatch()),
             }
-            tail.schema = selected.clone().into();
+            if matches!(&tail.body, PendingControlOperationBody::Operation { .. })
+                && let (SchemaBody::Tuple(actual), SchemaBody::Tuple(target)) =
+                    (&tail.schema.body, &selected.body)
+            {
+                let openings = actual.iter().zip(target).enumerate()
+                    .filter_map(|(i, (src, dst))| {
+                        Some((i, selected_matrix_result::row_opening(src, selected, dst)?))
+                    }).collect::<Vec<_>>();
+                if !openings.is_empty() {
+                    // The pack is last. Insert the existing checked conversions
+                    // immediately before it, after all its original producers.
+                    let mut pack = body.operations.pop().ok_or_else(mismatch)?;
+                    for (ordinal, schema) in openings {
+                        let edge = pack.inputs.get_mut(ordinal).ok_or_else(mismatch)?;
+                        body.yield_value = *edge;
+                        self.reify_selected_result(body, &schema, syntax)?;
+                        *edge = body.yield_value;
+                    }
+                    pack.schema = selected.clone().into();
+                    let index = u32::try_from(body.operations.len()).map_err(|_| mismatch())?;
+                    body.operations.push(pack);
+                    body.yield_value = PendingControlValue::Local(index);
+                    return Ok(());
+                }
+            }
+            body.operations.last_mut().ok_or_else(mismatch)?.schema = selected.clone().into();
             return Ok(());
         }
         let mut inputs = vec![body.yield_value];

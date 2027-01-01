@@ -155,15 +155,26 @@ impl SemanticBuilder {
             .and_then(|depth| u8::try_from(depth).ok())
             .ok_or_else(|| error("has no enclosing lexical match"))?;
         let schema = frame.output.clone();
-        let argument = match &frame.packed {
-            Some(carrier) => self.emit_with_schema_draft(
-                "core/composite-pack",
-                arguments,
-                carrier.clone(),
-                call,
-                "function-arguments",
-                Some(name.to_owned()),
-            ),
+        let argument = match frame.packed.clone() {
+            Some(carrier) => {
+                let mut arguments = arguments;
+                if let SchemaBody::Tuple(fields) = &carrier.body {
+                    for (edge, field) in arguments.iter_mut().zip(fields) {
+                        if let Some(target) = selected_matrix_result::row_opening(
+                            &self.schema_draft(*edge)?.body, &carrier, field,
+                        ) {
+                            *edge = self.emit_with_schema_draft(
+                                "convert/kind", vec![*edge], target, call,
+                                "implicit-conversion", None,
+                            );
+                        }
+                    }
+                }
+                self.emit_with_schema_draft(
+                    "core/composite-pack", arguments, carrier, call,
+                    "function-arguments", Some(name.to_owned()),
+                )
+            }
             None => match arguments.as_slice() {
                 [argument] => *argument,
                 _ => return Err(error("has an incompatible recursive argument list")),

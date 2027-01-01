@@ -5,6 +5,34 @@ pub(super) fn selected_matrix_result_schema(source: &SchemaDraft) -> Option<Sche
     mech_core::generalize_computed_matrix_axes(source)
 }
 
+/// An append can refine a matrix with two independent axes to a
+/// variable-length row. When a tuple boundary requests the original
+/// open matrix, make that exact opening visible to every consumer.
+pub(super) fn row_opening(
+    source: &SchemaBody,
+    tuple: &SchemaDraft,
+    field: &SchemaBody,
+) -> Option<SchemaDraft> {
+    use DimensionExpr::{Constant, Parameter};
+    let (
+        SchemaBody::Matrix { element: a, dimensions: actual },
+        SchemaBody::Matrix { element: b, dimensions: target },
+    ) = (source, field) else { return None };
+    if a != b || !matches!(actual.as_ref(), [Constant(1), Parameter(_)])
+        || !matches!(target.as_ref(), [Parameter(x), Parameter(y)] if x != y)
+    {
+        return None;
+    }
+    let draft = structural_component_schema_draft(tuple, field)?
+        .with_dimension_origin_policy(mech_core::DimensionOriginPolicy::InferFreeTurnAxes);
+    draft.dimension_parameters.iter().all(|p| {
+        p.origin == DimensionParameterOrigin::Inferred
+            && p.lifetime == DimensionLifetime::Turn
+            && p.lower_bound == Constant(0)
+            && p.upper_bound.is_none()
+    }).then_some(draft)
+}
+
 /// A declared wildcard can forget a producer's concrete extent. Keep
 /// the rank, element kind, fixed axes and any shared dimension identities.
 pub(super) fn admits(source: &SchemaDraft, declared: &SchemaDraft) -> bool {
@@ -90,6 +118,23 @@ mod tests {
             .into_boxed_slice(),
         }
     }
+    #[test]
+    fn tuple_row_openings_require_independent_unconstrained_axes() {
+        use DimensionExpr::{Constant, Parameter};
+        let (m, n) = (DimensionParameterId::new(0), DimensionParameterId::new(1));
+        let row = draft(vec![Constant(1), Parameter(m)]);
+        let mut open = draft(vec![Parameter(m), Parameter(n)]);
+        let mut second = open.dimension_parameters[0].clone();
+        second.id = n;
+        open.dimension_parameters = vec![open.dimension_parameters[0].clone(), second].into();
+        assert!(row_opening(&row.body, &open, &open.body).is_some());
+        let square = draft(vec![Parameter(m), Parameter(m)]);
+        assert!(row_opening(&row.body, &square, &square.body).is_none());
+        assert!(row_opening(&open.body, &row, &row.body).is_none());
+        open.dimension_parameters[1].upper_bound = Some(Constant(4));
+        assert!(row_opening(&row.body, &open, &open.body).is_none());
+    }
+
     fn sum() -> DimensionExpr {
         DimensionExpr::Add(
             vec![
