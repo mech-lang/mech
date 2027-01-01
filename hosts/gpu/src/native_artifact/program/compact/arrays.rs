@@ -78,6 +78,13 @@ impl ResultReservation {
     }
 }
 
+pub(super) enum CollectionCapacity {
+    /// Every successful visit pushes one scalar and no visit can fail before that push.
+    Exact(Value),
+    /// A speculative reservation must preserve the ordinary growth and failure path.
+    Hint(Value),
+}
+
 pub(super) struct CheckedAppend<'a> {
     pub site: u32,
     pub stores: &'a mut Vec<ScalarStores<[Value; 4]>>,
@@ -1364,13 +1371,13 @@ impl Arrays {
         element: &Type,
         error: Block,
         checked: Option<CheckedAppend<'_>>,
-        exact_count: Option<Value>,
+        reservation: Option<CollectionCapacity>,
     ) -> Result<Vec<Value>, NativeCompileError> {
         let one = b.ins().iconst(types::I64, 1);
         let length = checked_add(b, view[1], one, error);
-        if let Some(count) = exact_count.filter(|_| checked.is_some()) {
-            // The sole iterator emits once per source element. Give the checked
-            // writable operation the final size directly instead of growing.
+        if let Some(CollectionCapacity::Exact(count)) = reservation {
+            // The proof belongs to the source traversal. Both entry paths
+            // can use it even when only one records checked stores.
             // Never request less than this write needs. Allocation still checks
             // width, layout, remaining ownership and the caller's byte limit.
             let capacity = b.ins().umax(count, length);
@@ -1378,7 +1385,7 @@ impl Arrays {
                 b, view, values, element, true, length, capacity, error, checked,
             );
         }
-        let Some(count) = exact_count else {
+        let Some(CollectionCapacity::Hint(count)) = reservation else {
             return self.append_growing(b, view, values, element, length, error, checked);
         };
         let first = b.ins().icmp_imm(IntCC::Equal, view[2], 0);

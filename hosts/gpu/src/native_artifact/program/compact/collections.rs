@@ -14,7 +14,7 @@ use rectangular_literals::RectangularLiteral;
 use super::numeric_matrices::range_tail::{grid_fusion::Fusion, Tail, expansion::ExpansionChain, pipeline::Pipeline};
 
 use super::{
-    arrays::{self, Arrays, CheckedAppend},
+    arrays::{self, Arrays, CheckedAppend, CollectionCapacity},
     constants::Initial,
     flow::Flow,
     checked_maps,
@@ -1163,7 +1163,8 @@ impl Collections {
                         range_count
                     };
                     let next = arrays.append_collection(
-                        b, &view, &values, element, error, Some(checked.append), exact_count,
+                        b, &view, &values, element, error, Some(checked.append),
+                        exact_count.map(CollectionCapacity::Exact),
                     )?;
                     // The builder already holds one reference. An in-place push
                     // keeps that reference, even when the initialized length changes.
@@ -1193,7 +1194,10 @@ impl Collections {
                     }
                 });
                 let Some(iteration) = dense_scalar else {
-                    let next = arrays.append_collection(b, &view, &values, element, error, None, range_count)?;
+                    let next = arrays.append_collection(
+                        b, &view, &values, element, error, None,
+                        range_count.map(CollectionCapacity::Exact),
+                    )?;
                     self.replace(b, arrays, *collection, &next, error);
                     return Ok(true);
                 };
@@ -1221,12 +1225,16 @@ impl Collections {
                 b.switch_to_block(grow);
                 // Keep integer growth on its original allocation schedule.
                 // The private in-capacity store needs no capacity hint.
-                let count = if matches!(element.kind, LayoutKind::Scalar { float: true, .. }) {
-                    Some(b.use_var(self.cursor(iteration)?.count))
+                let reservation = if let Some(count) = range_count {
+                    Some(CollectionCapacity::Exact(count))
+                } else if matches!(element.kind, LayoutKind::Scalar { float: true, .. }) {
+                    Some(CollectionCapacity::Hint(b.use_var(self.cursor(iteration)?.count)))
                 } else {
                     None
                 };
-                let next = arrays.append_collection(b, &view, &values, element, error, None, count)?;
+                let next = arrays.append_collection(
+                    b, &view, &values, element, error, None, reservation,
+                )?;
                 self.replace(b, arrays, *collection, &next, error);
                 b.ins().jump(done, &[]);
                 b.switch_to_block(done);
