@@ -158,14 +158,18 @@ fn activation_tree_latest_tagged_arrival() {
     crate::each_recovery_executor(|ex, opt| {
         // Publish all the bound data in a companion run. The first lane
         // is the selected tag (a=1, b=2, both=3), the second is c.
-        let witness = C
-            .replace(
-                "~result<u64> := 0u64",
-                "~result := (0u64, 0u64, 0u64, 0u64)",
-            )
-            .replace("result = x + y }", "result = (1u64, x, y, 0u64) }")
-            .replace("result = x * y }", "result = (2u64, x, y, 0u64) }")
-            .replace("result = x + y + z }", "result = (3u64, x, y, z) }");
+        let witness = qualify(
+            C,
+            &[
+                (
+                    "~result<u64> := 0u64",
+                    "~result := (0u64, 0u64, 0u64, 0u64)",
+                ),
+                ("result = x + y }", "result = (1u64, x, y, 0u64) }"),
+                ("result = x * y }", "result = (2u64, x, y, 0u64) }"),
+                ("result = x + y + z }", "result = (3u64, x, y, z) }"),
+            ],
+        );
         let tags = [
             [2, 10, 3, 0],
             [1, 10, 2, 0],
@@ -177,68 +181,86 @@ fn activation_tree_latest_tagged_arrival() {
             [0, 0, 0, 0],
         ];
         for (i, &(turns, expected)) in rows.iter().enumerate() {
-            on_host(
-                ex,
-                opt,
-                &witness,
-                Default::default(),
-                &[],
-                Some(feed),
-                |rt| {
-                    for &fields in turns {
-                        numbers(rt, fields);
-                    }
-                    assert_eq!(output(rt), Data::Tuple(Box::new(tags[i].map(Data::U64))));
-                    assert_eq!(
-                        rt.resident_production_probe().activation_firings,
-                        u64::from(i != 7)
-                    );
-                    eprintln!("C{} tag and fields {:?}", i + 1, tags[i]);
-                },
-            );
-            on_host(ex, opt, C, Default::default(), &[], Some(feed), |rt| {
-                for (j, &fields) in turns.iter().enumerate() {
-                    numbers(rt, fields);
-                    let probe = rt.resident_production_probe();
-                    assert_eq!(
-                        probe.activation_firings,
-                        u64::from(j + 1 == turns.len() && expected != 0)
-                    );
-                    assert_eq!(probe.activation_guards, 0);
-                    // Each partial turn replaces one complete slot. The final
-                    // turn materializes one payload, including simultaneous input.
-                    assert_eq!(probe.activation_snapshots, (j + 1) as u64);
-                    assert_eq!(
-                        output(rt),
-                        Data::U64(if j + 1 == turns.len() { expected } else { 0 }),
-                        "case {} step {}",
-                        i + 1,
-                        j + 1
-                    );
-                }
-                let stats = ex.stats();
-                let p = rt.resident_production_probe();
-                eprintln!(
-                    "C{} {} opt={} host={} device={} kernels={} fires={} guards={} snapshots={}",
-                    i + 1,
-                    ex.name(),
-                    opt.lanes,
-                    stats.host_lanes,
-                    stats.dispatched_lanes,
-                    stats.dispatched_kernels,
-                    p.activation_firings,
-                    p.activation_guards,
-                    p.activation_snapshots
+            for (variant, source) in [("tag", witness.as_str()), ("value", C)] {
+                on_products(
+                    ex,
+                    opt,
+                    source,
+                    Default::default(),
+                    builder,
+                    Some(feed),
+                    None,
+                    |rt, load| {
+                        let value = |n, fields: [u64; 4]| {
+                            if variant == "tag" {
+                                Data::Tuple(Box::new(fields.map(Data::U64)))
+                            } else {
+                                Data::U64(n)
+                            }
+                        };
+                        let actual = |rt: &MechRuntime| match output(rt) {
+                            Data::U64(x) => serde_json::json!(x),
+                            Data::Tuple(xs) => serde_json::json!(
+                                xs.iter()
+                                    .map(|v| match v {
+                                        Data::U64(x) => *x,
+                                        _ => panic!(),
+                                    })
+                                    .collect::<Vec<_>>()
+                            ),
+                            _ => panic!(),
+                        };
+                        for (j, &fields) in turns.iter().enumerate() {
+                            numbers(rt, fields);
+                            let done = j + 1 == turns.len();
+                            let probe = rt.resident_production_probe();
+                            assert_eq!(probe.activation_firings, u64::from(done && expected != 0));
+                            assert_eq!(probe.activation_guards, 0);
+                            assert_eq!(probe.activation_snapshots, (j + 1) as u64);
+                            assert_eq!(
+                                output(rt),
+                                if done {
+                                    value(expected, tags[i])
+                                } else {
+                                    value(0, [0; 4])
+                                }
+                            );
+                        }
+                        let p = rt.resident_production_probe();
+                        let first = actual(rt);
+                        let mut deltas = Vec::new();
+                        let mut continuation = Vec::new();
+                        let held = expected == 0;
+                        let last = if held { ("c", 10) } else { ("a", 8) };
+                        for (step, input) in [("c", 10), last].into_iter().enumerate() {
+                            let before = rt.resident_production_probe().activation_firings;
+                            numbers(rt, &[input]);
+                            let now = rt.resident_production_probe();
+                            let delta = now.activation_firings - before;
+                            assert_eq!(delta, u64::from((step == 0) == held));
+                            assert_eq!(now.activation_guards, 0);
+                            let wanted = if held {
+                                value(30, [2, 10, 3, 0])
+                            } else if step == 0 {
+                                value(expected, tags[i])
+                            } else {
+                                value(18, [1, 10, 8, 0])
+                            };
+                            assert_eq!(output(rt), wanted);
+                            deltas.push(delta);
+                            continuation.push(actual(rt));
+                        }
+                        let stats = ex.stats();
+                        load.record(ex,opt,&format!("C{}",i+1),variant,serde_json::json!({
+                        "first":first,"fires":p.activation_firings,"guards":p.activation_guards,
+                        "snapshots":p.activation_snapshots,"next_firings":deltas,
+                        "next_output":actual(rt),"continuation":continuation,"host":stats.host_lanes,
+                        "dispatched":stats.dispatched_lanes,"dispatches":stats.dispatched_kernels,
+                        "readbacks":stats.device_readbacks
+                    }));
+                    },
                 );
-                if i == 0 {
-                    numbers(rt, &[("c", 10)]);
-                    assert_eq!(rt.resident_production_probe().activation_firings, 1);
-                    assert_eq!(output(rt), Data::U64(30));
-                    numbers(rt, &[("a", 8)]);
-                    assert_eq!(output(rt), Data::U64(18));
-                }
-                eprintln!("C{} {turns:?} => {expected}", i + 1);
-            });
+            }
         }
     });
 }

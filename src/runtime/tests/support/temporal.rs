@@ -1841,16 +1841,23 @@ fn temporal_suspended_payload_keeps_its_value_and_loses_its_proof() {
 fn temporal_ekf_and_array_orbits_keep_their_payloads_and_work() {
     const EKF: &str = include_str!("../../../../examples/draft16/ekf.mec");
     const ARRAYS: &str = include_str!("../../../../examples/draft16/n-body-arrays.mec");
-    let ekf = EKF
-        .replace("dt<s>", "dt<s ~ :constant>")
-        .replace("~x<m>", "~x<m ~ :on(tick)>")
-        .replace("~y<m>", "~y<m ~ :on(tick)>");
-    let arrays = ARRAYS
-        .replace("step<yr>", "step<yr ~ :constant>")
-        .replace("mu<parameters>", "mu<parameters ~ :fixed>")
-        .replace("~x<positions>", "~x<positions ~ :on(tick)>");
+    let ekf = qualify(
+        EKF,
+        &[
+            ("dt<s>", "dt<s ~ :constant>"),
+            ("~x<m>", "~x<m ~ :on(tick)>"),
+            ("~y<m>", "~y<m ~ :on(tick)>"),
+        ],
+    );
+    let arrays = qualify(
+        ARRAYS,
+        &[
+            ("step<yr>", "step<yr ~ :constant>"),
+            ("mu<parameters>", "mu<parameters ~ :fixed>"),
+            ("~x<positions>", "~x<positions ~ :on(tick)>"),
+        ],
+    );
     for (name, ordinary, qualified) in [("ekf", EKF, ekf), ("orbits", ARRAYS, arrays)] {
-        assert_ne!(ordinary, qualified);
         let reference = std::cell::RefCell::new(None);
         crate::each_recovery_executor(|ex, opt| {
             let mut compiler = builder()
@@ -1878,12 +1885,16 @@ fn temporal_ekf_and_array_orbits_keep_their_payloads_and_work() {
                 if ex.name() == "gpu" {
                     config.limits.max_turn_duration_ms = Some(60_000);
                 }
-                on_routes_configured(ex, opt, source, config, |rt| {
+                let selected = if annotated { b } else { a };
+                on_products(ex, opt, source, config, builder, None, None, |rt, load| {
+                    assert_eq!(load.graph.revision(), selected.revision());
                     let mut trajectory = vec![output(rt)];
                     ex.reset_stats();
-                    for _ in 0..3 {
-                        rt.step_active_program().unwrap();
-                        trajectory.push(output(rt));
+                    let snapshot = |rt: &mech_runtime::MechRuntime| trajectory.push(output(rt));
+                    if name == "orbits" {
+                        crate::typed_physics::orbits::check_arrays(rt, snapshot);
+                    } else {
+                        crate::typed_physics::check_ekf(rt, 3, snapshot);
                     }
                     let stats = ex.stats();
                     assert_float_dispatch(ex);
@@ -1901,22 +1912,13 @@ fn temporal_ekf_and_array_orbits_keep_their_payloads_and_work() {
                         ex.name()
                     );
                     let mut rows = traces.borrow_mut();
-                    let route = [Route::Source, Route::Artifact, Route::Bytecode][rows.len()];
-                    eprintln!(
-                        "temporal-program {name} {} optimized={} annotated={annotated} route={route:?} nodes={} slots={} constants={} calls={:?} host={} device={} kernels={} readbacks={} plans={} hoisted={} checks=0",
-                        ex.name(),
-                        opt.lanes,
-                        b.nodes().len(),
-                        b.slots().len(),
-                        b.constants().len(),
-                        stats.calls,
-                        stats.host_lanes,
-                        stats.dispatched_lanes,
-                        stats.dispatched_kernels,
-                        stats.device_readbacks,
-                        stats.binary_plans,
-                        stats.hoisted_lanes
-                    );
+                    load.record(ex,opt,name,if annotated{"qualified"}else{"plain"},serde_json::json!({
+                        "ticks":trajectory.len()-1,"checks":rt.resident_production_probe().live_sample_checks,
+                        "total_lanes":stats.host_lanes+stats.dispatched_lanes,"host":stats.host_lanes,
+                        "dispatched":stats.dispatched_lanes,"dispatches":stats.dispatched_kernels,
+                        "readbacks":stats.device_readbacks,"calls":stats.calls.iter().sum::<usize>(),
+                        "by_op":stats.calls,"plans":stats.binary_plans,"hoisted":stats.hoisted_lanes
+                    }));
                     rows.push((
                         stats.calls,
                         stats.host_lanes,

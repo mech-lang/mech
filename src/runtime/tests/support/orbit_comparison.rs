@@ -220,6 +220,37 @@ fn array_variants() -> [(&'static str, String); 4] {
     ]
 }
 
+pub(crate) fn check_arrays(rt: &mut MechRuntime, snapshot: impl FnMut(&MechRuntime)) {
+    let (_, max) = check_steps(rt, true, snapshot);
+    eprintln!("array reference max absolute error {max:e}");
+}
+fn check_steps(
+    rt: &mut MechRuntime,
+    arrays: bool,
+    mut snapshot: impl FnMut(&MechRuntime),
+) -> (Vec<State>, f64) {
+    let mut control = State::initial();
+    if arrays {
+        check_pairs(rt);
+    }
+    let mut trajectory = vec![State::snapshot(rt, arrays)];
+    let mut max = control.check(trajectory[0]);
+    for _ in 0..3 {
+        control.advance();
+        rt.step_active_program().unwrap();
+        snapshot(rt);
+        let actual = State::snapshot(rt, arrays);
+        max = max.max(control.check(actual));
+        if arrays {
+            check_positions(rt, &[actual.position.map(|p| p[0])]);
+        } else {
+            check_positions(rt, &actual.position);
+        }
+        trajectory.push(actual);
+    }
+    (trajectory, max)
+}
+
 pub(super) fn compare(executor: &GraphNumericBackend, options: Optimizations) {
     let reference = std::cell::RefCell::new(None);
     let variants = array_variants();
@@ -228,24 +259,7 @@ pub(super) fn compare(executor: &GraphNumericBackend, options: Optimizations) {
         .map(|(label, source)| (*label, source.as_str(), true));
     for (label, source, arrays) in std::iter::once(("N-body scalar", ORBITS, false)).chain(arrays) {
         run(executor, options, label, source, |rt| {
-            let mut control = State::initial();
-            if arrays {
-                check_pairs(rt);
-            }
-            let mut trajectory = vec![State::snapshot(rt, arrays)];
-            let mut max = control.check(trajectory[0]);
-            for _ in 0..3 {
-                control.advance();
-                rt.step_active_program().unwrap();
-                let actual = State::snapshot(rt, arrays);
-                max = max.max(control.check(actual));
-                if arrays {
-                    check_positions(rt, &[actual.position.map(|p| p[0])]);
-                } else {
-                    check_positions(rt, &actual.position);
-                }
-                trajectory.push(actual);
-            }
+            let (trajectory, max) = check_steps(rt, arrays, |_| {});
             let stats = executor.stats();
             let lanes = if arrays { 3420 } else { 5040 };
             let calls = if arrays { 90 } else { 5040 };

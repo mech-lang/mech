@@ -3,8 +3,12 @@ use mech_core::ValueData;
 use mech_engine::{draft16::Optimizations, resident::GraphNumericBackend};
 use mech_runtime::{ResidentDurabilityPolicy::Retained, RuntimeBuilder};
 
-#[derive(Clone, Copy, Debug)]
-enum Route {
+#[path = "product_observations.rs"]
+pub(crate) mod observations;
+use observations::{Loaded, qualify};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Route {
     Source,
     Artifact,
     Bytecode,
@@ -745,6 +749,28 @@ fn on_resolved_input(
     document: Option<&mech_runtime::SourceDocument>,
     check: impl Fn(&mut mech_runtime::MechRuntime),
 ) {
+    on_products(
+        executor,
+        options,
+        source,
+        config,
+        resolve,
+        feed,
+        document,
+        |rt, _| check(rt),
+    );
+}
+
+fn on_products(
+    executor: &GraphNumericBackend,
+    options: Optimizations,
+    source: &str,
+    config: mech_runtime::RuntimeConfig,
+    resolve: impl Fn() -> RuntimeBuilder,
+    feed: Option<sample_feed::SampleFeed>,
+    document: Option<&mech_runtime::SourceDocument>,
+    check: impl Fn(&mut mech_runtime::MechRuntime, Loaded<'_>),
+) {
     let host = |builder| match feed {
         Some(feed) => feed.install(builder),
         None => builder,
@@ -762,7 +788,14 @@ fn on_resolved_input(
     .unwrap_or_else(|e| panic!("{source}: {e:?}"));
     let artifact = product.artifact();
     let bytes = mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap();
-    for route in [Route::Source, Route::Artifact, Route::Bytecode] {
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    assert_eq!(decoded.revision(), artifact.revision());
+    for route in [Route::Bytecode, Route::Source, Route::Artifact] {
+        let expected = if route == Route::Bytecode {
+            &decoded
+        } else {
+            artifact
+        };
         let base = if matches!(route, Route::Source) {
             sources()
         } else {
@@ -787,13 +820,13 @@ fn on_resolved_input(
                 Route::Bytecode => rt.load_bytecode_program(&bytes, policy),
             }
             .unwrap_or_else(|e| panic!("{route:?} {source}: {e:?}"));
-            assert_eq!(loaded.info.program_revision, Some(artifact.revision()));
+            let observation = Loaded::new(route, expected, loaded.info.program_revision, &rt);
             // The load outcome feeds the CLI. Querying the same graph must
             // not mask an initializer published ahead of its actual result.
             if let Some(result) = rt.program_output_value().unwrap() {
                 assert_eq!(loaded.initial_value, result, "{route:?}: {source}");
             }
-            check(&mut rt);
+            check(&mut rt, observation);
         });
     }
 }

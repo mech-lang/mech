@@ -96,34 +96,42 @@ fn close_value(name: &str, actual: f64, expected: f64) {
 
 pub(super) fn ekf(executor: &GraphNumericBackend, options: Optimizations) {
     run(executor, options, "EKF", EKF, |rt| {
-        let mut control = ResidentEkfBatch::new(1);
-        close(rt, "heading", 0.15);
-        for row in TRACE.chunks_exact(32).take(3).cycle().take(6) {
-            let input = std::array::from_fn(|i| {
-                f64::from_le_bytes(row[i * 8..(i + 1) * 8].try_into().unwrap())
-            });
-            control.turn(input).unwrap();
-            rt.step_active_program().unwrap();
-            let expected = control.state(0);
-            check_positions(rt, &[[expected.state[0], expected.state[1]]]);
-            for (name, value) in ["x", "y", "heading"].iter().zip(expected.state) {
-                close(rt, name, value);
-            }
-            for (name, value) in [
-                "pxx", "pxy", "pxh", "pxy", "pyy", "pyh", "pxh", "pyh", "phh",
-            ]
-            .iter()
-            .zip(expected.covariance)
-            {
-                close(rt, name, value);
-            }
-        }
+        check_ekf(rt, 6, |_| {});
     });
     ekf_invalid_inputs(executor, options);
 }
 
 // Run on the actual executor selected by the parity harness, including GPU.
 // Division counts distinguish a failure at the guard from a later abort.
+pub(crate) fn check_ekf(
+    rt: &mut MechRuntime,
+    ticks: usize,
+    mut snapshot: impl FnMut(&MechRuntime),
+) {
+    let mut control = ResidentEkfBatch::new(1);
+    close(rt, "heading", 0.15);
+    for row in TRACE.chunks_exact(32).take(3).cycle().take(ticks) {
+        let input = std::array::from_fn(|i| {
+            f64::from_le_bytes(row[i * 8..(i + 1) * 8].try_into().unwrap())
+        });
+        control.turn(input).unwrap();
+        rt.step_active_program().unwrap();
+        snapshot(rt);
+        let expected = control.state(0);
+        check_positions(rt, &[[expected.state[0], expected.state[1]]]);
+        for (name, value) in ["x", "y", "heading"].iter().zip(expected.state) {
+            close(rt, name, value);
+        }
+        for (name, value) in [
+            "pxx", "pxy", "pxh", "pxy", "pyy", "pyh", "pxh", "pyh", "phh",
+        ]
+        .iter()
+        .zip(expected.covariance)
+        {
+            close(rt, name, value);
+        }
+    }
+}
 fn ekf_invalid_inputs(executor: &GraphNumericBackend, options: Optimizations) {
     let coincident = EKF
         .replace("landmark-x<m> := 25", "landmark-x<m> := 2.0041533385273316")
@@ -181,7 +189,7 @@ fn ekf_invalid_inputs(executor: &GraphNumericBackend, options: Optimizations) {
 }
 
 #[path = "orbit_comparison.rs"]
-mod orbits;
+pub(crate) mod orbits;
 pub(super) fn n_body(executor: &GraphNumericBackend, options: Optimizations) {
     orbits::compare(executor, options);
 }

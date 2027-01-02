@@ -24,29 +24,97 @@ use mech_engine::resident::GraphNumericBackend;
 use mech_runtime::{MechRuntime, ResidentDurabilityPolicy::Volatile, RuntimeConfig};
 use sensor::Sensor;
 
-#[derive(Clone, Copy, Debug)]
-enum Load {
-    Source,
-    Artifact,
-    Bytecode,
-}
+use crate::parity::{
+    Route,
+    observations::{Loaded, qualify},
+};
 
 fn qualified_source() -> String {
-    SOURCE
-        .replace("bias<[f64]:1,3>", "bias<[f64]:1,3 ~ :fixed>")
-        .replace(
-            "~velocity<[f64]:1,3>",
-            "~velocity<[f64]:1,3 ~ :on(imu, both)>",
-        )
-        .replace("~points<u64>", "~points<u64 ~ :on(gps, both)>")
-        .replace(
-            "raw := @feed/row",
-            "raw<[u16]:1,* ~ :fresh(gps)> := @feed/row",
-        )
-        .replace(
-            "velocity = velocity + (@feed/accel - bias)",
-            "acc<[f64]:1,3 ~ :fresh(imu)> := @feed/accel\n  velocity = velocity + (acc - bias)",
-        )
+    let source = qualify(
+        SOURCE,
+        &[
+            ("bias<[f64]:1,3>", "bias<[f64]:1,3 ~ :fixed>"),
+            (
+                "~velocity<[f64]:1,3>",
+                "~velocity<[f64]:1,3 ~ :on(imu, both)>",
+            ),
+            ("~points<u64>", "~points<u64 ~ :on(gps, both)>"),
+        ],
+    );
+    // Each handler has its own read. Check the positions separately.
+    let mut out = String::new();
+    for (n, block) in source.split("~> ").enumerate() {
+        if n == 0 {
+            out.push_str(block);
+            continue;
+        }
+        out.push_str("~> ");
+        let mut edits = vec![];
+        let event = block.split_whitespace().next().unwrap();
+        if matches!(event, "gps" | "both") {
+            edits.push((
+                "raw := @feed/row",
+                "raw<[u16]:1,* ~ :fresh(gps)> := @feed/row",
+            ));
+        }
+        if matches!(event, "imu" | "both") {
+            edits.push((
+                "velocity = velocity + (@feed/accel - bias)",
+                "acc<[f64]:1,3 ~ :fresh(imu)> := @feed/accel\n  velocity = velocity + (acc - bias)",
+            ));
+        }
+        out.push_str(&qualify(block, &edits));
+    }
+    for event in ["imu", "gps", "both"] {
+        assert_eq!(out.matches(&format!("~> {event} {{")).count(), 1);
+    }
+    out
+}
+
+fn flight_routes(
+    ex: &GraphNumericBackend,
+    opt: mech_engine::draft16::Optimizations,
+    source: &str,
+    mut run: impl FnMut(&mut MechRuntime, &Sensor, Loaded<'_>),
+) {
+    let host = Sensor::new();
+    let mut compiler = graph_sensor::builder(&host)
+        .build_compiler()
+        .unwrap()
+        .with_graph_optimizations(opt);
+    let product = compiler.compile_source_artifact(source).unwrap();
+    let graph = product.artifact();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(graph).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    assert_eq!(decoded.revision(), graph.revision());
+    host.assert_inactive();
+    for route in [Route::Artifact, Route::Bytecode, Route::Source] {
+        let feed = Sensor::new();
+        let mut config = RuntimeConfig::default();
+        if ex.name() == "gpu" {
+            config.limits.max_turn_duration_ms = Some(60_000);
+        }
+        let mut rt = graph_sensor::runtime(&feed, true, config);
+        rt.set_graph_optimizations(opt);
+        ex.reset_stats();
+        ex.with(|| {
+            let loaded = match route {
+                Route::Source => rt.load_source_program(source, Volatile),
+                Route::Artifact => rt.load_compiled_program(graph.clone(), Volatile),
+                Route::Bytecode => rt.load_bytecode_program(&bytes, Volatile),
+            }
+            .unwrap();
+            let graph = if route == Route::Bytecode {
+                &decoded
+            } else {
+                graph
+            };
+            let product = Loaded::new(route, graph, loaded.info.program_revision, &rt);
+            feed.assert_inactive();
+            ex.reset_stats();
+            run(&mut rt, &feed, product);
+        });
+    }
 }
 
 #[test]
@@ -154,50 +222,29 @@ fn temporal_flight_program_preserves_reads_writes_and_retry() {
     let frames = sensor::trace();
     crate::each_recovery_executor(|ex, opt| {
         let run = |source: &str, annotated: bool| {
-            let host = Sensor::new();
-            let mut compiler = graph_sensor::builder(&host)
-                .build_compiler()
-                .unwrap()
-                .with_graph_optimizations(opt);
-            let product = compiler.compile_source_artifact(source).unwrap();
-            let graph = product.artifact();
-            let bytes = mech_engine::encode_program_artifact_bytecode_v1(graph).unwrap();
-            host.assert_inactive();
             let mut trials = Vec::new();
-            for route in [Load::Source, Load::Artifact, Load::Bytecode] {
-                let feed = Sensor::new();
-                let mut config = RuntimeConfig::default();
-                if ex.name() == "gpu" {
-                    config.limits.max_turn_duration_ms = Some(60_000);
-                }
-                let mut rt = graph_sensor::runtime(&feed, true, config);
-                rt.set_graph_optimizations(opt);
-                ex.with(|| {
-                    let loaded = match route {
-                        Load::Source => rt.load_source_program(source,Volatile),
-                        Load::Artifact => rt.load_compiled_program(graph.clone(),Volatile),
-                        Load::Bytecode => rt.load_bytecode_program(&bytes,Volatile),
+            flight_routes(ex, opt, source, |rt, feed, product| {
+                let before = rt.program_execution_info();
+                let trace = replay(ex, rt, feed, &frames, annotated, product.route);
+                let after = rt.program_execution_info();
+                let mut totals = [0usize; 5];
+                for step in &trace {
+                    for (sum, n) in totals.iter_mut().zip(step) {
+                        *sum += n;
                     }
-                    .unwrap();
-                    assert_eq!(loaded.info.program_revision, Some(graph.revision()));
-                    feed.assert_inactive();
-                    let trace = replay(ex, &mut rt, &feed, &frames, annotated, route);
-                    let totals = trace.iter().fold([0usize; 5], |mut work, step| {
-                        for (total, count) in work.iter_mut().zip(step) {
-                            *total += *count;
-                        }
-                        work
-                    });
-                    assert_eq!(totals[0], 9);
-                    let checks = rt.resident_production_probe().live_sample_checks;
-                    eprintln!(
-                        "temporal-flight {} optimized={} annotated={annotated} route={route:?} frames={} nodes={} slots={} checks={checks} deliveries={} host={} device={} kernels={} readbacks={}",
-                        ex.name(), opt.lanes, trace.len(), graph.nodes().len(), graph.slots().len(),
-                        totals[0], totals[1], totals[2], totals[3], totals[4],
-                    );
-                    trials.push(trace);
-                });
-            }
+                }
+                let checks = rt.resident_production_probe().live_sample_checks;
+                let commits = after.resident_accepted_turns - before.resident_accepted_turns;
+                let aborts = after.resident_rejected_turns - before.resident_rejected_turns;
+                assert_eq!((trace.len(), commits, aborts, totals[0]), (12, 11, 1, 9));
+                assert_eq!(checks, if annotated { 16 } else { 0 });
+                product.record(ex,opt,"flight",if annotated{"qualified"}else{"plain"},serde_json::json!({
+                    "attempts":trace.len(),"commits":commits,"aborts":aborts,"deliveries":totals[0],
+                    "checks":checks,"host":totals[1],"dispatched":totals[2],"dispatches":totals[3],"readbacks":totals[4],
+                    "trace":trace
+                }));
+                trials.push(trace);
+            });
             assert!(trials.iter().all(|t| t == &trials[0]));
             trials
         };
@@ -211,7 +258,7 @@ fn replay(
     feed: &Sensor,
     frames: &[std::rc::Rc<sensor::Frame>],
     annotated: bool,
-    route: Load,
+    route: Route,
 ) -> Vec<[usize; 5]> {
     let mut expected = Expected::default();
     expected.verify(rt);
@@ -255,6 +302,12 @@ fn replay(
         expected.verify(rt);
         let delivery = feed.verify(frame, committed);
         let stats = ex.stats();
+        eprintln!(
+            "flight attempt {} {route:?} {} versions=({gps},{imu}) committed={committed} delivered={delivery:?} stats={stats:?} checks={}",
+            ex.name(),
+            frame.name,
+            rt.resident_production_probe().live_sample_checks
+        );
         let axes = usize::from(frame.imu());
         assert_eq!(stats.calls, [axes, axes, axes, usize::from(frame.gps())]);
         checks += claims.len() as u64;
@@ -301,15 +354,8 @@ fn temporal_flight_program_refuses_reused_sample_before_retry() {
         .unwrap();
     let qualified = qualified_source();
     crate::each_recovery_executor(|ex, opt| {
-        let host = Sensor::new();
-        let mut config = RuntimeConfig::default();
-        if ex.name() == "gpu" {
-            config.limits.max_turn_duration_ms = Some(60_000);
-        }
-        let mut rt = graph_sensor::runtime(&host, true, config);
-        rt.set_graph_optimizations(opt);
-        ex.with(|| {
-            rt.load_source_program(&qualified, Volatile).unwrap();
+        flight_routes(ex, opt, &qualified, |rt, host, product| {
+            let mut outcomes = Vec::new();
             let mut expected = Expected::default();
             for (row, accel, error) in [
                 (1, 1, None),
@@ -317,9 +363,10 @@ fn temporal_flight_program_refuses_reused_sample_before_retry() {
                 (2, 1, Some("imu")),
                 (2, 2, None),
             ] {
+                let before = rt.program_execution_info();
                 let result = graph_sensor::turn_with_versions(
-                    &mut rt,
-                    &host,
+                    rt,
+                    host,
                     both,
                     &[("row", row), ("accel", accel)],
                 );
@@ -333,9 +380,38 @@ fn temporal_flight_program_refuses_reused_sample_before_retry() {
                     result.unwrap();
                     expected.commit(both);
                 }
-                host.verify(both, error.is_none());
-                expected.verify(&rt);
+                let delivery = host.verify(both, error.is_none());
+                assert_eq!(delivery.0, usize::from(error.is_none()));
+                let after = rt.program_execution_info();
+                assert_eq!(
+                    after.resident_accepted_turns - before.resident_accepted_turns,
+                    u64::from(error.is_none())
+                );
+                assert_eq!(
+                    after.resident_rejected_turns - before.resident_rejected_turns,
+                    u64::from(error.is_some())
+                );
+                expected.verify(rt);
+                eprintln!(
+                    "stale pair {:?} versions=({row},{accel}) refusal={error:?} delivered={delivery:?} probe={:?}",
+                    product.route,
+                    rt.resident_production_probe()
+                );
+                outcomes.push(
+                    error.map_or_else(|| "commit".to_string(), |event| format!("stale-{event}")),
+                );
             }
+            let stats = ex.stats();
+            product.record(
+                ex,
+                opt,
+                "stale-flight",
+                "qualified",
+                serde_json::json!({
+                    "outcomes":outcomes,"host":stats.host_lanes,"dispatched":stats.dispatched_lanes,
+                    "dispatches":stats.dispatched_kernels,"readbacks":stats.device_readbacks
+                }),
+            );
         });
     });
 }
