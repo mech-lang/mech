@@ -4,14 +4,25 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Local Phase 2 compiler** · January 1, 2027 · [shared compiler decisions](#shared-compiler-decisions)
+**Tested compiler** · `a897b16b5bccfc0abc3a2183a2d7729a694258e0` · January 1, 2027
+on the combined branch, tree `31e4151d6274365e25820d603e3b41bb7bba2a49`.
+The [local Phase 3 checks](#checked-calls-on-the-combined-compiler) recovered
+all 78 native failures and verified §12.2 on this compiler.
+
+**Next** · Qualify the 22 temporal and 12 activation cases on the combined
+array build in Phase 4. Keep platform qualification, review, hosted CI and
+landing separate. Leave #1030 in draft.
+
+### Historical checkpoints
+
+**Phase 2 compiler** · January 1, 2027 · [shared compiler decisions](#shared-compiler-decisions)
 at `9dbbafa3f9`. The five matrix contracts, 89 neighbors and
 separate 309- and 16-name checks passed. The matched historical selection
 still has 78 failures and one ignored diagnostic. Landing remains open.
 
-### Earlier combined review
+### Historical combined review
 
-**Tested compiler** · `9a4bbe41b0` · December 31, 2026 · local combined compiler checks
+**Historical compiler** · `9a4bbe41b0` · December 31, 2026 · local combined compiler checks
 
 **Earlier review** · The local [PolyBench review](#polybench-review) for
 [draft #1077](https://github.com/mech-lang/mech/pull/1077) is complete.
@@ -28,7 +39,7 @@ The checked-call selection passed 468 tests on `1f40ee6491`.
 The [combined follow-up](#checked-numeric-folds-and-cell-updates)
 passed the previous 262 tests and 40 of 47 added tests on `6985165d1f`.
 
-**Next** · Review the four fixes together on #1077. Keep GitHub checks
+**Earlier next action** · Review the four fixes together on #1077. Keep GitHub checks
 for the final stage. Publication, approval and landing remain open.
 
 **Language recheck** · [Independent clients and callback choices](#checked-addresses-and-independent-clients)
@@ -43,20 +54,9 @@ and [component map](#recovered-checked-execution). Keep #1030 in draft.
 
 ### Remaining work
 
-1. **Checked native execution** · [#1073](https://github.com/mech-lang/mech/issues/1073) · In progress.
-   [Verify shared physical admission and row ownership](#row-ownership-checked-initialization-and-callback-selection) on the combined build.
-   [Stored-block library clients](#checked-map-keys-and-independent-library-clients) passed separately.
-   Keep the export, repeated charging and history checks in the
-   release record. The seven divergent
-   compact branches have a [source comparison](#scope-of-the-compact-compiler-comparison).
-2. **Native backend and CI** · [#1055](https://github.com/mech-lang/mech/issues/1055) · Nine failures recovered.
-   [Both hosted jobs passed](#hosted-inventory-and-first-layer-ci) at
-   `c9f24a94fc`. [Map ownership and the 20 regressions](#checked-map-keys-and-independent-library-clients)
-   passed at `5c24b7fe17`. Resolve the other native composition
-   failures on the combined branch. Track the [first-layer CI run](#polybench-review) separately.
-3. **Core type system** · [#1034](https://github.com/mech-lang/mech/issues/1034) · 282 of 283 groups complete.
-   Close C-0603. Verify conversions, type evidence, ownership and
-   provider access together before use across the public clients.
+1. **Checked native execution** · [#1073](https://github.com/mech-lang/mech/issues/1073) · The combined build passed the five matrix contracts, all 89 neighbors and 93 additional checks. Preserve the [earlier library evidence](#checked-map-keys-and-independent-library-clients) separately.
+2. **Native backend and CI** · [#1055](https://github.com/mech-lang/mech/issues/1055) · All 990 active historical cases passed. The diagnostic remains ignored. The [earlier hosted results](#hosted-inventory-and-first-layer-ci) and [first-layer review](#polybench-review) apply to other revisions. Hosted CI remains a final gate.
+3. **Core type system** · [#1034](https://github.com/mech-lang/mech/issues/1034) · All 216 original §12.2 rows have current evidence. The C-0603 group still requires the 34 extensions below.
 4. **Temporal inference and activations** · [#1032](https://github.com/mech-lang/mech/issues/1032) and [#1076](https://github.com/mech-lang/mech/issues/1076) · 34 partial.
    Complete all 22 temporal and 12 activation cases with arrays.
    Compare producer identity, pending state, deliveries and check
@@ -71,9 +71,9 @@ and [component map](#recovered-checked-execution). Keep #1030 in draft.
    Reconcile earlier branches and land one compiler on
    `integration/v0.4` after verification and review.
 
-The original language percentage covers only item 3.
+The original language percentage counts 283 groups. A group requires every recorded child.
 
-### Evidence by milestone
+### Historical evidence by milestone
 
 See the [development results](#native-read-and-hosted-policy-rechecks), [recovered checked execution](#recovered-checked-execution) and the [earlier native results](#checked-encoder-and-borrowed-output) for [`7e6ff08499`](https://github.com/mech-lang/mech/tree/7e6ff0849960584abca43916c1cf5783b08dacec).
 
@@ -120,7 +120,10 @@ matrix parser change. Full platform results are still tied to the earlier revisi
 At `6d6bbadf67`, 1,886 engine tests, 1,001 runtime library tests, 470
 graph tests, 69 source acceptance tests and 64 selected M3 development
 tests passed. Two tests were ignored across the engine and runtime suites.
-The original 283 groups measure the language requirements in item 3 only.
+
+### Current milestones
+
+Rows marked historical retain their earlier scope.
 
 | Milestone | Previous | Current | Finish line |
 | --- | --- | --- | --- |
@@ -129,18 +132,101 @@ The original 283 groups measure the language requirements in item 3 only.
 | Other standalone suites | 31 failures | 1,498 passed, 0 failures | Keep every case passing |
 | Standalone switch | 31 failures in 1,542 tests | 1,548 passed on the public path | Keep every prior pass and every recovered case |
 | Duplicate compiler paths | 3 files remain | 0 files and 0 flagged names | Verify one decision per operation across clients |
-| Original language requirements | 282 of 283 | 282 of 283 | Complete C-0603 on the combined tree |
-| Temporal coeffects | 0 complete and 22 partial | 0 of 22 complete, 22 partial and 0 unverified | Qualify T01–T22 separately, then repeat after arrays |
-| Activation triggers | New scope | 0 of 12 complete, 12 partial and 0 unverified | Qualify A01–A12 and repeat after arrays |
-| Native engine library | 1,608 passed | 1,610 passed in development | Repeat on the final combined build |
-| Native backend | 65 passed, 9 failed, 2 ignored | 74 passed, 0 failed, 2 ignored in development | Run both extended cases and repeat on the final build |
+| Original language requirements | 282 of 283 | 282 of 283 | Qualify the 34 remaining C-0603 children |
+| §12.2 core | Parent partial | 216 of 216 verified | Preserve all five parent controls and 215 child obligations |
+| Native carry-in | 912 passed, 78 failed, 1 ignored | 990 passed, 0 failed, 1 ignored | Preserve all matched passes |
+| Checked queue clients | CPU comparison | 56 in-process and 4 standalone passed | Retain the hardware and process evidence |
+| Temporal coeffects | 0 complete and 22 partial | 0 of 22 complete, 22 partial and 0 unverified | Qualify T01–T22 on the combined array build |
+| Activation triggers | New scope | 0 of 12 complete, 12 partial and 0 unverified | Qualify A01–A12 on the combined array build |
+| Native engine library | 1,608 passed | 1,610 passed in development (historical) | Repeat on the final combined build |
+| Native backend | 65 passed, 9 failed, 2 ignored | 74 passed, 0 failed, 2 ignored in development (historical) | Run both extended cases and repeat on the final build |
 | Integration | Draft | Published for review, draft | Qualify the combined tree and complete review |
 
 **Evidence** · Run `python3 -B scripts/draft16_progress.py --case C-0603`
-for the individual tests and open requirements. The original score excludes
-all 22 temporal and 12 activation cases.
+for the individual tests and open requirements. The 22 temporal and 12 activation
+extensions add no votes. All 34 still gate their parent, C-0603.
 
 <!-- end compiler merge tracker -->
+
+## Checked calls on the combined compiler
+
+The January 1 Phase 3 run used `a897b16b5b` with
+`nightly-2026-03-03` on `aarch64-apple-darwin`. The patch series starts
+at `017deeb234`. The local handoff `mech-phase3-20270101` contains
+`COMMANDS.md`, exact Cargo options, manifests, binary digests and logs.
+The report commit changes documentation only.
+
+**Native execution** · The [Phase 2 comparison](#shared-compiler-decisions)
+used `9dbbafa3f9`. The new run preserved all 912 passes, including the 47
+earlier recoveries. The same 78 failures reproduced on `017deeb234`.
+The first observations split into two accounting failures, 40 product
+observations and 36 others. Among the 40, the ordered checked recipe
+recovered 30, seven needed additional checked-input or scalar work and
+three needed compact view proofs. Of the 78 cases, 56 needed only
+production repairs and 15 needed both production and fixture changes.
+Five needed only finite success fixtures and two needed corrected
+observations. The last two now count
+emitted popcounts and check the measured owner charges at the funding
+boundary. The earlier nested transpose example lacks a reproducer and
+receives no credit.
+
+The intermediate `9c7fac326b` recovered all 78 but lost two previously
+passing map selections. The final compiler carries the actual packed
+initializer result to its header. A declined loan leaves the checked map
+available. A completed empty prefix borrows zero bytes and opens no second
+loan. Both selections passed again in the full comparison.
+
+At `ae0700744f` the native comparison passed. The host selection exposed
+one incorrect refusal and three linked builds that denied an unused method.
+The owner trace now follows a verified row opening to reject private
+descriptors at the original Tail boundary. The query for checked product
+steps builds only with its compact consumers. The original refusal, a
+copied alias and all three linked executions passed on the final candidate.
+
+The historical selection passed 990 of 991 with only
+`diagnose_numeric_child_composition` ignored. The 32 closed fixtures
+and ten additional mixed cases were excluded by name. Separate passing
+selections cover the five matrix contracts, 89 neighbors, 93 controls,
+309 host cases, 16 fixtures and 17 public matrices. These sets overlap.
+All seven architecture checks and 47 artifact checker tests passed.
+The three reduced GPU builds, runtime-only builds and source build passed.
+
+**Call evidence** · The earlier C-0603 result at `88aff6d565` recorded
+CPU checks, width refusals, conversion and retry. On the combined
+compiler, `shared_expressions_have_one_meaning_in_source_compiled_and_decoded_programs`
+distinguishes 0.5 from unsigned 2. `only_distinct_axes_need_a_width_check`
+and `selected_index_guards_depend_on_the_tested_axis` distinguish alias
+identity from equal current dimensions. The verifier rejects mutated
+obligations in `call_extent_obligations_cannot_be_erased_or_redirected`.
+The local `review/citation-results.csv` maps 528 citations to 472 distinct
+controls across all 216 original rows. Earlier child citations retain
+their own revisions.
+
+**Execution** · `consumed_size_witness_precedes_the_call_and_commits_with_its_result`
+exercised seven loads on interpreter, resident, native JIT and Apple M3
+Metal with optimizations off and on. The two clients used the direct and
+decoded interfaces. They handed their linked programs to checked emission
+without rechecking. Changing the producer body with the same interface
+changed only the relinked result. The earlier bytes kept their behavior.
+
+All 14 hardware runs recorded two kernels and two readbacks each without
+fallback. The host resolved effects and committed state. Four fresh
+runtime-only processes consumed the same linked bytecode with no source
+or compiler. All 60 routes denied insufficient grants before consumption.
+They then committed reply 2, twice aborted reply 1 at its input width
+check, and committed that reply once after selecting `main/increment`.
+The serial stayed at 1 through both failures and advanced to 2 on retry.
+Distance went from 1.25 m to 2.50 m with no pending effects. In-process
+numeric work stayed unchanged on abort. The separate processes recorded
+the guard and unchanged accepted-turn counts, without numeric lane counters.
+`compact_scalar_units_execute_standalone_from_source_and_decoded_graph`
+separately verified compact native executables. The effectful queue ran
+as bytecode in the external host.
+
+**Open qualification** · T01–T22 and A01–A12 remain partial despite
+the focused controls. Broader hardware and standalone workloads remain
+in Phase 5. No hosted checks or release actions ran.
+
 
 **Where work happens**
 
@@ -437,7 +523,7 @@ and activation evidence retains its scope.
 
 The January 1, 2027 local compiler is
 `9dbbafa3f99b4856743ec6b6b7e52c12f454a263`,
-tree `9a8f18a9e677cb0cd9d38807776618cd0339552a`. Its parent series starts
+tree `9a8f18a9e677cb0cd9d38807776618cd0339552a`. The patch series starts
 at `d2d404679e59cb109e8fa8ca31bdf2c45464a793`. Only the tracker
 changed from the tested checkpoint `5250abe8cd` to that handoff.
 The independent lean fix was still needed. This entry is a later
