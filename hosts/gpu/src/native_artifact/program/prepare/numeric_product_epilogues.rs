@@ -172,6 +172,7 @@ pub(in crate::native_artifact) struct Candidate {
 impl Candidate {
     /// Whole-range substitutions must preserve these visits or prove
     /// every check succeeds before they commit any writes.
+    #[cfg(feature = "canonical-native-program")]
     pub fn has_checks(&self) -> bool {
         self.steps.iter().any(|step| matches!(step,
             Step::Finite { .. } | Step::ScalarFinite { .. }))
