@@ -9,14 +9,14 @@ score excludes native integration, temporal and activation cases, platform
 tests and release review.
 
 <!-- draft16-progress -->
-**99.6% verified** · 282 of 283 groups complete · 1 partial · 0 unverified
+**100.0% verified** · 283 of 283 groups complete · 0 partial · 0 unverified
 
 <!-- draft16-temporal -->
-**Temporal coeffects** · 0 of 22 cases complete · 22 open · 22 partial · 0 unverified
+**Temporal coeffects** · 22 of 22 cases complete · 0 open · 0 partial · 0 unverified
 <!-- /draft16-temporal -->
 
 <!-- draft16-activation -->
-**Activation triggers** · 0 of 12 cases complete · 12 open · 12 partial · 0 unverified
+**Activation triggers** · 12 of 12 cases complete · 0 open · 0 partial · 0 unverified
 <!-- /draft16-activation -->
 
 **Activation extension added December 30, 2026** · [§11.9.4 A01–A12](draft16-temporal-coeffects.md#1194-activation-conformance)
@@ -167,13 +167,13 @@ backend qualification and green integration checks.
 <!-- draft16-outcomes -->
 | Observed outcome | Completed groups |
 | --- | ---: |
-| Result published | 236 |
-| Compile rejection | 159 |
+| Result published | 237 |
+| Compile rejection | 160 |
 | Admission rejection | 13 |
-| Turn aborted | 63 |
-| Regression passed | 30 |
+| Turn aborted | 64 |
+| Regression passed | 31 |
 
-These rows overlap. Each of the 282 distinct completed groups earns one point, even when it covers several outcomes.
+These rows overlap. Each of the 283 distinct completed groups earns one point, even when it covers several outcomes.
 <!-- /draft16-outcomes -->
 
 The stages come from the [ledger](measurements/draft16-platform.csv).
@@ -204,7 +204,7 @@ contribute more. Unverified means the ledger lacks evidence for that group.
 | §11.4 Numeric and dimensional results | 100.0% | 48/48 | 0 | 0 |
 | §§11.5–11.8 Calls, bounds, names and scope | 100.0% | 46/46 | 0 | 0 |
 | §11.9 Combined cases, recovery and write limits | 100.0% | 41/41 | 0 | 0 |
-| §§12–13 and Appendix A Implementation and migration | 83.3% | 5/6 | 1 | 0 |
+| §§12–13 and Appendix A Implementation and migration | 100.0% | 6/6 | 0 | 0 |
 <!-- /draft16-sections -->
 
 </details>
@@ -219,7 +219,6 @@ evidence. Issue closure and CI checks are tracked separately.
 <!-- draft16-issues -->
 | Issue | Verified | Complete | Partial | Unverified |
 | --- | ---: | ---: | ---: | ---: |
-| [#1034](https://github.com/mech-lang/mech/issues/1034) · 1 left | 75.0% | 3/4 | 1 | 0 |
 <!-- /draft16-issues -->
 
 </details>
@@ -234,9 +233,7 @@ to list these groups or use `--case` with a group ID for its individual
 observations and missing checks.
 
 <!-- draft16-remaining -->
-| Group | Evidence | Required behavior | Issue |
-| --- | --- | --- | --- |
-| C-0603 · §12.2 | partial | Enforce conversions, witnesses, ownership and provider access before use | [#1034](https://github.com/mech-lang/mech/issues/1034) |
+All recorded groups have evidence.
 <!-- /draft16-remaining -->
 
 </details>

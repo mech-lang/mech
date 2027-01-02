@@ -4,16 +4,54 @@
 
 **Goal** · Land one verified compiler on `integration/v0.4`. PR #1030 remains a draft.
 
-**Tested compiler** · `a897b16b5bccfc0abc3a2183a2d7729a694258e0` · January 1, 2027
+**Tested compiler** · `eb0ba8940cb62d87388828fc22950606728c1c57` · January 1–2, 2027
+on the combined source, tree `a637911c6f0d85dbb71d03d644d236baac353e39`.
+Local Phase 4 covers 22 temporal cases and 12 activation cases under C-0603.
+
+**Next** · Phase 5 platform qualification. Keep #1030 in draft. Leave review,
+GitHub CI and landing on `integration/v0.4` for the owner.
+
+### Temporal inference and activation qualification
+
+The pre-array #1030 component at `fe2bc16295` passed 68 graph controls. The
+same 68 passed on the combined compiler with #1031 array lowering, including
+repeated scatter. The new runs cover all 150 controls named in the brief and
+its supplement. The ledger preserves the earlier observations by revision.
+
+A versioned absent optional value used to satisfy a protected observation.
+The resident coordinator now requires a payload. A present empty row still
+qualifies. A failed use leaves the previous state available for retry. Import
+preflight retains the selected occurrence, dependency, export and alias
+through application to the current snapshot. The separate verifier, wire
+checks and live grants remain independent.
+
+The 552 observations comprise 144 plain and qualified flight and physics
+runs, 24 stale-flight runs and 384 arithmetic and tag selections with a
+second cycle. Source, compiled and decoded loads agree across interpreter,
+resident, native JIT and Metal selection with optimizations off and on.
+Apple M3 Metal dispatched in 42 eligible observations. The 96 integer
+selections on that executor used zero kernels. Flight performed 16 live
+checks versus zero without clauses. EKF and array orbits performed none.
+
+The runtime-only client reopened eight decoded products across 48 process
+launches. Compact executables built independently from source and bytecode
+printed `60` for each scalar program and `3 1 5 7 9` for the column sum
+with both compiler inputs removed. The [state restriction](#standalone-matching-unit-columns)
+still applies to compact builds. Stateful execution used the resident runtime.
+
+The separate Phase 3 comparison retained 990 native passes and the one
+ignored diagnostic, including all 47 earlier improvements among the passes.
+All 528 citations for 216 requirements have matching reruns. The six compiler
+products passed 60 route checks including 14 hardware and four runtime-only
+processes. These selections overlap. Local logs, commands, per-case results
+and cost measurements are indexed in the Phase 4 handoff.
+
+### Historical checkpoints
+
+**Phase 3 compiler** · `a897b16b5bccfc0abc3a2183a2d7729a694258e0` · January 1, 2027
 on the combined branch, tree `31e4151d6274365e25820d603e3b41bb7bba2a49`.
 The [local Phase 3 checks](#checked-calls-on-the-combined-compiler) recovered
 all 78 native failures and verified §12.2 on this compiler.
-
-**Next** · Qualify the 22 temporal and 12 activation cases on the combined
-array build in Phase 4. Keep platform qualification, review, hosted CI and
-landing separate. Leave #1030 in draft.
-
-### Historical checkpoints
 
 **Phase 2 compiler** · January 1, 2027 · [shared compiler decisions](#shared-compiler-decisions)
 at `9dbbafa3f9`. The five matrix contracts, 89 neighbors and
