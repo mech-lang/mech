@@ -133,6 +133,14 @@ fn temporal_flight_program_requires_composed_activation_bindings() {
             .with_graph_optimizations(opts);
         let product = compiler.compile_source_artifact(&qualified).unwrap();
         let graph = product.artifact();
+        let plain = compiler.compile_source_artifact(SOURCE).unwrap();
+        let plain = plain.artifact();
+        assert_eq!(plain.operation_references(), graph.operation_references());
+        assert_eq!(plain.kernel_operation_references(), graph.kernel_operation_references());
+        assert_eq!(plain.schemas().len(), graph.schemas().len());
+        for (a,b) in plain.schemas().entries().zip(graph.schemas().entries()) {
+            assert_eq!(a.canonical_bytes(), b.canonical_bytes());
+        }
         let sections = encode_program_artifact_sections(graph).unwrap();
         let nodes: Value = from_slice(&sections.nodes).unwrap();
         assert_eq!(nodes["revision"], 23);
@@ -329,7 +337,9 @@ fn replay(
         }
         let before = rt.program_execution_info();
         ex.reset_stats();
-        let result = graph_sensor::turn_with_versions(rt, feed, frame, &claims);
+        let result = crate::allocation_probe::window("flight", || {
+            graph_sensor::turn_with_versions(rt, feed, frame, &claims)
+        });
         let numeric = ex.take_error();
         let committed = !frame.abort();
         if committed {

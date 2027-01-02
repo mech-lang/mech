@@ -126,6 +126,15 @@ impl MechRuntime {
         Ok(())
     }
 
+    /// Read the activation's existing storage and work estimate without
+    /// reconstructing a plan from the compiler input.
+    #[doc(hidden)]
+    #[cfg(feature = "resident-routing")]
+    pub fn resident_plan_demand(&self) -> Option<mech_core::ResourceDemand> {
+        self.resident_artifact_and_instance()
+            .map(|(_, instance)| instance.plan.memory_plan.peak)
+    }
+
     pub fn root_plan_len(&self) -> usize {
         #[cfg(feature = "resident-routing")]
         if let Some((_, instance)) = self.resident_artifact_and_instance() {

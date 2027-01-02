@@ -1,5 +1,10 @@
 //! Exercise production code across numeric executors. The same expectations
 //! are also used by the CPU-only runtime suite and the GPS/IMU replay.
+#[path = "../../../src/core/tests/support/allocation_probe.rs"]
+mod allocation_probe;
+#[global_allocator]
+static ALLOCATOR: allocation_probe::ProbeAllocator = allocation_probe::ProbeAllocator;
+
 #[path = "../../../src/runtime/tests/support/decision_recovery.rs"]
 mod decision_recovery;
 #[path = "../../../src/runtime/tests/support/draft16_parity.rs"]

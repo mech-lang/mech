@@ -115,7 +115,7 @@ pub(crate) fn check_ekf(
             f64::from_le_bytes(row[i * 8..(i + 1) * 8].try_into().unwrap())
         });
         control.turn(input).unwrap();
-        rt.step_active_program().unwrap();
+        crate::allocation_probe::window("ekf", || rt.step_active_program().unwrap());
         snapshot(rt);
         let expected = control.state(0);
         check_positions(rt, &[[expected.state[0], expected.state[1]]]);

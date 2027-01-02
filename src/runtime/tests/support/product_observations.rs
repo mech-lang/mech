@@ -30,6 +30,7 @@ pub(crate) struct Loaded<'a> {
     pub graph: &'a ProgramArtifact,
     revision: ProgramRevision,
     plan_nodes: usize,
+    demand: mech_core::ResourceDemand,
 }
 
 impl<'a> Loaded<'a> {
@@ -46,6 +47,7 @@ impl<'a> Loaded<'a> {
             graph,
             revision,
             plan_nodes: rt.root_plan_len(),
+            demand: rt.resident_plan_demand().expect("loaded plan"),
         }
     }
 
@@ -82,12 +84,17 @@ impl<'a> Loaded<'a> {
             Route::Bytecode => "bytecode",
         };
         let graph = self.graph;
+        let d = self.demand;
         let row = json!({
             "program":program,"variant":variant,"route":route,"executor":ex.name(),
             "opt":if opt.lanes {"on"}else{"off"},"backend":backend,"adapter":adapter,"hardware":gpu,
             "candidate":std::env::var("MECH_TESTED_COMPILER").ok(),
             "expected_revision":id(graph.revision()),"loaded_revision":id(self.revision),
             "nodes":graph.nodes().len(),"slots":graph.slots().len(),"constants":graph.constants().len(),
+            "storage":{"persistent":d.persistent_bytes,"activation":d.activation_bytes,
+                "turn":d.turn_peak_bytes,"transaction":d.transaction_peak_bytes,"cloned":d.cloned_bytes,
+                "transfer":d.transfer_bytes,"bindings":d.storage_bindings,"retained":d.retained_nodes,
+                "work":format!("{:?}",d.work)},
             "plan_nodes":self.plan_nodes,"schemas":graph.schemas().len(),"passed":true,
         });
         facts

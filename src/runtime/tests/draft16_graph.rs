@@ -5,6 +5,11 @@
     not(feature = "no_std")
 ))]
 
+#[path = "../../core/tests/support/allocation_probe.rs"]
+mod allocation_probe;
+#[global_allocator]
+static ALLOCATOR: allocation_probe::ProbeAllocator = allocation_probe::ProbeAllocator;
+
 use parity::review_composition::cpu as each_recovery_executor;
 
 #[path = "support/decision_recovery.rs"]

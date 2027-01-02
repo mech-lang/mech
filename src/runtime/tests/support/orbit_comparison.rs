@@ -237,7 +237,7 @@ fn check_steps(
     let mut max = control.check(trajectory[0]);
     for _ in 0..3 {
         control.advance();
-        rt.step_active_program().unwrap();
+        crate::allocation_probe::window("orbit", || rt.step_active_program().unwrap());
         snapshot(rt);
         let actual = State::snapshot(rt, arrays);
         max = max.max(control.check(actual));
