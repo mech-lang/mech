@@ -137,11 +137,23 @@ fn check(doc: &SourceDocument, name: &str, api: &[Interface]) -> Module {
         .unwrap()
 }
 
-fn link(producer: Module, client: Module) -> Program {
+fn link(modules: impl IntoIterator<Item = Module>) -> Program {
     let mut linked = Program::default();
-    linked.link(producer).unwrap();
-    linked.link(client).unwrap();
+    for module in modules {
+        linked.link(module).unwrap();
+    }
     linked
+}
+
+fn emit_client(
+    compiler: &mech_runtime::ProgramCompiler,
+    roots: &[(usize, &str, &SourceDocument)],
+    modules: impl IntoIterator<Item = Module>,
+) -> ProgramArtifact {
+    compiler
+        .compile_linked_artifact(roots, 1, &link(modules))
+        .unwrap()
+        .into_artifact()
 }
 
 fn build(opt: Optimizations) -> Vec<Product> {
@@ -182,10 +194,7 @@ fn build(opt: Optimizations) -> Vec<Product> {
         .with_graph_optimizations(opt);
     let roots = [(1, "meter", &meter), (0, "main", &main)];
     for (family, client) in clients {
-        let program = link(producer.clone(), client);
-        let compiled = compiler
-            .compile_linked_artifact(&roots, 1, &program)
-            .unwrap();
+        let graph = emit_client(&compiler, &roots, [producer.clone(), client]);
         let recompiles = checks.get() - checked;
         assert_eq!(recompiles, 0);
         let link = json!({
@@ -193,9 +202,9 @@ fn build(opt: Optimizations) -> Vec<Product> {
             "producer_sha256":hash(MODULE.as_bytes()),"client_sha256":hash(CLIENT.as_bytes()),
             "producer":format!("{:?}",meter.source().document()), "client":format!("{:?}",main.source().document()),
             "origin":wire.function("measure").unwrap().origin, "client_recompiles":recompiles,
-            "linked":["meter","main"], "requested":[0], "emitted":compiled.artifact().revision()
+            "linked":["meter","main"], "requested":[0], "emitted":graph.revision()
         });
-        products.push(Product::new(family, opt, compiled.artifact().clone(), link));
+        products.push(Product::new(family, opt, graph, link));
     }
     let ordinary = source_host(&q)
         .build_compiler()
@@ -473,7 +482,7 @@ fn checked_links_refuse_stale_inputs_and_keep_earlier_bytes_independent() {
         .build_compiler()
         .unwrap()
         .with_graph_optimizations(Optimizations::NONE);
-    let program = link(checked, original.clone());
+    let program = link([checked, original.clone()]);
     let stale = retained("main", &CLIENT.replace("125<cm>", "100<cm>"));
     let failure = compiler
         .compile_linked_artifact(&[(1, "meter", &meter), (0, "main", &stale)], 1, &program)
@@ -511,7 +520,7 @@ fn checked_links_refuse_stale_inputs_and_keep_earlier_bytes_independent() {
         eprintln!("changed interface, old client rejected");
         check(&main, "main", std::slice::from_ref(replacement.interface()))
     };
-    let after = product(&link(replacement, client), &changed);
+    let after = product(&link([replacement, client]), &changed);
     assert_ne!(before.bytes, after.bytes);
     let executor = GraphNumericBackend::new(None, false, false);
     executor.with(|| {
@@ -530,4 +539,83 @@ fn checked_links_refuse_stale_inputs_and_keep_earlier_bytes_independent() {
             1.25,
         );
     });
+}
+
+#[test]
+fn temporal_linked_value_and_call_retain_the_defining_producer() {
+    use mech_core::ValueDataDraft as Data;
+    let sensor = |name: &str, n: u64| {
+        retained(
+            name,
+            &format!(
+                "gps<u64> := 1\n~count<u64> := {n}\n~> gps {{ count += 1u64 }}\n\
+        next(x<u64>) => <u64> := x + 1u64.\n<+ gps\n<+ count\n<+ next"
+            ),
+        )
+    };
+    let north = sensor("north", 7);
+    let south = sensor("south", 30);
+    let relay = retained(
+        "relay",
+        "+> fix := north/gps\n+> n := north/count\n+> apply := north/next\n<+ fix\n<+ n\n<+ apply",
+    );
+    let source = "+> relay\n+> south\nresult<u64 ~ :on(relay/fix)> := relay/apply(relay/n)\n(relay/n,result,south/count)";
+    let main = retained("main", source);
+    let a = check(&north, "north", &[]);
+    let b = check(&south, "south", &[]);
+    let roots = [
+        (1, "north", &north),
+        (2, "south", &south),
+        (3, "relay", &relay),
+        (0, "main", &main),
+    ];
+    for wire in [false, true] {
+        let api = |m: &Module| {
+            if wire {
+                Interface::decode(&m.interface().encode().unwrap()).unwrap()
+            } else {
+                m.interface().clone()
+            }
+        };
+        let bridge = check(&relay, "relay", &[api(&a)]);
+        let dependencies = [api(&bridge), api(&b)];
+        let wrong = source.replace(":on(relay/fix)", ":on(south/gps)");
+        let err = Module::compile("main", &wrong, &dependencies).unwrap_err();
+        assert!(err.contains("temporal-contract"), "{err:?}");
+        let client = check(&main, "main", &dependencies);
+        let stricter = retained(
+            "north",
+            &north
+                .source()
+                .to_contiguous_string()
+                .replace("next(x<u64>)", "next(x<u64 ~ :fixed>)"),
+        );
+        let mut stale = link([check(&stricter, "north", &[])]);
+        assert!(stale.link(bridge.clone()).is_err());
+        crate::each_recovery_executor(|ex, opt| {
+            let host = || RuntimeBuilder::new().function_catalog(mech_stdlib::source_catalog());
+            let compiler = host()
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(opt);
+            let graph = emit_client(
+                &compiler,
+                &roots,
+                [a.clone(), b.clone(), bridge.clone(), client.clone()],
+            );
+            let bytes = mech_engine::encode_program_artifact_bytecode_v1(&graph).unwrap();
+            for decoded in [false, true] {
+                let mut rt = host().build().unwrap();
+                rt.set_graph_optimizations(opt);
+                ex.with(||{
+                    let loaded=if decoded {rt.load_bytecode_program(&bytes,Retained)}
+                    else {rt.load_compiled_program(graph.clone(),Retained)}.unwrap();
+                    assert_eq!(loaded.info.program_revision,Some(graph.revision()));
+                    let result=rt.program_output_value().unwrap().unwrap().value().canonical_data_draft().unwrap();
+                    assert_eq!(result,Data::Tuple(Box::new([7,8,30].map(Data::U64))));
+                    eprintln!("linked wire={wire} decoded={decoded} {} {opt:?} revision={:?} outputs={result:?}",ex.name(),graph.revision());
+                });
+            }
+        });
+    }
 }
