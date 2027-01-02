@@ -2467,26 +2467,117 @@ stable(x<u64 ~ :fixed>) => <u64> := x.
         ] {
             rejects(opt, &source.replace("stable(configuration)", call), reason);
         }
-        let changed = source.replace("configuration<u64> := 60", "configuration<u64> := 90");
+        // One graph. A compatible state transfer supplies the next activation's
+        // configuration. Neither state is a host-writable signal input.
+        let configured = source
+            .replace("~configuration", "~next-config<u64> := 90\n~configuration")
+            .replace(
+                "stable(configuration), count)",
+                "stable(configuration), count, next-config)",
+            );
         let product = builder()
             .build_compiler()
             .unwrap()
             .with_graph_optimizations(opt)
-            .compile_source_artifact(&changed)
+            .compile_source_artifact(&configured)
             .unwrap();
-        let bytes = mech_engine::encode_program_artifact_bytecode_v1(product.artifact()).unwrap();
-        let expected = |configuration, count| {
-            Data::Tuple(Box::new([60, 60, configuration, count].map(Data::U64)))
-        };
-        on_routes(ex, opt, source, |rt| {
-            assert_eq!(output(rt), expected(60, 0));
-            rt.step_active_program().unwrap();
-            assert_eq!(output(rt), expected(60, 1));
-            rt.unload_active_program().unwrap();
-            rt.load_bytecode_program(&bytes, Retained).unwrap();
-            assert_eq!(output(rt), expected(90, 0));
-            rt.step_active_program().unwrap();
-            assert_eq!(output(rt), expected(90, 1));
+        let graph = product.artifact();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(graph).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        ex.with(|| {
+            use mech_engine::__resident::{
+                ActivationFacts, CapturedValueInput, StateMigrationMapping, StateMigrationPolicy,
+                activate,
+            };
+            let catalog = mech_stdlib::runtime_catalog();
+            for program in [graph, &decoded] {
+                let mut instance = activate(
+                    mech_core::ReactiveInstanceId::new(404, 0),
+                    program,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+                .unwrap();
+                assert!(instance.plan.inputs.is_empty());
+                let state = |name: &str| {
+                    program
+                        .interactive_symbol_bindings()
+                        .find(|s| s.lexical_name == name)
+                        .unwrap()
+                        .storage
+                };
+                let mapping = StateMigrationMapping {
+                    source: state("next-config"),
+                    target: state("configuration"),
+                };
+                let config_slot = instance
+                    .plan
+                    .slots
+                    .iter()
+                    .find(|s| s.artifact_id == mapping.target)
+                    .unwrap()
+                    .physical_index;
+                let result = program
+                    .outputs()
+                    .iter()
+                    .position(|o| o.name == "result")
+                    .unwrap();
+                let host = mech_runtime::RuntimeHostInputValue::U64(90)
+                    .into_value()
+                    .unwrap();
+                for rate in [60, 90] {
+                    if rate == 90 {
+                        instance
+                            .reactivate_with_state_map(
+                                program,
+                                &catalog,
+                                &ActivationFacts::default(),
+                                StateMigrationPolicy::PreserveCompatibleResetIncompatible,
+                                &[mapping],
+                            )
+                            .unwrap();
+                    }
+                    instance
+                        .prepare_initial_turn_values(&[])
+                        .unwrap()
+                        .publish()
+                        .unwrap();
+                    for count in 0..=1 {
+                        if count == 1 {
+                            instance.turn(&[]).unwrap();
+                        }
+                        let actual = instance
+                            .copied_output(result)
+                            .unwrap()
+                            .canonical_data_draft()
+                            .unwrap();
+                        assert_eq!(
+                            actual,
+                            Data::Tuple(Box::new([60, 60, rate, count, 90].map(Data::U64)))
+                        );
+                    }
+                    let old = instance.published_state_hash();
+                    let err = instance
+                        .prepare_turn_values(&[CapturedValueInput {
+                            slot: config_slot,
+                            value: &host,
+                        }])
+                        .err()
+                        .expect("fixed slot cannot accept an input");
+                    assert!(matches!(
+                        err,
+                        mech_engine::__resident::ResidentExecutionError::InputCount {
+                            expected: 0,
+                            actual: 1
+                        }
+                    ));
+                    assert_eq!(instance.published_state_hash(), old);
+                    eprintln!(
+                        "configuration {:?} rate={rate} refused={err:?}",
+                        program.revision()
+                    );
+                }
+            }
         });
     });
 }

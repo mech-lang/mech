@@ -296,8 +296,10 @@ fn activation_tree_three_way_sampled_guard() {
                 }
                 assert_eq!(count(rt), (initial.0 + 1, initial.1 + 1));
                 assert_eq!(output(rt), Data::U64(11));
-                for field in [("a", 2), ("b", 3), ("c", 5)] {
-                    numbers(rt, &[field]);
+                let fallback = [("a", 2), ("b", 3), ("c", 5)];
+                for i in order {
+                    assert_eq!(count(rt), (initial.0 + 1, initial.1 + 1));
+                    numbers(rt, &[fallback[i]]);
                 }
                 assert_eq!(count(rt), (initial.0 + 2, initial.1 + 2));
                 assert_eq!(output(rt), Data::U64(2));

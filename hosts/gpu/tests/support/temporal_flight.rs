@@ -211,6 +211,59 @@ fn temporal_flight_program_requires_composed_activation_bindings() {
                 .contains("provider does not attest the required sample activation"),
             "{error:?}"
         );
+        // Omit each independent witness, keeping all other paths available.
+        for omit in 0..full.activations.len() {
+            let mut partial = Sensor::new();
+            partial.activations = match omit {
+                0 => &[
+                    ("imu", "accel", "imu"),
+                    ("both", "row", "gps"),
+                    ("both", "accel", "imu"),
+                ],
+                1 => &[
+                    ("gps", "row", "gps"),
+                    ("both", "row", "gps"),
+                    ("both", "accel", "imu"),
+                ],
+                2 => &[
+                    ("gps", "row", "gps"),
+                    ("imu", "accel", "imu"),
+                    ("both", "accel", "imu"),
+                ],
+                3 => &[
+                    ("gps", "row", "gps"),
+                    ("imu", "accel", "imu"),
+                    ("both", "row", "gps"),
+                ],
+                _ => unreachable!(),
+            };
+            let mut compiler = graph_sensor::builder(&partial)
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(opts);
+            let err = compiler
+                .compile_source_artifact(&qualified)
+                .err()
+                .expect("incomplete activation contract");
+            eprintln!("missing {:?} at compile {err:?}", full.activations[omit]);
+            assert!(
+                err.kind_message()
+                    .contains(&format!("requires :fresh({})", full.activations[omit].2)),
+                "{err:?}"
+            );
+            let mut rt = graph_sensor::runtime(&partial, true, RuntimeConfig::default());
+            let err = rt
+                .load_bytecode_program(&bytes, Volatile)
+                .err()
+                .expect("incomplete link contract");
+            eprintln!("missing {:?} at link {err:?}", full.activations[omit]);
+            assert!(
+                err.kind_message()
+                    .contains("provider does not attest the required sample activation"),
+                "{err:?}"
+            );
+            partial.assert_inactive();
+        }
         full.assert_inactive();
         single.assert_inactive();
     }
