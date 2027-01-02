@@ -673,7 +673,7 @@ fn activation_trigger_followup_pending_unit_change_rejects_or_resets() {
         source.replace("<cm>", "<m>"),
         source.replace("sensor://flight/events", "sensor://alternate/events"),
     ] {
-        incompatible_pending_payload(source, &edit);
+        incompatible_pending_payload(["a", "b"], source, &edit);
     }
 }
 
@@ -688,17 +688,21 @@ b := @feed/b
   | (x,y) => { total = x + y }
 total"#;
     let edit = source.replace("a<cm> := raw", "a<m> := raw");
-    incompatible_pending_payload(source, &edit);
+    incompatible_pending_payload(["raw", "b"], source, &edit);
     // A choice's physical enum schema does not carry the units of a leaf.
     let nested = source.replace(
         "~> a, b\n  | (x,y) => { total = x + y }",
         "~> (a || raw), b\n  | (:both((x,z)),y) => { total = x + y }\n  | * => { total = 0 }",
     );
     assert_ne!(nested, source);
-    incompatible_pending_payload(&nested, &nested.replace("a<cm> := raw", "a<m> := raw"));
+    incompatible_pending_payload(
+        ["raw", "b"],
+        &nested,
+        &nested.replace("a<cm> := raw", "a<m> := raw"),
+    );
 }
 
-fn incompatible_pending_payload(source: &str, edit: &str) {
+fn incompatible_pending_payload(paths: [&str; 2], source: &str, edit: &str) {
     use mech_core::snapshot::{F64Bits, ValueDraft};
     use mech_engine::__resident::{StateMigrationMapping, StateMigrationPolicy as Policy};
     use mech_engine::resident::CapturedValueInput;
@@ -740,18 +744,41 @@ fn incompatible_pending_payload(source: &str, edit: &str) {
             } else {
                 &changed
             };
-            let ports=["a","b"].map(|path|inputs.iter().find(|input|{
-                let mech_engine::resident::ActivatedInputSource::Observation {requirement,..}=input.source else{return false};
-                matches!(active.requirements().get(requirement),Some(mech_core::ApplicationRequirement::Resource(req)) if req.path==path)
-            }).unwrap().artifact_slot);
-            let values = [100., 2., 4.]
-                .into_iter()
-                .zip(inputs)
-                .map(|(v, p)| {
+            let path_of = |input: &mech_engine::resident::ActivatedInput| {
+                let mech_engine::resident::ActivatedInputSource::Observation {
+                    requirement, ..
+                } = input.source
+                else {
+                    panic!("expected resource observation")
+                };
+                let Some(mech_core::ApplicationRequirement::Resource(req)) =
+                    active.requirements().get(requirement)
+                else {
+                    panic!("expected resource requirement")
+                };
+                req.path.as_str()
+            };
+            let ports = paths.map(|path| {
+                inputs
+                    .iter()
+                    .find(|p| path_of(p) == path)
+                    .unwrap_or_else(|| panic!("missing observed path {path}"))
+                    .artifact_slot
+            });
+            let values = inputs
+                .iter()
+                .map(|p| {
+                    let n = if path_of(p) == paths[0] {
+                        100.
+                    } else if path_of(p) == paths[1] {
+                        2.
+                    } else {
+                        4.
+                    };
                     ValueDraft {
                         schema: p.schema,
                         shape_values: Box::new([]),
-                        data: mech_core::ValueDataDraft::F64(F64Bits::from_f64(v)),
+                        data: mech_core::ValueDataDraft::F64(F64Bits::from_f64(n)),
                     }
                     .finalize(&engine.plan.snapshot_validation_context())
                     .unwrap()
@@ -892,10 +919,10 @@ fn activation_trigger_migration_checks_each_pending_identity() {
         ),
     ] {
         eprintln!("retained slot change {reason}");
-        incompatible_pending_payload(original, &edit);
+        incompatible_pending_payload(["a", "b"], original, &edit);
     }
     let row = original.replace("~> a,", "pair := [a a]\n~> pair,");
-    incompatible_pending_payload(&row, &row.replace("[a a]", "[a a a]"));
+    incompatible_pending_payload(["a", "b"], &row, &row.replace("[a a]", "[a a a]"));
     let choice = original
         .replace(":read(b<f64>)", ":read(b<f64>), :read(other<f64>)")
         .replace("~> a, b", "other := @feed/other\n~> (a || other), b");
@@ -903,6 +930,6 @@ fn activation_trigger_migration_checks_each_pending_identity() {
         choice.replace("(a || other), b", "a, (other || b)"),
         choice.replace("(a || other)", "(other || a)"),
     ] {
-        incompatible_pending_payload(&choice, &edit);
+        incompatible_pending_payload(["a", "b"], &choice, &edit);
     }
 }
