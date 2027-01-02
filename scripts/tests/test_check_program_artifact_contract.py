@@ -306,7 +306,7 @@ class ProgramArtifactContractTests(unittest.TestCase):
             ("fn plan_document_inputs(", "input.validate_finite"),
             ("fn plan_document_inputs(", "self.compile_projection"),
             ("fn lower_document_bindings(", "self.compile_projection"),
-            ("fn lower_document_bindings(", "bind_resolved_imports"),
+            ("fn lower_document_bindings(", "bind(&compilation)"),
             ("fn compile_projection(", "Some(unit.entry_name())"),
             ("fn compile_projection(", "unit.imports.is_empty()"),
             ("fn compile_projection(", "pending.take()"),
@@ -328,9 +328,23 @@ class ProgramArtifactContractTests(unittest.TestCase):
 
     def test_value_imports_are_admitted_before_provider_planning(self) -> None:
         self.assert_owner_rejects("fn snapshot_imports(", "graph.declared_imports", "unchecked")
-        for call in ("program_exports()", "canonical_import_values("):
-            with self.subTest(call=call):
-                self.assert_owner_rejects("fn declared_imports<", call, "unchecked", "compiler_documents.rs")
+        self.assert_owner_rejects("fn snapshot_imports(", ".apply(&exports)", ".apply(&other)")
+        for owner, call in (
+            ("fn declared_imports(", "program_exports()"),
+            ("fn declared_imports(", "dependency: *dep"),
+            ("fn select_exports(", "canonical_import_values("),
+            ("fn apply(", "get(&key.dependency)"),
+            ("fn apply(", "current.get(&key.export)"),
+            ("fn bind(", "bind_import_environment"),
+        ):
+            with self.subTest(owner=owner, call=call):
+                self.assert_owner_rejects(owner, call, "unchecked", "compiler_documents.rs")
+
+    def test_selected_imports_are_not_resolved_again_during_lowering(self) -> None:
+        self.assert_owner_rejects(
+            "fn lower_document_bindings(", "let document =",
+            "canonical_import_values(index, scope, imports); let document =",
+        )
 
     def test_resolver_retains_each_owner_hash_and_dependency_order(self) -> None:
         for token in (

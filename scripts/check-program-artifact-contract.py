@@ -493,13 +493,26 @@ def validate_import_resolution(documents: str, execution: str) -> list[str]:
             "ifcanonical_frontend(&unit.document).requires_source_linking(&unit.document.document())"
             ".map_err(|e|canonical_compilation_error(e.to_string()))?{returnOk(true);}}Ok(false)",
         ),
-        "fn declared_imports<": (
+        "fn declared_imports(": (
             "for&idin&self.order{",
-            "self.imports(unit,",
+            "unit.imports.iter().enumerate()",
+            "letowner=&self.units[*dep];",
             ".program_exports()",
-            "canonical_import_values(&unit.index.root,&SourceScope::Program,&imports)",
-            "admit(id,imports,bindings);",
+            "Selection{occurrence,dependency:*dep,export:item.name}",
+            "canonical_uri:owner.owner().canonical_uri.clone()",
+            "plans.insert(id,DeclaredImports::select_exports(&unit.index.root,origins)?);",
         ),
+        "fn select_exports(": (
+            "canonical_import_values(index,&SourceScope::Program,&origins)",
+            "Ok(Self{origins,selected})",
+        ),
+        "fn apply(": (
+            "for(alias,key)inself.selected{",
+            "exports.get(&key.dependency).and_then(|current|current.get(&key.export))",
+            "values.insert(alias,value.clone());",
+            "Ok(SnapshotImports{origins:self.origins,values})",
+        ),
+        "fn bind(": ("compilation.bind_import_environment(&self.origins,&self.values)",),
         "fn resolve_documents(": (
             "letmutcache=ImportCache::new();",
             "self.retain_compilation_source(uri,&units[ordinal].document,ordinal<requested);",
@@ -521,7 +534,7 @@ def validate_import_resolution(documents: str, execution: str) -> list[str]:
             "Ok(ResolvedDocuments{units,requested,order})",
         ),
     }, forbidden=(".plan_read(", ".read(", "activate_external(", ".source_resolver.resolve("),
-       single=(".resolve_import(", "ImportCache::new("))
+       single=(".resolve_import(", "ImportCache::new(", "canonical_import_values("))
     failures.extend(validate_source_routes(
         execution, "pub(super) fn check_source_modules(", "pub fn compile_linked_artifact(", "fn emit_linked(",
     ))
@@ -790,10 +803,13 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "Ok((live,defaults,samples))",
         ),
         "fn lower_document_bindings(": (
-            "canonical_import_values(&index.root,&SourceScope::Program,&imports)",
+            "for(name,value)in&imports.values{",
+            "canonical_closed_input_schema(",
+            "letmutmodules=imports.modules();",
             "DocumentProjection::Exports(&modules)",
             "self.compile_projection(document,&frontend,&requests,schemas,projection,samples)?;",
-            ".bind_resolved_imports(&imports)",
+            "imports.bind(&compilation)",
+            ".bind_input_constants(",
             "ifpurpose==CanonicalGraphPurpose::Dependency{",
             "self.validate_canonical_planning_candidate(&program,0,&context.checked_reads)?;",
             "bind_canonical_live_reads(program,requests.reads)",
@@ -801,6 +817,8 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
         "fn snapshot_imports(": (
             "graph.declared_imports(",
             "for&idin&graph.order{",
+            "selections.remove(&id).expect(",
+            ".apply(&exports)?;",
             "self.lower_document_bindings(",
             "activate_external(",
         ),
@@ -818,7 +836,7 @@ def validate_canonical_compilation_product(program: str, runtime_compiler: str) 
             "Ok((artifact,context.source_dependencies))",
         ),
     }, forbidden=(".resolve_import(", ".canonical_graph_imports(", ".collect_module_dependencies(",
-                  ".compile_document_projection_with_grants("),
+                  ".compile_document_projection_with_grants(", "canonical_import_values(", ".bind_resolved_imports("),
        single=(".resolve_documents(", ".compile_canonical_graph_document(", ".finish_source_artifact(",
                ".check_source_modules(", ".compile_document_projection(")))
     return failures

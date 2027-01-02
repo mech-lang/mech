@@ -2195,7 +2195,8 @@ impl<'a> ProgramCompilerView<'a> {
         // Inline mixed documents still need the missing-dependency check.
         let imports = match imports {
             Some(bound) => bound,
-            None => documents::DeclaredImports::new(&index.root, Vec::new())?.apply(&BTreeMap::new())?,
+            None => documents::DeclaredImports::select_exports(&index.root, Vec::new())?
+                .apply(&BTreeMap::new())?,
         };
         let imported = &imports.values;
         for (name, value) in imported {

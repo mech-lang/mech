@@ -90,7 +90,7 @@ impl SnapshotImports {
 }
 
 impl DeclaredImports {
-    pub(super) fn new(
+    pub(super) fn select_exports(
         index: &SourceIndex,
         origins: Vec<CanonicalResolvedImport<Selection>>,
     ) -> MResult<Self> {
@@ -160,7 +160,7 @@ impl ResolvedDocuments {
                     }
                 })
                 .collect();
-            plans.insert(id, DeclaredImports::new(&unit.index.root, origins)?);
+            plans.insert(id, DeclaredImports::select_exports(&unit.index.root, origins)?);
         }
         Ok(plans)
     }
@@ -354,7 +354,7 @@ fn temporal_snapshot_aliases_bind_current_exports_by_occurrence() {
                 .into(),
             })
             .collect();
-        DeclaredImports::new(&index.root, origins).unwrap()
+        DeclaredImports::select_exports(&index.root, origins).unwrap()
     };
     let readings = |v| {
         BTreeMap::from([(
