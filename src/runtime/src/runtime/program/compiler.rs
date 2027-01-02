@@ -6,7 +6,7 @@
 
 #[path = "compiler_documents.rs"]
 mod documents;
-use documents::{DocumentUnit, ResolvedDocuments};
+use documents::{DocumentUnit, ResolvedDocuments, SnapshotImports};
 #[path = "compiler_execution.rs"]
 mod execution;
 #[path = "compiler_retained_input.rs"]
@@ -1516,12 +1516,7 @@ impl<'a> ProgramCompilerView<'a> {
         let index = document.index_with_diagnostics()?;
         let mut context = CanonicalGraphCompilation::new(Some(options));
         let imports = self.mixed_dependency_imports(&resolved, &mut context)?;
-        let imported = crate::resolver::canonical_import_values(
-            &index.root,
-            &crate::resolver::SourceScope::Program,
-            &imports,
-        )
-        .map_err(|error| canonical_compilation_error(error.to_string()))?;
+        let imported = &imports.values;
         let external_inputs = canonical_declared_compute_inputs(&index.root)?;
         let retained_outputs = canonical_declared_compute_outputs(&index.root)?;
         let published_bindings = retained_outputs
@@ -1544,7 +1539,7 @@ impl<'a> ProgramCompilerView<'a> {
                     }
                 },
             )?;
-        for (name, value) in &imported {
+        for (name, value) in imported {
             input_schemas.insert(
                 name.clone(),
                 canonical_closed_input_schema(
@@ -1552,16 +1547,7 @@ impl<'a> ProgramCompilerView<'a> {
                 ),
             );
         }
-        let modules = imports
-            .iter()
-            .filter_map(|import| {
-                import
-                    .declaration
-                    .module
-                    .clone()
-                    .or_else(|| module_namespace_for_import(&import.declaration))
-            })
-            .collect();
+        let modules = imports.modules();
         if let Some(boundary) = self.retained_result_boundary {
             frontend = frontend.with_retained_result_boundary(boundary);
         }
@@ -1707,35 +1693,24 @@ impl<'a> ProgramCompilerView<'a> {
         unit: &DocumentUnit,
         frontend: CanonicalSourceFrontend,
         requests: CanonicalDocumentRequests,
-        imports: Vec<crate::resolver::CanonicalResolvedImport>,
+        imports: SnapshotImports,
         context: &mut CanonicalGraphCompilation<'_>,
         purpose: CanonicalGraphPurpose<'_>,
     ) -> MResult<(CanonicalSourceProgram, usize)> {
-        use crate::resolver::{CanonicalDocumentCompilation, SourceScope, canonical_import_values};
+        use crate::resolver::{CanonicalDocumentCompilation, SourceScope};
         let document = &unit.document;
         let index = &unit.index;
         let frontend = frontend.with_imported_enum_qualifiers(context.enum_qualifiers()?);
-        let imported = canonical_import_values(&index.root, &SourceScope::Program, &imports)
-            .map_err(|error| canonical_compilation_error(error.to_string()))?;
         let mut schemas = BTreeMap::new();
-        for (name, value) in imported {
+        for (name, value) in &imports.values {
             schemas.insert(
-                name,
+                name.clone(),
                 canonical_closed_input_schema(
                     ValueCell::from_snapshot(value.to_value())?.closed_schema_body()?,
                 ),
             );
         }
-        let mut modules: BTreeSet<_> = imports
-            .iter()
-            .filter_map(|import| {
-                import
-                    .declaration
-                    .module
-                    .clone()
-                    .or_else(|| module_namespace_for_import(&import.declaration))
-            })
-            .collect();
+        let mut modules = imports.modules();
         if let CanonicalGraphPurpose::RetainedPlan(known) = purpose {
             modules.extend(known.iter().cloned());
         }
@@ -1758,8 +1733,8 @@ impl<'a> ProgramCompilerView<'a> {
             scope: SourceScope::Program,
             program,
         };
-        let bindings = compilation
-            .bind_resolved_imports(&imports)
+        let bindings = imports
+            .bind(&compilation)
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
         let mut program = compilation
             .program
@@ -1935,7 +1910,7 @@ impl<'a> ProgramCompilerView<'a> {
         &self,
         source: &ResolvedSource,
         context: &mut CanonicalGraphCompilation<'_>,
-    ) -> MResult<Vec<crate::resolver::CanonicalResolvedImport>> {
+    ) -> MResult<SnapshotImports> {
         let graph = self.resolve_documents(vec![DocumentUnit::rooted(source.clone())?], context)?;
         let mut admitted = self.admit_document_inputs(&graph, context, None)?;
         self.snapshot_imports(&graph, context, &mut admitted)
@@ -1946,12 +1921,12 @@ impl<'a> ProgramCompilerView<'a> {
         graph: &ResolvedDocuments,
         context: &mut CanonicalGraphCompilation<'_>,
         admitted: &mut BTreeMap<usize, (CanonicalSourceFrontend, CanonicalDocumentRequests)>,
-    ) -> MResult<Vec<crate::resolver::CanonicalResolvedImport>> {
-        graph.declared_imports(|_, _| (), |_, _, _| {})?;
+    ) -> MResult<SnapshotImports> {
+        let mut selections = graph.declared_imports()?;
         let mut exports = BTreeMap::<usize, BTreeMap<String, crate::RuntimeValueSnapshot>>::new();
         for &id in &graph.order {
             let unit = &graph.units[id];
-            let imports = graph.imports(unit, |target| exports[&target].clone());
+            let imports = selections.remove(&id).expect("preflighted document").apply(&exports)?;
             if id == 0 {
                 return Ok(imports);
             }
@@ -2165,7 +2140,7 @@ impl<'a> ProgramCompilerView<'a> {
         let mut context = CanonicalGraphCompilation::new(options);
         let imports = self.mixed_dependency_imports(&resolved, &mut context)?;
         let mut mixed =
-            self.plan_mixed_document_with_imports(document, &imports, context.enum_qualifiers()?)?;
+            self.plan_mixed_document_with_imports(document, Some(imports), context.enum_qualifiers()?)?;
         mixed.source_dependencies = context.source_dependencies;
         Ok(mixed)
     }
@@ -2175,7 +2150,7 @@ impl<'a> ProgramCompilerView<'a> {
         &self,
         document: &SourceDocument,
     ) -> MResult<MixedProgramCompilation> {
-        let plan = self.plan_mixed_document_with_imports(document, &[], BTreeMap::new())?;
+        let plan = self.plan_mixed_document_with_imports(document, None, BTreeMap::new())?;
         self.compile_mixed_plan(plan)
     }
 
@@ -2183,7 +2158,7 @@ impl<'a> ProgramCompilerView<'a> {
     fn plan_mixed_document_with_imports(
         &self,
         document: &SourceDocument,
-        imports: &[crate::resolver::CanonicalResolvedImport],
+        imports: Option<SnapshotImports>,
         imported_enum_qualifiers: BTreeMap<mech_core::NominalKey, String>,
     ) -> MResult<MixedProgramPlan> {
         super::super::limits::enforce_source_byte_limit(
@@ -2217,13 +2192,13 @@ impl<'a> ProgramCompilerView<'a> {
                     }
                 },
             )?;
-        let imported = crate::resolver::canonical_import_values(
-            &index.root,
-            &crate::resolver::SourceScope::Program,
-            imports,
-        )
-        .map_err(|error| canonical_compilation_error(error.to_string()))?;
-        for (name, value) in &imported {
+        // Inline mixed documents still need the missing-dependency check.
+        let imports = match imports {
+            Some(bound) => bound,
+            None => documents::DeclaredImports::new(&index.root, Vec::new())?.apply(&BTreeMap::new())?,
+        };
+        let imported = &imports.values;
+        for (name, value) in imported {
             input_schemas.insert(
                 name.clone(),
                 canonical_closed_input_schema(
@@ -2231,16 +2206,7 @@ impl<'a> ProgramCompilerView<'a> {
                 ),
             );
         }
-        let modules = imports
-            .iter()
-            .filter_map(|import| {
-                import
-                    .declaration
-                    .module
-                    .clone()
-                    .or_else(|| module_namespace_for_import(&import.declaration))
-            })
-            .collect();
+        let modules = imports.modules();
         if let Some(boundary) = self.retained_result_boundary {
             frontend = frontend.with_retained_result_boundary(boundary);
         }

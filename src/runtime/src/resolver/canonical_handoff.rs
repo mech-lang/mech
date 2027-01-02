@@ -234,6 +234,16 @@ impl CanonicalDocumentCompilation {
         resolved: &[CanonicalResolvedImport],
     ) -> Result<Vec<CanonicalDocumentInputBinding>, CanonicalDocumentHandoffError> {
         let environment = canonical_import_values(&self.index, &self.scope, resolved)?;
+        self.bind_import_environment(resolved, &environment)
+    }
+
+    /// A graph preflights selected names before dependency execution. Keep
+    /// namespace validation here, where the actual input list is available.
+    pub(crate) fn bind_import_environment<T>(
+        &self,
+        resolved: &[CanonicalResolvedImport<T>],
+        environment: &BTreeMap<String, RuntimeValueSnapshot>,
+    ) -> Result<Vec<CanonicalDocumentInputBinding>, CanonicalDocumentHandoffError> {
         validate_canonical_import_uses(
             &self.index,
             &self.scope,

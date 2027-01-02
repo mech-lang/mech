@@ -44,48 +44,125 @@ pub(super) struct ResolvedDocuments {
     pub order: Vec<usize>,
 }
 
-impl ResolvedDocuments {
-    pub(super) fn imports<T>(
-        &self,
-        unit: &DocumentUnit,
-        exports: impl Fn(usize) -> BTreeMap<String, T>,
-    ) -> Vec<CanonicalResolvedImport<T>> {
-        unit.imports
+// The occurrence ordinal indexes the original import, including its
+// declaration and canonical URI. Identical names in two dependencies do
+// not identify a common owner.
+#[derive(Clone)]
+pub(super) struct Selection {
+    occurrence: usize,
+    dependency: usize,
+    export: String,
+}
+
+pub(super) struct DeclaredImports {
+    origins: Vec<CanonicalResolvedImport<Selection>>,
+    selected: BTreeMap<String, Selection>,
+}
+
+pub(super) struct SnapshotImports {
+    origins: Vec<CanonicalResolvedImport<Selection>>,
+    pub values: BTreeMap<String, crate::RuntimeValueSnapshot>,
+}
+
+impl SnapshotImports {
+    pub(super) fn modules(&self) -> BTreeSet<String> {
+        self.origins
             .iter()
-            .map(|(declaration, id)| CanonicalResolvedImport {
-                declaration: declaration.clone(),
-                canonical_uri: self.units[*id].owner().canonical_uri.clone(),
-                exports: exports(*id),
+            .filter_map(|origin| {
+                origin
+                    .declaration
+                    .module
+                    .clone()
+                    .or_else(|| module_namespace_for_import(&origin.declaration))
             })
             .collect()
     }
 
-    /// Resolve every selected export and alias in dependency order before
-    /// an earlier producer can sample a provider. The same names describe
-    /// ordered graph edges and value snapshots, without needing their data.
-    pub(super) fn declared_imports<T: Clone>(
+    pub(super) fn bind(
         &self,
-        target: impl Fn(usize, String) -> T,
-        mut admit: impl FnMut(usize, Vec<CanonicalResolvedImport<T>>, BTreeMap<String, T>),
-    ) -> MResult<()> {
+        compilation: &crate::resolver::CanonicalDocumentCompilation,
+    ) -> Result<
+        Vec<crate::resolver::CanonicalDocumentInputBinding>,
+        crate::resolver::CanonicalDocumentHandoffError,
+    > {
+        compilation.bind_import_environment(&self.origins, &self.values)
+    }
+}
+
+impl DeclaredImports {
+    pub(super) fn new(
+        index: &SourceIndex,
+        origins: Vec<CanonicalResolvedImport<Selection>>,
+    ) -> MResult<Self> {
         use crate::resolver::{SourceScope, canonical_import_values};
+        let selected = canonical_import_values(index, &SourceScope::Program, &origins)
+            .map_err(|error| canonical_compilation_error(error.to_string()))?;
+        Ok(Self { origins, selected })
+    }
+
+    pub(super) fn apply(
+        self,
+        exports: &BTreeMap<usize, BTreeMap<String, crate::RuntimeValueSnapshot>>,
+    ) -> MResult<SnapshotImports> {
+        let mut values = BTreeMap::new();
+        for (alias, key) in self.selected {
+            let value = exports
+                .get(&key.dependency)
+                .and_then(|current| current.get(&key.export))
+                .ok_or_else(|| {
+                    canonical_compilation_error(format!(
+                        "missing current export {} from {} for {alias}",
+                        key.export, self.origins[key.occurrence].canonical_uri
+                    ))
+                })?;
+            values.insert(alias, value.clone());
+        }
+        Ok(SnapshotImports {
+            origins: self.origins,
+            values,
+        })
+    }
+}
+
+impl ResolvedDocuments {
+    /// Resolve all occurrences in dependency order before a provider can
+    /// be read. Keep the result local to this graph and this compilation.
+    pub(super) fn declared_imports(&self) -> MResult<BTreeMap<usize, DeclaredImports>> {
+        let mut plans = BTreeMap::new();
         for &id in &self.order {
             let unit = &self.units[id];
-            let imports = self.imports(unit, |dep| {
-                self.units[dep]
-                    .index
-                    .root
-                    .program_exports()
-                    .into_iter()
-                    .map(|export| (export.name.clone(), target(dep, export.name)))
-                    .collect()
-            });
-            let bindings =
-                canonical_import_values(&unit.index.root, &SourceScope::Program, &imports)
-                    .map_err(|error| canonical_compilation_error(error.to_string()))?;
-            admit(id, imports, bindings);
+            let origins = unit
+                .imports
+                .iter()
+                .enumerate()
+                .map(|(occurrence, (declaration, dep))| {
+                    let owner = &self.units[*dep];
+                    let exports = owner
+                        .index
+                        .root
+                        .program_exports()
+                        .into_iter()
+                        .map(|item| {
+                            (
+                                item.name.clone(),
+                                Selection {
+                                    occurrence,
+                                    dependency: *dep,
+                                    export: item.name,
+                                },
+                            )
+                        })
+                        .collect();
+                    CanonicalResolvedImport {
+                        declaration: declaration.clone(),
+                        canonical_uri: owner.owner().canonical_uri.clone(),
+                        exports,
+                    }
+                })
+                .collect();
+            plans.insert(id, DeclaredImports::new(&unit.index.root, origins)?);
         }
-        Ok(())
+        Ok(plans)
     }
 
     pub(super) fn requires_source_linking(&self) -> MResult<bool> {
@@ -243,5 +320,70 @@ impl ProgramCompilerView<'_> {
             requested,
             order,
         })
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn temporal_snapshot_aliases_bind_current_exports_by_occurrence() {
+    let doc = SourceDocument::parse_resolved(
+        "memory:client.mec",
+        mech_syntax::document::Revision(0),
+        "+> a := left/reading\n+> b := right/reading\n(a,b)",
+        Default::default(),
+    )
+    .unwrap();
+    let index = doc.index_with_diagnostics().unwrap();
+    let bind = || {
+        let origins = index
+            .root
+            .program_imports()
+            .into_iter()
+            .enumerate()
+            .map(|(occurrence, declaration)| CanonicalResolvedImport {
+                declaration,
+                canonical_uri: format!("memory:{occurrence}"),
+                exports: [(
+                    "reading".to_owned(),
+                    Selection {
+                        occurrence,
+                        dependency: 2 - occurrence,
+                        export: "reading".to_owned(),
+                    },
+                )]
+                .into(),
+            })
+            .collect();
+        DeclaredImports::new(&index.root, origins).unwrap()
+    };
+    let readings = |v| {
+        BTreeMap::from([(
+            "reading".to_owned(),
+            crate::RuntimeValueSnapshot::from_value(
+                RuntimeHostInputValue::U64(v).into_value().unwrap(),
+            )
+            .unwrap(),
+        )])
+    };
+    let missing = bind().apply(&[(1, readings(15))].into()).err().unwrap();
+    assert!(
+        missing
+            .kind_message()
+            .contains("missing current export reading from memory:0 for a"),
+        "{missing:?}"
+    );
+    for (x, y) in [(7, 9), (17, 19)] {
+        let current = bind()
+            .apply(&[(1, readings(y)), (2, readings(x))].into())
+            .unwrap();
+        for (key, n) in [("a", x), ("b", y)] {
+            assert_eq!(
+                current.values[key]
+                    .to_value()
+                    .canonical_data_draft()
+                    .unwrap(),
+                mech_core::ValueDataDraft::U64(n)
+            );
+        }
     }
 }
