@@ -526,6 +526,7 @@ impl Hooks {
         locals: Value,
         counter_slot: usize,
         exit: Block,
+        packed_map: Option<cranelift_frontend::Variable>,
         error: Block,
     ) -> Result<(), NativeCompileError> {
         use crate::native_artifact::compiler::offset;
@@ -544,6 +545,9 @@ impl Hooks {
         let ready = b.ins().load(types::I64, MemFlags::new(), self.result, 0);
         let valid = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, ready, 1);
         guard(b, valid, error, crate::native_artifact::abi::STATUS_ABI);
+        if let Some(loan) = packed_map {
+            b.def_var(loan, ready);
+        }
         let selected = b.create_block();
         let ordinary = b.create_block();
         b.ins().brif(ready, selected, &[], ordinary, &[]);

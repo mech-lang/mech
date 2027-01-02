@@ -9,6 +9,16 @@ fn fits(value: u64, limit: Option<u64>) -> bool {
     limit.is_some_and(|limit| value <= limit)
 }
 
+// The ordinary builder grows to four on the first push. No push
+// means no allocation or relocation, even for a selected kernel.
+fn packed_capacity(count: usize) -> Option<usize> {
+    if count == 0 {
+        Some(0)
+    } else {
+        count.max(4).checked_next_power_of_two()
+    }
+}
+
 impl State {
     pub(in crate::native_artifact::program::runtime) fn prepare_word_collection(
         &mut self,
@@ -24,8 +34,7 @@ impl State {
             .get(iteration)
             .and_then(Option::as_ref)
             .ok_or_else(|| invalid("word collection has no current source"))?;
-        if count == 0
-            || count != source.count
+        if count != source.count
             || source.index_offset != 0
             || source.element.is_some()
             || ctx.progress().get(iteration * 2..iteration * 2 + 2) != Some([count, 1].as_slice())
@@ -95,13 +104,13 @@ impl State {
         // element/read/push/retirement/relocation debit and conservative peak.
         let geometry = (|| {
             let host_count = usize::try_from(count).ok()?;
-            let capacity = host_count.max(4).checked_next_power_of_two()?;
+            let capacity = packed_capacity(host_count)?;
             let width = u64::from(region.output_width);
             let bytes = (capacity as u64).checked_mul(width)?;
             let payload = count.checked_mul(width)?;
             let growth_scratch =
-                (if capacity == 4 { 0 } else { capacity / 2 } as u64).checked_mul(width)?;
-            let moved = ((capacity - 4) as u64).checked_mul(width)?;
+                (if capacity <= 4 { 0 } else { capacity / 2 } as u64).checked_mul(width)?;
+            let moved = (capacity.saturating_sub(4) as u64).checked_mul(width)?;
             let allocation = super::growth_work(count, bytes, moved).ok()?;
             let element = super::ELEMENT_WORK
                 .checked_add(super::retirement_work(0).ok()?)?
@@ -227,9 +236,7 @@ impl State {
     ) -> Result<(), Error> {
         let count =
             usize::try_from(count).map_err(|_| invalid("word collection count exceeds host"))?;
-        let capacity = count
-            .max(4)
-            .checked_next_power_of_two()
+        let capacity = packed_capacity(count)
             .ok_or_else(|| invalid("word collection capacity overflow"))?;
         let builder = self.builder(region.collection)?;
         if builder.values.capacity() != capacity

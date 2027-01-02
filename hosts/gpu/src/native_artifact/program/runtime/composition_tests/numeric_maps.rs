@@ -1647,6 +1647,16 @@ fn conditional_numeric_maps_keep_phi_words_literal_float_equality_and_all_exact_
                     );
                     result.unwrap();
                     assert_private_body(proof, &counts);
+                    // A declined packed initializer leaves the original
+                    // numeric map available at its checked header.
+                    if jit.descriptor().metadata().word_collections.iter()
+                        .any(|word| word.collection == proof.collection)
+                    {
+                        assert!(counts.helpers.keys().any(|&(_, op)| {
+                            op == GlobalHelper::WordCollectionPrepare.raw()
+                        }));
+                        assert_eq!((counts.word_selected, counts.word_complete), (0, 0));
+                    }
                     let expected = if gate {
                         cells.clone()
                     } else {

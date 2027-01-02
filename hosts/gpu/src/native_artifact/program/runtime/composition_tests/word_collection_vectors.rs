@@ -288,7 +288,9 @@ fn word_collection_debits_follow_the_selected_path() {
                         assert!(!counts.helpers.keys().any(|&(_, op)| {
                             op == GlobalHelper::NumericMapPrepare.raw()
                         }));
-                        assert_eq!(finishes, u64::from(path == "selected" && count != 0));
+                        // The empty prefix has no borrowed bytes or element
+                        // debits, but its completed loan still excludes a map.
+                        assert_eq!(finishes, attempts);
                         assert_eq!(
                             out.last()
                                 .unwrap()

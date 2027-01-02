@@ -939,11 +939,25 @@ impl<'plan> CfgDefinition<'plan> {
         #[cfg(feature = "canonical-native-program")]
         let mut projection_continuations = std::collections::BTreeMap::new();
         #[cfg(feature = "canonical-native-program")]
+        let mut packed_maps = std::collections::BTreeMap::new();
+        #[cfg(feature = "canonical-native-program")]
+        let scalar_loops = controls.enabled(
+            crate::native_artifact::codegen::options::OptimizationPass::ScalarLoops,
+        );
+        #[cfg(feature = "canonical-native-program")]
         if controls
             .enabled(crate::native_artifact::codegen::options::OptimizationPass::NumericCollections)
             && let plan::CodePlan::Program(program) = plan
         {
             for region in &program.metadata().numeric_maps.regions {
+                // A packed proof is not a loan. Carry the actual initializer
+                // decision to its header, even when the source is empty.
+                if program.metadata().word_collections
+                    .binary_search_by_key(&region.collection, |word| word.collection)
+                    .is_ok()
+                {
+                    packed_maps.insert(region.header, b.declare_var(types::I64));
+                }
                 let site = region
                     .reduction
                     .as_ref()
@@ -1406,13 +1420,12 @@ impl<'plan> CfgDefinition<'plan> {
                     crate::native_artifact::codegen::options::OptimizationPass::NumericCollections,
                 )
                 && let Some(region) = prepared.metadata().numeric_maps.at_header(index)
-                // A total packed loop is selected at its initializer. A decline
-                // (or loop ablation) must reach the priced ordinary visits,
-                // without opening a second map loan at the same header.
-                && (region.reduction.is_some() || region.transpose.is_some()
-                    || prepared.metadata().word_collections
-                        .binary_search_by_key(&region.collection, |word| word.collection)
-                        .is_err())
+                // Ablation must execute the ordinary total scalar loop.
+                // A real preflight refusal leaves the map eligible.
+                && (scalar_loops
+                    || region.reduction.is_some()
+                    || region.transpose.is_some()
+                    || !packed_maps.contains_key(&region.header))
             {
                 crate::native_artifact::program::codegen::numeric_map::emit_entry(
                     b,
@@ -1424,6 +1437,7 @@ impl<'plan> CfgDefinition<'plan> {
                     region,
                     prepared.plan(),
                     plan.value_count() + iteration as usize,
+                    packed_maps.get(&region.header).copied().filter(|_| scalar_loops),
                     controls.enabled(
                         crate::native_artifact::codegen::options::OptimizationPass::TypedMapFolds,
                     ),
@@ -2058,6 +2072,7 @@ impl<'plan> CfgDefinition<'plan> {
                         locals,
                         plan.value_count() + *iteration as usize,
                         blocks[region.header as usize].expect("reachable collection header"),
+                        packed_maps.get(&region.header).copied(),
                         error,
                     )?;
             }

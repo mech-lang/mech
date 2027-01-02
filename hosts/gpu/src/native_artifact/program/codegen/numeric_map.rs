@@ -66,12 +66,23 @@ pub(in crate::native_artifact) fn emit_entry(
     region: &Region,
     plan: &Plan,
     counter_slot: usize,
+    packed_map: Option<Variable>,
     typed_folds: bool,
     ordered_dots: bool,
     affine_cells: bool,
     exit: Block,
     error: Block,
 ) -> Result<(), NativeCompileError> {
+    let ordinary = b.create_block();
+    if let Some(loan) = packed_map {
+        // Only a successful kernel reaches this header with a loan.
+        // A zero counter alone cannot distinguish an empty source from
+        // a completed packed loop.
+        let completed = b.use_var(loan);
+        let attempt = b.create_block();
+        b.ins().brif(completed, ordinary, &[], attempt, &[]);
+        b.switch_to_block(attempt);
+    }
     let zero = b.ins().iconst(types::I64, 0);
     let args = if let Some(rectangle) = &region.rectangle {
         if let RectangleBounds::Current { operands } = rectangle.bounds {
@@ -103,7 +114,6 @@ pub(in crate::native_artifact) fn emit_entry(
     hooks.call(b, site, GlobalHelper::NumericMapPrepare, args, error);
     let frame = b.ins().load(types::I64, MemFlags::new(), hooks.result, 0);
     let selected = b.create_block();
-    let ordinary = b.create_block();
     b.ins().brif(frame, selected, &[], ordinary, &[]);
     b.switch_to_block(selected);
     // External scalar captures are immutable and already current at this
