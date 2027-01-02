@@ -718,6 +718,7 @@ dependencies = [
  "mech-engine",
  "serde",
  "serde_derive",
+ "serde_json",
  "toml_edit",
  "uuid",
  "web-time",

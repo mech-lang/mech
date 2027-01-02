@@ -15,14 +15,21 @@ fn batch(
     base: &str,
     inputs: impl IntoIterator<Item = (&'static str, Input)>,
 ) -> mech_core::MResult<usize> {
-    let mut updates = Vec::new();
-    for (path, value) in inputs {
-        let source = RuntimeHostInputSource::new(base, path)?;
-        rt.authorize_resident_input(&source)?;
-        updates.push(RuntimeHostInputUpdate { source, value });
-    }
-    rt.ingress().submit(RuntimeHostInput::new(updates)?)?;
-    Ok(rt.drain_host_inputs(1)?.len())
+    attested(rt, base, inputs.into_iter().map(|(k, v)| (k, v, None)))
+}
+
+fn numbered_batch(
+    rt: &mut MechRuntime,
+    fields: &[(&str, u64)],
+    version: u64,
+) -> mech_core::MResult<usize> {
+    attested(
+        rt,
+        INTS,
+        fields
+            .iter()
+            .map(|&(k, n)| (k, Input::U64(n), Some(version))),
+    )
 }
 
 fn numbers(rt: &mut MechRuntime, fields: &[(&'static str, u64)]) {
@@ -139,6 +146,21 @@ fn activation_tree_boolean_false_and_both() {
     });
 }
 
+fn tag_source() -> String {
+    qualify(
+        C,
+        &[
+            (
+                "~result<u64> := 0u64",
+                "~result := (0u64, 0u64, 0u64, 0u64)",
+            ),
+            ("result = x + y }", "result = (1u64, x, y, 0u64) }"),
+            ("result = x * y }", "result = (2u64, x, y, 0u64) }"),
+            ("result = x + y + z }", "result = (3u64, x, y, z) }"),
+        ],
+    )
+}
+
 #[test]
 fn activation_tree_latest_tagged_arrival() {
     let feed = SampleFeed {
@@ -158,18 +180,7 @@ fn activation_tree_latest_tagged_arrival() {
     crate::each_recovery_executor(|ex, opt| {
         // Publish all the bound data in a companion run. The first lane
         // is the selected tag (a=1, b=2, both=3), the second is c.
-        let witness = qualify(
-            C,
-            &[
-                (
-                    "~result<u64> := 0u64",
-                    "~result := (0u64, 0u64, 0u64, 0u64)",
-                ),
-                ("result = x + y }", "result = (1u64, x, y, 0u64) }"),
-                ("result = x * y }", "result = (2u64, x, y, 0u64) }"),
-                ("result = x + y + z }", "result = (3u64, x, y, z) }"),
-            ],
-        );
+        let witness = tag_source();
         let tags = [
             [2, 10, 3, 0],
             [1, 10, 2, 0],
@@ -211,7 +222,7 @@ fn activation_tree_latest_tagged_arrival() {
                             _ => panic!(),
                         };
                         for (j, &fields) in turns.iter().enumerate() {
-                            numbers(rt, fields);
+                            assert_eq!(numbered_batch(rt, fields, j as u64 + 1).unwrap(), 1);
                             let done = j + 1 == turns.len();
                             let probe = rt.resident_production_probe();
                             assert_eq!(probe.activation_firings, u64::from(done && expected != 0));
@@ -234,7 +245,8 @@ fn activation_tree_latest_tagged_arrival() {
                         let last = if held { ("c", 10) } else { ("a", 8) };
                         for (step, input) in [("c", 10), last].into_iter().enumerate() {
                             let before = rt.resident_production_probe().activation_firings;
-                            numbers(rt, &[input]);
+                            let version = (turns.len() + step + 1) as u64;
+                            assert_eq!(numbered_batch(rt, &[input], version).unwrap(), 1);
                             let now = rt.resident_production_probe();
                             let delta = now.activation_firings - before;
                             assert_eq!(delta, u64::from((step == 0) == held));
@@ -252,6 +264,7 @@ fn activation_tree_latest_tagged_arrival() {
                         }
                         let stats = ex.stats();
                         load.record(ex,opt,&format!("C{}",i+1),variant,serde_json::json!({
+                        "versioned_batches":turns.len()+2,
                         "first":first,"fires":p.activation_firings,"guards":p.activation_guards,
                         "snapshots":p.activation_snapshots,"next_firings":deltas,
                         "next_output":actual(rt),"continuation":continuation,"host":stats.host_lanes,
@@ -400,18 +413,27 @@ fn versioned(
     rt: &mut MechRuntime,
     fields: &[(&str, f64, Option<u64>)],
 ) -> mech_core::MResult<usize> {
+    attested(
+        rt,
+        "sensor://flight/events",
+        fields.iter().map(|&(k, n, v)| (k, Input::F64(n), v)),
+    )
+}
+
+fn attested<'a>(
+    rt: &mut MechRuntime,
+    base: &str,
+    fields: impl IntoIterator<Item = (&'a str, Input, Option<u64>)>,
+) -> mech_core::MResult<usize> {
     let mut updates = Vec::new();
     let mut versions = Vec::new();
-    for &(path, n, v) in fields {
-        let source = RuntimeHostInputSource::new("sensor://flight/events", path)?;
+    for (path, value, v) in fields {
+        let source = RuntimeHostInputSource::new(base, path)?;
         rt.authorize_resident_input(&source)?;
         if let Some(v) = v {
             versions.push((source.clone(), v));
         }
-        updates.push(RuntimeHostInputUpdate {
-            source,
-            value: Input::F64(n),
-        });
+        updates.push(RuntimeHostInputUpdate { source, value });
     }
     let mut packet = RuntimeHostInput::new(updates)?;
     for (source, v) in versions {
@@ -565,15 +587,7 @@ fn numbered(
     n: u64,
     version: u64,
 ) -> mech_core::MResult<usize> {
-    let source = RuntimeHostInputSource::new(INTS, key)?;
-    rt.authorize_resident_input(&source)?;
-    let packet = RuntimeHostInput::new(vec![RuntimeHostInputUpdate {
-        source: source.clone(),
-        value: Input::U64(n),
-    }])?
-    .with_sample_version(source, version)?;
-    rt.ingress().submit(packet)?;
-    Ok(rt.drain_host_inputs(1)?.len())
+    numbered_batch(rt, &[(key, n)], version)
 }
 
 #[test]
@@ -658,11 +672,7 @@ fn activation_restarts(label: &str, run: impl Fn(Optimizations, &std::path::Path
 }
 
 #[cfg(all(feature = "resident-recovery", unix))]
-#[test]
-fn activation_tree_restores_each_committed_yield_without_replaying_the_joint_sample() {
-    use mech_runtime::ResidentDurabilityPolicy::SynchronousDurable;
-    // The result is a frozen lexical argument. Only the machine state and
-    // that value can survive a yield, never the observation's authority.
+fn suspended_pair() -> String {
     let carry = r#"#Pending(value<f64>) => <f64>
   | :Start
   | :Saved
@@ -672,10 +682,19 @@ fn activation_tree_restores_each_committed_yield_without_replaying_the_joint_sam
   :Saved ~> :Done
   :Done => value.
 "#;
-    let source = format!(
+    format!(
         "{carry}{}#Pending(answer)",
         DUAL.strip_suffix("answer").unwrap()
-    );
+    )
+}
+
+#[cfg(all(feature = "resident-recovery", unix))]
+#[test]
+fn activation_tree_restores_each_committed_yield_without_replaying_the_joint_sample() {
+    use mech_runtime::ResidentDurabilityPolicy::SynchronousDurable;
+    // The result is a frozen lexical argument. Only the machine state and
+    // that value can survive a yield, never the observation's authority.
+    let source = suspended_pair();
     let feed = SampleFeed {
         base: "sensor://flight/events",
         fields: &["row", "accel"],
@@ -1644,4 +1663,51 @@ imu := @feed/accel
             assert_eq!(output(rt), expected(11., 4));
         });
     });
+}
+
+#[test]
+fn activation_tree_runtime_only_products_keep_the_checked_revision() {
+    let integers = SampleFeed {
+        base: INTS,
+        fields: &["a", "b", "c"],
+    };
+    let sensors = SampleFeed {
+        base: "sensor://flight/events",
+        fields: &["row", "accel"],
+    };
+    for (name, source, feed) in [
+        ("value", C.to_owned(), integers),
+        ("tag", tag_source(), integers),
+        #[cfg(all(feature = "resident-recovery", unix))]
+        ("yield", suspended_pair(), sensors),
+        (
+            "current",
+            include_str!("../../../engine/tests/fixtures/temporal/15-joint-observations.mec")
+                .to_owned(),
+            sensors,
+        ),
+    ] {
+        for opt in [Optimizations::NONE, Optimizations::ALL] {
+            let mut compiler = feed
+                .install(builder())
+                .build_compiler()
+                .unwrap()
+                .with_graph_optimizations(opt);
+            let product = if name == "yield" {
+                compiler.compile_document_artifact(&declared_document(&source))
+            } else {
+                compiler.compile_source_artifact(&source)
+            }
+            .unwrap();
+            let graph = product.artifact();
+            let bytes = mech_engine::encode_program_artifact_bytecode_v1(graph).unwrap();
+            let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+            assert_eq!(decoded.revision(), graph.revision());
+            if let Some(dir) = std::env::var_os("MECH_PHASE4_DIR") {
+                let path = std::path::Path::new(&dir).join(format!("{name}-{}.mecb", opt.lanes));
+                std::fs::write(&path, &bytes).unwrap();
+                eprintln!("consumer {path:?} revision={:?}", graph.revision());
+            }
+        }
+    }
 }

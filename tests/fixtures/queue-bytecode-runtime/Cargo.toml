@@ -3,6 +3,7 @@ name = "queue-bytecode-runtime"
 version = "0.0.0"
 edition = "2024"
 publish = false
+default-run = "queue-bytecode-runtime"
 
 [dependencies]
 mech-core = { path = "../../../src/core", default-features = false }
@@ -11,7 +12,7 @@ sha2 = "0.11"
 mech-runtime = {
   path = "../../../src/runtime",
   default-features = false,
-  features = ["full_runtime", "resident-routing", "serde"],
+  features = ["full_runtime", "resident-routing", "resident-recovery", "serde"],
 }
 mech-stdlib = {
   path = "../../../src/stdlib",
