@@ -800,7 +800,7 @@ impl ResidentExternalCoordinator {
         updates: &[crate::RuntimeHostInputUpdate],
     ) -> MResult<()> {
         self.ensure_live_bindings()?;
-        let values = self.bind_host_updates(updates)?;
+        let values = self.bind_values(Self::host_values(updates))?;
         let mut replacements = Vec::new();
         for (ordinal, value) in values.into_iter().enumerate() {
             let Some(value) = value else { continue };
@@ -962,8 +962,23 @@ impl ResidentExternalCoordinator {
         updates: &[crate::RuntimeHostInputUpdate],
         versions: Option<&std::collections::BTreeMap<crate::RuntimeHostInputSource, u64>>,
     ) -> MResult<AdmittedHostTurn> {
+        self.admit_values(Self::host_values(updates), versions)
+    }
+
+    // The convenience ingress enum covers scalars and matrices. Keep the
+    // same observation admission for canonical values with richer schemas.
+    pub(in crate::runtime::program) fn admit_values<'a>(
+        &mut self,
+        updates: impl IntoIterator<
+            Item = (
+                &'a crate::RuntimeHostInputSource,
+                impl FnOnce() -> MResult<Value>,
+            ),
+        >,
+        versions: Option<&std::collections::BTreeMap<crate::RuntimeHostInputSource, u64>>,
+    ) -> MResult<AdmittedHostTurn> {
         self.ensure_live_bindings()?;
-        let values = self.bind_host_updates(updates)?;
+        let values = self.bind_values(updates)?;
         let mut admission = self.reserve_live_turn()?;
         if let Some(versions) = versions.filter(|v| !v.is_empty()) {
             for (source, &version) in versions {
@@ -1157,32 +1172,52 @@ impl ResidentExternalCoordinator {
             })
     }
 
-    fn bind_host_updates(
-        &self,
+    fn host_values(
         updates: &[crate::RuntimeHostInputUpdate],
+    ) -> impl Iterator<
+        Item = (
+            &crate::RuntimeHostInputSource,
+            impl FnOnce() -> MResult<Value>,
+        ),
+    > {
+        updates.iter().map(|update| {
+            (&update.source, move || {
+                update.value.validate_finite()?;
+                update.value.clone().into_value()
+            })
+        })
+    }
+
+    fn bind_values<'a>(
+        &self,
+        updates: impl IntoIterator<
+            Item = (
+                &'a crate::RuntimeHostInputSource,
+                impl FnOnce() -> MResult<Value>,
+            ),
+        >,
     ) -> MResult<Vec<Option<Value>>> {
         #[cfg(feature = "runtime_bench_probes")]
         let _phase = enter(Phase::Validation);
         let observations = self.bound.observations();
         let mut values = vec![None; observations.len()];
         let mut sources = std::collections::BTreeSet::new();
-        for update in updates {
-            if !sources.insert(&update.source) {
+        for (source, read) in updates {
+            if !sources.insert(source) {
                 return invalid_coordinator("host input repeats an activated source value");
             }
             let mut matching = observations
                 .iter()
                 .enumerate()
                 .filter(|(_, observation)| {
-                    update.source.base_uri() == observation.request.base_uri
-                        && update.source.path() == observation.request.path
+                    source.base_uri() == observation.request.base_uri
+                        && source.path() == observation.request.path
                 })
                 .peekable();
             if matching.peek().is_none() {
                 return invalid_coordinator("host input does not match an activated observation");
             }
-            update.value.validate_finite()?;
-            let value = update.value.clone().into_value()?;
+            let value = read()?;
             for (ordinal, observation) in matching {
                 // Several ports can observe the same source. Validate each
                 // declared schema, including its current shape and lifetime.

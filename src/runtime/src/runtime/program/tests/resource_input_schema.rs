@@ -111,6 +111,10 @@ impl RuntimeResourceProvider for SchemaProvider {
     fn plan_read(&self, _: RuntimeResourceReadRequest) -> MResult<Value> {
         Ok(self.planned.clone())
     }
+    fn versioned_event(&self, req: &RuntimeResourceReadRequest) -> Option<(&str, &str)> {
+        (req.path == "data" && self.planned.option_view().is_some()).then_some(("main", "gps"))
+    }
+
     fn read(&self, _: RuntimeResourceReadRequest) -> MResult<Value> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         Ok(self.planned.clone())
@@ -1082,5 +1086,117 @@ fn nonfinite_host_defaults_fail_before_live_input_projection() {
         }
         let (_, initializers) = compile(2.0).unwrap();
         assert_eq!(initializers["port"], RuntimeHostInputValue::F64(2.0));
+    }
+}
+
+#[test]
+fn temporal_optional_row_version_requires_an_actual_payload() {
+    use mech_core::snapshot::OptionDraft;
+    let row = |width: Option<u64>| {
+        let mut schemas = SchemaTableBuilder::new();
+        let id = DimensionParameterId::new(0);
+        let schema = schemas
+            .insert(
+                SchemaDraft {
+                    body: SchemaBody::Option(Box::new(SchemaBody::Matrix {
+                        element: Box::new(SchemaBody::FloatingPoint(FloatWidth::W64)),
+                        dimensions: Box::new([
+                            DimensionExpr::Constant(1),
+                            DimensionExpr::Parameter(id),
+                        ]),
+                    })),
+                    dimension_parameters: Box::new([DimensionParameterDeclaration {
+                        id,
+                        origin: DimensionParameterOrigin::Inferred,
+                        lifetime: DimensionLifetime::Turn,
+                        lower_bound: DimensionExpr::Constant(0),
+                        upper_bound: None,
+                    }]),
+                }
+                .finalize()
+                .unwrap(),
+            )
+            .unwrap();
+        let built = schemas.finish().unwrap();
+        ValueDraft {
+            schema: built.resolve(schema).unwrap(),
+            shape_values: Box::new([width.unwrap_or(0)]),
+            data: ValueDataDraft::Option(OptionDraft {
+                present: width.is_some(),
+                value: width.map(|n| {
+                    Box::new(ValueDataDraft::Matrix(
+                        (0..n)
+                            .map(|i| ValueDataDraft::F64(F64Bits::from_f64(i as f64)))
+                            .collect(),
+                    ))
+                }),
+            }),
+        }
+        .finalize(&SnapshotValidationContext::new(&built.table))
+        .unwrap()
+    };
+    let source = r#"accept(x<[f64]:1,*? ~ :fresh(gps)>) => <u64> := 1u64.
+@typed := test://typed/value{:read(data<[f64]:1,*?>)}
+gps := @typed/data
+~calls<u64> := 0
+~> gps {
+    calls += accept(gps)
+}
+calls"#;
+    for decoded in [false, true] {
+        let guarded = source.replace(
+            "calls += accept(gps)",
+            "calls = (calls > 0u64)? | true => accept(gps) | false => 1u64.",
+        );
+        for (program, deferred) in [(source, false), (guarded.as_str(), true)] {
+            let (mut rt, reads) = loaded(row(Some(1)), program, decoded);
+            let ActiveProgramExecution::ResidentExternal(execution) = &mut rt.active_program else {
+                panic!()
+            };
+            let protected = execution
+                .artifact
+                .slots()
+                .iter()
+                .filter_map(|s| execution.artifact.sample_producer(s.slot))
+                .collect::<Vec<_>>();
+            assert_eq!(protected, [("main", "gps")]);
+            assert_eq!(
+                execution
+                    .artifact
+                    .slots()
+                    .iter()
+                    .any(|s| execution.artifact.sample_at_use(s.slot)),
+                deferred
+            );
+            let c = &mut execution.coordinator;
+            let key = RuntimeHostInputSource::new("test://typed/value", "data").unwrap();
+            // A skipped arm can commit a new occurrence. It may not reuse
+            // that watermark for a subsequent call, even with present data.
+            for (n, v, accepted) in [
+                (None, 1, deferred),
+                (Some(0), 1, !deferred),
+                (Some(2), 2, true),
+                (None, 3, false),
+                (Some(0), 3, true),
+            ] {
+                let before = c.instance().published_epoch();
+                let packet = c
+                    .admit_values([(&key, || Ok(row(n)))], Some(&[(key.clone(), v)].into()))
+                    .unwrap();
+                let result = c.execute_admitted_host_turn(packet, |_| Ok(())).unwrap();
+                eprintln!(
+                    "optional {decoded} deferred={deferred} width={n:?} version={v} {result:?}"
+                );
+                assert_eq!(
+                    matches!(result, crate::ResidentExternalTurnOutcome::Accepted { .. }),
+                    accepted
+                );
+                assert_eq!(c.instance().published_epoch() != before, accepted);
+                if !accepted {
+                    assert!(format!("{result:?}").contains(":fresh(gps)"));
+                }
+            }
+            assert_eq!(reads.load(Ordering::SeqCst), 0);
+        }
     }
 }

@@ -1598,6 +1598,24 @@ impl ReactiveInstance {
                 | ResidentTurnRoots::ExplicitStep => false,
             };
             let supplied = samples.iter().any(|(id, v)| *id == slot && *v > 0);
+            // An occurrence can advance its watermark without contributing a
+            // value. A present empty collection still supplies a sample. Leave
+            // a deferred absence to the selected use, after earlier failures.
+            if active && supplied {
+                let payload = self
+                    .plan
+                    .slots
+                    .get(slot.get() as usize)
+                    .and_then(|port| inputs.iter().find(|v| v.slot == port.physical_index))
+                    .is_some_and(|v| !matches!(v.value.option_view(), Some(None)));
+                if !payload {
+                    if deferred {
+                        continue;
+                    }
+                    self.workspace.attempt_samples.clear();
+                    return Err(ResidentExecutionError::MissingCurrentSample { slot });
+                }
+            }
             if deferred {
                 if active && supplied {
                     self.workspace.attempt_samples.push((slot, false));
