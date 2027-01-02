@@ -45,6 +45,25 @@ fn temporal_controls_publish_identical_ticks_on_all_routes() {
 }
 
 #[test]
+fn temporal_inferred_minutes_cross_the_hour_divisor_without_changing_kind() {
+    let source = include_str!("../../../engine/tests/fixtures/temporal/14-inferred-minutes.mec");
+    crate::each_recovery_executor(|ex, opt| {
+        on_routes(ex, opt, source, |rt| {
+            for tick in 0..=3600 {
+                if tick != 0 {
+                    rt.step_active_program().unwrap();
+                }
+                if matches!(tick, 0 | 59 | 60 | 3599 | 3600) {
+                    let minutes = output(rt);
+                    assert_eq!(minutes, Data::U64(tick / 3600));
+                    eprintln!("{} {opt:?} ticks={tick} minutes={minutes:?}", ex.name());
+                }
+            }
+        });
+    });
+}
+
+#[test]
 fn temporal_reexported_named_results_keep_their_own_clock_on_every_route() {
     // T03, T10–T13 and T18. A named call and a pipe must bind the
     // fixed argument separately from the live array projection.
@@ -1279,6 +1298,17 @@ fn temporal_joint_event_requires_both_observations_on_the_same_attempt() {
             );
             assert_eq!(output(rt), f(13.));
             send(rt, 12., 10, 11).unwrap();
+            assert_eq!(output(rt), f(14.));
+            // Keep payloads and the numeric timestamp fixed. Only the clock
+            // attesting that timestamp changes. Both payloads are present.
+            for (clock, missing) in [("row", "imu"), ("accel", "gps")] {
+                FEED.submit_versions(rt, [("row", 12.), ("accel", 2.)], [(clock, 12)]).unwrap();
+                let err = rt.drain_host_inputs(1).unwrap_err();
+                eprintln!("clock={clock} timestamp=12 {err:?}");
+                assert!(err.kind_message().contains(&format!(":fresh({missing})")), "{err:?}");
+                assert_eq!(output(rt), f(14.));
+            }
+            send(rt, 12., 12, 12).unwrap();
             assert_eq!(output(rt), f(14.));
             eprintln!(
                 "joint {} optimized={} committed=(1,9)/12 refused=(2,9),(1,10),(2,absent) retained=12 retried=(2,10)/13 refused=(10,10) retried=(10,11)/14",
