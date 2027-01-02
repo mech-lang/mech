@@ -42,16 +42,22 @@ fn exercise_arrivals(choice: Option<&str>) {
     );
     assert!(parsed.is_strictly_clean());
     let document = DocumentSyntax::cast(parsed.syntax()).unwrap();
-    let product = CanonicalSourceFrontend.compile_document(&document).unwrap();
+    let product = allocation_probe::window("C compile", || {
+        CanonicalSourceFrontend.compile_document(&document).unwrap()
+    });
     let result = product
         .document_outputs()
         .iter()
         .find(|output| output.kind == mech_engine::SourceDocumentOutputKind::Program)
         .unwrap()
         .output as usize;
-    let artifact = product.compile_artifact().unwrap();
-    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
-    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    let artifact = allocation_probe::window("C emit", || product.compile_artifact().unwrap());
+    let bytes = allocation_probe::window("C encode", || {
+        mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap()
+    });
+    let decoded = allocation_probe::window("C decode", || {
+        mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap()
+    });
     assert_eq!(artifact.nodes(), decoded.nodes());
     let sections = mech_engine::encode_program_artifact_sections(&artifact).unwrap();
     for mutation in 0..5 {
@@ -134,13 +140,15 @@ fn exercise_arrivals(choice: Option<&str>) {
                 ));
             }
         }
-        let mut engine = activate(
-            ReactiveInstanceId::new(0xC03, 0),
-            graph,
-            &catalog,
-            &ActivationFacts::default(),
-        )
-        .unwrap();
+        let mut engine = allocation_probe::window("C load", || {
+            activate(
+                ReactiveInstanceId::new(0xC03, 0),
+                graph,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap()
+        });
         let schemas = std::sync::Arc::new(graph.schemas().clone());
         let number = |n: u64| {
             mech_core::snapshot::ValueDraft {
@@ -200,16 +208,20 @@ fn exercise_arrivals(choice: Option<&str>) {
                 .unwrap()
                 .publish()
                 .unwrap();
-            let mut candidate = activate(
-                ReactiveInstanceId::new(0xC06, 0),
-                graph,
-                &catalog,
-                &ActivationFacts::default(),
-            )
-            .unwrap();
-            candidate
-                .migrate_compatible_state_from(&engine, &mapping)
-                .unwrap();
+            let mut candidate = allocation_probe::window("C restart", || {
+                activate(
+                    ReactiveInstanceId::new(0xC06, 0),
+                    graph,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+                .unwrap()
+            });
+            allocation_probe::window("C migrate", || {
+                candidate
+                    .migrate_compatible_state_from(&engine, &mapping)
+                    .unwrap()
+            });
             candidate
                 .prepare_turn_values_with_activation_triggers(&captures, &[ports[2]])
                 .unwrap()
@@ -288,6 +300,7 @@ fn exercise_arrivals(choice: Option<&str>) {
             (2, true, 12, 1),
             (2, false, 30, 1),
             (2, false, 30, 0),
+            (1, false, 30, 1),
         ] {
             let prior = engine.published_state_hash();
             let (candidate, allocations, bytes) = allocation_probe::measured_with_bytes(|| {
@@ -346,35 +359,43 @@ fn exercise_arrivals(choice: Option<&str>) {
         let base = budget.used_bytes();
         let mut held = None;
         let mut high = 0;
-        for i in 0..256 {
-            // Successful even/odd replacements alternate between :a and :b.
-            // Abort an attempted replacement before each commit after the first.
-            let source = ports[i % 2];
-            if i > 0 {
-                let before = bounded.published_state_hash();
-                let candidate = bounded
-                    .prepare_turn_values_with_activation_triggers(&captures, &[source])
-                    .unwrap();
-                high = high.max(budget.used_bytes());
-                candidate.abort();
-                assert_eq!(bounded.published_state_hash(), before);
-                assert_eq!(
-                    Some(budget.used_bytes()),
-                    held,
-                    "discarded tag still retained at {i}"
-                );
-            }
-            let candidate = bounded
-                .prepare_turn_values_with_activation_triggers(&captures, &[source])
-                .unwrap();
-            high = high.max(budget.used_bytes());
-            candidate.publish().unwrap();
-            let current = budget.used_bytes();
-            assert!(current > base);
-            assert_eq!(
-                *held.get_or_insert(current),
-                current,
-                "pending storage grew at {i}"
+        for window in 0..4 {
+            allocation_probe::window("C 64 steady replacements", || {
+                for i in window * 64..(window + 1) * 64 {
+                    // Successful even/odd replacements alternate between :a and :b.
+                    // Abort an attempted replacement before each commit after the first.
+                    let source = ports[i % 2];
+                    if i > 0 {
+                        let before = bounded.published_state_hash();
+                        let candidate = bounded
+                            .prepare_turn_values_with_activation_triggers(&captures, &[source])
+                            .unwrap();
+                        high = high.max(budget.used_bytes());
+                        candidate.abort();
+                        assert_eq!(bounded.published_state_hash(), before);
+                        assert_eq!(
+                            Some(budget.used_bytes()),
+                            held,
+                            "discarded tag still retained at {i}"
+                        );
+                    }
+                    let candidate = bounded
+                        .prepare_turn_values_with_activation_triggers(&captures, &[source])
+                        .unwrap();
+                    high = high.max(budget.used_bytes());
+                    candidate.publish().unwrap();
+                    let current = budget.used_bytes();
+                    assert!(current > base);
+                    assert_eq!(
+                        *held.get_or_insert(current),
+                        current,
+                        "pending storage grew at {i}"
+                    );
+                }
+            });
+            eprintln!(
+                "C pending window={window} slots=2 held={}",
+                budget.used_bytes()
             );
         }
         assert_eq!(bounded.take_activation_counts().0, 0);
@@ -405,7 +426,7 @@ fn exercise_arrivals(choice: Option<&str>) {
             mech_core::ValueDataDraft::U64(30)
         );
         let paired = budget.used_bytes();
-        drop(bounded);
+        allocation_probe::window("C drop", || drop(bounded));
         assert_eq!(budget.used_bytes(), 0);
         eprintln!(
             "C memory baseline={base} held={} prepared_max={high} paired={paired} released=0 commits=256 aborts=255 refused=1",
@@ -452,7 +473,7 @@ fn activation_trigger_review_choice_cost() {
         let balanced = n == 32;
         let source = choice_source(n, balanced, kind);
         let ((artifact, elapsed), allocations, bytes) =
-            allocation_probe::measured_with_bytes(|| {
+            allocation_probe::window(&format!("choice compile {n} {kind}"), || {
                 let start = std::time::Instant::now();
                 let parsed = parse_canonical_document(
                     TextSnapshot::new(DocumentId(0xC99), Revision(1), source).unwrap(),
@@ -463,7 +484,8 @@ fn activation_trigger_review_choice_cost() {
                 let product = CanonicalSourceFrontend.compile_document(&document).unwrap();
                 let artifact = product.compile_artifact().unwrap();
                 let elapsed = start.elapsed();
-                (artifact, elapsed)
+                let (allocations, bytes) = allocation_probe::current_counts();
+                ((artifact, elapsed), allocations, bytes)
             });
         let sections = mech_engine::encode_program_artifact_sections(&artifact).unwrap();
         // Revision 25 shares choices. It encodes a leaf in its individual
@@ -518,15 +540,20 @@ fn activation_trigger_review_choice_cost() {
                 );
             }
         }
-        let wire = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+        let wire = allocation_probe::window("choice encode", || {
+            mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap()
+        });
         eprintln!(
             "activation choice producers={n} balanced={balanced} kind={kind} allocations={allocations} requested_bytes={bytes} compile_us={} schema_bytes={} wire_bytes={}",
             elapsed.as_micros(),
             sections.schemas.len(),
             wire.len()
         );
-        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&wire).unwrap();
+        let decoded = allocation_probe::window("choice decode", || {
+            mech_engine::decode_program_artifact_bytecode_v1(&wire).unwrap()
+        });
         assert_eq!(artifact.nodes(), decoded.nodes());
+        allocation_probe::window("choice drop", || drop((decoded, wire, sections, artifact)));
     }
 }
 
@@ -706,10 +733,18 @@ fn incompatible_pending_payload(source: &str, edit: &str) {
             target: state(&changed),
         }];
         let send = |engine: &mut mech_engine::resident::ReactiveInstance, port: Option<usize>| {
-            assert_eq!(engine.plan.inputs.len(), 2);
-            let inputs = [&engine.plan.inputs[0], &engine.plan.inputs[1]];
-            let ports = inputs.map(|p| p.artifact_slot);
-            let values = [100., 2.]
+            let inputs = &engine.plan.inputs;
+            assert!((2..=3).contains(&inputs.len()));
+            let active = if engine.plan.program_revision == graph.revision() {
+                &graph
+            } else {
+                &changed
+            };
+            let ports=["a","b"].map(|path|inputs.iter().find(|input|{
+                let mech_engine::resident::ActivatedInputSource::Observation {requirement,..}=input.source else{return false};
+                matches!(active.requirements().get(requirement),Some(mech_core::ApplicationRequirement::Resource(req)) if req.path==path)
+            }).unwrap().artifact_slot);
+            let values = [100., 2., 4.]
                 .into_iter()
                 .zip(inputs)
                 .map(|(v, p)| {
@@ -771,9 +806,13 @@ fn incompatible_pending_payload(source: &str, edit: &str) {
             )
             .unwrap();
         send(&mut engine, Some(1));
-        assert_eq!(engine.take_activation_counts().0, 0);
+        assert_eq!(
+            engine.take_activation_counts().0,
+            0,
+            "unexpected early firing: {edit}"
+        );
         send(&mut engine, Some(0));
-        assert_eq!(engine.take_activation_counts().0, 1);
+        assert_eq!(engine.take_activation_counts().0, 1, "missed pair {edit}");
     }
 }
 
@@ -829,5 +868,41 @@ fn activation_trigger_review_fixed_row_projections_retain_units() {
             error.contains("dimension") || error.contains("unit"),
             "{pattern}: {error}"
         );
+    }
+}
+
+#[test]
+fn activation_trigger_migration_checks_each_pending_identity() {
+    let original = "@feed := sensor://flight/events{:read(a<f64>), :read(b<f64>)}\na := @feed/a\nb := @feed/b\n~total<f64> := 0\n~> a, b\n  | * => { total = 1.0 }\ntotal";
+    for (reason, edit) in [
+        ("order", original.replace("a, b\n", "b, a\n")),
+        (
+            "producer",
+            original
+                .replace("a := @feed/a", "new-a := @feed/a")
+                .replace("~> a,", "~> new-a,"),
+        ),
+        (
+            "schema",
+            original.replace("~> a,", "flag := a > 0.0\n~> flag,"),
+        ),
+        (
+            "shape",
+            original.replace("~> a,", "pair := [a a]\n~> pair,"),
+        ),
+    ] {
+        eprintln!("retained slot change {reason}");
+        incompatible_pending_payload(original, &edit);
+    }
+    let row = original.replace("~> a,", "pair := [a a]\n~> pair,");
+    incompatible_pending_payload(&row, &row.replace("[a a]", "[a a a]"));
+    let choice = original
+        .replace(":read(b<f64>)", ":read(b<f64>), :read(other<f64>)")
+        .replace("~> a, b", "other := @feed/other\n~> (a || other), b");
+    for edit in [
+        choice.replace("(a || other), b", "a, (other || b)"),
+        choice.replace("(a || other)", "(other || a)"),
+    ] {
+        incompatible_pending_payload(&choice, &edit);
     }
 }
