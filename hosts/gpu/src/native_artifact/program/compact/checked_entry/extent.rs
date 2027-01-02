@@ -266,7 +266,21 @@ fn trace_with_pass(
                 _ if def.site().is_some() => {
                     let recipe =
                         recipes::derive(plan, layout, site as usize).map_err(|_| refuse(site))?;
-                    let next = key.follow(&recipe, layout).ok_or_else(|| refuse(site))?;
+                    // A private row remains private when opened at a tuple
+                    // boundary. Only follow its owner for use confinement.
+                    // This cannot certify an extent, publication or mutation.
+                    let next = if key.goal == Goal::UseRow
+                        && whole
+                        && domain.row(body).is_some()
+                        && let Some((source, output)) =
+                            super::bounded::opened_row(plan, site as usize, &recipe)
+                        && output.get() == key.value
+                        && layout.ty(source.get()).words == width
+                    {
+                        Trace::from(layout, source, key.goal)
+                    } else {
+                        key.follow(&recipe, layout).ok_or_else(|| refuse(site))?
+                    };
                     pending.push((next, site, false));
                     continue;
                 }

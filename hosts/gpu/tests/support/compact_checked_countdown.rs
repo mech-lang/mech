@@ -154,6 +154,11 @@ fn refuses_uncertified_countdown_and_changing_loans() {
             "walk(input<[u64]>, remaining",
             "walk(input<[u64]>, sequence/with-capacity(0u64, 0u64), remaining",
         );
+    // Opening a row at the recursive argument pack must retain the
+    // source owner, including through an intermediate binding.
+    let copied_alias = private_alias
+        .replace("  n := sequence/length(row)", "  held := row\n  n := sequence/length(held)")
+        .replace("walk(data, row, remaining", "walk(data, held, remaining");
     for (case, source, refusal) in [
         ("unchanged", unchanged, "decrements exactly once"),
         ("wrapping", wrapping, "decrements exactly once"),
@@ -161,6 +166,11 @@ fn refuses_uncertified_countdown_and_changing_loans() {
         (
             "private-alias",
             private_alias,
+            "private child descriptor crosses the Tail boundary",
+        ),
+        (
+            "copied-private-alias",
+            copied_alias,
             "private child descriptor crosses the Tail boundary",
         ),
     ] {

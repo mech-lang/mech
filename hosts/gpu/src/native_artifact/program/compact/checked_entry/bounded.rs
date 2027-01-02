@@ -70,6 +70,31 @@ pub(super) fn classify(
     classify_in(plan, site, action, LayoutDomain::Bytes)
 }
 
+/// A schema opening preserves the owner only for the selected one-input
+/// conversion with these exact operand and result definitions.
+pub(super) fn opened_row(plan: &Plan, site: usize, recipe: &Recipe) -> Option<(V, V)> {
+    let Action::LibraryCall { template, operands, output } = plan.blocks()[site].action() else {
+        return None;
+    };
+    let Recipe::Buffer {
+        operation: Op::MatrixConversion,
+        operands: inputs,
+        output: result,
+    } = recipe else {
+        return None;
+    };
+    let [source] = inputs.as_ref() else {
+        return None;
+    };
+    (operands.as_ref() == inputs.as_ref()
+        && output == result
+        && template.opens_row(
+            plan.values()[source.get() as usize].definition(),
+            plan.values()[output.get() as usize].definition(),
+        ))
+    .then_some((*source, *output))
+}
+
 pub(super) fn classify_in(
     plan: &Plan,
     site: usize,
@@ -163,25 +188,8 @@ pub(super) fn classify_in(
         {
             Operation::Read
         }
-        (
-            Action::LibraryCall {
-                template,
-                operands: inputs,
-                output: result,
-            },
-            Recipe::Buffer {
-                operation: Op::MatrixConversion,
-                operands,
-                output,
-            },
-        ) if operands.len() == 1
-            && inputs.as_ref() == operands.as_ref()
-            && result == output
-            && bytes(body(*output))
-            && template.opens_row(
-                plan.values()[operands[0].get() as usize].definition(),
-                plan.values()[output.get() as usize].definition(),
-            ) =>
+        (_, Recipe::Buffer { output, .. })
+            if bytes(body(*output)) && opened_row(plan, site, action).is_some() =>
         {
             Operation::Transport
         }
